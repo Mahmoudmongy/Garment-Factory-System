@@ -14,21 +14,29 @@ DB: PostgreSQL 15 via `supabase/migrations/` (0001 → 0018).
 
 **Shape (verify, don't assume)**: 39 tables, 14 `v_*` views, 53 `rpc_*`,
 22 migrations (0001 → 0022), 7 test suites / 209 assertions.
-**Unpushed**: 0020 (roles + reason), 0021 (invoicing), 0022 (bundle split) and
-`007_bundle_split.test.sql` exist only in the local worktree — origin/main has
-18 migrations. Push these before any handover or a fresh clone cannot build.
+All 22 replay clean onto an empty DB, and all 22 are now applied to the live
+Supabase project (0020–0022 landed via `apply-migrations.yml` on the merge of
+PR #13). Verified live: `rpc_role_templates` returns 13 roles, and
+`rpc_split_bundle` / `rpc_create_invoice` answer with `E_PERM` rather than
+`PGRST202` (missing function).
 
 **CI/CD**: DB password secret is `DATABASE_PASSWORD` (not `SUPABASE_DB_URL`,
 which holds an https URL, not a connection string). The password needs
 percent-encoding; `db.<ref>.supabase.co` is IPv6-only, so use the IPv4 pooler as
 `postgres.<ref>` (`aws-1-eu-west-1` works). Migrations apply from the
-`apply-migrations.yml` workflow. The Cloudflare token verifies but reaches zero
-accounts, so Pages is unreachable until it gets `Account → Cloudflare Pages →
-Edit`; `garment-factory.pages.dev` is live but stale (v1 vs repo v6).
+`apply-migrations.yml` workflow.
+**Cloudflare Pages deploys from CI now work** (token replaced 2026-11-21 with
+one holding `Account → Cloudflare Pages → Edit`). Every push to `main`
+publishes to `garment-factory.pages.dev`; the run summary prints the immutable
+preview URL. Verify a deploy landed by grepping the served `app.js` for a
+marker from the newest commit — HTTP 200 on `/` proves nothing, since a stale
+build also serves 200.
 
 **Deploy gap**: the secrets are not in the sandbox and `db.<ref>.supabase.co`
 does not resolve from it, so migrations must be applied from CI.
 `tools/apply_migrations.py` (`--status`, `--dry-run`) needs `psycopg`.
+The deployed build reads its Supabase URL/key from `preview/config.js`, so a
+`config.js` that ships an empty URL is the local-only stub, not a bug.
 
 **Invariants**
 - Balances are never stored; views aggregate ledger rows.
