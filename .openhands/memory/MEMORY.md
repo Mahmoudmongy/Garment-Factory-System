@@ -26,6 +26,21 @@ PR #13). Verified live: `rpc_role_templates` returns 13 roles, and
 `rpc_split_bundle` / `rpc_create_invoice` answer with `E_PERM` rather than
 `PGRST202` (missing function).
 
+**CI/CD traps**:
+- `Workers Builds: garment-factory-system` fails on EVERY PR with
+  `Preview creation failed: Authentication error`. Confirmed on #10/#12/#13,
+  all merged. Cloudflare credential issue, not code — it does NOT block merging.
+  `deploy` is the check that matters.
+- `create_pr` opens PRs as drafts, so `merge-async` refuses; `gh pr ready <n>` first.
+- Verifying a migration landed, without credentials: `POST /rest/v1/rpc/<fn>`
+  returns `PGRST202` if missing (or wrong arg names) vs `E_PERM` if it exists;
+  `GET /rest/v1/<t>?select=<col>` returns `42703` if the column is absent vs
+  `42501` if it exists behind RLS. Always run an unknown-column control, or the
+  two errors look identical.
+- The production admin password comes from the `ADMIN_PASSWORD` GitHub secret,
+  which the sandbox cannot read (`gh secret list` → 403). Don't conclude the
+  deploy is broken because you cannot log in.
+
 **CI/CD**: DB password secret is `DATABASE_PASSWORD` (not `SUPABASE_DB_URL`,
 which holds an https URL, not a connection string). The password needs
 percent-encoding; `db.<ref>.supabase.co` is IPv6-only, so use the IPv4 pooler as
