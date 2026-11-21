@@ -9,11 +9,17 @@ DB: PostgreSQL 15 via `supabase/migrations/` (0001 → 0018).
 - DB tests: `./tools/run_db_tests_local.sh` — add `--keep` or the `gfspg`
   container is destroyed and follow-up psql fails.
 - Concurrency: `./tools/run_concurrency_local.sh`
-- Static: `python3 tools/static_sql_check.py`
+- Static: `python3 tools/static_sql_check.py`, `python3 tools/check_code_maps.py`,
+  `python3 tools/check_route_perms.py`
 - Syntax: `node --check preview/app.js`
+- Local UI against local Postgres needs all three vars, or it silently talks to
+  the remote project / a dead port:
+  `PREVIEW_PORT=12001 PREVIEW_LOCAL_CONFIG=1 PREVIEW_DSN=postgresql://postgres:postgres@127.0.0.1:5432/gfs_v2 python3 tools/preview_server.py`
+  (no `PREVIEW_LOCAL_CONFIG=1` → 401s from the real Supabase; no `PREVIEW_DSN`
+  → defaults to port 55432, every `/rest/v1` call 500s).
 
 **Shape (verify, don't assume)**: 39 tables, 14 `v_*` views, 53 `rpc_*`,
-22 migrations (0001 → 0022), 7 test suites / 209 assertions.
+25 migrations (0001 → 0025), 9 test suites / 237 assertions.
 All 22 replay clean onto an empty DB, and all 22 are now applied to the live
 Supabase project (0020–0022 landed via `apply-migrations.yml` on the merge of
 PR #13). Verified live: `rpc_role_templates` returns 13 roles, and
@@ -40,6 +46,10 @@ The deployed build reads its Supabase URL/key from `preview/config.js`, so a
 
 **Invariants**
 - Balances are never stored; views aggregate ledger rows.
+- Permissions have two layers and both matter: RLS (the real boundary) and
+  `ROUTE_PERM` in `preview/app.js` (what the user can navigate to). A route in
+  `ROUTES` with no `ROUTE_PERM` entry renders for every signed-in user —
+  `tools/check_route_perms.py` fails the build on that.
 - RLS has SELECT-only policies — direct writes fail even where GRANTs exist.
   Every write goes through `rpc_*` (`security definer` + `fn_require_permission`).
 - Corrections are reversal rows; ledgers and `audit_log` are append-only.

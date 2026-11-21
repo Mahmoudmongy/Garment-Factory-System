@@ -56,8 +56,12 @@ for f in sorted(glob.glob(str(root / "supabase/migrations/*.sql"))):
                 continue
             cols.add(line.split()[0])
         columns[table] = cols
-    for m in re.finditer(r"alter table (?:if exists )?public\.(\w+)\s+add column (?:if not exists )?(\w+)", raw, re.I):
-        columns.setdefault(m.group(1), set()).add(m.group(2))
+    # One ALTER can add several columns on continuation lines, so each
+    # `add column` in the statement is collected, not just the first.
+    for m in re.finditer(r"alter table (?:if exists )?public\.(\w+)(.*?);", raw, re.S | re.I):
+        table, body = m.group(1), m.group(2)
+        for c in re.finditer(r"add column (?:if not exists )?(\w+)", body, re.I):
+            columns.setdefault(table, set()).add(c.group(1))
 
 for f in sorted(glob.glob(str(root / "supabase/migrations/*.sql"))):
     name = pathlib.Path(f).name

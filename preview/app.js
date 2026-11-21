@@ -10,10 +10,13 @@ const $ = (s) => document.querySelector(s);
 const app = $('#app');
 
 /* ---------------------------------------------------------------- تنسيق */
-const money = (v) => Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ج.م';
+/* null يعني «مش مسموح تشوفه» (الـ view بيرجّعه فاضي)، مش صفر. */
+const money = (v) => (v === null || v === undefined ? '—'
+  : Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ج.م');
 /* نفس تنسيق المرجع: الرقم LTR ثابت العرض، والعملة أصغر منه (0.62em). */
-const amount = (v) => `<span class="num">${Number(v || 0).toLocaleString('en-US',
-  { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span><span class="cur">ج.م</span>`;
+const amount = (v) => (v === null || v === undefined ? '<span class="muted">—</span>'
+  : `<span class="num">${Number(v || 0).toLocaleString('en-US',
+    { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span><span class="cur">ج.م</span>`);
 const num = (v) => Number(v || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -90,6 +93,13 @@ const ERRORS = {
   E_SPLIT_QUANTITY: 'عدد القطع في الشنطة الجديدة لازم يكون أقل من الإجمالي وأكبر من صفر',
   E_SPLIT_CODES: 'أكواد التشغيل مش متطابقة مع الكمية المطلوب تقسيمها',
   E_STAGE_UNKNOWN: 'المرحلة مش موجودة في الأمر', E_STAGE_NOT_READY: 'المراحل السابقة لسه ما خلصتش',
+  E_STAGE_CODE_DUP: 'في كود مرحلة مكرر — كل مرحلة ليها كود مختلف',
+  E_STAGE_CODE_REQUIRED: 'كل مرحلة محتاجة كود إنجليزي',
+  E_STAGE_NAME_REQUIRED: 'كل مرحلة محتاجة اسم',
+  E_STAGE_DEP_UNKNOWN: 'مرحلة معتمدة على كود مش موجود في القالب',
+  E_STAGE_DEP_CYCLE: 'المراحل معتمدة على بعض في دايرة — مفيش مرحلة هتقدر تبدأ',
+  E_STAGE_MULTI_FINAL: 'مرحلة نهائية واحدة بس مسموحة في القالب',
+  E_STAGES_REQUIRED: 'ضيف مرحلة واحدة على الأقل', E_NAME_REQUIRED: 'اكتب الاسم',
   E_ASSIGNMENT_OPEN_NOT_FOUND: 'مفيش تسليم مفتوح للشنطة دي',
   E_QTY_MISMATCH: 'المقبول والمرفوض والإعادة لازم يساووا الكمية',
   E_REJECT_REASON_REQUIRED: 'اكتب سبب الرفض', E_REASON_REQUIRED: 'اكتب السبب',
@@ -3493,37 +3503,164 @@ function openPayroll(workers) {
   mask.onkeydown = (e) => { if (e.key === 'Escape') close(); };
 }
 
+/* ============================================================================
+   إضافة موظف — نفس حقول المرجع: الاسم، الوظيفة، الصنعة، تليفونين، تاريخ التعيين
+   ========================================================================== */
+/* الصنعة بتحدد المراحل اللي الصنايعي بيشوف شغلها. فاضية = كل المراحل،
+   وده سلوك المرجع بالظبط، عشان كده مفيش مفتاح تاني بيقول «الكل». */
+function employeeDialog(onDone) {
+  const stageOpts = (META.stages || []);
+  const today = new Date().toISOString().slice(0, 10);
+  const mask = document.createElement('div');
+  mask.className = 'mask';
+  mask.innerHTML = `<form class="modal">
+    <h3>إضافة موظف جديد</h3>
+    <div class="field">
+      <label class="label" for="emName">الاسم</label>
+      <input class="input" id="emName" name="name" autofocus>
+    </div>
+    <div class="field">
+      <label class="label" for="emJob">الوظيفة</label>
+      <input class="input" id="emJob" name="job" placeholder="خياط، قصاص، أوفر…">
+    </div>
+    ${stageOpts.length ? `<div class="field">
+      <label class="label">الصنعة (المراحل اللي بيشتغلها)</label>
+      <div class="chips" id="emStages">
+        ${stageOpts.map((s) => `<label class="chip">
+          <input type="checkbox" value="${esc(s.code)}"> ${esc(s.name_ar)}</label>`).join('')}
+      </div>
+      <div class="hint">لو مااخترتش حاجة هيشوف شغل كل المراحل</div>
+    </div>` : ''}
+    <div class="grid g2">
+      <div class="field">
+        <label class="label" for="emPhone">تليفون أساسي</label>
+        <input class="input" id="emPhone" name="phone" dir="ltr" inputmode="tel">
+        <div class="hint" id="emPhoneErr" style="display:none;color:var(--bad)">رقم غير صحيح</div>
+      </div>
+      <div class="field">
+        <label class="label" for="emPhone2">تليفون تاني</label>
+        <input class="input" id="emPhone2" name="phone2" dir="ltr" inputmode="tel">
+        <div class="hint" id="emPhone2Err" style="display:none;color:var(--bad)">رقم غير صحيح</div>
+      </div>
+    </div>
+    <div class="field">
+      <label class="label" for="emStart">تاريخ التعيين</label>
+      <input class="input" type="date" id="emStart" name="start" value="${today}">
+    </div>
+    <div class="acts">
+      <button type="submit" class="btn btn-primary">إضافة الموظف</button>
+      <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
+    </div>
+  </form>`;
+  document.body.appendChild(mask);
+
+  const form = mask.querySelector('form');
+  const close = () => mask.remove();
+  const PHONE = /^\+?[0-9]{8,15}$/;
+  const bare = (v) => String(v || '').replace(/\s/g, '');
+
+  const checkPhone = (input, err) => {
+    const v = bare(input.value);
+    const bad = v !== '' && !PHONE.test(v);
+    err.style.display = bad ? '' : 'none';
+    return !bad;
+  };
+  const p1 = mask.querySelector('#emPhone');
+  const p2 = mask.querySelector('#emPhone2');
+  const e1 = mask.querySelector('#emPhoneErr');
+  const e2 = mask.querySelector('#emPhone2Err');
+  p1.oninput = () => checkPhone(p1, e1);
+  p2.oninput = () => checkPhone(p2, e2);
+
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const name = form.elements.name.value.trim();
+    if (!name) { notify('اكتب اسم الموظف'); return; }
+    if (!checkPhone(p1, e1) || !checkPhone(p2, e2)) return;
+
+    const craft = [...mask.querySelectorAll('#emStages input:checked')].map((i) => i.value);
+    const btn = form.querySelector('[type=submit]');
+    btn.disabled = true;
+    try {
+      await rpc('rpc_create_employee', {
+        p_full_name: name,
+        p_job_title: form.elements.job.value.trim() || null,
+        p_craft_stages: craft,
+        p_phone: bare(p1.value) || null,
+        p_phone2: bare(p2.value) || null,
+        p_start_date: form.elements.start.value || null,
+      });
+      close();
+      notify('اتضاف ' + name);
+      if (onDone) onDone();
+    } catch (err) {
+      btn.disabled = false;
+      notifyErr(humanError(err));
+    }
+  };
+
+  mask.querySelector('[data-cancel]').onclick = close;
+  mask.onclick = (e) => { if (e.target === mask) close(); };
+  mask.onkeydown = (e) => { if (e.key === 'Escape') close(); };
+}
+
 async function pageWorkers() {
   loading();
   const workers = await view('workers');
+  const seePay = can('worker.financial.view');
+  const q = String(window.__workerQ || '').trim().toLowerCase();
+  const digits = q.replace(/\s/g, '');
+  const rows = q
+    ? workers.filter((w) => String(w.code || '').toLowerCase().includes(q)
+        || String(w.name || '').toLowerCase().includes(q)
+        || (digits && String(w.phone || '').includes(digits)))
+    : workers;
+
   app.innerHTML = `
     ${pageHead('الصنايعية والحسابات', '',
-      `<button class="btn btn-ghost" id="payrollBtn">${btnIcon('wallet', 'تسجيل مرتبات الشهر')}</button>
-       <button class="btn btn-primary" id="newEmp">${btnIcon('plus', 'إضافة موظف جديد')}</button>`)}
+      `${seePay ? `<button class="btn btn-ghost" id="payrollBtn">${btnIcon('wallet', 'تسجيل مرتبات الشهر')}</button>` : ''}
+       ${can('employee.create') ? `<button class="btn btn-primary" id="newEmp">${btnIcon('plus', 'إضافة موظف جديد')}</button>` : ''}`)}
+    <div class="card tight" style="margin-bottom:12px">
+      <input id="wSearch" class="input" placeholder="دوّر بالكود أو الاسم أو التليفون"
+        value="${esc(window.__workerQ || '')}">
+    </div>
     <div>
       ${tbl([
         { label: 'الكود', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
         { label: 'الاسم', render: (r) => `<a class="link" href="#worker/${r.id}">${esc(r.name)}</a>` },
         { label: 'الوظيفة', render: (r) => esc(r.job_title || '—') },
-        { label: 'التليفون', render: (r) => `<span class="mono">${esc(r.phone || '—')}</span>` },
+        { label: 'التليفون', render: (r) => `<span class="mono" dir="ltr">${esc(r.phone || '—')}</span>` },
         { label: 'الحالة', render: (r) => (r.is_active ? '<span class="chip chip-done">شغال</span>'
       : '<span class="chip">موقوف</span>') },
-        { label: 'المتبقي له', num: true,
-          render: (r) => `<b>${amount(r.remaining_due)}</b>` },
-        { label: '', render: (r) => `<button class="btn btn-sm btn-ghost" data-pay="${esc(r.id)}"
-            data-name="${esc(r.name)}" data-due="${esc(r.remaining_due)}">صرف</button>
-          <button class="btn btn-sm btn-ghost" data-emp="${esc(r.id)}"
-            data-job="${esc(r.job_title || '')}">تعديل</button>` },
-      ], workers, 'مفيش صنايعية لسه')}
+        ...(seePay ? [{ label: 'المتبقي له', num: true,
+          render: (r) => `<b>${amount(r.remaining_due)}</b>` }] : []),
+        { label: '', render: (r) => `
+          ${seePay && Number(r.remaining_due) > 0 ? `<button class="btn btn-sm btn-ghost" data-pay="${esc(r.id)}"
+            data-name="${esc(r.name)}" data-due="${esc(r.remaining_due)}">صرف</button>` : ''}
+          ${can('employee.edit') ? `<button class="btn btn-sm btn-ghost" data-emp="${esc(r.id)}"
+            data-job="${esc(r.job_title || '')}">تعديل</button>` : ''}` },
+      ], rows, q ? 'مفيش نتايج للبحث ده' : 'مفيش صنايعية لسه')}
     </div>`;
+
+  const search = $('#wSearch');
+  search.oninput = () => {
+    window.__workerQ = search.value;
+    /* إعادة الرسم بتفقد التركيز، فبنرجّعه لآخر مكان كان فيه المؤشر. */
+    const caret = search.selectionStart;
+    pageWorkers().then(() => {
+      const again = $('#wSearch');
+      if (again) { again.focus(); again.setSelectionRange(caret, caret); }
+    });
+  };
 
   app.querySelectorAll('[data-emp]').forEach((b) => {
     b.onclick = async () => {
       const w = workers.find((x) => x.id === b.dataset.emp);
       const v = await formDialog('تعديل الصنايعي', [
         { key: 'name', label: 'اسم الصنايعي', value: w.name },
-        { key: 'job', label: 'التعريش', value: w.job_title || '' },
-        { key: 'phone', label: 'التليفون', value: w.phone || '' },
+        { key: 'job', label: 'الوظيفة', value: w.job_title || '' },
+        { key: 'phone', label: 'تليفون أساسي', value: w.phone || '', dir: 'ltr' },
+        { key: 'phone2', label: 'تليفون تاني', value: w.phone2 || '', dir: 'ltr' },
       ]);
       if (!v) return;
       try {
@@ -3532,26 +3669,15 @@ async function pageWorkers() {
           p_name: v.name,
           p_job_title: v.job || null,
           p_phone: v.phone || null,
+          p_patch: { phone2: v.phone2 || null },
         });
         pageWorkers();
       } catch (e) { notifyErr(humanError(e)); }
     };
   });
 
-  $('#newEmp').onclick = async () => {
-    const v = await formDialog('إضافة موظف جديد', [
-      { key: 'name', label: 'اسم الصنايعي', value: '' },
-      { key: 'job', label: 'الوظيفة (خياط، قصاص…)', value: '' },
-      { key: 'phone', label: 'التليفون', value: '' },
-    ]);
-    if (!v || !v.name) return;
-    try {
-      await rpc('rpc_create_employee', {
-        p_name: v.name, p_kind: 'worker', p_job_title: v.job || null, p_phone: v.phone || null,
-      });
-      pageWorkers();
-    } catch (e) { notifyErr(humanError(e)); }
-  };
+  const newEmp = $('#newEmp');
+  if (newEmp) newEmp.onclick = () => employeeDialog(() => pageWorkers());
 
   const payrollBtn = $('#payrollBtn');
   if (payrollBtn) payrollBtn.onclick = () => openPayroll(workers);
@@ -5727,6 +5853,42 @@ const ROUTES = {
 
 const NAV_KEYS = new Set(NAV.flatMap((g) => g.items.map((i) => i.key)));
 
+/* The sidebar hides what you cannot open, but the hash is still typeable. Without
+   this map `#accounts` would render the cash screen for a foreman — the links
+   being hidden is not a permission check. Screens reached from another screen
+   inherit that screen's permission, so they are listed here too. */
+const ROUTE_PERM = {
+  foreman: 'production.assignment.create',
+  orders: 'production.order.view',
+  'order-new': 'production.order.create',
+  order: 'production.order.view',
+  templates: 'production.order.view',
+  warehouse: 'inventory.view',
+  supplies: 'inventory.view',
+  'supplies-admin': 'inventory.view',
+  customers: 'customer.view',
+  customer: 'customer.view',
+  workers: 'employee.view',
+  worker: 'employee.view',
+  accounts: 'account.view',
+  expenses: 'expense.view',
+  machines: 'machine.view',
+  analytics: 'reports.view',
+  reports: 'reports.view',
+  users: 'system.user.manage',
+  import: 'system.user.manage',
+  audit: 'audit.view',
+};
+
+/* A blocked screen says so and offers a way back, rather than a blank page or a
+   silent redirect that looks like a broken link. */
+function deniedPage(key) {
+  return `<h1>${esc((NAV.flatMap((g) => g.items).find((i) => i.key === key) || {}).label || 'الصفحة')}</h1>
+    <div class="card"><div class="err">مالكش صلاحية تدخل الصفحة دي.
+      لو محتاجها كلّم مدير النظام.</div>
+      <a class="btn btn-ghost" href="#home" style="margin-top:10px">رجوع للرئيسية</a></div>`;
+}
+
 function route() {
   stopScan();
   const hash = (location.hash || '#home').slice(1);
@@ -5740,6 +5902,9 @@ function route() {
 
   $('#sidebar').classList.remove('open');
   $('#scrim').classList.remove('on');
+
+  const need = ROUTE_PERM[key];
+  if (need && !can(need)) { app.innerHTML = deniedPage(key); return; }
 
   let run = ROUTES[key];
   if (key === 'order' && param) run = () => pageOrder(param, sub);

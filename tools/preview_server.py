@@ -72,11 +72,11 @@ FILTER_COLS = {"order_id", "customer_id", "bundle_id", "employee_id", "template_
                "invoice_id", "payment_id", "purchase_invoice_id"}
 
 
-def connect():
+def connect(identity=None):
     conn = psycopg.connect(DB_DSN, row_factory=dict_row, autocommit=True)
     # SET does not accept bind parameters; set_config does.
     conn.execute("select set_config('request.jwt.claims', %s, false)",
-                 (json.dumps({"sub": PREVIEW_AS, "role": "authenticated"}),))
+                 (json.dumps({"sub": identity or PREVIEW_AS, "role": "authenticated"}),))
     return conn
 
 
@@ -91,6 +91,18 @@ class Handler(SimpleHTTPRequestHandler):
         # The preview is edited live; a cached app.js silently serves stale UI.
         self.send_header("Cache-Control", "no-store, must-revalidate")
         super().end_headers()
+
+    def identity(self):
+        """Profile id from the Bearer token the UI sends, falling back to PREVIEW_AS.
+
+        Without this every request ran as the same fixed identity, so a limited
+        user looked identical to the admin and permission bugs could not surface.
+        """
+        header = self.headers.get("Authorization") or ""
+        token = header[7:].strip() if header.lower().startswith("bearer ") else ""
+        if token.startswith("local-"):
+            token = token[len("local-"):]
+        return token or PREVIEW_AS
 
     def _json(self, payload, status=200):
         body = json.dumps(payload, default=str, ensure_ascii=False).encode()
@@ -167,7 +179,7 @@ class Handler(SimpleHTTPRequestHandler):
         if not username:
             return self._json({"error": "invalid_grant", "error_description": "missing email"}, 400)
         try:
-            with connect() as conn:
+            with connect(self.identity()) as conn:
                 profile = conn.execute(
                     "select id, username, display_name from public.profiles"
                     " where username = %s and is_active", (username,)).fetchone()
@@ -210,7 +222,7 @@ class Handler(SimpleHTTPRequestHandler):
             sql += " where " + " and ".join(where)
         sql += f" limit {limit}"
         try:
-            with connect() as conn:
+            with connect(self.identity()) as conn:
                 rows = conn.execute(sql, params).fetchall()
             return self._json(rows)
         except Exception as exc:
@@ -235,7 +247,7 @@ class Handler(SimpleHTTPRequestHandler):
             sql += " where " + " and ".join(where)
         sql += " limit 500"
         try:
-            with connect() as conn:
+            with connect(self.identity()) as conn:
                 rows = conn.execute(sql, params).fetchall()
             return self._json({"rows": rows})
         except Exception as exc:  # surfaced to the UI so failures are never silent
@@ -256,7 +268,7 @@ class Handler(SimpleHTTPRequestHandler):
             sql += " where " + " and ".join(where)
         sql += " limit 1000"
         try:
-            with connect() as conn:
+            with connect(self.identity()) as conn:
                 rows = conn.execute(sql, params).fetchall()
             return self._json({"rows": rows})
         except Exception as exc:
@@ -264,7 +276,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def _meta(self):
         try:
-            with connect() as conn:
+            with connect(self.identity()) as conn:
                 perms = conn.execute(
                     "select code, group_ar, name_ar from public.permissions order by sort_order"
                 ).fetchall()
@@ -313,7 +325,7 @@ class Handler(SimpleHTTPRequestHandler):
             if len(password) < 8:
                 return self._json({"error": "E_PASSWORD_SHORT"}, 400)
             try:
-                with connect() as conn:
+                with connect(self.identity()) as conn:
                     row = conn.execute(
                         "update auth.users set encrypted_password = %s where id = %s"
                         " returning id", (password, user_id)).fetchone()
@@ -329,7 +341,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json({"error": "E_PASSWORD_SHORT"}, 400)
 
         try:
-            with connect() as conn:
+            with connect(self.identity()) as conn:
                 if conn.execute("select 1 from public.profiles where username = %s",
                                 (username,)).fetchone():
                     return self._json({"error": "E_USERNAME_TAKEN", "detail": username}, 400)
@@ -364,7 +376,7 @@ class Handler(SimpleHTTPRequestHandler):
         if not fn or not fn.startswith("rpc_"):
             return self._json({"error": "E_UNKNOWN_RPC", "fn": fn}, 400)
         try:
-            with connect() as conn:
+            with connect(self.identity()) as conn:
                 sig = conn.execute(
                     "select coalesce(p.proargnames, '{}') as names,"
                     "       coalesce(p.proargtypes::oid[], '{}') as types"
@@ -397,7 +409,11 @@ class Handler(SimpleHTTPRequestHandler):
                     parts.append(f"{k} => %({k})s::{cast}")
                 sql = f"select public.{fn}({', '.join(parts)}) as result"
                 row = conn.execute(sql, params).fetchone()
-            return self._json({"result": row["result"] if row else None})
+            # PostgREST returns the function's value as the response body itself,
+            # not wrapped in {"result": ...}. Wrapping here made every caller read
+            # undefined (r.id, r.code) and turned rpc_my_permissions into an object,
+            # so the permission list broke for any non-superuser.
+            return self._json(row["result"] if row else None)
         except psycopg.errors.RaiseException as exc:
             # fn_raise emits "CODE — detail"; split it so the UI can translate the code.
             msg = str(exc).split("\n")[0]
