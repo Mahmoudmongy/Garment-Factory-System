@@ -12,10 +12,11 @@ DB: PostgreSQL 15 via `supabase/migrations/` (0001 → 0018).
 - Static: `python3 tools/static_sql_check.py`
 - Syntax: `node --check preview/app.js`
 
-**Shape (verify, don't assume)**: 32 tables, 5 `v_*` views in migrations,
-43 `rpc_*`, 19 migrations. 0001–0019 apply clean to an empty DB (verified
-2026-11-21); 0015–0018 landed on live via the `apply-migrations.yml` workflow,
-0019 is in PR #13 and not yet live.
+**Shape (verify, don't assume)**: 39 tables, 14 `v_*` views, 53 `rpc_*`,
+22 migrations (0001 → 0022), 7 test suites / 209 assertions.
+**Unpushed**: 0020 (roles + reason), 0021 (invoicing), 0022 (bundle split) and
+`007_bundle_split.test.sql` exist only in the local worktree — origin/main has
+18 migrations. Push these before any handover or a fresh clone cannot build.
 
 **CI/CD**: DB password secret is `DATABASE_PASSWORD` (not `SUPABASE_DB_URL`,
 which holds an https URL, not a connection string). The password needs
@@ -59,11 +60,11 @@ port **12001** (`tools/preview_server.py`), hash routes without leading slash
 Confirmed gaps, verified in code (details in `2026-11-21.md`):
 1. Customers list needs `إجمالي الفواتير / المدفوع / المتبقي` — blocked on
    `v_customers`, which only aggregates `order_count`/`open_order_count`.
-2. Order › bundles table needs per-bundle **المرحلة**, a **باركود** button, a
-   **تقسيم** (split) action, and `طباعة كل الليبلات` + printer setup.
-   `b.current_stage` already exists in the data.
-3. Order › delivery needs the 7-column matrix
-   (`المطلوب/اتقص/جاهز/اتسلّم/مرتجع/متاح`) instead of the cut-only `sizeMatrix`.
+2. ~~Order › bundles table needs المرحلة / باركود / تقسيم~~ — done, and the
+   split action ships in 0022 + `007_bundle_split.test.sql`.
+3. ~~Order › delivery needs the 7-column matrix~~ — done (`deliveryMatrix`).
+4. Home/orders/reports/analytics rework per `docs/PARITY.md` is still open;
+   that doc is the live checklist, and its plan table lags reality.
 
 Everything else (home KPIs + late-stage alerts, orders list, order header,
 audit filters, warehouse, analytics, reports, workers, supplies, machines,
