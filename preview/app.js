@@ -67,6 +67,8 @@ const ERRORS = {
   E_ORDER_NOT_FINISHED: 'لسه فيه قطع ما خلصتش — اقفل الأمر بعد ما كل الشنط تخلص',
   E_FABRIC_SHORT: 'الرصيد مش كفاية — راجع أمتار العميل للون ده',
   E_STAGE_LOCKED: 'المرحلة دي بدأت خلاص — سعرها مش بيتعدّل بعد ما الشغل اتسجّل عليها',
+  E_PRICE_NEGATIVE: 'سعر القطعة مش ممكن يكون بالسالب',
+  E_NOT_A_RECEIPT: 'الحركة دي مش استلام قماش فمش بتتعدل من هنا',
   E_USERNAME_REQUIRED: 'اكتب اسم المستخدم', E_USERNAME_TAKEN: 'اسم المستخدم ده محجوز',
   E_USERNAME_INVALID: 'اسم المستخدم لازم ٣ حروف على الأقل، حروف إنجليزي صغيرة وأرقام و . _ - بس',
   E_EMPLOYEE_HAS_LOGIN: 'الصنايعي ده ليه حساب دخول بالفعل',
@@ -534,7 +536,8 @@ function formDialog(title, fields) {
         ${f.options ? `<select class="input" id="fd-${esc(f.key)}" name="${esc(f.key)}">
           ${f.options.map((o) => `<option value="${esc(o.value)}"
             ${String(o.value) === String(f.value ?? '') ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
-        </select>` : `<input class="input" id="fd-${esc(f.key)}" name="${esc(f.key)}"
+        </select>` : f.type === 'textarea' ? `<textarea class="input" id="fd-${esc(f.key)}" name="${esc(f.key)}"
+          rows="3" ${f.required ? 'required' : ''}>${esc(f.value ?? '')}</textarea>` : `<input class="input" id="fd-${esc(f.key)}" name="${esc(f.key)}"
           type="${esc(f.type || 'text')}" value="${esc(f.value ?? '')}"
           ${f.min !== undefined ? `min="${esc(String(f.min))}"` : ''}
           ${f.step !== undefined ? `step="${esc(String(f.step))}"` : ''}
@@ -1951,6 +1954,35 @@ async function pageOrder(id, tab) {
     } catch (e) { notifyErr(humanError(e)); }
   });
 
+  /* التعديل متاح طول ما الأمر مفتوح، حتى لو الكمية نزلت تحت اللي اتقص:
+     غلطة القصة بتحصل فعلاً والتصحيح لازم يكون ممكن. */
+  const editBtn = $('#editBtn');
+  if (editBtn) editBtn.onclick = async () => {
+    const v = await formDialog('تعديل الأمر — ' + o.code, [
+      { key: 'quantity', label: 'الكمية المطلوبة', value: String(o.quantity), type: 'number',
+        hint: `اتقص ${num(o.cut_quantity)} من ${num(o.quantity)} — تقدر تصحح الكمية حتى لو أقل` },
+      { key: 'piece_price', label: 'سعر التصنيع للقطعة', value: String(o.piece_price), type: 'number' },
+      { key: 'model', label: 'الموديل', value: o.model_name || '' },
+      { key: 'order_date', label: 'تاريخ الأمر', value: (o.order_date || '').slice(0, 10), type: 'date' },
+      { key: 'due_date', label: 'ميعاد التسليم', value: (o.due_date || '').slice(0, 10), type: 'date' },
+      { key: 'notes', label: 'ملاحظات', value: o.notes || '', type: 'textarea' },
+    ]);
+    if (!v) return;
+    try {
+      await rpc('rpc_update_order', {
+        p_id: o.id,
+        p_quantity: v.quantity === '' ? null : Number(v.quantity),
+        p_piece_price: v.piece_price === '' ? null : Number(v.piece_price),
+        p_model: v.model || null,
+        p_order_date: v.order_date || null,
+        p_due_date: v.due_date || null,
+        p_notes: v.notes || null,
+      });
+      notify('الأمر اتعدل');
+      pageOrder(id);
+    } catch (e) { notifyErr(humanError(e)); }
+  };
+
   const cutBtn = $('#cutBtn');
   if (cutBtn) cutBtn.onclick = () => renderCutForm(o, remaining);
 
@@ -2526,12 +2558,38 @@ async function pageWarehouse() {
       { label: 'اللون', key: 'colour' },
       { label: 'الكمية', num: true, render: (r) => `${num(Math.abs(r.quantity))}م` },
       { label: 'ملاحظات', render: (r) => esc(r.notes || '—') },
+      { label: '', render: (r) => (r.movement === 'receive' && can('production.fabric.receive')
+        ? `<button class="btn btn-sm btn-ghost" data-fabric="${esc(r.id)}">تعديل</button>` : '') },
     ], shownMoves.slice(0, 40), 'مفيش حركات')}`;
 
   $('#whCustFilter').onchange = (e) => {
     window.__whCust = e.target.value;
     pageWarehouse();
   };
+
+  app.querySelectorAll('[data-fabric]').forEach((b) => {
+    b.onclick = async () => {
+      const m = moves.find((x) => x.id === b.dataset.fabric);
+      const v = await formDialog('تعديل استلام القماش', [
+        { key: 'colour', label: 'اللون', value: m.colour || '' },
+        { key: 'quantity', label: 'الكمية (متر)', value: String(Math.abs(m.quantity)), type: 'number' },
+        { key: 'txn_date', label: 'التاريخ', value: (m.txn_date || '').slice(0, 10), type: 'date' },
+        { key: 'notes', label: 'ملاحظات', value: m.notes || '', type: 'textarea' },
+      ]);
+      if (!v) return;
+      try {
+        await rpc('rpc_update_fabric_receipt', {
+          p_id: m.id,
+          p_quantity: v.quantity === '' ? null : Number(v.quantity),
+          p_colour: v.colour || null,
+          p_date: v.txn_date || null,
+          p_notes: v.notes || null,
+        });
+        notify('الاستلام اتعدل');
+        pageWarehouse();
+      } catch (e) { notifyErr(humanError(e)); }
+    };
+  });
 
   $('#whReceive').onclick = () => fabricDialog('receive', customers, fabric, () => {
     window.__whCust = '';
@@ -4361,18 +4419,166 @@ async function pageUsers() {
         { label: 'الحالة', render: (r) => r.is_active
             ? '<span style="color:var(--good)">شغّال</span>'
             : '<span style="color:var(--bad)">موقوف</span>' },
-        { label: '', render: (r) => `<button class="btn btn-sm btn-ghost" data-perms="${esc(r.id)}">الصلاحيات</button>
-          <button class="btn btn-sm btn-ghost" data-edit="${esc(r.id)}">تعديل</button>` },
+        { label: '', render: (r) =>
+          `<button class="btn btn-sm btn-ghost" data-manage="${esc(r.id)}">إدارة</button>` },
       ], users, 'مفيش مستخدمين')}
     </div>`;
 
-  app.querySelectorAll('[data-edit]').forEach((b) => {
-    b.onclick = () => editUser(users.find((u) => u.id === b.dataset.edit), roles);
-  });
-  app.querySelectorAll('[data-perms]').forEach((b) => {
-    b.onclick = () => editPermissions(users.find((u) => u.id === b.dataset.perms), roles);
+  app.querySelectorAll('[data-manage]').forEach((b) => {
+    b.onclick = () => manageUser(users.find((u) => u.id === b.dataset.manage), roles);
   });
   $('#newUser').onclick = () => newUser(roles);
+}
+
+/* بانل واحد لكل حاجة: الاسم والأدوار وكلمة السر والحالة والصلاحيات،
+   زي شاشة المرجع بالظبط — بدل ما المستخدم يتنقل بين ثلاث حوارات. */
+async function manageUser(u, roles) {
+  if (!u) return;
+  const isSelf = u.id === PROFILE?.id;
+
+  const fromRole = new Set();
+  (u.roles || []).forEach((k) => {
+    const r = roles.find((x) => x.key === k);
+    (r?.perms || []).forEach((p) => fromRole.add(p));
+  });
+  const overrides = u.overrides || {};
+  const groups = {};
+  (META.permissions || []).forEach((p) => {
+    (groups[p.group_ar] = groups[p.group_ar] || []).push(p);
+  });
+
+  const mask = document.createElement('div');
+  mask.className = 'mask';
+  mask.innerHTML = `<form class="modal" style="max-width:760px">
+    <h3>إدارة ${esc(u.display_name || u.username)}</h3>
+
+    <div class="field">
+      <label class="label" for="muDisplay">الاسم الظاهر</label>
+      <input class="input" id="muDisplay" value="${esc(u.display_name || '')}">
+    </div>
+
+    <div class="field">
+      <label class="label">الأدوار</label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        ${roles.map((r) => `<button type="button" class="btn btn-sm
+          ${(u.roles || []).includes(r.key) ? 'btn-primary' : 'btn-ghost'}"
+          data-role="${esc(r.key)}">${(u.roles || []).includes(r.key) ? '✓ ' : '+ '}${esc(r.name_ar)}</button>`).join('')}
+      </div>
+      <div class="hint">الدور بيحدد الصلاحيات الافتراضية، والاستثناءات تحت بتزيد أو تمنع.</div>
+    </div>
+
+    <div class="field">
+      <label class="label" for="muPass">كلمة سر جديدة</label>
+      <input class="input" id="muPass" type="password" autocomplete="new-password"
+        placeholder="سيبها فاضية لو مش عايز تغيّرها">
+    </div>
+
+    <h2 style="font-size:13px;margin:16px 0 6px">صلاحيات خاصة (فوق الدور)</h2>
+    <div class="hint" style="margin-bottom:8px">
+      العلامة الفاتحة = جاية من الدور. اضغط علشان تدي صلاحية زيادة أو تمنع صلاحية جاية من الدور.
+    </div>
+    <div style="max-height:42vh;overflow:auto;padding-inline-end:4px">
+      ${Object.entries(groups).map(([g, perms]) => `
+        <div style="margin-bottom:12px">
+          <div class="hint" style="margin:0 0 4px">${esc(g)}</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            ${perms.map((p) => {
+              const inherited = fromRole.has(p.code);
+              const on = p.code in overrides ? overrides[p.code] : inherited;
+              const extra = on && !inherited;
+              return `<button type="button" class="btn btn-sm ${extra ? 'btn-primary' : 'btn-ghost'}"
+                data-perm="${esc(p.code)}" data-on="${on ? '1' : '0'}"
+                data-inherited="${inherited ? '1' : '0'}"
+                title="${inherited ? 'جاية من الدور' : ''}"
+                style="${on ? '' : 'opacity:.55'}">${on ? '✓ ' : ''}${esc(p.name_ar)}${inherited ? ' ·' : ''}</button>`;
+            }).join('')}
+          </div>
+        </div>`).join('')}
+    </div>
+
+    <div class="acts">
+      <button type="submit" class="btn btn-primary">حفظ</button>
+      <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
+      <button type="button" class="btn btn-danger" data-toggle-active style="margin-inline-start:auto">
+        ${u.is_active ? 'إيقاف المستخدم' : 'تنشيط المستخدم'}</button>
+    </div>
+  </form>`;
+  document.body.appendChild(mask);
+  mask.tabIndex = -1;
+  mask.focus();
+
+  const form = mask.querySelector('form');
+  const picked = new Set(u.roles || []);
+
+  form.querySelectorAll('[data-role]').forEach((b) => {
+    b.onclick = () => {
+      const k = b.dataset.role;
+      if (picked.has(k)) { picked.delete(k); b.classList.remove('btn-primary'); b.classList.add('btn-ghost'); b.textContent = '+ ' + b.textContent.slice(2); }
+      else { picked.add(k); b.classList.add('btn-primary'); b.classList.remove('btn-ghost'); b.textContent = '✓ ' + b.textContent.slice(2); }
+    };
+  });
+
+  /* الصلاحيات بتتحسب مقابل الدور المختار حاليًا، مش الدور المحفوظ،
+     عشان لو غيّرت الدور البانل يتصرف على الأساس الجديد. */
+  const rolePerms = () => {
+    const s = new Set();
+    picked.forEach((k) => (roles.find((x) => x.key === k)?.perms || []).forEach((p) => s.add(p)));
+    return s;
+  };
+  form.querySelectorAll('[data-perm]').forEach((b) => {
+    b.onclick = () => {
+      const nowOn = b.dataset.on !== '1';
+      b.dataset.on = nowOn ? '1' : '0';
+      const inherited = rolePerms().has(b.dataset.perm);
+      b.dataset.inherited = inherited ? '1' : '0';
+      b.style.opacity = nowOn ? '' : '.55';
+      b.classList.toggle('btn-primary', nowOn && !inherited);
+      b.classList.toggle('btn-ghost', !(nowOn && !inherited));
+      const label = b.textContent.replace(/^[✓+]\s*/, '').replace(/\s*·$/, '');
+      b.textContent = (nowOn ? '✓ ' : '') + label + (inherited ? ' ·' : '');
+    };
+  });
+
+  form.querySelector('[data-toggle-active]').onclick = async () => {
+    try {
+      await rpc('rpc_update_profile', { p_id: u.id, p_is_active: !u.is_active });
+      notify(u.is_active ? 'المستخدم اتوقف' : 'المستخدم اتنشط');
+      mask.remove();
+      pageUsers();
+    } catch (e) { notifyErr(humanError(e)); }
+  };
+
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const display = form.querySelector('#muDisplay').value.trim();
+    const pass = form.querySelector('#muPass').value;
+    if (!picked.size) { notifyErr(ERRORS.E_ROLE_REQUIRED); return; }
+
+    const diff = {};
+    form.querySelectorAll('[data-perm]').forEach((b) => {
+      const code = b.dataset.perm;
+      const inherited = rolePerms().has(code);
+      const on = b.dataset.on === '1';
+      if (on !== inherited) diff[code] = on;
+    });
+
+    try {
+      await rpc('rpc_update_profile', { p_id: u.id, p_display: display || null });
+      await rpc('rpc_set_user_roles', { p_id: u.id, p_roles: [...picked] });
+      await rpc('rpc_set_user_permissions', { p_id: u.id, p_overrides: diff });
+      if (pass) {
+        if (pass.length < 8) { notify('كلمة السر لازم ٨ حروف على الأقل'); return; }
+        await OB.adminSetPassword({ id: u.id, password: pass });
+      }
+      mask.remove();
+      notify('اتحفظ');
+      pageUsers();
+    } catch (err) { notifyErr(humanError(err)); }
+  };
+
+  form.querySelector('[data-cancel]').onclick = () => mask.remove();
+  mask.onclick = (e) => { if (e.target === mask) mask.remove(); };
+  mask.onkeydown = (e) => { if (e.key === 'Escape') mask.remove(); };
 }
 
 // Roles are the template: ticking one fills the permission grid with what that job
@@ -4399,34 +4605,6 @@ async function newUser(roles) {
       username: v.username, password: v.password,
       display_name: v.display || v.username, roles: picked,
     });
-    pageUsers();
-  } catch (e) { notifyErr(humanError(e)); }
-}
-
-async function editUser(u, roles) {
-  if (!u) return;
-  const v = await formDialog('تعديل المستخدم — ' + u.username, [
-    { key: 'display', label: 'الاسم الظاهر', value: u.display_name || '' },
-  ]);
-  if (!v) return;
-  const picked = await pickRoles(roles, u.roles || []);
-  if (!picked) return;
-
-  try {
-    await rpc('rpc_update_profile', { p_id: u.id, p_display: v.display || null });
-    await rpc('rpc_set_user_roles', { p_id: u.id, p_roles: picked });
-
-    const state = await formDialog('حالة الحساب', [
-      { key: 'active', label: 'الحساب', value: u.is_active === false ? '0' : '1',
-        options: [
-          { value: '1', label: 'شغّال — يقدر يدخل النظام' },
-          { value: '0', label: 'موقوف — ممنوع من الدخول' },
-        ],
-        hint: 'الإيقاف بيمنع الدخول فورًا، لكنه مش بيمسح بيانات المستخدم ولا حركاته' },
-    ]);
-    if (state) {
-      await rpc('rpc_update_profile', { p_id: u.id, p_is_active: state.active === '1' });
-    }
     pageUsers();
   } catch (e) { notifyErr(humanError(e)); }
 }
@@ -4469,73 +4647,6 @@ function pickRoles(roles, current) {
 
 // The permission matrix. A box starts ticked when the role grants it; unticking it
 // writes an explicit deny, so the row differs from the template in either direction.
-async function editPermissions(u, roles) {
-  if (!u) return;
-  if (u.id === PROFILE?.id) { notifyErr(ERRORS.E_CANNOT_EDIT_OWN_PERMS); return; }
-
-  const fromRole = new Set();
-  (u.roles || []).forEach((k) => {
-    const r = roles.find((x) => x.key === k);
-    (r?.perms || []).forEach((p) => fromRole.add(p));
-  });
-  const overrides = u.overrides || {};
-  const groups = {};
-  (META.permissions || []).forEach((p) => {
-    (groups[p.group_ar] = groups[p.group_ar] || []).push(p);
-  });
-
-  const mask = document.createElement('div');
-  mask.className = 'mask';
-  mask.innerHTML = `<form class="modal" style="max-width:720px">
-    <h3>صلاحيات ${esc(u.username)}</h3>
-    <p class="hint" style="margin-top:0">
-      العلامة الفاتحة = جاية من الدور. لو شيلتها، بتبقى منع صريح لهذا المستخدم بس.
-    </p>
-    <div style="max-height:55vh;overflow:auto;padding-inline-end:4px">
-      ${Object.entries(groups).map(([g, perms]) => `
-        <h2 style="font-size:13px;margin:14px 0 6px">${esc(g)}</h2>
-        ${perms.map((p) => {
-          const inherited = fromRole.has(p.code);
-          const on = p.code in overrides ? overrides[p.code] : inherited;
-          return `<label style="display:flex;gap:8px;align-items:center;padding:5px 0;
-              border-bottom:1px solid var(--paper-line)">
-            <input type="checkbox" data-perm="${esc(p.code)}" ${on ? 'checked' : ''}>
-            <span>${esc(p.name_ar)}</span>
-            ${inherited ? '<span class="chip" style="margin-inline-start:auto">من الدور</span>' : ''}
-            <code class="mono hint">${esc(p.code)}</code>
-          </label>`;
-        }).join('')}`).join('')}
-    </div>
-    <div class="acts">
-      <button type="submit" class="btn btn-primary">حفظ الاستثناءات</button>
-      <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
-    </div>
-  </form>`;
-  document.body.appendChild(mask);
-  mask.tabIndex = -1;
-  mask.focus();
-
-  const form = mask.querySelector('form');
-  form.onsubmit = async (e) => {
-    e.preventDefault();
-    // Only what differs from the role is stored; everything else falls back to it.
-    const diff = {};
-    form.querySelectorAll('[data-perm]').forEach((i) => {
-      const code = i.dataset.perm;
-      const inherited = fromRole.has(code);
-      if (i.checked !== inherited) diff[code] = i.checked;
-    });
-    try {
-      await rpc('rpc_set_user_permissions', { p_id: u.id, p_overrides: diff });
-      mask.remove();
-      pageUsers();
-    } catch (err) { notifyErr(humanError(err)); }
-  };
-  mask.querySelector('[data-cancel]').onclick = () => mask.remove();
-  mask.onclick = (e) => { if (e.target === mask) mask.remove(); };
-  mask.onkeydown = (e) => { if (e.key === 'Escape') mask.remove(); };
-}
-
 /* ============================================================================
    استيراد البيانات
    ========================================================================== */

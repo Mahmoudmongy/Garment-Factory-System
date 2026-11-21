@@ -14,7 +14,7 @@ import json
 import os
 import re
 import sys
-from http.server import HTTPServer, SimpleHTTPRequestHandler
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -57,8 +57,8 @@ TABLES = {
     "customer_returns", "customer_fabric_movements", "cut_lines", "stage_templates",
     "stage_template_stages", "items", "warehouses", "inventory_transactions",
     "machines", "machine_maintenance", "audit_log", "expenses",
-    "financial_transactions", "employees", "employee_pay_terms", "profiles",
-    "roles", "permissions", "role_permissions", "user_roles",
+    "financial_transactions", "financial_accounts", "employees", "employee_pay_terms",
+    "profiles", "roles", "permissions", "role_permissions", "user_roles",
 }
 
 # Columns that may be used to filter a table read.
@@ -97,6 +97,10 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urlparse(self.path)
+        if parsed.path == "/config.js" and os.environ.get("PREVIEW_LOCAL_CONFIG") == "1":
+            return self._local_config()
+        if parsed.path.startswith("/rest/v1/"):
+            return self._rest_get(parsed)
         if parsed.path == "/api/view":
             return self._view(parse_qs(parsed.query))
         if parsed.path == "/api/table":
@@ -116,9 +120,100 @@ class Handler(SimpleHTTPRequestHandler):
 
         if parsed.path == "/api/rpc":
             return self._rpc(payload)
-        if parsed.path == "/api/admin-create-user":
+        if parsed.path.startswith("/rest/v1/rpc/"):
+            return self._rest_rpc(parsed.path.rsplit("/", 1)[-1], payload)
+        if parsed.path.startswith("/auth/v1/token") and os.environ.get("PREVIEW_LOCAL_CONFIG") == "1":
+            return self._local_token(parse_qs(parsed.query), payload)
+        if parsed.path in ("/api/admin-create-user", "/functions/v1/admin-create-user"):
             return self._admin_create_user(payload)
         return self._json({"error": "E_NOT_FOUND"}, 404)
+
+    # ------------------------------------------------------------ PostgREST bridge
+    # The shipped frontend calls PostgREST (db.js), not /api/*. This is the smallest
+    # honest subset of that protocol — `?col=eq.value` and `limit` — so the real UI
+    # can be driven against local Postgres. Not a PostgREST reimplementation.
+    READABLE = set(TABLES) | set(VIEWS.values())
+
+    def _local_config(self):
+        """Points the shipped UI at this server instead of Supabase.
+
+        Only when PREVIEW_LOCAL_CONFIG=1. The token endpoints below stand in for
+        GoTrue, which does not exist locally; production always uses real auth.
+        """
+        body = (
+            'window.OB_SUPABASE_URL = "";\n'
+            'window.OB_SUPABASE_KEY = "local";\n'
+            'window.OB_LOCAL = true;\n'
+        ).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/javascript; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _local_token(self, qs, payload):
+        """Stand-in for GoTrue so the real UI can log in against local Postgres.
+
+        Passwords are not verified here: local Postgres has no GoTrue to check
+        them, and the point is to exercise screens, not to be an auth server.
+        Anything that looks like a login succeeds as PREVIEW_AS.
+        """
+        username = str(payload.get("email") or "").split("@")[0]
+        if not username:
+            return self._json({"error": "invalid_grant", "error_description": "missing email"}, 400)
+        try:
+            with connect() as conn:
+                profile = conn.execute(
+                    "select id, username, display_name from public.profiles"
+                    " where username = %s and is_active", (username,)).fetchone()
+        except Exception as exc:
+            return self._json({"error": "E_DB", "detail": str(exc)}, 500)
+        if not profile:
+            return self._json({"error": "invalid_grant",
+                               "error_description": "Invalid login credentials"}, 400)
+        return self._json({
+            "access_token": "local-" + str(profile["id"]),
+            "refresh_token": "local-" + str(profile["id"]),
+            "expires_in": 3600,
+            "user": {"id": str(profile["id"]), "email": username + "@factory.internal"},
+        })
+
+    def _rest_get(self, parsed):
+        name = parsed.path[len("/rest/v1/"):].strip("/")
+        if name not in self.READABLE:
+            return self._json({"error": "E_UNKNOWN_TABLE", "name": name}, 400)
+
+        where, params, limit = [], [], 500
+        for key, values in parse_qs(parsed.query).items():
+            if key == "limit":
+                limit = min(int(values[0]), 5000)
+                continue
+            if key == "select" or key == "order":
+                continue
+            value = values[0]
+            if value.startswith("eq."):
+                where.append(f"{key} = %s")
+                params.append(value[3:])
+            elif value == "true" or value == "false":
+                where.append(f"{key} = %s")
+                params.append(value == "true")
+            else:
+                return self._json({"error": "E_UNSUPPORTED_FILTER", "filter": value}, 400)
+
+        sql = f"select * from public.{name}"
+        if where:
+            sql += " where " + " and ".join(where)
+        sql += f" limit {limit}"
+        try:
+            with connect() as conn:
+                rows = conn.execute(sql, params).fetchall()
+            return self._json(rows)
+        except Exception as exc:
+            return self._json({"error": "E_DB", "detail": str(exc)}, 500)
+
+    def _rest_rpc(self, fn, payload):
+        # db.js posts the arguments as the whole body, not wrapped in {fn,args}.
+        return self._rpc({"fn": fn, "args": payload})
 
     def _view(self, qs):
         name = (qs.get("name") or [""])[0]
@@ -206,6 +301,23 @@ class Handler(SimpleHTTPRequestHandler):
         roles = payload.get("roles") or []
         employee = payload.get("employee_id")
 
+        if payload.get("action") == "set-password":
+            user_id = payload.get("user_id") or payload.get("id")
+            if not user_id:
+                return self._json({"error": "E_NOT_FOUND", "detail": "user_id"}, 400)
+            if len(password) < 8:
+                return self._json({"error": "E_PASSWORD_SHORT"}, 400)
+            try:
+                with connect() as conn:
+                    row = conn.execute(
+                        "update auth.users set encrypted_password = %s where id = %s"
+                        " returning id", (password, user_id)).fetchone()
+            except Exception as exc:
+                return self._json({"error": "E_DB", "detail": str(exc)}, 500)
+            if not row:
+                return self._json({"error": "E_NOT_FOUND", "detail": "user"}, 404)
+            return self._json({"ok": True, "id": str(row["id"])})
+
         if not re.fullmatch(r"[a-z0-9._-]{3,30}", username):
             return self._json({"error": "E_USERNAME_INVALID", "detail": username}, 400)
         if len(password) < 8:
@@ -269,12 +381,15 @@ class Handler(SimpleHTTPRequestHandler):
                 parts, params = [], {}
                 for k, v in args.items():
                     cast = types.get(k, "text")
-                    if isinstance(v, (dict, list)):
-                        parts.append(f"{k} => %({k})s::{cast}")
+                    if isinstance(v, list) and cast.endswith("[]"):
+                        # Postgres array literals are not JSON: a list has to go
+                        # through psycopg's array adapter, not json.dumps.
+                        params[k] = [x if not isinstance(x, (dict, list)) else json.dumps(x, ensure_ascii=False) for x in v]
+                    elif isinstance(v, (dict, list)):
                         params[k] = json.dumps(v, ensure_ascii=False)
                     else:
-                        parts.append(f"{k} => %({k})s::{cast}")
                         params[k] = v
+                    parts.append(f"{k} => %({k})s::{cast}")
                 sql = f"select public.{fn}({', '.join(parts)}) as result"
                 row = conn.execute(sql, params).fetchone()
             return self._json({"result": row["result"] if row else None})
@@ -289,7 +404,7 @@ class Handler(SimpleHTTPRequestHandler):
 
 def main():
     port = int(os.environ.get("PREVIEW_PORT", "12001"))
-    server = HTTPServer(("0.0.0.0", port), Handler)
+    server = ThreadingHTTPServer(("0.0.0.0", port), Handler)
     print(f"preview server on http://0.0.0.0:{port}  (db: {DB_DSN})")
     server.serve_forever()
 

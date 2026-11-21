@@ -29,7 +29,19 @@ Deno.serve(async (req) => {
   const { data: perms, error: pe } = await asCaller.rpc("rpc_my_permissions");
   if (pe || !Array.isArray(perms) || !perms.includes("system.user.manage")) return json({ error: "E_PERM" }, 403);
 
-  const { username, password, display_name, employee_id, roles } = await req.json();
+  const { username, password, display_name, employee_id, roles, action, user_id } = await req.json();
+
+  /* تغيير كلمة سر مستخدم موجود. نفس صلاحية الإدارة، ونفس الدالة، عشان مايبقاش
+     فيه دالة تانية محتاجة نشر ونقطة فشل زيادة. */
+  if (action === "set-password") {
+    if (typeof user_id !== "string" || !user_id) return json({ error: "E_USER_REQUIRED" }, 400);
+    if (typeof password !== "string" || password.length < 8) return json({ error: "E_PASSWORD_SHORT" }, 400);
+    const admin = createClient(url, service, { auth: { persistSession: false } });
+    const { error: ue } = await admin.auth.admin.updateUserById(user_id, { password });
+    if (ue) return json({ error: "E_PASSWORD_UPDATE_FAILED" }, 400);
+    return json({ id: user_id, updated: true });
+  }
+
   if (typeof username !== "string" || !/^[a-z0-9._-]{3,30}$/.test(username)) {
     return json({ error: "E_USERNAME_INVALID" }, 400);
   }

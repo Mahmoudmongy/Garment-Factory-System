@@ -13,7 +13,7 @@
   const SUPABASE_URL = window.OB_SUPABASE_URL || '';
   const SUPABASE_KEY = window.OB_SUPABASE_KEY || '';
 
-  if (!SUPABASE_URL || !SUPABASE_KEY) {
+  if (!window.OB_LOCAL && (!SUPABASE_URL || !SUPABASE_KEY)) {
     document.body.innerHTML =
       '<div style="padding:24px;font-family:Tahoma">إعدادات الاتصال ناقصة (OB_SUPABASE_URL / OB_SUPABASE_KEY).</div>';
     throw new Error('E_NO_CONFIG');
@@ -173,6 +173,10 @@
     return body;
   };
 
+  /* نفس المسار، إجراء مختلف: تغيير كلمة سر مستخدم موجود من شاشة الإدارة. */
+  const adminSetPassword = (payload) =>
+    adminCreateUser({ ...payload, action: 'set-password', user_id: payload.id });
+
   /* ---------------------------------------------------------------- الهوية */
   const emailFor = (username) => String(username || '').trim().toLowerCase() + '@factory.internal';
 
@@ -260,7 +264,7 @@
   };
 
   window.OB = {
-    view, table, rpc, meta, adminCreateUser,
+    view, table, rpc, meta, adminCreateUser, adminSetPassword,
     signIn, signOut, currentUser, refreshIfNeeded,
   };
 })();
