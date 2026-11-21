@@ -49,6 +49,8 @@ VIEWS = {
     "cash": "financial_transactions",
     "stock": "v_stock_balances",
     "users": "v_users",
+    "customer_accounts": "v_customer_accounts",
+    "invoice_status": "v_invoice_status",
 }
 
 # Plain tables the UI may read (whitelisted, never free-form SQL).
@@ -59,12 +61,15 @@ TABLES = {
     "machines", "machine_maintenance", "audit_log", "expenses",
     "financial_transactions", "financial_accounts", "employees", "employee_pay_terms",
     "profiles", "roles", "permissions", "role_permissions", "user_roles",
+    "invoices", "invoice_lines", "payments", "payment_allocations",
+    "credit_notes", "purchase_invoices", "purchase_invoice_lines",
 }
 
 # Columns that may be used to filter a table read.
 FILTER_COLS = {"order_id", "customer_id", "bundle_id", "employee_id", "template_id",
                "delivery_id", "machine_id", "item_id", "warehouse_id", "code",
-               "bundle_id", "assignment_id"}
+               "bundle_id", "assignment_id", "production_order_id",
+               "invoice_id", "payment_id", "purchase_invoice_id"}
 
 
 def connect():

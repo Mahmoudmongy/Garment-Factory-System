@@ -13,8 +13,9 @@ DB: PostgreSQL 15 via `supabase/migrations/` (0001 → 0018).
 - Syntax: `node --check preview/app.js`
 
 **Shape (verify, don't assume)**: 32 tables, 5 `v_*` views in migrations,
-41 `rpc_*`, 18 migrations. All 18 are applied on the live DB as of 2026-11-21;
-0015–0018 landed via the `apply-migrations.yml` workflow.
+43 `rpc_*`, 19 migrations. 0001–0019 apply clean to an empty DB (verified
+2026-11-21); 0015–0018 landed on live via the `apply-migrations.yml` workflow,
+0019 is in PR #13 and not yet live.
 
 **CI/CD**: DB password secret is `DATABASE_PASSWORD` (not `SUPABASE_DB_URL`,
 which holds an https URL, not a connection string). The password needs
@@ -49,6 +50,27 @@ does not resolve from it, so migrations must be applied from CI.
 edge function (`supabase/functions/`), since only the service key can create one.
 So the users screen is NOT read-only anymore — earlier notes saying so are stale.
 
+## Screen parity vs the reference app (audited 2026-11-21)
+Reference `web-production-e1789.up.railway.app` is the SAME codebase, one version
+ahead, so a "gap" is usually a feature it added later. Local replica runs on
+port **12001** (`tools/preview_server.py`), hash routes without leading slash
+(`#orders`, `#order/<uuid>`, `#customer/<uuid>` — details need UUIDs, not codes).
+
+Confirmed gaps, verified in code (details in `2026-11-21.md`):
+1. Customers list needs `إجمالي الفواتير / المدفوع / المتبقي` — blocked on
+   `v_customers`, which only aggregates `order_count`/`open_order_count`.
+2. Order › bundles table needs per-bundle **المرحلة**, a **باركود** button, a
+   **تقسيم** (split) action, and `طباعة كل الليبلات` + printer setup.
+   `b.current_stage` already exists in the data.
+3. Order › delivery needs the 7-column matrix
+   (`المطلوب/اتقص/جاهز/اتسلّم/مرتجع/متاح`) instead of the cut-only `sizeMatrix`.
+
+Everything else (home KPIs + late-stage alerts, orders list, order header,
+audit filters, warehouse, analytics, reports, workers, supplies, machines,
+users, expenses, accounts, help, import) is structurally equivalent. Offline
+WRITE queueing exists in neither system despite the reference help text
+promising it — matching the reference means leaving it out.
+
 See `2026-11-20.md` for detail and the traps that cost time.
 
 ## Hard-won facts
@@ -78,3 +100,12 @@ See `2026-11-20.md` for detail and the traps that cost time.
   save must resend the whole list including `is_final`/`is_operations`.
 - Test the UI with no credentials by stubbing `window.OB` and running the real
   `app.js` under jsdom (`npm i jsdom --no-save` outside the repo).
+- `Workers Builds: garment-factory-system` fails on EVERY PR with "Preview
+  creation failed: Authentication error". Cloudflare credential issue, not code:
+  it fails identically on unrelated branches while `deploy` passes.
+- `tools/preview_server.py` needs three fixes to drive the users screen:
+  array args must go through psycopg's adapter not `json.dumps` (else
+  `malformed array literal`), the route is `/functions/v1/admin-create-user`
+  not `/api/...`, and `set-password` is an action on that same function.
+- Branch from `origin/main`, never from whatever branch is checked out — doing
+  so dragged an unrelated commit into the PR and needed a rebase --onto.

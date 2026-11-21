@@ -24,6 +24,13 @@ const dateAr = (d) => {
   return `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')}/${x.getFullYear()}`;
 };
 
+/* قيمة input[type=date] لازم تكون YYYY-MM-DD بالتوقيت المحلي، مش UTC. */
+const todayIso = () => {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+};
+
 /* وقت واسم جدول بالعربي — سجل التعديلات بيعرضهم للمستخدم مش للمطوّر. */
 const tsAr = (d) => {
   if (!d) return '—';
@@ -76,7 +83,12 @@ const ERRORS = {
   E_ROLE_REQUIRED: 'لازم دور واحد على الأقل',
   E_CANNOT_DISABLE_SELF: 'مش ممكن توقف حسابك انت',
   E_CANNOT_EDIT_OWN_PERMS: 'مش ممكن تعدّل صلاحياتك انت — ده بيسمح بالترقية الذاتية',
+  E_CANNOT_EDIT_OWN_ROLES: 'مش ممكن تعدّل أدوارك انت — ده بيسمح بالترقية الذاتية',
   E_BUNDLE_NOT_FOUND: 'الشنطة مش موجودة', E_BUNDLE_CANCELLED: 'الشنطة ملغية',
+  E_BUNDLE_IN_FLIGHT: 'الشنطة مع صنايعي دلوقتي — استلمها الأول قبل التقسيم',
+  E_BUNDLE_DELIVERED: 'الشنطة اتسلّمت للعميل، مش ممكن تتقسم',
+  E_SPLIT_QUANTITY: 'عدد القطع في الشنطة الجديدة لازم يكون أقل من الإجمالي وأكبر من صفر',
+  E_SPLIT_CODES: 'أكواد التشغيل مش متطابقة مع الكمية المطلوب تقسيمها',
   E_STAGE_UNKNOWN: 'المرحلة مش موجودة في الأمر', E_STAGE_NOT_READY: 'المراحل السابقة لسه ما خلصتش',
   E_ASSIGNMENT_OPEN_NOT_FOUND: 'مفيش تسليم مفتوح للشنطة دي',
   E_QTY_MISMATCH: 'المقبول والمرفوض والإعادة لازم يساووا الكمية',
@@ -368,6 +380,9 @@ const txnCategoryAr = (c) => (c ? (TXN_CATEGORIES[c] || c) : '—');
 /* بنود مصروفات المصنع زي المرجع — بتتستخدم كاقتراحات في الفلتر والفورم. */
 const EXPENSE_CATS = ['كهربا', 'مياه', 'إيجار', 'صيانة', 'نقل وشحن',
   'مرتبات إدارية', 'بوفيه ونظافة', 'أخرى'];
+/* البنود اللي بتتحسب شحن في تاب التكلفة. الفورم بيكتب «نقل وشحن» و«شحن»
+   الاتنين، فلازم الاتنين يتطابقوا بدل ما الشحن يفضل صفر. */
+const SHIPPING_CATS = ['شحن', 'نقل وشحن'];
 const categoryOptions = (selected) => Object.entries(TXN_CATEGORIES).map(([k, v]) =>
   `<option value="${k}"${k === selected ? ' selected' : ''}>${v}</option>`).join('');
 /* ---------------------------------------------------------------- أيقونات */
@@ -1615,9 +1630,9 @@ function bundlesTable(bundles, order) {
 
   const { hasColour, groups } = groupBundles(sortBundles(live));
   const head = `<thead><tr>
-      <th>الكود</th><th>${hasColour ? 'المقاس' : 'المقاس'}</th>
+      <th>الكود التشغيلي</th><th>الكود</th><th>المقاس</th>
       ${hasColour ? '<th>اللون</th>' : ''}
-      <th class="num">العدد</th><th>أكواد التشغيل</th><th>الحالة</th><th></th>
+      <th class="num">الكمية</th><th>المرحلة</th><th>الحالة</th><th></th>
     </tr></thead>`;
 
   const body = groups.map((g) => {
@@ -1626,16 +1641,21 @@ function bundlesTable(bundles, order) {
       ? `${esc(g.colour_label)} — مقاس ${esc(g.size)}`
       : `مقاس ${esc(g.size)}`;
     const rows = g.bundles.map((b) => `<tr>
+        <td><span class="mono hint">${esc(b.first_code || '—')}</span></td>
         <td><span class="mono">${esc(b.code)}</span></td>
         <td>${esc(b.size)}</td>
         ${hasColour ? `<td>${esc(colourAr(b.colour_label))}</td>` : ''}
         <td class="num">${num(b.quantity)}</td>
-        <td><span class="mono hint">${esc(b.first_code || '—')} → ${esc(b.last_code || '—')}</span></td>
+        <td>${esc(b.current_stage_name || (b.current_stage ? stageName(b.current_stage) : '—'))}</td>
         <td>${chip(b.status)}</td>
-        <td><button class="btn btn-ghost btn-sm" data-label="${esc(b.code)}">${btnIcon('tag', 'ليبل')}</button></td>
+        <td class="actions">
+          <button class="btn btn-ghost btn-sm" data-label="${esc(b.code)}">${btnIcon('tag', 'باركود')}</button>
+          <button class="btn btn-ghost btn-sm" data-split="${esc(b.id)}"
+            data-qty="${esc(b.quantity)}" data-code="${esc(b.code)}">تقسيم</button>
+        </td>
       </tr>`).join('');
 
-    return `<tr class="grp"><td colspan="${hasColour ? 7 : 6}"
+    return `<tr class="grp"><td colspan="${hasColour ? 8 : 7}"
         style="background:var(--bg-soft,#f6f7f9);font-weight:700">
         ${title} · <span class="hint">${num(g.bundles.length)} شنطة · ${num(g.quantity)} قطعة</span>
       </td></tr>${rows}`;
@@ -1671,8 +1691,80 @@ const ORDER_TABS = [
   ['log', 'السجل'],
 ];
 
-/* مصفوفة اللون × المقاس. المرجع بيعرضها كجدول المقاسات في الأعمدة
-   والألوان في الصفوف، وخانة الفارغة معناها مفيش قص للون ده بالمقاس ده. */
+/* مصفوفة التسليم: صف لكل (لون/مقاس) وسبع خانات زي المرجع.
+   المطلوب من أمر التشغيل، واتقص من الشنط، وجاهز من الشنط اللي عدّت آخر مرحلة،
+   واتسلّم من أذون التسليم، والمرتجع من مرتجعات العميل. */
+function deliveryMatrix(order, bundles, deliveries, returns, hasColour) {
+  const key = (c, s) => (c || '') + '||' + (s || '');
+  const rows = new Map();
+  const touch = (c, s) => {
+    const k = key(c, s);
+    if (!rows.has(k)) {
+      rows.set(k, { colour: c || '', size: s || '', required: 0, cut: 0,
+        ready: 0, delivered: 0, returned: 0 });
+    }
+    return rows.get(k);
+  };
+
+  bundles.forEach((b) => {
+    const r = touch(b.colour || '', b.size || '');
+    r.cut += Number(b.quantity || 0);
+    if (b.status === 'finished' || b.status === 'delivered') r.ready += Number(b.quantity || 0);
+  });
+
+  deliveries.forEach((d) => {
+    (d.lines || []).forEach((l) => {
+      touch(l.colour || '', l.size || '').delivered += Number(l.quantity || 0);
+    });
+  });
+
+  returns.forEach((r) => {
+    touch(r.colour || '', r.size || '').returned += Number(r.quantity || 0);
+  });
+
+  if (!rows.size) return '<div class="empty">لسه ما اتعملش قص</div>';
+
+  const list = [...rows.values()].sort((a, b) => {
+    if (a.colour !== b.colour) return a.colour.localeCompare(b.colour, 'ar');
+    return sizeCmp(a.size, b.size);
+  });
+
+  /* المتاح = الجاهز − اللي اتسلّم. المرتجع بيتحسب لو رجع للتشغيل،
+     لأن المرتجع اللي اتخزن في المخزن مش بيتسلّم تاني. */
+  const available = (r) => Math.max(0, r.ready - r.delivered);
+  const tot = list.reduce((a, r) => ({
+    required: a.required + r.required, cut: a.cut + r.cut, ready: a.ready + r.ready,
+    delivered: a.delivered + r.delivered, returned: a.returned + r.returned,
+  }), { required: 0, cut: 0, ready: 0, delivered: 0, returned: 0 });
+
+  const head = `<thead><tr>
+    <th>${hasColour ? 'اللون / المقاس' : 'المقاس'}</th>
+    <th class="num">المطلوب</th><th class="num">اتقص</th><th class="num">جاهز</th>
+    <th class="num">اتسلّم</th><th class="num">مرتجع</th><th class="num">متاح للتسليم</th>
+  </tr></thead>`;
+
+  const body = list.map((r) => `<tr>
+    <td><b>${esc(hasColour ? colourAr(r.colour) : r.size)}</b>${
+    hasColour ? ` <span class="hint">/ ${esc(r.size)}</span>` : ''}</td>
+    <td class="num">${num(r.required)}</td>
+    <td class="num">${num(r.cut)}</td>
+    <td class="num">${num(r.ready)}</td>
+    <td class="num">${num(r.delivered)}</td>
+    <td class="num">${r.returned ? num(r.returned) : '<span class="muted">—</span>'}</td>
+    <td class="num"><b>${num(available(r))}</b></td>
+  </tr>`).join('');
+
+  return `<div class="tbl-wrap"><table>${head}<tbody>${body}
+    <tr class="grp">
+      <td>الإجمالي</td>
+      <td class="num">${num(tot.required)}</td><td class="num">${num(tot.cut)}</td>
+      <td class="num">${num(tot.ready)}</td><td class="num">${num(tot.delivered)}</td>
+      <td class="num">${num(tot.returned)}</td>
+      <td class="num"><b>${num(tot.ready - tot.delivered)}</b></td>
+    </tr>
+    </tbody></table></div>`;
+}
+
 function sizeMatrix(rows, hasColour) {
   const sizes = [...new Set(rows.map((r) => r.size))].sort(sizeCmp);
   if (!sizes.length) return '<div class="empty">لسه ما اتعملش قص</div>';
@@ -1680,7 +1772,13 @@ function sizeMatrix(rows, hasColour) {
   const colours = hasColour
     ? [...new Set(rows.map((r) => r.colour || ''))].sort((a, b) => a.localeCompare(b, 'ar'))
     : [''];
-  const cell = new Map(rows.map((r) => [(r.colour || '') + '||' + r.size, Number(r.cut_qty)]));
+  // Split bundles produce several rows for the same colour+size, so the cells
+  // must add up — a plain Map over rows keeps only the last one.
+  const cell = new Map();
+  rows.forEach((r) => {
+    const k = (r.colour || '') + '||' + r.size;
+    cell.set(k, (cell.get(k) || 0) + Number(r.cut_qty));
+  });
   const total = rows.reduce((s, r) => s + Number(r.cut_qty), 0);
 
   const head = `<thead><tr><th>${hasColour ? 'اللون' : 'المقاس'}</th>
@@ -1707,6 +1805,7 @@ function sizeMatrix(rows, hasColour) {
 function costingRows(o, cost, extra) {
   const expectedRevenue = Number(o.quantity) * Number(o.piece_price);
   const actualRevenue = Number(cost.actual_revenue || 0);
+  const invoiced = Number(extra.invoiced || 0);
   const wages = Number(cost.wages || 0);
   const materials = Number(extra.materials || 0);
   const shipping = Number(extra.shipping || 0);
@@ -1719,7 +1818,7 @@ function costingRows(o, cost, extra) {
   return [
     ['الإيراد المتوقع', expectedRevenue, ''],
     ['الإيراد الفعلي', actualRevenue, 'المسلَّم ناقص المرتجع × سعر القطعة'],
-    ['المفوتر', 0, 'مفيش فواتير لسه'],
+    ['المفوتر', invoiced, 'اللي اترصد على العميل من فواتير على الأمر ده'],
     ['الأجور', wages, 'مجموع أجور المراحل المسلَّمة'],
     ['الخامات والمستلزمات', materials, 'المستلزمات المصروفة على الأمر'],
     ['الشحن', shipping, 'مصروفات تصنيفها شحن'],
@@ -1743,6 +1842,15 @@ async function pageOrder(id, tab) {
   const o = orders.find((x) => x.id === id);
   if (!o) { app.innerHTML = '<div class="err">الأمر مش موجود</div>'; return; }
 
+  /* سطور التسليم بتتجاب لكل إذن على حدة: مفيش فلتر على مستوى الأمر في
+     delivery_lines، وسحب الجدول كله مع كل صفحة كان بيهدّي تحميل الصفحة. */
+  const dlvLines = (await Promise.all(
+    deliveries.map((d) => table('delivery_lines', { delivery_id: d.id }))
+  )).flat();
+  deliveries.forEach((d) => {
+    d.lines = dlvLines.filter((l) => l.delivery_id === d.id);
+  });
+
   const st = stages.filter((s) => s.order_id === id);
   const tl = timeline.filter((t) => t.order_id === id);
   const cost = costing.find((c) => c.id === id || c.order_id === id) || {};
@@ -1759,13 +1867,12 @@ async function pageOrder(id, tab) {
   }));
   const hasColour = cutRows.some((r) => r.colour);
 
-  /* المصروفات: اللي متسجل على الأمر نفسه مصروفات مباشرة، والشحن تصنيفه «شحن».
-     اللي مش متسجل على أمر هو عمومي، وبيتوزّع بنسبة قطع الأمر من إجمالي الجاهز. */
-  const ownExps = exps.filter((e) => e.production_order_id === id && !e.reverses_id);
-  const directExps = ownExps.filter((e) => e.category !== 'شحن')
-    .reduce((s, e) => s + Number(e.amount || 0), 0);
-  const shipping = ownExps.filter((e) => e.category === 'شحن')
-    .reduce((s, e) => s + Number(e.amount || 0), 0);
+  /* الخامات والشحن والمصروفات المباشرة بتيجي جاهزة من v_order_costing.
+     لو حسبناها هنا كمان كنا هنحسب المشتريات مرتين: مرة كمشتريات ومرة
+     كمصروف، وده كان بيضاعف تكلفة الأمر. المصروفات العامة بس هي اللي
+     لسه بتتوزّع في الواجهة لأنها مش مرتبطة بأمر. */
+  const directExps = Number(cost.direct_expenses || 0);
+  const shipping = Number(cost.shipping || 0);
   const allOverhead = exps.filter((e) => !e.production_order_id && !e.reverses_id)
     .reduce((s, e) => s + Number(e.amount || 0), 0);
   const totalReady = orders.reduce((s, x) => s + Number(x.ready_quantity || 0), 0);
@@ -1840,13 +1947,16 @@ async function pageOrder(id, tab) {
             <p class="hint" style="margin:0 0 10px">الباقي من الأمر <b>${num(remaining)}</b> قطعة</p>
             <button class="btn btn-primary" id="cutBtn">قص وعمل شنط</button>
           </div>` : ''}
-
-        <h2>الشنط والأكواد</h2>
-        ${bundlesTable(liveBundles, o)}
       ` : ''}
 
       ${active === 'bundles' ? `
-        <h2>الشنط والأكواد</h2>
+        <div class="phead-acts" style="margin-bottom:10px">
+          <h2 style="margin:0">الشنط والأكواد</h2>
+          <span style="flex:1"></span>
+          ${liveBundles.length ? `
+            <button class="btn btn-primary btn-sm" id="printAllLabels">${btnIcon('printer', 'طباعة كل الليبلات')}</button>
+            <button class="btn btn-ghost btn-sm" id="labelSetup">إعداد الطابعة (ورق A4 · 50×30)</button>` : ''}
+        </div>
         ${bundlesTable(liveBundles, o)}
       ` : ''}
 
@@ -1856,7 +1966,11 @@ async function pageOrder(id, tab) {
           جاهز ${num(readyQty)} · اتسلّم ${num(o.delivered_quantity)} ·
           متاح ${num(Math.max(0, readyQty - Number(o.delivered_quantity)))}
         </p>
-        ${sizeMatrix(cutRows, hasColour)}
+        <p class="hint" style="margin:-6px 0 10px">
+          الجاهز = اللي عدّى آخر مرحلة (الجودة النهائية والتعبئة). المتاح للتسليم =
+          الجاهز − اللي اتسلّم + المرتجع اللي رجع للتشغيل أو المخزن.
+        </p>
+        ${deliveryMatrix(o, liveBundles, deliveries, returns, hasColour)}
 
         <h2>أذونات التسليم</h2>
         ${tbl([
@@ -1894,7 +2008,11 @@ async function pageOrder(id, tab) {
         { label: '', render: (r) => `<b>${esc(r[0])}</b>` },
         { label: '', num: true, render: (r) => (r[1] == null ? '—' : amount(r[1])) },
         { label: '', render: (r) => `<span class="hint">${esc(r[2])}</span>` },
-      ], costingRows(o, cost, { materials: 0, shipping, overhead, direct: directExps }), 'مفيش بيانات تكلفة')}
+      ], costingRows(o, cost, {
+        materials: Number(cost.materials || 0),
+        invoiced: Number(cost.invoiced || 0),
+        shipping, overhead, direct: directExps,
+      }), 'مفيش بيانات تكلفة')}
         <p class="hint" style="margin-top:10px">
           الأرقام مبدئية لحد ما الأمر يتقفل. نصيب المصروفات العامة بيتوزّع على القطع الجاهزة.
         </p>
@@ -1925,6 +2043,46 @@ async function pageOrder(id, tab) {
 
   app.querySelectorAll('[data-label]').forEach((b) => {
     b.onclick = () => printLabels(o, bundles.find((x) => x.code === b.dataset.label));
+  });
+
+  const printAll = $('#printAllLabels');
+  if (printAll) printAll.onclick = () => printAllLabels(o, bundles);
+
+  const setup = $('#labelSetup');
+  if (setup) setup.onclick = () => printDoc('إعداد الطابعة', `
+    ${docHeader('إعداد الطابعة', 'ورق A4 · ليبل 50×30 مم')}
+    <p class="hint">اضبط إعدادات الطباعة كده عشان الليبلات تطلع على قد الورق بالظبط:</p>
+    <table>
+      <tbody>
+        <tr><th>حجم الورق</th><td>A4</td></tr>
+        <tr><th>الهوامش</th><td>بدون هوامش (None)</td></tr>
+        <tr><th>المقاس</th><td>100% — مش «ملاءمة الصفحة»</td></tr>
+        <tr><th>عدد الليبلات في الصف</th><td>3 ليبلات × 50×30 مم</td></tr>
+        <tr><th>الاتجاه</th><td>طولي (Portrait)</td></tr>
+      </tbody>
+    </table>
+    <p class="hint">بعد الطباعة الأولى، قيس الليبل بالمسطرة — لو الفرق أكبر من 2 مم غيّر «المقاس» بنسبة بسيطة.</p>`);
+
+  app.querySelectorAll('[data-split]').forEach((b) => {
+    b.onclick = async () => {
+      if (b.dataset.busy) return;
+      const total = Number(b.dataset.qty);
+      const v = await formDialog(`تقسيم الشنطة ${b.dataset.code}`, [
+        { key: 'quantity', label: 'عدد القطع في الشنطة الجديدة', type: 'number', required: true,
+          hint: `الشنطة فيها ${num(total)} قطعة — الباقي هيفضل في ${b.dataset.code}` },
+      ]);
+      if (!v || !v.quantity) return;
+      // One key per confirmation: a retried submit replays instead of splitting twice.
+      const key = `split-${b.dataset.split}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      b.dataset.busy = '1';
+      try {
+        const r = await rpc('rpc_split_bundle', {
+          p_bundle: b.dataset.split, p_quantity: Number(v.quantity), p_key: key,
+        });
+        notify(`اتقسمت — الشنطة الجديدة ${r.bundle} فيها ${num(r.quantity)} قطعة`);
+        pageOrder(id, 'bundles');
+      } catch (e) { notifyErr(humanError(e)); } finally { delete b.dataset.busy; }
+    };
   });
   app.querySelectorAll('[data-doc]').forEach((b) => {
     b.onclick = async () => {
@@ -2453,6 +2611,17 @@ function printOrderDoc(o, stages, bundles) {
 
 function printLabels(order, bundle) {
   if (!bundle) return;
+  printLabelSheet(order, [bundle]);
+}
+
+/* طباعة كل الليبلات: شنطة ورا شنطة على نفس الورقة، بنفس تنسيق الليبل الواحد. */
+function printAllLabels(order, bundles) {
+  const live = (bundles || []).filter((b) => b.status !== 'cancelled');
+  if (!live.length) return;
+  printLabelSheet(order, live);
+}
+
+function bundleCodes(bundle) {
   const n = Math.min(Number(bundle.quantity), 60);
   const codes = [];
   const first = String(bundle.first_code || '');
@@ -2463,20 +2632,29 @@ function printLabels(order, bundle) {
   } else {
     for (let i = 0; i < n; i++) codes.push(bundle.code + '-' + (i + 1));
   }
+  return codes;
+}
 
-  const cells = codes.map((c) => `
+function printLabelSheet(order, bundles) {
+  const cells = [];
+  bundles.forEach((bundle) => {
+    bundleCodes(bundle).forEach((c) => {
+      cells.push(`
     <div class="lbl-cell">
       <div class="lbl-top">${esc(order.model_name)} · ${esc(order.customer_name)}</div>
       <div class="lbl-mid">مقاس ${esc(bundle.size)} · ${esc(colourAr(bundle.colour_label))}</div>
       <div class="lbl-bar">${barcodeSVG(c, { height: 38, unit: 1.5, quiet: 6 })}</div>
       <div class="lbl-code mono">${esc(c)}</div>
       <div class="lbl-ord">${esc(order.code)} · ${esc(bundle.code)}</div>
-    </div>`).join('');
+    </div>`);
+    });
+  });
 
-  printDoc(`ليبلات ${bundle.code}`, `
-    ${docHeader('ليبلات قطع', bundle.code)}
-    <p class="hint">${num(codes.length)} ليبل من ${num(bundle.quantity)} قطعة</p>
-    <div class="labels">${cells}</div>
+  const title = bundles.length === 1 ? `ليبلات ${bundles[0].code}` : 'ليبلات كل الشنط';
+  printDoc(title, `
+    ${docHeader('ليبلات قطع', bundles.length === 1 ? bundles[0].code : order.code)}
+    <p class="hint">${num(cells.length)} ليبل من ${num(bundles.reduce((s, b) => s + Number(b.quantity), 0))} قطعة</p>
+    <div class="labels">${cells.join('')}</div>
     <style>
       .labels{display:grid;grid-template-columns:repeat(3,1fr);gap:5mm;margin-top:6mm}
       .lbl-cell{border:1px dashed #999;border-radius:4px;padding:3mm;text-align:center;
@@ -2739,13 +2917,68 @@ async function pageCustomers() {
   };
 }
 
-async function pageCustomer(id) {
+/* ============================================================================
+   شاشة العميل — 4 مؤشرات + 5 تابات، نفس هيكل المرجع.
+   كل رقم هنا مجموع من المستندات نفسها؛ مفيش رصيد مخزَّن، فإلغاء أي مستند
+   بيصحّح المؤشرات فورًا بدل ما يسب وراه رقم قديم.
+   ========================================================================== */
+const CUST_TABS = [
+  ['statement', 'كشف حساب'],
+  ['invoices', 'الفواتير'],
+  ['payments', 'الدفعات'],
+  ['credits', 'إشعار دائن'],
+  ['orders', 'أوامر الإنتاج'],
+];
+
+const invoiceChip = (s) => (s === 'void'
+  ? '<span class="chip chip-bad">ملغية</span>'
+  : '<span class="chip chip-open">مفتوحة</span>');
+
+async function pageCustomer(id, tab) {
   loading();
-  const [customers, orders, fabric] = await Promise.all([view('customers'), view('orders'), view('fabric')]);
+  const [customers, orders, fabric, accounts, invStatus, invoices, payments, allocs,
+    notes, acctRows] = await Promise.all([
+    view('customers'), view('orders'), view('fabric'), view('accounts'),
+    view('invoice_status'), table('invoices', { customer_id: id }),
+    table('payments', { customer_id: id }), table('payment_allocations'),
+    table('credit_notes', { customer_id: id }), table('financial_accounts'),
+  ]);
+
   const c = customers.find((x) => x.id === id);
   if (!c) { app.innerHTML = '<div class="err">العميل مش موجود</div>'; return; }
+
   const myOrders = orders.filter((o) => o.customer_id === id);
   const myFabric = fabric.filter((f) => f.customer_id === id);
+  const myInv = invoices.filter((i) => i.customer_id === id);
+  const myPay = payments.filter((p) => p.customer_id === id);
+  const myNotes = notes.filter((n) => n.customer_id === id);
+  const myInvIds = new Set(myInv.map((i) => i.id));
+  const myPayIds = new Set(myPay.map((p) => p.id));
+  const myAllocs = allocs.filter((a) => myInvIds.has(a.invoice_id) || myPayIds.has(a.payment_id));
+
+  const invById = Object.fromEntries(myInv.map((i) => [i.id, i]));
+  const payById = Object.fromEntries(myPay.map((p) => [p.id, p]));
+
+  /* نفس الأرقام الأربعة اللي في المرجع، محسوبة من المستندات المفتوحة بس. */
+  const openInv = myInv.filter((i) => i.status === 'open');
+  const openPay = myPay.filter((p) => p.status === 'open');
+  const openNotes = myNotes.filter((n) => n.status === 'open');
+  const openAllocs = myAllocs.filter((a) => payById[a.payment_id]
+    && payById[a.payment_id].status === 'open'
+    && invById[a.invoice_id] && invById[a.invoice_id].status === 'open');
+
+  const sum = (arr, f) => arr.reduce((s, x) => s + Number(f(x) || 0), 0);
+  const invoicedTotal = sum(openInv, (i) => i.amount);
+  const paidTotal = sum(openPay, (p) => p.amount);
+  const allocTotal = sum(openAllocs, (a) => a.amount);
+  const creditedTotal = sum(openNotes, (n) => n.amount);
+  const unallocated = paidTotal - allocTotal;
+  const outstanding = invoicedTotal - allocTotal - creditedTotal;
+
+  const active = CUST_TABS.some(([k]) => k === tab) ? tab : 'statement';
+  const canInv = can('customer.invoice.create');
+  const canPay = can('customer.payment.create');
+  const canCn = can('customer.creditnote.create');
 
   app.innerHTML = `
     <a class="link" href="#customers">${icon('chevron', 14)} العملاء</a>
@@ -2755,72 +2988,377 @@ async function pageCustomer(id) {
         <p class="sub" style="margin:4px 0 0">
           <span class="mono">${esc(c.code)}</span> · حرف التشغيل
           <span class="chip chip-open mono">${esc(c.operating_letter)}</span>
+          ${c.is_active ? '<span class="chip chip-done">شغال</span>'
+    : '<span class="chip chip-bad">موقوف</span>'}
           ${c.phone ? ' · <span dir="ltr">' + esc(c.phone) + '</span>' : ''}
         </p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn btn-ghost" id="editCust">${btnIcon('pencil', 'تعديل')}</button>
-        <button class="btn btn-primary" id="invBtn">${btnIcon('printer', 'فاتورة PDF')}</button>
+        ${c.is_active ? '<button class="btn btn-ghost" id="toggleCust">إيقاف</button>'
+    : '<button class="btn btn-ghost" id="toggleCust">تشغيل</button>'}
       </div>
     </div>
     <div id="custEditBox"></div>
 
-    <h2>أوامر العميل</h2>
-    ${tbl([
-      { label: 'الكود', render: (r) => `<a class="link" href="#order/${r.id}">${esc(r.code)}</a>` },
-      { label: 'الموديل', key: 'model_name' },
-      { label: 'الكمية', num: true, render: (r) => num(r.quantity) },
-      { label: 'سعر القطعة', num: true, render: (r) => money(r.piece_price) },
-      { label: 'الإجمالي', num: true, render: (r) => money(Number(r.quantity) * Number(r.piece_price)) },
-      { label: 'الحالة', render: (r) => chip(r.status) },
-    ], myOrders, 'مفيش أوامر')}
+    <div class="grid g4" style="margin:14px 0">
+      <div class="kpi"><div class="lbl">إجمالي الفواتير</div>
+        <div class="val">${money(invoicedTotal)}</div></div>
+      <div class="kpi"><div class="lbl">المدفوع</div>
+        <div class="val">${money(paidTotal)}</div></div>
+      <div class="kpi"><div class="lbl">سلفة غير مخصصة</div>
+        <div class="val">${money(unallocated)}</div></div>
+      <div class="kpi"><div class="lbl">المتبقي</div>
+        <div class="val" style="color:${outstanding > 0 ? 'var(--bad)' : 'var(--good)'}">${money(outstanding)}</div></div>
+    </div>
 
-    <h2>قماش العميل</h2>
-    ${tbl([
-      { label: 'اللون', key: 'colour' },
-      { label: 'الرصيد', num: true, render: (r) => num(r.balance) + ' متر' },
-    ], myFabric, 'مفيش قماش')}`;
+    <div class="tabs" role="tablist">
+      ${CUST_TABS.map(([k, label]) => `<a role="tab" class="tab${k === active ? ' on' : ''}"
+        aria-selected="${k === active}" href="#customer/${esc(id)}/${k}">${esc(label)}</a>`).join('')}
+    </div>
 
-  $('#invBtn').onclick = () => printInvoice(c, myOrders, myFabric);
+    <div id="tabBody">${customerTab(active, {
+    id, c, myOrders, myFabric, myInv, myPay, myNotes, myAllocs, invById, payById,
+    acctRows, accounts, invStatus, canInv, canPay, canCn,
+  })}</div>`;
 
-  $('#editCust').onclick = () => {
-    $('#custEditBox').innerHTML = `
-      <div class="card">
-        <h2 style="margin-top:0">تعديل بيانات العميل</h2>
-        <div class="grid g4">
-          <div><label class="label">الاسم</label>
-            <input id="ceName" class="input" value="${esc(c.name)}"></div>
-          <div><label class="label">التليفون</label>
-            <input id="cePhone" class="input" dir="ltr" value="${esc(c.phone || '')}"></div>
-          <div><label class="label">ملاحظات</label>
-            <input id="ceNotes" class="input" value="${esc(c.notes || '')}"></div>
-          <div><label class="label">الحالة</label>
-            <select id="ceActive">
-              <option value="true"${c.is_active ? ' selected' : ''}>نشط</option>
-              <option value="false"${c.is_active ? '' : ' selected'}>موقوف</option>
+  wireCustomerTab(active, {
+    id, c, myOrders, myInv, myPay, myNotes, myAllocs, invById, payById, acctRows,
+  });
+}
+
+/* التابات الخمسة. كل تاب بيقرأ من نفس المستندات، فمفيش نسختين من الحقيقة. */
+function customerTab(active, ctx) {
+  const { myOrders, myFabric, myInv, myPay, myNotes, myAllocs, invById, payById,
+    acctRows, accounts, invStatus, canInv, canPay, canCn } = ctx;
+
+  if (active === 'orders') {
+    return `
+      <h2>أوامر الإنتاج</h2>
+      ${tbl([
+    { label: 'الكود', render: (r) => `<a class="link" href="#order/${r.id}">${esc(r.code)}</a>` },
+    { label: 'الموديل', key: 'model_name' },
+    { label: 'الكمية', num: true, render: (r) => num(r.quantity) },
+    { label: 'سعر القطعة', num: true, render: (r) => money(r.piece_price) },
+    { label: 'الإجمالي', num: true, render: (r) => money(Number(r.quantity) * Number(r.piece_price)) },
+    { label: 'الحالة', render: (r) => chip(r.status) },
+  ], myOrders, 'مفيش أوامر')}
+      <h2>قماش العميل</h2>
+      ${tbl([
+    { label: 'اللون', key: 'colour' },
+    { label: 'الرصيد', num: true, render: (r) => num(r.balance) + ' متر' },
+  ], myFabric, 'مفيش قماش')}`;
+  }
+
+  if (active === 'invoices') {
+    const rows = myInv.slice().sort((a, b) => String(b.invoice_date).localeCompare(String(a.invoice_date)));
+    const st = Object.fromEntries((invStatus || []).map((r) => [r.id, r]));
+    return `
+      ${canInv ? `<div class="card">
+        <h2 style="margin-top:0">فاتورة جديدة</h2>
+        <div class="grid g3">
+          <div><label class="label" for="invDate">التاريخ</label>
+            <input class="input" id="invDate" type="date" value="${todayIso()}"></div>
+          <div><label class="label" for="invAmount">المبلغ</label>
+            <input class="input" id="invAmount" type="number" min="0" step="0.01"></div>
+          <div><label class="label" for="invDesc">البيان</label>
+            <input class="input" id="invDesc" placeholder="مثلاً: دفعة جاكيت تومي"></div>
+        </div>
+        <div class="field" style="margin-top:10px">
+          <label class="label" for="invOrders">على أوامر (اختياري)</label>
+          <select class="input" id="invOrders" multiple size="${Math.min(4, Math.max(2, myOrders.length))}">
+            ${myOrders.filter((o) => o.status === 'open').map((o) =>
+    `<option value="${esc(o.id)}">${esc(o.code)} — ${esc(o.model_name || '')} — ${money(Number(o.quantity) * Number(o.piece_price))}</option>`).join('')}
+          </select>
+          <div class="hint">اختار أمر أو أكثر والمبلغ بيتوزّع عليهم بالتساوي، والتكلفة بتعرف المفوتر.</div>
+        </div>
+        <div style="margin-top:12px"><button class="btn btn-primary" id="invSave">تسجيل الفاتورة</button></div>
+      </div>` : ''}
+      <h2>الفواتير</h2>
+      ${tbl([
+    { label: 'الكود', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
+    { label: 'التاريخ', render: (r) => dateAr(r.invoice_date) },
+    { label: 'البيان', render: (r) => esc(r.description || '—'), wrap: true },
+    { label: 'المبلغ', num: true, render: (r) => money(r.amount) },
+    { label: 'المسدد', num: true, render: (r) => money((st[r.id] || {}).paid_amount) },
+    { label: 'المتبقي', num: true, render: (r) => money((st[r.id] || {}).remaining_amount) },
+    { label: 'الحالة', render: (r) => invoiceChip(r.status) },
+    { label: '', render: (r) => (r.status === 'open' && can('customer.invoice.void')
+      ? `<button class="btn btn-ghost btn-sm" data-void-inv="${esc(r.id)}">إلغاء</button>` : '') },
+  ], rows, 'مفيش فواتير')}`;
+  }
+
+  if (active === 'payments') {
+    const rows = myPay.slice().sort((a, b) => String(b.payment_date).localeCompare(String(a.payment_date)));
+    const openInv = myInv.filter((i) => i.status === 'open');
+    return `
+      ${canPay ? `<div class="card">
+        <h2 style="margin-top:0">تسجيل دفعة</h2>
+        <div class="grid g3">
+          <div><label class="label" for="payAcct">الخزنة / البنك</label>
+            <select class="input" id="payAcct">
+              <option value="">اختار…</option>
+              ${(acctRows || []).map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}
             </select></div>
+          <div><label class="label" for="payAmount">المبلغ</label>
+            <input class="input" id="payAmount" type="number" min="0" step="0.01"></div>
+          <div><label class="label" for="payDate">التاريخ</label>
+            <input class="input" id="payDate" type="date" value="${todayIso()}"></div>
+          <div><label class="label" for="payReceipt">رقم الإيصال (اختياري)</label>
+            <input class="input" id="payReceipt" dir="ltr"></div>
+          <div><label class="label" for="payNotes">ملاحظات</label>
+            <input class="input" id="payNotes"></div>
+          <div><label class="label" for="payInv">تخصيص على فاتورة</label>
+            <select class="input" id="payInv">
+              <option value="">من غير تخصيص</option>
+              ${openInv.map((i) => `<option value="${esc(i.id)}">${esc(i.code)} — ${money(i.amount)}</option>`).join('')}
+            </select>
+            <div class="hint">سيّبها فاضية والدفعة تفضل سلفة غير مخصصة</div></div>
         </div>
-        <div style="display:flex;gap:8px;margin-top:12px">
-          <button class="btn btn-primary" id="ceSave">حفظ</button>
-          <button class="btn btn-ghost" id="ceCancel">إلغاء</button>
-        </div>
-      </div>`;
+        <div style="margin-top:12px"><button class="btn btn-primary" id="paySave">تسجيل الدفعة</button></div>
+      </div>` : ''}
+      <h2>الدفعات</h2>
+      ${tbl([
+    { label: 'الكود', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
+    { label: 'التاريخ', render: (r) => dateAr(r.payment_date) },
+    { label: 'الخزنة', render: (r) => esc(acctName(r.account_id)) },
+    { label: 'الإيصال', render: (r) => `<span dir="ltr">${esc(r.receipt_no || '—')}</span>` },
+    { label: 'المبلغ', num: true, render: (r) => money(r.amount) },
+    { label: 'المخصص', num: true, render: (r) => money(allocOf(r.id)) },
+    { label: 'الحالة', render: (r) => invoiceChip(r.status) },
+    { label: '', render: (r) => (r.status === 'open' && can('customer.payment.void')
+      ? `<button class="btn btn-ghost btn-sm" data-void-pay="${esc(r.id)}">إلغاء</button>` : '') },
+  ], rows, 'مفيش دفعات')}
+      <h2>التخصيصات</h2>
+      ${tbl([
+    { label: 'الدفعة', render: (r) => esc((payById[r.payment_id] || {}).code || '—') },
+    { label: 'الفاتورة', render: (r) => esc((invById[r.invoice_id] || {}).code || '—') },
+    { label: 'المبلغ', num: true, render: (r) => money(r.amount) },
+  ], myAllocs, 'مفيش تخصيصات')}`;
+  }
 
-    $('#ceCancel').onclick = () => { $('#custEditBox').innerHTML = ''; };
-    $('#ceSave').onclick = async () => {
-      const name = $('#ceName').value.trim();
-      if (!name) { notify('اكتب اسم العميل'); return; }
+  if (active === 'credits') {
+    const rows = myNotes.slice().sort((a, b) => String(b.note_date).localeCompare(String(a.note_date)));
+    const openInv = myInv.filter((i) => i.status === 'open');
+    return `
+      ${canCn ? `<div class="card">
+        <h2 style="margin-top:0">إشعار دائن جديد</h2>
+        <div class="grid g3">
+          <div><label class="label" for="cnInv">على فاتورة</label>
+            <select class="input" id="cnInv">
+              <option value="">من غير فاتورة</option>
+              ${openInv.map((i) => `<option value="${esc(i.id)}">${esc(i.code)} — ${money(i.amount)}</option>`).join('')}
+            </select></div>
+          <div><label class="label" for="cnAmount">المبلغ</label>
+            <input class="input" id="cnAmount" type="number" min="0" step="0.01"></div>
+          <div><label class="label" for="cnDate">التاريخ</label>
+            <input class="input" id="cnDate" type="date" value="${todayIso()}"></div>
+          <div style="grid-column:span 3"><label class="label" for="cnReason">السبب</label>
+            <input class="input" id="cnReason" placeholder="مثلاً: خصم على 20 قطعة"></div>
+        </div>
+        <div style="margin-top:12px"><button class="btn btn-primary" id="cnSave">تسجيل الإشعار</button></div>
+      </div>` : ''}
+      <h2>إشعارات الدائن</h2>
+      ${tbl([
+    { label: 'الكود', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
+    { label: 'التاريخ', render: (r) => dateAr(r.note_date) },
+    { label: 'الفاتورة', render: (r) => esc((invById[r.invoice_id] || {}).code || '—') },
+    { label: 'السبب', render: (r) => esc(r.reason || '—'), wrap: true },
+    { label: 'المبلغ', num: true, render: (r) => money(r.amount) },
+    { label: 'الحالة', render: (r) => invoiceChip(r.status) },
+    { label: '', render: (r) => (r.status === 'open' && can('customer.creditnote.void')
+      ? `<button class="btn btn-ghost btn-sm" data-void-cn="${esc(r.id)}">إلغاء</button>` : '') },
+  ], rows, 'مفيش إشعارات دائن')}`;
+  }
+
+  /* كشف حساب: كل حركة مؤثرة في رصيد العميل، مرتبة بالتاريخ، برصيد تراكمي. */
+  const events = [];
+  myInv.forEach((i) => {
+    if (i.status !== 'open') return;
+    events.push({ d: i.invoice_date, t: 'فاتورة', ref: i.code, desc: i.description,
+      debit: Number(i.amount), credit: 0, seq: 1 });
+  });
+  myPay.forEach((p) => {
+    if (p.status !== 'open') return;
+    events.push({ d: p.payment_date, t: 'دفعة', ref: p.code,
+      desc: p.receipt_no ? 'إيصال ' + p.receipt_no : (p.notes || ''),
+      debit: 0, credit: Number(p.amount), seq: 2 });
+  });
+  myNotes.forEach((n) => {
+    if (n.status !== 'open') return;
+    events.push({ d: n.note_date, t: 'إشعار دائن', ref: n.code, desc: n.reason,
+      debit: 0, credit: Number(n.amount), seq: 3 });
+  });
+  events.sort((a, b) => String(a.d).localeCompare(String(b.d)) || a.seq - b.seq);
+  let run = 0;
+  const stmt = events.map((e) => {
+    run += e.debit - e.credit;
+    return { ...e, balance: run };
+  });
+
+  return `
+    <h2>كشف حساب</h2>
+    <p class="hint" style="margin:-6px 0 10px">مدين = اللي على العميل، دائن = اللي اتحصّل أو اتخصم.</p>
+    ${tbl([
+    { label: 'التاريخ', render: (r) => dateAr(r.d) },
+    { label: 'النوع', render: (r) => `<span class="chip chip-open">${esc(r.t)}</span>` },
+    { label: 'المستند', render: (r) => `<span class="mono">${esc(r.ref)}</span>` },
+    { label: 'البيان', render: (r) => esc(r.desc || '—'), wrap: true },
+    { label: 'مدين', num: true, render: (r) => (r.debit ? money(r.debit) : '—') },
+    { label: 'دائن', num: true, render: (r) => (r.credit ? money(r.credit) : '—') },
+    { label: 'الرصيد', num: true, render: (r) => money(r.balance) },
+  ], stmt, 'مفيش حركات')}`;
+
+  function allocOf(payId) {
+    return myAllocs.filter((a) => a.payment_id === payId)
+      .reduce((s, a) => s + Number(a.amount), 0);
+  }
+  function acctName(aid) {
+    const a = (acctRows || []).find((x) => x.id === aid)
+      || (accounts || []).find((x) => x.id === aid || x.account_id === aid);
+    return a ? a.name : '—';
+  }
+}
+
+/* ربط أزرار التاب. منفصل عن الرسم عشان الدوال تتعرّف مرة واحدة بس. */
+function wireCustomerTab(active, ctx) {
+  const { id, c, myInv, acctRows } = ctx;
+
+  const editBtn = $('#editCust');
+  if (editBtn) {
+    editBtn.onclick = () => {
+      $('#custEditBox').innerHTML = `
+        <div class="card">
+          <h2 style="margin-top:0">تعديل بيانات العميل</h2>
+          <div class="grid g4">
+            <div><label class="label">الاسم</label>
+              <input id="ceName" class="input" value="${esc(c.name)}"></div>
+            <div><label class="label">التليفون</label>
+              <input id="cePhone" class="input" dir="ltr" value="${esc(c.phone || '')}"></div>
+            <div><label class="label">ملاحظات</label>
+              <input id="ceNotes" class="input" value="${esc(c.notes || '')}"></div>
+            <div><label class="label">الحالة</label>
+              <select id="ceActive">
+                <option value="true"${c.is_active ? ' selected' : ''}>نشط</option>
+                <option value="false"${c.is_active ? '' : ' selected'}>موقوف</option>
+              </select></div>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:12px">
+            <button class="btn btn-primary" id="ceSave">حفظ</button>
+            <button class="btn btn-ghost" id="ceCancel">إلغاء</button>
+          </div>
+        </div>`;
+      $('#ceCancel').onclick = () => { $('#custEditBox').innerHTML = ''; };
+      $('#ceSave').onclick = async () => {
+        const name = $('#ceName').value.trim();
+        if (!name) { notify('اكتب اسم العميل'); return; }
+        try {
+          await rpc('rpc_update_customer', {
+            p_id: c.id, p_name: name,
+            p_phone: $('#cePhone').value.trim() || null,
+            p_notes: $('#ceNotes').value.trim() || null,
+            p_is_active: $('#ceActive').value === 'true',
+          });
+          pageCustomer(id, active);
+        } catch (e) { notifyErr(humanError(e)); }
+      };
+    };
+  }
+
+  const toggle = $('#toggleCust');
+  if (toggle) {
+    toggle.onclick = async () => {
       try {
-        await rpc('rpc_update_customer', {
-          p_id: c.id, p_name: name,
-          p_phone: $('#cePhone').value.trim() || null,
-          p_notes: $('#ceNotes').value.trim() || null,
-          p_is_active: $('#ceActive').value === 'true',
-        });
-        pageCustomer(id);
+        await rpc('rpc_set_customer_active', { p_id: c.id, p_active: !c.is_active });
+        pageCustomer(id, active);
       } catch (e) { notifyErr(humanError(e)); }
     };
+  }
+
+  const invSave = $('#invSave');
+  if (invSave) {
+    invSave.onclick = async () => {
+      const amount = Number($('#invAmount').value || 0);
+      if (!(amount > 0)) { notify('المبلغ لازم يكون أكبر من صفر'); return; }
+      invSave.disabled = true;
+      try {
+        const picked = [...$('#invOrders').selectedOptions].map((o) => o.value);
+        await rpc('rpc_create_invoice', {
+          p_customer: id, p_amount: amount,
+          p_description: $('#invDesc').value.trim() || null,
+          p_date: $('#invDate').value || null,
+          p_orders: picked,
+        });
+        notify('اتسجلت الفاتورة');
+        pageCustomer(id, 'invoices');
+      } catch (e) { notifyErr(humanError(e)); invSave.disabled = false; }
+    };
+  }
+
+  const paySave = $('#paySave');
+  if (paySave) {
+    paySave.onclick = async () => {
+      const acct = $('#payAcct').value;
+      const amount = Number($('#payAmount').value || 0);
+      if (!acct) { notify('اختار الخزنة'); return; }
+      if (!(amount > 0)) { notify('المبلغ لازم يكون أكبر من صفر'); return; }
+      paySave.disabled = true;
+      try {
+        await rpc('rpc_record_payment', {
+          p_customer: id, p_account: acct, p_amount: amount,
+          p_date: $('#payDate').value || null,
+          p_receipt_no: $('#payReceipt').value.trim() || null,
+          p_notes: $('#payNotes').value.trim() || null,
+          p_invoice: $('#payInv').value || null,
+        });
+        notify('اتسجلت الدفعة');
+        pageCustomer(id, 'payments');
+      } catch (e) { notifyErr(humanError(e)); paySave.disabled = false; }
+    };
+  }
+
+  const cnSave = $('#cnSave');
+  if (cnSave) {
+    cnSave.onclick = async () => {
+      const amount = Number($('#cnAmount').value || 0);
+      const reason = $('#cnReason').value.trim();
+      if (!(amount > 0)) { notify('المبلغ لازم يكون أكبر من صفر'); return; }
+      if (!reason) { notify('السبب مطلوب'); return; }
+      cnSave.disabled = true;
+      try {
+        await rpc('rpc_create_credit_note', {
+          p_customer: id, p_amount: amount, p_reason: reason,
+          p_invoice: $('#cnInv').value || null,
+          p_date: $('#cnDate').value || null,
+        });
+        notify('اتسجل الإشعار');
+        pageCustomer(id, 'credits');
+      } catch (e) { notifyErr(humanError(e)); cnSave.disabled = false; }
+    };
+  }
+
+  /* الإلغاء بيطلب سبب، زي أي تعديل مستند في النظام. */
+  const voidWithReason = async (fn, rowId, reloadTab, label) => {
+    const v = await formDialog(`إلغاء ${label}`, [
+      { key: 'reason', label: 'السبب (مطلوب)', required: true },
+    ]);
+    if (!v || !v.reason.trim()) return;
+    try {
+      await rpc(fn, { p_id: rowId, p_reason: v.reason.trim() });
+      notify('اتلغى');
+      pageCustomer(id, reloadTab);
+    } catch (e) { notifyErr(humanError(e)); }
   };
+
+  app.querySelectorAll('[data-void-inv]').forEach((b) => {
+    b.onclick = () => voidWithReason('rpc_void_invoice', b.dataset.voidInv, 'invoices', 'الفاتورة');
+  });
+  app.querySelectorAll('[data-void-pay]').forEach((b) => {
+    b.onclick = () => voidWithReason('rpc_void_payment', b.dataset.voidPay, 'payments', 'الدفعة');
+  });
+  app.querySelectorAll('[data-void-cn]').forEach((b) => {
+    b.onclick = () => voidWithReason('rpc_void_credit_note', b.dataset.voidCn, 'credits', 'الإشعار');
+  });
 }
 
 function printInvoice(c, orders, fabric) {
@@ -3409,15 +3947,17 @@ async function pageExpenses() {
    ========================================================================== */
 async function pageSupplies() {
   loading();
-  const [items, warehouses, moves, stock, customers] = await Promise.all([
+  const [items, warehouses, moves, stock, customers, purchasesDocs, orders] = await Promise.all([
     table('items'), table('warehouses'), table('inventory_transactions'),
-    view('stock'), view('customers'),
+    view('stock'), view('customers'), table('purchase_invoices'), view('orders'),
   ]);
 
   const factoryStock = stock.filter((r) => r.ownership !== 'customer' && Number(r.quantity) !== 0);
   const customerStock = stock.filter((r) => r.ownership === 'customer' && Number(r.quantity) !== 0);
-  const purchases = moves.filter((m) => m.movement === 'purchase').slice(0, 20);
   const itemName = (id) => items.find((i) => i.id === id)?.name || '—';
+  const orderCode = (oid) => orders.find((o) => o.id === oid)?.code || '—';
+  const purchases = purchasesDocs.slice().sort((a, b) =>
+    String(b.purchase_date).localeCompare(String(a.purchase_date))).slice(0, 20);
 
   app.innerHTML = `
     ${pageHead('المستلزمات',
@@ -3449,37 +3989,20 @@ async function pageSupplies() {
 
     <h2>آخر المشتريات</h2>
     ${tbl([
-      { label: 'التاريخ', render: (r) => dateAr(r.txn_date) },
-      { label: 'الصنف', render: (r) => esc(itemName(r.item_id)) },
-      { label: 'الكمية', num: true, render: (r) => num(r.quantity) },
-      { label: 'ملاحظات', render: (r) => esc(r.notes || '—') },
+      { label: 'الكود', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
+      { label: 'التاريخ', render: (r) => dateAr(r.purchase_date) },
+      { label: 'المورد', render: (r) => esc(r.supplier || '—') },
+      { label: 'لأمر', render: (r) => (r.production_order_id
+        ? `<a class="link" href="#order/${esc(r.production_order_id)}">${esc(orderCode(r.production_order_id))}</a>`
+        : '<span class="hint">عام</span>') },
+      { label: 'الشحن', num: true, render: (r) => money(r.shipping) },
+      { label: 'الحالة', render: (r) => invoiceChip(r.status) },
     ], purchases, 'مفيش مشتريات لسه')}`;
 
   const opts = (rows, label, blank) => (blank ? `<option value="">${esc(blank)}</option>` : '')
     + rows.map((r) => `<option value="${esc(r.id)}">${esc(label(r))}</option>`).join('');
 
-  $('#sBuy').onclick = async () => {
-    const accounts = await view('accounts');
-    const v = await formDialog('شراء مستلزمات', [
-      { key: 'item', label: 'الصنف', options: items.map((i) => ({ value: i.id, label: i.name })) },
-      { key: 'warehouse', label: 'المخزن', options: warehouses.map((w) => ({ value: w.id, label: w.name })) },
-      { key: 'quantity', label: 'الكمية', type: 'number', min: 0, step: '0.001', required: true },
-      { key: 'unit_cost', label: 'سعر الوحدة', type: 'number', min: 0, step: '0.01', value: '0' },
-      { key: 'account', label: 'الخزنة', options: accounts.map((a) => ({ value: a.id, label: a.name })) },
-      { key: 'notes', label: 'ملاحظات' },
-    ]);
-    if (!v) return;
-    try {
-      await rpc('rpc_purchase_supplies', {
-        p_item: v.item, p_warehouse: v.warehouse,
-        p_quantity: Number(v.quantity || 0),
-        p_unit_cost: Number(v.unit_cost || 0), p_account: v.account,
-        p_notes: v.notes || null,
-      });
-      notify('اتسجلت المشترى');
-      pageSupplies();
-    } catch (e) { notifyErr(humanError(e)); }
-  };
+  $('#sBuy').onclick = () => openPurchaseForm(items, customers, () => pageSupplies());
 
   $('#sRecv').onclick = async () => {
     const v = await formDialog('استلام مستلزمات من عميل', [
@@ -3531,6 +4054,135 @@ async function pageSupplies() {
       pageSupplies();
     } catch (e) { notifyErr(humanError(e)); }
   };
+}
+
+/* ============================================================================
+   فورم شراء المستلزمات — سطور متعددة + اختيار «لأمر» زي المرجع.
+   الفرق الجوهري عن النسخة القديمة: لما تختار أمر، البضاعة بتتحسب على تكلفة
+   الأمر ده ومش بتدخل مخزن المصنع، وده اللي المرجع نفسه بيقوله في الفورم
+   («سيبه فاضي لو الأصناف داخلة المخزن»).
+   ========================================================================== */
+function openPurchaseForm(items, customers, onDone) {
+  view('orders').then((orders) => {
+    const mask = document.createElement('div');
+    mask.className = 'mask';
+    mask.innerHTML = `<form class="modal modal-wide">
+      <h3>شراء مستلزمات</h3>
+
+      <div class="grid g3">
+        <div><label class="label">الحساب اللي هيدفع</label>
+          <select class="input" id="pbAcct" required><option value="">اختار…</option></select></div>
+        <div><label class="label">التاريخ</label>
+          <input class="input" id="pbDate" type="date" value="${todayIso()}"></div>
+        <div><label class="label">المورد</label>
+          <input class="input" id="pbSupplier"></div>
+      </div>
+
+      <div class="field" style="margin-top:10px">
+        <label class="label" for="pbOrder">لأمر</label>
+        <select class="input" id="pbOrder">
+          <option value="">عام (مش لأمر معيّن)</option>
+          ${orders.map((o) => `<option value="${esc(o.id)}">${esc(o.code)} — ${esc(o.customer_name || '')} — ${esc(o.model_name || '')}</option>`).join('')}
+        </select>
+        <div class="hint">سيبه فاضي لو الأصناف داخلة المخزن. لو اخترت أمر، التكلفة بتتحمّل على الأمر ومش بتزيد مخزن المصنع.</div>
+      </div>
+
+      <h3 style="font-size:13px;margin:14px 0 6px">الأصناف</h3>
+      <div id="pbLines"></div>
+      <button type="button" class="btn btn-ghost btn-sm" id="pbAdd">+ صنف تاني</button>
+
+      <div class="grid g2" style="margin-top:12px">
+        <div><label class="label">الشحن</label>
+          <input class="input" id="pbShip" type="number" min="0" step="0.01" value="0"></div>
+        <div><label class="label">ملاحظات</label>
+          <input class="input" id="pbNotes"></div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;margin-top:14px;font-weight:600">
+        <span>الإجمالي</span><span id="pbTotal">0.00 ج.م</span>
+      </div>
+
+      <div class="acts">
+        <button type="submit" class="btn btn-primary">حفظ المشتريات</button>
+        <button type="button" class="btn btn-ghost" data-cancel>رجوع</button>
+      </div>
+    </form>`;
+    document.body.appendChild(mask);
+
+    const close = () => mask.remove();
+    const linesBox = mask.querySelector('#pbLines');
+
+    const itemOptions = items.map((i) => `<option value="${esc(i.id)}">${esc(i.name)}</option>`).join('');
+
+    const addLine = () => {
+      const row = document.createElement('div');
+      row.className = 'pb-line';
+      row.style.cssText = 'display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:8px;margin-bottom:8px;align-items:end';
+      row.innerHTML = `
+        <div><label class="label">الصنف</label>
+          <select class="input" data-item>${itemOptions}</select></div>
+        <div><label class="label">الكمية</label>
+          <input class="input" data-qty type="number" min="0" step="0.001" value="1"></div>
+        <div><label class="label">سعر الوحدة</label>
+          <input class="input" data-cost type="number" min="0" step="0.01" value="0"></div>
+        <div><button type="button" class="btn btn-ghost btn-sm" data-del>حذف</button></div>`;
+      row.querySelector('[data-del]').onclick = () => { row.remove(); recalc(); };
+      row.querySelectorAll('input').forEach((el) => { el.oninput = recalc; });
+      linesBox.appendChild(row);
+      recalc();
+    };
+
+    const readLines = () => [...linesBox.querySelectorAll('.pb-line')].map((r) => ({
+      item: r.querySelector('[data-item]').value,
+      quantity: Number(r.querySelector('[data-qty]').value || 0),
+      unit_cost: Number(r.querySelector('[data-cost]').value || 0),
+    })).filter((l) => l.item && l.quantity > 0);
+
+    const recalc = () => {
+      const items_ = readLines().reduce((s, l) => s + l.quantity * l.unit_cost, 0);
+      const ship = Number(mask.querySelector('#pbShip').value || 0);
+      mask.querySelector('#pbTotal').textContent = money(items_ + ship);
+    };
+    mask.querySelector('#pbShip').oninput = recalc;
+
+    mask.querySelector('#pbAdd').onclick = addLine;
+    addLine();
+
+    /* الخزائن بتتجاب بعد الرسم عشان الفورم يفتح فورًا. */
+    table('financial_accounts').then((accts) => {
+      const sel = mask.querySelector('#pbAcct');
+      if (!sel) return;
+      sel.innerHTML = '<option value="">اختار…</option>'
+        + (accts || []).map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');
+    }).catch(() => {});
+
+    mask.querySelector('[data-cancel]').onclick = close;
+
+    mask.querySelector('form').onsubmit = async (e) => {
+      e.preventDefault();
+      const acct = mask.querySelector('#pbAcct').value;
+      const lines = readLines();
+      if (!acct) { notify('اختار الحساب اللي هيدفع'); return; }
+      if (!lines.length) { notify('ضيف صنف واحد على الأقل بكمية أكبر من صفر'); return; }
+
+      const btn = mask.querySelector('button[type=submit]');
+      btn.disabled = true;
+      try {
+        await rpc('rpc_create_purchase', {
+          p_account: acct,
+          p_lines: lines,
+          p_supplier: mask.querySelector('#pbSupplier').value.trim() || null,
+          p_order: mask.querySelector('#pbOrder').value || null,
+          p_shipping: Number(mask.querySelector('#pbShip').value || 0),
+          p_date: mask.querySelector('#pbDate').value || null,
+          p_notes: mask.querySelector('#pbNotes').value.trim() || null,
+        });
+        notify('اتسجلت المشتريات');
+        close();
+        onDone();
+      } catch (err) { notifyErr(humanError(err)); btn.disabled = false; }
+    };
+  }).catch((e) => notifyErr(humanError(e)));
 }
 
 /* إدارة الأصناف والمخازن والتحويلات — منفصلة عن شاشة الحركة اليومية. */
@@ -4453,6 +5105,11 @@ async function manageUser(u, roles) {
     <h3>إدارة ${esc(u.display_name || u.username)}</h3>
 
     <div class="field">
+      <label class="label" for="muReason">السبب (مطلوب لأي تغيير)</label>
+      <input class="input" id="muReason" placeholder="مثال: نقل الموظف لقسم الجودة">
+    </div>
+
+    <div class="field">
       <label class="label" for="muDisplay">الاسم الظاهر</label>
       <input class="input" id="muDisplay" value="${esc(u.display_name || '')}">
     </div>
@@ -4540,8 +5197,12 @@ async function manageUser(u, roles) {
   });
 
   form.querySelector('[data-toggle-active]').onclick = async () => {
+    const reason = form.querySelector('#muReason').value.trim();
+    if (!reason) { notifyErr(ERRORS.E_REASON_REQUIRED); return; }
     try {
-      await rpc('rpc_update_profile', { p_id: u.id, p_is_active: !u.is_active });
+      await rpc('rpc_update_profile', {
+        p_id: u.id, p_is_active: !u.is_active, p_reason: reason,
+      });
       notify(u.is_active ? 'المستخدم اتوقف' : 'المستخدم اتنشط');
       mask.remove();
       pageUsers();
@@ -4550,9 +5211,12 @@ async function manageUser(u, roles) {
 
   form.onsubmit = async (e) => {
     e.preventDefault();
+    const reason = form.querySelector('#muReason').value.trim();
+    if (!reason) { notifyErr(ERRORS.E_REASON_REQUIRED); return; }
     const display = form.querySelector('#muDisplay').value.trim();
     const pass = form.querySelector('#muPass').value;
     if (!picked.size) { notifyErr(ERRORS.E_ROLE_REQUIRED); return; }
+    if (pass && pass.length < 8) { notify('كلمة السر لازم ٨ حروف على الأقل'); return; }
 
     const diff = {};
     form.querySelectorAll('[data-perm]').forEach((b) => {
@@ -4562,18 +5226,31 @@ async function manageUser(u, roles) {
       if (on !== inherited) diff[code] = on;
     });
 
+    /* كل نداء منفصل: لو واحد فشل، اللي قبله اتحفظ فعلاً، فالرسالة لازم تقول
+       أي خطوة وقفت بدل ما توهم المستخدم إن مفيش حاجة اتغيرت. */
+    let step = 'الاسم';
     try {
-      await rpc('rpc_update_profile', { p_id: u.id, p_display: display || null });
-      await rpc('rpc_set_user_roles', { p_id: u.id, p_roles: [...picked] });
-      await rpc('rpc_set_user_permissions', { p_id: u.id, p_overrides: diff });
+      await rpc('rpc_update_profile', {
+        p_id: u.id, p_display: display || null, p_reason: reason,
+      });
+      step = 'الأدوار';
+      await rpc('rpc_set_user_roles', {
+        p_id: u.id, p_roles: [...picked], p_reason: reason,
+      });
+      step = 'الصلاحيات';
+      await rpc('rpc_set_user_permissions', {
+        p_id: u.id, p_overrides: diff, p_reason: reason,
+      });
       if (pass) {
-        if (pass.length < 8) { notify('كلمة السر لازم ٨ حروف على الأقل'); return; }
+        step = 'كلمة السر';
         await OB.adminSetPassword({ id: u.id, password: pass });
       }
       mask.remove();
       notify('اتحفظ');
       pageUsers();
-    } catch (err) { notifyErr(humanError(err)); }
+    } catch (err) {
+      notifyErr(`${step}: ${humanError(err)}`);
+    }
   };
 
   form.querySelector('[data-cancel]').onclick = () => mask.remove();
@@ -5062,7 +5739,7 @@ function route() {
 
   let run = ROUTES[key];
   if (key === 'order' && param) run = () => pageOrder(param, sub);
-  if (key === 'customer' && param) run = () => pageCustomer(param);
+  if (key === 'customer' && param) run = () => pageCustomer(param, sub);
   if (key === 'worker' && param) run = () => pageWorker(param);
   if (key === 'reports' && param) window.__report = param;
 

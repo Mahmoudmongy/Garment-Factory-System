@@ -134,9 +134,13 @@ select throws_ok(
   'a user cannot deactivate their own login');
 
 -- ---------------------------------------------------------------- role templates
-select is(
-  jsonb_array_length(public.rpc_role_templates()), 5,
-  'the five seeded roles are offered as templates');
+-- The catalog grows with each migration (0020 adds the management roles), so assert
+-- the five original templates survive rather than pinning an exact count.
+select ok(
+  (select array_agg(p ->> 'key' order by p ->> 'key')
+     from jsonb_array_elements(public.rpc_role_templates()) p)
+  @> array['accountant','foreman','manager','warehouse','worker'],
+  'the five original roles are still offered as templates');
 
 select ok(
   (select p -> 'perms' from jsonb_array_elements(public.rpc_role_templates()) p

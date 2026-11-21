@@ -88,6 +88,8 @@
     cash: 'financial_transactions',
     stock: 'v_stock_balances',
     users: 'v_users',
+    customer_accounts: 'v_customer_accounts',
+    invoice_status: 'v_invoice_status',
   };
 
   /* الجداول المسموح بقراءتها مباشرة (نفس القائمة البيضاء بتاعة السيرفر المحلي). */
@@ -98,12 +100,16 @@
     'machines', 'machine_maintenance', 'audit_log', 'expenses',
     'financial_transactions', 'employees', 'employee_pay_terms', 'profiles',
     'roles', 'permissions', 'role_permissions', 'user_roles',
+    'invoices', 'invoice_lines', 'payments', 'payment_allocations',
+    'credit_notes', 'purchase_invoices', 'purchase_invoice_lines',
+    'financial_accounts',
   ]);
 
   const FILTER_COLS = new Set([
     'order_id', 'customer_id', 'bundle_id', 'employee_id', 'template_id',
     'delivery_id', 'machine_id', 'item_id', 'warehouse_id', 'code',
     'assignment_id', 'stage_code', 'production_order_id',
+    'invoice_id', 'payment_id', 'purchase_invoice_id',
   ]);
 
   /* الفلاتر المسموحة بس، وبصيغة PostgREST (eq.). */
