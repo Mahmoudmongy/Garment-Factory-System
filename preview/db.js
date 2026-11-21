@@ -13,7 +13,7 @@
   const SUPABASE_URL = window.OB_SUPABASE_URL || '';
   const SUPABASE_KEY = window.OB_SUPABASE_KEY || '';
 
-  if (!SUPABASE_URL || !SUPABASE_KEY) {
+  if (!window.OB_LOCAL && (!SUPABASE_URL || !SUPABASE_KEY)) {
     document.body.innerHTML =
       '<div style="padding:24px;font-family:Tahoma">إعدادات الاتصال ناقصة (OB_SUPABASE_URL / OB_SUPABASE_KEY).</div>';
     throw new Error('E_NO_CONFIG');
@@ -88,6 +88,8 @@
     cash: 'financial_transactions',
     stock: 'v_stock_balances',
     users: 'v_users',
+    customer_accounts: 'v_customer_accounts',
+    invoice_status: 'v_invoice_status',
   };
 
   /* الجداول المسموح بقراءتها مباشرة (نفس القائمة البيضاء بتاعة السيرفر المحلي). */
@@ -98,12 +100,16 @@
     'machines', 'machine_maintenance', 'audit_log', 'expenses',
     'financial_transactions', 'employees', 'employee_pay_terms', 'profiles',
     'roles', 'permissions', 'role_permissions', 'user_roles',
+    'invoices', 'invoice_lines', 'payments', 'payment_allocations',
+    'credit_notes', 'purchase_invoices', 'purchase_invoice_lines',
+    'financial_accounts',
   ]);
 
   const FILTER_COLS = new Set([
     'order_id', 'customer_id', 'bundle_id', 'employee_id', 'template_id',
     'delivery_id', 'machine_id', 'item_id', 'warehouse_id', 'code',
     'assignment_id', 'stage_code', 'production_order_id',
+    'invoice_id', 'payment_id', 'purchase_invoice_id',
   ]);
 
   /* الفلاتر المسموحة بس، وبصيغة PostgREST (eq.). */
@@ -172,6 +178,10 @@
     if (body && body.error) throw new Error(body.error);
     return body;
   };
+
+  /* نفس المسار، إجراء مختلف: تغيير كلمة سر مستخدم موجود من شاشة الإدارة. */
+  const adminSetPassword = (payload) =>
+    adminCreateUser({ ...payload, action: 'set-password', user_id: payload.id });
 
   /* ---------------------------------------------------------------- الهوية */
   const emailFor = (username) => String(username || '').trim().toLowerCase() + '@factory.internal';
@@ -260,7 +270,7 @@
   };
 
   window.OB = {
-    view, table, rpc, meta, adminCreateUser,
+    view, table, rpc, meta, adminCreateUser, adminSetPassword,
     signIn, signOut, currentUser, refreshIfNeeded,
   };
 })();

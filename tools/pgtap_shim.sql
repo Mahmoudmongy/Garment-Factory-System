@@ -74,6 +74,21 @@ begin
   return case when v_ok then 'ok' else 'not ok' end;
 end $$;
 
+create or replace function public.lives_ok(p_sql text, p_label text default null)
+returns text language plpgsql as $$
+declare v_state text; v_msg text; v_ok boolean := true;
+begin
+  begin
+    execute p_sql;
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate, v_msg = message_text;
+    v_ok := false;
+  end;
+  insert into tap.results (ok, label, detail)
+  values (v_ok, p_label, case when v_ok then null else 'unexpected ' || coalesce(v_state || ' (' || v_msg || ')','error') end);
+  return case when v_ok then 'ok' else 'not ok' end;
+end $$;
+
 create or replace function public.finish() returns setof text language plpgsql as $$
 declare r record; v_total int; v_failed int := 0;
 begin
@@ -98,7 +113,7 @@ end $$;
 grant execute on function public.no_plan(), public.plan(int), public.ok(boolean,text),
   public.is(anycompatible,anycompatible,text), public.isnt(anycompatible,anycompatible,text),
   public.matches(text,text,text), public.cmp_ok(anycompatible,text,anycompatible,text),
-  public.throws_ok(text,text,text,text), public.finish()
+  public.throws_ok(text,text,text,text), public.lives_ok(text,text), public.finish()
   to anon, authenticated, service_role;
 
 -- The helpers are not security definer, so a suite that switches identity with
