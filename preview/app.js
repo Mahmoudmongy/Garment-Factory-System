@@ -103,6 +103,15 @@ const ERRORS = {
   E_ASSIGNMENT_OPEN_NOT_FOUND: 'مفيش تسليم مفتوح للشنطة دي',
   E_QTY_MISMATCH: 'المقبول والمرفوض والإعادة لازم يساووا الكمية',
   E_REJECT_REASON_REQUIRED: 'اكتب سبب الرفض', E_REASON_REQUIRED: 'اكتب السبب',
+  E_NO_EMPLOYEE_LINKED: 'الحساب ده مش مربوط بصنايعي — كلّم مسؤول النظام يربطه',
+  E_STAGE_NOT_YOUR_CRAFT: 'المرحلة دي مش من شغلك — شوف مراحلك في بياناتك',
+  E_BUNDLE_ALREADY_TAKEN: 'الشنطة دي اتاخدت خلاص — حد تاني شغال عليها',
+  E_NOT_YOUR_WORK: 'الشغل ده مش بتاعك',
+  E_ALREADY_SUBMITTED: 'انت سلّمت الشغل ده خلاص — مستني استلام رئيس العمال',
+  E_CODE_REQUIRED: 'امسح باركود أو اكتب الكود',
+  E_PAY_BASIS_INVALID: 'نوع الأجر لازم يكون بالقطعة أو شهري أو أسبوعي',
+  E_SALARY_HAS_NO_STAGE: 'المرتب بيتحدد للصنايعي كله، مش لمرحلة واحدة',
+  E_AMOUNT_NEGATIVE: 'المبلغ مش ممكن يكون بالسالب',
   E_DESCRIPTION_REQUIRED: 'اكتب الوصف', E_ALREADY_REVERSED: 'العملية دي اتعملها عكس قبل كده',
   E_ALREADY_REVERSAL: 'دي عملية عكس ومينفعش تتعكس', E_CUSTOMER_NOT_FOUND: 'العميل مش موجود',
   E_OVER_DELIVERY: 'الكمية أكبر من الجاهز للتسليم', E_ORDER_REQUIRED: 'اختار الأمر',
@@ -129,6 +138,7 @@ const humanError = (e) => {
 const NAV = [
   { group: 'الشغل اليومي', items: [
     { key: 'home', label: 'الرئيسية', icon: 'home' },
+    { key: 'my-work', label: 'شغلي', icon: 'worker', perm: 'production.self_assign' },
     { key: 'foreman', label: 'رئيس العمال', icon: 'package', perm: 'production.assignment.create' },
     { key: 'orders', label: 'أوامر التشغيل', icon: 'scissors', perm: 'production.order.view' },
     { key: 'warehouse', label: 'المخزن', icon: 'store', perm: 'inventory.view' },
@@ -937,7 +947,7 @@ async function loadQueue(tab) {
       { label: 'عند', render: (r) => esc(r.current_holder || '—') },
       { label: '', render: (r) => (tab === 'available'
         ? `<button class="btn btn-ghost btn-sm" data-rec="${esc(r.open_assignment)}">استلام</button>`
-        : `<a class="btn btn-ghost btn-sm" href="#bundle/${esc(r.bundle_id)}">فتح</a>`) },
+        : `<a class="btn btn-ghost btn-sm" href="#order/${esc(r.order_id)}">فتح الأمر</a>`) },
     ], picked, tab === 'available' ? 'مفيش شغل مع الصنايعية دلوقتي' : 'مفيش شغل اتستلم لسه');
 
     box.querySelectorAll('[data-rec]').forEach((b) => {
@@ -1025,14 +1035,16 @@ async function quickReceive() {
   mask.onclick = (e) => { if (e.target === mask) close(); };
 }
 
-async function startScan() {
-  const box = $('#camBox');
+/* The camera box, the input it fills and what to do with the value differ per
+   screen, so they are parameters rather than assumptions about the foreman page. */
+async function startScan(inputId = 'fCode', onFound = null, boxId = 'camBox') {
+  const box = $('#' + boxId);
   if (!('BarcodeDetector' in window)) {
     box.innerHTML = `<div class="note">المتصفح ده مش بيدعم قراءة الباركود بالكاميرا.
       استخدم كروم على أندرويد، أو اكتب الكود في الخانة فوق.</div>`;
     return;
   }
-  if (scanStream) { stopScan(); return; }
+  if (scanStream) { stopScan(boxId); return; }
   try {
     scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
   } catch (e) {
@@ -1047,7 +1059,7 @@ async function startScan() {
     <div style="margin-top:8px"><button class="btn btn-ghost btn-sm" id="camStop">إيقاف الكاميرا</button></div>`;
   const video = $('#camVideo');
   video.srcObject = scanStream;
-  $('#camStop').onclick = stopScan;
+  $('#camStop').onclick = () => stopScan(boxId);
 
   const detector = new BarcodeDetector({ formats: ['code_128', 'code_39', 'ean_13', 'qr_code'] });
   scanTimer = setInterval(async () => {
@@ -1056,22 +1068,25 @@ async function startScan() {
       const found = await detector.detect(video);
       if (found.length) {
         const value = found[0].rawValue;
-        stopScan();
-        $('#fCode').value = value;
-        lookupBundle(value);
+        stopScan(boxId);
+        const input = $('#' + inputId);
+        if (input) input.value = value;
+        if (onFound) onFound(value); else lookupBundle(value);
       }
     } catch (e) { /* إطار مش مقروء — نكمل */ }
   }, 250);
 }
 
-function stopScan() {
+/* Called with no argument when leaving a screen: whichever page was scanning, its
+   preview box has to be emptied, so both known boxes are cleared. */
+function stopScan(boxId = null) {
   if (scanTimer) { clearInterval(scanTimer); scanTimer = null; }
   if (scanStream) {
     scanStream.getTracks().forEach((t) => t.stop());
     scanStream = null;
   }
-  const box = $('#camBox');
-  if (box) box.innerHTML = '';
+  (boxId ? ['#' + boxId] : ['#camBox', '#mwScan'])
+    .forEach((sel) => { const box = $(sel); if (box) box.innerHTML = ''; });
 }
 
 async function lookupBundle(code) {
@@ -3767,22 +3782,30 @@ async function pageWorker(id) {
       { label: 'السبب', render: (r) => esc(r.reject_reason || '—') },
     ], mine, 'مفيش شغل مسجل')}
 
-    <h2>أسعار القطع</h2>
+    <h2>الأجر</h2>
     <div class="card tight">
       <div class="grid g3">
-        <div><label class="label">المرحلة</label><select id="prStage"></select></div>
-        <div><label class="label">سعر القطعة</label>
-          <input id="prRate" class="input" type="number" min="0" step="0.01" value="0"></div>
-        <div style="display:flex;align-items:flex-end">
-          <button class="btn btn-primary" id="prGo" style="width:100%">تحديث السعر</button></div>
+        <div><label class="label">طريقة الأجر</label>
+          <select id="pbBasis">
+            <option value="piece">بالقطعة</option>
+            <option value="monthly">شهري</option>
+            <option value="weekly">أسبوعي</option>
+          </select></div>
+        <div><label class="label">المبلغ</label>
+          <input id="pbAmount" class="input" type="number" min="0" step="0.01" value="0"></div>
+        <div id="pbStageBox"><label class="label">المرحلة</label><select id="pbStage"></select></div>
       </div>
-      <p class="hint" style="margin:8px 0 0">السعر بيسري من تاريخ النهارده. الشغل القديم بيفضل بسعره.</p>
+      <p class="hint" id="pbHint" style="margin:8px 0 0"></p>
+      <button class="btn btn-primary" id="pbGo" style="margin-top:10px">تحديث الأجر</button>
     </div>
     ${tbl([
-      { label: 'المرحلة', render: (r) => esc(stageAr(r.stage_key)) },
-      { label: 'السعر', num: true, render: (r) => money(r.piece_rate) },
+      { label: 'الطريقة', render: (r) => esc({ piece: 'بالقطعة', monthly: 'شهري', weekly: 'أسبوعي' }[r.pay_basis] || r.pay_basis) },
+      { label: 'المرحلة', render: (r) => esc(r.stage_key ? stageAr(r.stage_key) : 'كل المراحل') },
+      { label: 'المبلغ', num: true, render: (r) =>
+        money(r.pay_basis === 'monthly' ? r.monthly_salary
+          : r.pay_basis === 'weekly' ? r.weekly_salary : r.piece_rate) },
       { label: 'من تاريخ', render: (r) => dateAr(r.effective_from) },
-    ], rates, 'مفيش أسعار مسجلة')}
+    ], rates, 'مفيش أجور مسجلة')}
 
     <h2>الحركات المالية</h2>
     ${tbl([
@@ -3816,15 +3839,31 @@ async function pageWorker(id) {
     };
   }
 
-  $('#prStage').innerHTML = (META.stages || []).map((s) =>
+  $('#pbStage').innerHTML = (META.stages || []).map((s) =>
     `<option value="${esc(s.code)}">${esc(s.name_ar)}</option>`).join('');
-  $('#prGo').onclick = async () => {
-    const stage = $('#prStage').value;
-    const rate = Number($('#prRate').value || 0);
-    if (!stage) { notify('اختار المرحلة'); return; }
-    if (rate < 0) { notify('السعر مش ممكن يكون سالب'); return; }
+
+  // A salary belongs to the person, a piece rate to one stage, so the stage picker
+  // appears and disappears with the basis instead of being silently ignored.
+  const syncBasis = () => {
+    const basis = $('#pbBasis').value;
+    const isPiece = basis === 'piece';
+    $('#pbStageBox').style.display = isPiece ? '' : 'none';
+    $('#pbHint').textContent = isPiece
+      ? 'السعر بيتحدد لكل مرحلة على حدة. بيسري من تاريخ النهارده، والشغل القديم بيفضل بسعره.'
+      : 'المرتب بيتحدد للصنايعي كله. لو كان له سعر قطع قديم بيتوقف، عشان مايتقبضش مرتين.';
+  };
+  $('#pbBasis').onchange = syncBasis;
+  syncBasis();
+
+  $('#pbGo').onclick = async () => {
+    const basis = $('#pbBasis').value;
+    const amount = Number($('#pbAmount').value || 0);
+    if (amount < 0) { notify('المبلغ مش ممكن يكون سالب'); return; }
     try {
-      await rpc('rpc_set_piece_rate', { p_employee: id, p_stage: stage, p_rate: rate });
+      await rpc('rpc_set_pay_terms', {
+        p_employee: id, p_basis: basis, p_amount: amount,
+        p_stage: basis === 'piece' ? $('#pbStage').value : null,
+      });
       pageWorker(id);
     } catch (e) { notifyErr(humanError(e)); }
   };
@@ -5839,10 +5878,160 @@ function pageHelp() {
 }
 
 /* ============================================================================
+   شغلي — شاشة الصنايعي نفسه
+   ========================================================================== */
+async function pageMyWork() {
+  loading();
+  const data = await rpc('rpc_my_work');
+  const available = data.available || [];
+  const holding = data.holding || [];
+  const basisAr = { piece: 'بالقطعة', monthly: 'شهري', weekly: 'أسبوعي' };
+
+  app.innerHTML = `
+    ${pageHead('شغلي', 'الشنط اللي دورك عليها، واللي في إيدك دلوقتي')}
+
+    <div class="card tight" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+      <div>
+        <b>طريقة الأجر:</b> ${esc(basisAr[data.pay_basis] || data.pay_basis)}
+      </div>
+      <button class="btn btn-ghost btn-sm" id="mwRefresh">تحديث</button>
+    </div>
+
+    <div class="card" style="margin-top:12px">
+      <label class="label" for="mwCode">امسح باركود الشنطة</label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <input id="mwCode" class="input mono" placeholder="BND0001 أو MM0001" autocomplete="off"
+               style="flex:1;min-width:180px;font-size:18px;letter-spacing:.08em">
+        <button class="btn btn-primary" id="mwFind">بحث</button>
+        <button class="btn btn-ghost" id="mwCam">${btnIcon('camera', 'مسح بالكاميرا')}</button>
+      </div>
+      <div id="mwScan" style="margin-top:12px"></div>
+    </div>
+
+    <div id="mwResult"></div>
+
+    <h2 style="display:flex;align-items:center;gap:10px">شغل في إيدك
+      <span class="chip">${num(holding.length)}</span></h2>
+    ${holding.length ? holding.map((h) => `
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">
+          <div>
+            <div class="mono" style="font-weight:700">${esc(h.bundle_code)}</div>
+            <div class="hint">${esc(h.order_code)} · ${esc(h.model_name)}</div>
+          </div>
+          <div style="text-align:left">
+            <div class="hint">${esc(h.stage_name || stageAr(h.stage_code))}</div>
+            <div class="mono">${num(h.quantity)} قطعة</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+          ${h.submitted_at
+            ? `<span class="chip">سلّمت — مستني رئيس العمال يستلم</span>`
+            : `<button class="btn btn-primary btn-sm" data-sub="${esc(h.assignment_id)}"
+                     data-qty="${esc(h.quantity)}">تسليم الشغل</button>`}
+          <a class="btn btn-ghost btn-sm" href="#order/${esc(h.order_id)}">تفاصيل الأمر</a>
+        </div>
+      </div>`).join('') : '<div class="card"><div class="empty">مفيش شغل في إيدك دلوقتي</div></div>'}
+
+    <h2>متاح ليك</h2>
+    ${tbl([
+      { label: 'الشنطة', render: (r) => `<span class="mono">${esc(r.bundle_code)}</span>` },
+      { label: 'الأمر', render: (r) => `<span class="mono hint">${esc(r.order_code)}</span>` },
+      { label: 'الموديل', key: 'model_name' },
+      { label: 'المقاس', key: 'size' },
+      { label: 'اللون', render: (r) => esc(colourAr(r.colour_label)) },
+      { label: 'العدد', num: true, render: (r) => num(r.quantity) },
+      { label: 'المرحلة', render: (r) => esc(r.stage_name || stageAr(r.stage_code)) },
+      { label: 'أجرك', num: true, render: (r) => money(Number(r.piece_rate) * Number(r.quantity)) },
+      { label: '', render: (r) => `<button class="btn btn-primary btn-sm" data-take="${esc(r.bundle_id)}"
+          data-stage="${esc(r.stage_code)}">استلام</button>` },
+    ], available, 'مفيش شغل متاح ليك دلوقتي — هتلاقي هنا أول ما تخلص المرحلة اللي قبلك')}`;
+
+  $('#mwRefresh').onclick = () => pageMyWork();
+  $('#mwFind').onclick = () => scanMyWork($('#mwCode').value.trim());
+  $('#mwCode').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') scanMyWork(e.target.value.trim());
+  });
+  $('#mwCam').onclick = () => startScan('mwCode', (v) => scanMyWork(v), 'mwScan');
+
+  document.querySelectorAll('[data-take]').forEach((b) => {
+    b.onclick = () => claimWork(b.dataset.take, b.dataset.stage);
+  });
+  document.querySelectorAll('[data-sub]').forEach((b) => {
+    b.onclick = () => submitWork(b.dataset.sub, Number(b.dataset.qty));
+  });
+}
+
+async function claimWork(bundleId, stage) {
+  try {
+    await rpc('rpc_claim_work', { p_bundle: bundleId, p_stage: stage });
+    notify('الشنطة بقت في إيدك');
+    pageMyWork();
+  } catch (e) { notifyErr(humanError(e)); }
+}
+
+async function submitWork(assignmentId, qty) {
+  try {
+    const picked = await formDialog('تسليم الشغل', [
+      { key: 'accepted', label: 'العدد السليم', type: 'number', min: 0, value: String(qty), required: true },
+      { key: 'rejected', label: 'المرفوض', type: 'number', min: 0, value: '0' },
+      { key: 'rework', label: 'محتاج إعادة', type: 'number', min: 0, value: '0' },
+      { key: 'reason', label: 'سبب الرفض', hint: 'لو فيه مرفوض' },
+    ]);
+    if (!picked) return;
+    const acc = Number(picked.accepted || 0);
+    const rej = Number(picked.rejected || 0);
+    const rew = Number(picked.rework || 0);
+    // The database refuses a split that does not add up; saying so here saves a
+    // round trip and explains the rule before it is enforced.
+    if (acc + rej + rew !== qty) {
+      notifyErr(`المقبول والمرفوض والإعادة لازم يساووا ${num(qty)} قطعة`);
+      return;
+    }
+    await rpc('rpc_submit_work', {
+      p_assignment: assignmentId, p_accepted: acc, p_rejected: rej,
+      p_rework: rew, p_reason: picked.reason || null,
+    });
+    notify('اتسلّم — مستني رئيس العمال يستلمه');
+    pageMyWork();
+  } catch (e) { notifyErr(humanError(e)); }
+}
+
+/* المسح على شاشة الصنايعي: بيرجّع الشنطة ومراحلها الجاهزة، ومنها يستلم على طول. */
+async function scanMyWork(code) {
+  const box = $('#mwResult');
+  if (!code) { box.innerHTML = '<div class="err">امسح باركود أو اكتب الكود</div>'; return; }
+  box.innerHTML = '<div class="empty">بيدوّر…</div>';
+  try {
+    const res = await rpc('rpc_scan_bundle', { p_code: code });
+    const mine = (await rpc('rpc_my_work')).available.filter((r) => r.bundle_id === res.bundle_id);
+    const stages = res.ready_stages || [];
+    box.innerHTML = `
+      <div class="card">
+        <b>الشنطة ${esc(String(code).toUpperCase())}</b>
+        ${res.held_by
+          ? `<p class="hint" style="margin:6px 0 0">مع ${esc(res.held_by)} دلوقتي.</p>`
+          : stages.length
+            ? `<p class="hint" style="margin:6px 0 0">المراحل الجاهزة: ${stages.map((s) => esc(s.name)).join(' · ')}</p>`
+            : '<p class="hint" style="margin:6px 0 0">مفيش مرحلة جاهزة للشنطة دي — لسه مستنية اللي قبلها.</p>'}
+        <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+          ${mine.map((r) => `<button class="btn btn-primary btn-sm" data-take="${esc(r.bundle_id)}"
+              data-stage="${esc(r.stage_code)}">استلام ${esc(r.stage_name || stageAr(r.stage_code))}</button>`).join('')}
+          <a class="btn btn-ghost btn-sm" href="#order/${esc(res.order_id)}">تفاصيل الأمر</a>
+        </div>
+      </div>`;
+    box.querySelectorAll('[data-take]').forEach((b) => {
+      b.onclick = () => claimWork(b.dataset.take, b.dataset.stage);
+    });
+  } catch (e) { box.innerHTML = `<div class="err">${esc(humanError(e))}</div>`; }
+}
+
+/* ============================================================================
    الراوتر
    ========================================================================== */
 const ROUTES = {
-  home: pageHome, foreman: pageForeman, orders: pageOrders, 'order-new': pageOrderNew,
+  home: pageHome, 'my-work': pageMyWork, foreman: pageForeman,
+  orders: pageOrders, 'order-new': pageOrderNew,
   templates: pageTemplates, warehouse: pageWarehouse, customers: pageCustomers,
   workers: pageWorkers, accounts: pageAccounts, expenses: pageExpenses,
   supplies: pageSupplies, 'supplies-admin': pageSuppliesAdmin,
@@ -5866,6 +6055,7 @@ const ROUTE_PERM = {
   warehouse: 'inventory.view',
   supplies: 'inventory.view',
   'supplies-admin': 'inventory.view',
+  'my-work': 'production.self_assign',
   customers: 'customer.view',
   customer: 'customer.view',
   workers: 'employee.view',
@@ -5896,6 +6086,7 @@ function route() {
 
   let navKey = key;
   if (key === 'order' || key === 'order-new' || key === 'templates') navKey = 'orders';
+  if (key === 'my-work') navKey = 'my-work';
   if (key === 'customer') navKey = 'customers';
   if (key === 'worker') navKey = 'workers';
   renderShell(NAV_KEYS.has(navKey) ? navKey : key);
