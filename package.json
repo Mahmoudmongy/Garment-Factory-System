@@ -8,7 +8,10 @@
     "dev": "node server.js",
     "test:db": "bash tools/run_db_tests_local.sh",
     "check:sql": "python3 tools/static_sql_check.py",
-    "check:maps": "python3 tools/check_code_maps.py"
+    "check:maps": "python3 tools/check_code_maps.py",
+    "check:colours": "python3 tools/check_colours.py",
+    "check:screens": "python3 tools/check_screens.py",
+    "check:all": "python3 tools/static_sql_check.py && python3 tools/check_code_maps.py && python3 tools/check_route_perms.py && python3 tools/check_colours.py && python3 tools/check_screens.py"
   },
   "engines": {
     "node": ">=20"

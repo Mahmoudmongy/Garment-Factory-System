@@ -162,3 +162,13 @@ See `2026-11-20.md` for detail and the traps that cost time.
   applied to the live project; `rpc_my_work`, `rpc_claim_work`, `rpc_submit_work`,
   `rpc_set_pay_terms`, `rpc_scan_bundle` all confirmed live. Cloudflare deployed;
   live bundle is `?v=56` / SW `v7`.
+
+## UI conventions (learned the hard way)
+- All colours come from `:root` tokens in `preview/index.html` (30 of them).
+  Never hardcode hex in `app.js` — `npm run check:colours` fails the build.
+  Only `printDoc`/`barcodeSVG`/`qrSVG` may use literals (separate print window,
+  no access to CSS vars).
+- Screens are plain functions in `preview/app.js` mapped in `ROUTES`; every one
+  must call `pageHead(...)`. `npm run check:screens` enforces title, balanced
+  tags, and a handler for every interactive element.
+- `npm run check:all` = sql → code maps → route perms → colours → screens.

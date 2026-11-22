@@ -138,7 +138,7 @@ const humanError = (e) => {
 const NAV = [
   { group: 'الشغل اليومي', items: [
     { key: 'home', label: 'الرئيسية', icon: 'home' },
-    { key: 'my-work', label: 'شغلي', icon: 'worker', perm: 'production.self_assign' },
+    { key: 'my-work', label: 'شغلي', icon: 'worker', perm: 'production.self_assign', hideFor: 'production.order.view' },
     { key: 'foreman', label: 'رئيس العمال', icon: 'package', perm: 'production.assignment.create' },
     { key: 'orders', label: 'أوامر التشغيل', icon: 'scissors', perm: 'production.order.view' },
     { key: 'warehouse', label: 'المخزن', icon: 'store', perm: 'inventory.view' },
@@ -155,7 +155,7 @@ const NAV = [
     { key: 'machines', label: 'الماكينات', icon: 'cog', perm: 'machine.view' },
     { key: 'analytics', label: 'لوحة المدير', icon: 'chart', perm: 'reports.view' },
     { key: 'reports', label: 'التقارير', icon: 'file', perm: 'reports.view' },
-    { key: 'users', label: 'المستخدمون والصلاحيات', icon: 'lock', perm: 'system.user.manage' },
+    { key: 'users', label: 'المستخدمين والصلاحيات', icon: 'lock', perm: 'system.user.manage' },
     { key: 'import', label: 'استيراد البيانات', icon: 'upload', perm: 'system.user.manage' },
     { key: 'audit', label: 'سجل التعديلات', icon: 'history', perm: 'audit.view' },
   ]},
@@ -186,11 +186,11 @@ function renderShell(activeKey) {
       </div>
       <div>
         <div class="sb-title">نظام المصنع</div>
-        <div class="sb-sub">إدارة تشغيل المصنع</div>
       </div>
     </div>
     ${NAV.map((g) => {
-      const items = g.items.filter((i) => !i.perm || can(i.perm));
+      const items = g.items.filter((i) => (!i.perm || can(i.perm))
+        && !(i.hideFor && can(i.hideFor)));
       if (!items.length) return '';
       return `<div class="sb-group">${esc(g.group)}</div>
       ${items.map((i) => `
@@ -285,11 +285,11 @@ function tbl(cols, rows, emptyText, emptyIcon, foot) {
       ? emptyState(emptyIcon, emptyText || 'مفيش بيانات')
       : `<div class="empty">${esc(emptyText || 'مفيش بيانات')}</div>`;
   }
-  return `<div class="tbl-wrap"><table>
+  return `<div class="tbl-wrap"><table class="rtable">
     <thead><tr>${cols.map((c) => `<th class="${c.num ? 'num' : ''}">${esc(c.label)}</th>`).join('')}</tr></thead>
     <tbody>${rows.map((r) => `<tr>${cols.map((c) => {
       const v = c.render ? c.render(r) : esc(r[c.key] == null ? '—' : r[c.key]);
-      return `<td class="${c.num ? 'num' : ''}${c.wrap ? ' wrap' : ''}">${v}</td>`;
+      return `<td data-label="${esc(c.label)}" class="${c.num ? 'num' : ''}${c.wrap ? ' wrap' : ''}">${v}</td>`;
     }).join('')}</tr>`).join('')}</tbody>
     ${foot && foot.length ? `<tfoot>${foot.map((cells) => `<tr>${cells.map((v, i) =>
       `<td class="${cols[i] && cols[i].num ? 'num' : ''}">${v}</td>`).join('')}</tr>`).join('')}</tfoot>` : ''}
@@ -362,7 +362,7 @@ const STATUS = {
 
 /* Movement / warehouse kinds are stored as English codes. */
 const MOVES = {
-  receive: 'استلام', cut: 'قص', issue: 'صرف', return: 'مرتجع',
+  receive: 'استلام قماش', cut: 'قص', issue: 'صرف', return: 'مرتجع للعميل',
   in: 'دخول', out: 'خروج', adjust: 'تسوية', transfer: 'تحويل',
   purchase: 'شراء', customer_receipt: 'استلام من عميل',
   transfer_in: 'تحويل وارد', transfer_out: 'تحويل صادر', adjustment: 'تسوية جرد',
@@ -400,8 +400,32 @@ const TXN_CATEGORIES = {
 };
 const txnCategoryAr = (c) => (c ? (TXN_CATEGORIES[c] || c) : '—');
 /* بنود مصروفات المصنع زي المرجع — بتتستخدم كاقتراحات في الفلتر والفورم. */
-const EXPENSE_CATS = ['كهربا', 'مياه', 'إيجار', 'صيانة', 'نقل وشحن',
-  'مرتبات إدارية', 'بوفيه ونظافة', 'أخرى'];
+/* البنود القياسية بأكوادها زي المرجع. الأكواد بتطبع في شاشة المصروفات
+   وفي التقارير، فبتفضل ثابتة مهما اتغير اسم البند المعروض. */
+const EXPENSE_CATS = [
+  { code: 'CAT09', name: 'كهربا' },
+  { code: 'CAT10', name: 'مياه' },
+  { code: 'CAT11', name: 'إيجار' },
+  { code: 'CAT12', name: 'صيانة' },
+  { code: 'CAT13', name: 'نقل وشحن' },
+  { code: 'CAT14', name: 'مرتبات إدارية' },
+  { code: 'CAT15', name: 'بوفيه ونظافة' },
+  { code: 'CAT16', name: 'أخرى' },
+];
+const EXPENSE_NAMES = EXPENSE_CATS.map((c) => c.name);
+/* نفس البند بيتكتب بأشكال مختلفة (كهربا/كهرباء) — التطبيع بيمنع
+   ما يظهرش البند مرتين في الفلتر أو في عدّ البنود. */
+const normCat = (c) => String(c || '').trim()
+  .replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي')
+  .replace(/ة$/, 'ه').replace(/[ء]$/, '').replace(/\s+/g, ' ');
+const catLabel = (c) => {
+  const hit = EXPENSE_CATS.find((x) => normCat(x.name) === normCat(c));
+  return hit ? hit.name : c;
+};
+const catCode = (c) => {
+  const hit = EXPENSE_CATS.find((x) => normCat(x.name) === normCat(c));
+  return hit ? hit.code : '';
+};
 /* البنود اللي بتتحسب شحن في تاب التكلفة. الفورم بيكتب «نقل وشحن» و«شحن»
    الاتنين، فلازم الاتنين يتطابقوا بدل ما الشحن يفضل صفر. */
 const SHIPPING_CATS = ['شحن', 'نقل وشحن'];
@@ -678,7 +702,7 @@ function barcodeSVG(text, opts) {
    PDF — بنطبع مستند في نافذة مستقلة، والمتصفح بيحوّله PDF بحفظ الصفحة
    ========================================================================== */
 function printDoc(title, bodyHtml, opts) {
-  const o = Object.assign({ back: '#f8f8f6' }, opts || {});
+  const o = Object.assign({ back: '#faf8f4' }, opts || {});
   const w = window.open('', '_blank');
   if (!w) { notify('المتصفح منع فتح النافذة — اسمح بالنوافذ المنبثقة عشان تطبع'); return; }
   w.document.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
@@ -702,7 +726,7 @@ function printDoc(title, bodyHtml, opts) {
     .party div{font-size:12px}
     .party b{display:block;font-size:11px;color:#636c7d;font-weight:700;margin-bottom:2px}
     table{width:100%;border-collapse:collapse;margin-top:8px;font-size:12px}
-    th,td{border:1px solid #d8d3c8;padding:6px 8px;text-align:start}
+    th,td{border:1px solid var(--line-strong);padding:6px 8px;text-align:start}
     th{background:${o.back};font-size:11px}
     td.num,th.num{text-align:end}
     tfoot td{font-weight:700;background:${o.back}}
@@ -711,7 +735,7 @@ function printDoc(title, bodyHtml, opts) {
     .totals tr td:last-child{text-align:end;font-variant-numeric:tabular-nums}
     .totals tr.grand td{border-top:1.5px solid #1c2430;font-size:14px;font-weight:700;padding-top:6px}
     .sign{display:flex;justify-content:space-between;margin-top:34px;font-size:12px}
-    .sign div{width:42%;border-top:1px dashed #999;padding-top:6px;text-align:center;color:#4a5566}
+    .sign div{width:42%;border-top:1px dashed var(--dash);padding-top:6px;text-align:center;color:var(--ink-soft)}
     .foot{margin-top:22px;font-size:10px;color:#636c7d;text-align:center;border-top:1px solid #e3ded3;padding-top:8px}
     .bar-area{text-align:center;margin-top:14px}
     .bar-area svg{max-width:100%}
@@ -795,26 +819,19 @@ async function pageHome() {
 
   const byOrder = new Map(orders.map((o) => [o.id, o]));
 
+  const quick = [
+    can('production.receive') ? `<a class="btn btn-ghost" href="#foreman">
+        ${btnIcon('package', 'تسليم واستلام')}</a>` : '',
+    can('production.order.create') ? `<a class="btn btn-primary" href="#order-new">
+        ${btnIcon('scissors', 'أمر جديد')}</a>` : '',
+    can('production.fabric.receive') ? `<a class="btn btn-ghost" href="#warehouse">
+        ${btnIcon('store', 'استلام قماش')}</a>` : '',
+  ].filter(Boolean).join('');
+
   app.innerHTML = `
-    <h1>أهلاً ${esc(PROFILE?.display_name || '')}</h1>
-    <p class="sub">النهارده ${dateAr(todayISO())}</p>
+    ${pageHead(`أهلاً ${PROFILE?.display_name || ''}`, `النهارده ${dateAr(todayISO())}`, quick)}
 
-    <div class="grid g3" style="margin-bottom:16px">
-      ${can('production.receive') ? `<a class="card qa-card" href="#foreman">
-        <span class="qa-ico">${icon('package', 20)}</span>
-        <div><b>تسليم واستلام</b><div class="hint">امسح كود الشنطة</div></div>
-      </a>` : ''}
-      ${can('production.order.create') ? `<a class="card qa-card" href="#order-new">
-        <span class="qa-ico">${icon('scissors', 20)}</span>
-        <div><b>أمر جديد</b><div class="hint">افتح أمر تشغيل</div></div>
-      </a>` : ''}
-      ${can('production.fabric.receive') ? `<a class="card qa-card" href="#warehouse">
-        <span class="qa-ico">${icon('store', 20)}</span>
-        <div><b>استلام قماش</b><div class="hint">سجّل أمتار العميل</div></div>
-      </a>` : ''}
-    </div>
-
-    <div class="grid g4">
+    <div class="kpis">
       <div class="kpi"><div class="lbl">أوامر مفتوحة</div>
         <div class="val">${num(open.length)}</div></div>
       <div class="kpi"><div class="lbl">قطع في الأوامر المفتوحة</div>
@@ -827,57 +844,66 @@ async function pageHome() {
         <div class="val">${amount(due)}</div></div>` : ''}
     </div>
 
-    ${late.length ? `<h2>تنبيهات</h2>
-      <div class="card" style="border-color:var(--warn)">
-        <div style="font-weight:700;margin-bottom:8px;color:var(--warn)">
-          مراحل متأخرة (${num(late.length)})</div>
-        <div style="display:grid;gap:8px">
+    ${late.length ? `<section class="card">
+        <div class="alerts-head">
+          <h2 style="margin:0">تنبيهات</h2>
+          <span class="chip chip-bad">مراحل متأخرة (${num(late.length)})</span>
+        </div>
+        <div class="alerts-grid">
           ${late.slice(0, 8).map((s) => {
           const o = byOrder.get(s.order_id);
-          return `<a class="late-row" href="#order/${esc(s.order_id)}">
-              <b>${esc(o?.code || '')}</b> — ${esc(s.name_ar)}:
-              <span class="num">${num(s.accepted_qty)}</span> من
-              <span class="num">${num(s.cut_quantity)}</span> —
-              متأخرة <span class="num">${num(s.lateDays)}</span> يوم
+          return `<a class="alert-box" href="#order/${esc(s.order_id)}">
+              <div class="alert-box-top">
+                <b>${esc(o?.code || '')}</b>
+                <span class="chip chip-bad">متأخرة ${num(s.lateDays)} يوم</span>
+              </div>
+              <div class="hint">${esc(s.name_ar)} — <span class="num">${num(s.accepted_qty)}</span>
+                من <span class="num">${num(s.cut_quantity)}</span></div>
             </a>`;
         }).join('')}
         </div>
-      </div>` : ''}
+      </section>` : ''}
 
-    <h2>تقدّم الأوامر المفتوحة</h2>
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-      <a class="link" href="#orders">كل الأوامر</a>
-    </div>
-    ${open.length ? `<div class="grid g2">
-      ${open.slice(0, 6).map((o) => {
-      const pct = Number(o.quantity) ? Math.round(Number(o.cut_quantity) / Number(o.quantity) * 100) : 0;
-      return `<a class="card order-card" href="#order/${esc(o.id)}">
-          <div class="order-card-top">
-            <b>${esc(o.code)}</b>
-            <span class="hint">${esc(o.model_name || '')}</span>
-          </div>
-          <div class="hint" style="margin:2px 0 10px">${esc(o.customer_name)}</div>
-          <div class="order-card-nums">
-            <span><span class="num">${num(o.cut_quantity)}</span> / <span class="num">${num(o.quantity)}</span> اتقص</span>
-            <span class="num">${pct}%</span>
-          </div>
-          <div class="bar" style="margin-top:6px"><i style="width:${pct}%"></i></div>
-          ${o.due_date ? `<div class="hint" style="margin-top:8px">التسليم ${dateAr(o.due_date)}</div>` : ''}
-        </a>`;
-    }).join('')}
-    </div>` : emptyState('box', 'مفيش أوامر مفتوحة', 'ابدأ بأمر جديد من الزرار فوق')}
+    <div class="hsplit">
+      <div>
+        <div class="hsplit-head">
+          <h2 style="margin:0">تقدّم الأوامر المفتوحة</h2>
+          <a class="link" href="#orders">كل الأوامر</a>
+        </div>
+        ${open.length ? `<div class="ogrid">
+          ${open.slice(0, 6).map((o) => {
+          const pct = Number(o.quantity) ? Math.round(Number(o.cut_quantity) / Number(o.quantity) * 100) : 0;
+          return `<a class="card order-card" href="#order/${esc(o.id)}">
+              <div class="order-card-top">
+                <b>${esc(o.code)}</b>
+                <span class="hint">${esc(o.model_name || '')}</span>
+              </div>
+              <div class="hint" style="margin:2px 0 10px">${esc(o.customer_name)}</div>
+              <div class="order-card-nums">
+                <span><span class="num">${num(o.cut_quantity)}</span> / <span class="num">${num(o.quantity)}</span> اتقص</span>
+                <span class="num">${pct}%</span>
+              </div>
+              <div class="bar" style="margin-top:6px"><i style="width:${pct}%"></i></div>
+              ${o.due_date ? `<div class="hint" style="margin-top:8px">التسليم ${dateAr(o.due_date)}</div>` : ''}
+            </a>`;
+        }).join('')}
+        </div>` : emptyState('box', 'مفيش أوامر مفتوحة', 'ابدأ بأمر جديد من الزرار فوق')}
+      </div>
 
-    <h2>إنتاج كل صنايعي (من ${dateAr(since)})</h2>
-    ${(() => {
-      const rows = workers.filter((w) => w.kind === 'worker' && Number(w.accepted_total) > 0);
-      if (!rows.length) return emptyState('worker', 'مفيش شغل اتسلّم الشهر ده', 'الاستلام من شاشة رئيس العمال');
-      return tbl([
-        { label: 'الصنايعي', render: (r) => `<a class="link" href="#worker/${r.id}">${esc(r.name)}</a>` },
-        { label: 'مقبول', num: true, render: (r) => num(r.accepted_total) },
-        { label: 'مرفوض', num: true, render: (r) => num(r.rejected_total) },
-        { label: 'الأجر', num: true, render: (r) => amount(r.earned_total) },
-      ], rows, 'مفيش شغل');
-    })()}`;
+      <div>
+        <h2 style="margin-top:0">إنتاج كل صنايعي (من ${dateAr(since)})</h2>
+        ${(() => {
+          const rows = workers.filter((w) => w.kind === 'worker' && Number(w.accepted_total) > 0);
+          if (!rows.length) return emptyState('worker', 'مفيش شغل اتسلّم الشهر ده', 'الاستلام من شاشة رئيس العمال');
+          return tbl([
+            { label: 'الصنايعي', render: (r) => `<a class="link" href="#worker/${r.id}">${esc(r.name)}</a>` },
+            { label: 'مقبول', num: true, render: (r) => num(r.accepted_total) },
+            { label: 'مرفوض', num: true, render: (r) => num(r.rejected_total) },
+            { label: 'الأجر', num: true, render: (r) => amount(r.earned_total) },
+          ], rows, 'مفيش شغل');
+        })()}
+      </div>
+    </div>`;
 }
 
 /* ============================================================================
@@ -901,7 +927,7 @@ async function pageForeman() {
         <input id="fCode" class="input mono" placeholder="BND0001" autocomplete="off"
                style="flex:1;min-width:180px;font-size:18px;letter-spacing:.08em">
         <button class="btn btn-primary" id="fFind">بحث</button>
-        <button class="btn btn-ghost" id="fCam">${btnIcon('camera', 'مسح بالكاميرا')}</button>
+        <button class="btn btn-ghost" id="fCam">${btnIcon('camera', 'امسح بالكاميرا')}</button>
         <button class="btn btn-ghost" id="fQuick">${btnIcon('check', 'استلام سريع')}</button>
       </div>
       <p class="hint" style="margin:8px 0 0">بيقرأ كود الشنطة (BND…) أو باركود القطعة (MM0001).</p>
@@ -1054,7 +1080,7 @@ async function startScan(inputId = 'fCode', onFound = null, boxId = 'camBox') {
   box.innerHTML = `
     <div style="position:relative;border-radius:12px;overflow:hidden;background:#000;max-width:420px">
       <video id="camVideo" autoplay playsinline muted style="width:100%;display:block"></video>
-      <div style="position:absolute;inset:14% 8%;border:2px solid #2dd4bf;border-radius:10px;pointer-events:none"></div>
+      <div style="position:absolute;inset:14% 8%;border:2px solid var(--scan-frame);border-radius:10px;pointer-events:none"></div>
     </div>
     <div style="margin-top:8px"><button class="btn btn-ghost btn-sm" id="camStop">إيقاف الكاميرا</button></div>`;
   const video = $('#camVideo');
@@ -1140,7 +1166,7 @@ async function lookupBundle(code) {
          <b class="mono">${esc(b.last_code || '—')}</b> (${num(b.code_count)} قطعة)</p>
     </div>
 
-    ${b.current_stage ? `<div class="card" style="border-color:#f3d9a8;background:#fffaf0">
+    ${b.current_stage ? `<div class="card" style="border-color:var(--warn-line);background:var(--warn-bg)">
         <b>الشنطة مع ${esc(b.current_holder || '—')}</b>
         <p class="hint" style="margin:6px 0 0">المرحلة: ${esc(stageName(b.current_stage))} — العدد ${num(b.quantity)}</p>
       </div>` : ''}
@@ -1252,24 +1278,26 @@ async function pageOrders() {
       `<a class="btn btn-ghost" href="#templates">${btnIcon('file', 'قوالب المراحل')}</a>
        <a class="btn btn-primary" href="#order-new">${btnIcon('plus', 'أمر جديد')}</a>`)}
 
-    <div style="margin-bottom:14px">
-      ${segFilter('order', [['open', 'مفتوح'], ['completed', 'مكتمل'],
-        ['cancelled', 'ملغي'], ['all', 'الكل']], filter)}
-    </div>
+    <div class="card">
+      <div style="margin-bottom:14px">
+        ${segFilter('order', [['open', 'مفتوح'], ['completed', 'مكتمل'],
+          ['cancelled', 'ملغي'], ['all', 'الكل']], filter)}
+      </div>
 
-    ${tbl([
-      { label: 'الكود', render: (r) => `<a class="link mono" href="#order/${r.id}">${esc(r.code)}</a>` },
-      { label: 'العميل', key: 'customer_name' },
-      { label: 'الموديل', key: 'model_name' },
-      { label: 'الكمية', num: true, render: (r) => num(r.quantity) },
-      { label: 'اتقص', num: true, render: (r) => num(r.cut_quantity) },
-      { label: 'الشنط', num: true, render: (r) => num(r.bundle_count) },
-      { label: 'الحالة', render: (r) => chip(r.status) },
-      { label: 'ميعاد التسليم', render: (r) => dateAr(r.due_date) },
-      { label: 'التقدم', render: (r) => `<div style="display:flex;align-items:center;gap:8px">
-          <div class="bar" style="width:70px"><i style="width:${r.cut_percent}%"></i></div>
-          <span class="hint">${r.cut_percent}%</span></div>` },
-    ], rows, 'مفيش أوامر في التصنيف ده')}`;
+      ${tbl([
+        { label: 'الكود', render: (r) => `<a class="link mono" href="#order/${r.id}">${esc(r.code)}</a>` },
+        { label: 'العميل', key: 'customer_name' },
+        { label: 'الموديل', key: 'model_name' },
+        { label: 'الكمية', num: true, render: (r) => num(r.quantity) },
+        { label: 'اتقص', num: true, render: (r) => num(r.cut_quantity) },
+        { label: 'الشنط', num: true, render: (r) => num(r.bundle_count) },
+        { label: 'الحالة', render: (r) => chip(r.status) },
+        { label: 'ميعاد التسليم', render: (r) => dateAr(r.due_date) },
+        { label: 'التقدم', render: (r) => `<div style="display:flex;align-items:center;gap:8px">
+            <div class="bar" style="width:70px"><i style="width:${r.cut_percent}%"></i></div>
+            <span class="hint">${r.cut_percent}%</span></div>` },
+      ], rows, 'مفيش أوامر في التصنيف ده')}
+    </div>`;
 
   bindSeg('order', (v) => { window.__orderFilter = v; pageOrders(); });
 }
@@ -1295,12 +1323,6 @@ async function pageOrderNew() {
           <select id="oCustomer" class="input"><option value="">— اختار —</option>
             ${active.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}
           </select></div>
-        <div><label class="label" for="oTemplate">قالب المراحل</label>
-          <select id="oTemplate" class="input">
-            ${tplList.map((t) => `<option value="${esc(t.id)}"
-              ${t.is_default ? 'selected' : ''}>${esc(t.name_ar || t.name)}</option>`).join('')}
-          </select>
-          <div class="hint"><a class="link" href="#templates">تعديل القوالب</a></div></div>
       </div>
       <div class="grid g2" style="margin-top:12px">
         <div><label class="label" for="oModel">الموديل</label>
@@ -1320,6 +1342,14 @@ async function pageOrderNew() {
     </div>
 
     <h2>مراحل التشغيل</h2>
+    <div class="card tight" style="margin-bottom:10px">
+      <label class="label" for="oTemplate">قالب المراحل</label>
+      <select id="oTemplate" class="input">
+        ${tplList.map((t) => `<option value="${esc(t.id)}"
+          ${t.is_default ? 'selected' : ''}>${esc(t.name_ar || t.name)}</option>`).join('')}
+      </select>
+      <div class="hint"><a class="link" href="#templates">تعديل القوالب</a></div>
+    </div>
     <div id="tplStages"><div class="empty">بيحمّل…</div></div>
 
     <div style="margin-top:16px;display:flex;gap:8px">
@@ -1563,7 +1593,7 @@ function stageCard(r, i, rows) {
          : 'مش معتمدة على حاجة — تتسلّم في أي وقت بعد القص'}</p>`
     : '<p class="hint" style="margin:10px 0 0">مش معتمدة على حاجة — تتسلّم في أي وقت بعد القص</p>';
 
-  return `<div class="card" style="margin-bottom:10px;background:var(--surface-2,#fafafa)">
+  return `<div class="card" style="margin-bottom:10px;background:var(--surface-2)">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
       <b>${num(i + 1)}. ${esc(r.name_ar || 'المرحلة ' + num(i + 1))}</b>
       <div style="display:flex;gap:4px">
@@ -1685,7 +1715,7 @@ function bundlesTable(bundles, order) {
       </tr>`).join('');
 
     return `<tr class="grp"><td colspan="${hasColour ? 8 : 7}"
-        style="background:var(--bg-soft,#f6f7f9);font-weight:700">
+        style="background:var(--bg-soft);font-weight:700">
         ${title} · <span class="hint">${num(g.bundles.length)} شنطة · ${num(g.quantity)} قطعة</span>
       </td></tr>${rows}`;
   }).join('');
@@ -1852,7 +1882,7 @@ function costingRows(o, cost, extra) {
     ['الخامات والمستلزمات', materials, 'المستلزمات المصروفة على الأمر'],
     ['الشحن', shipping, 'مصروفات تصنيفها شحن'],
     ['مصروفات مباشرة', direct, 'مصروفات مسجّلة على الأمر'],
-    ['نصيب المصروفات العامة والمرتبات', overhead, 'بيتوزّع على القطع الجاهزة'],
+    ['نصيب المصروفات العامة والمراتب', overhead, 'بيتوزّع على القطع الجاهزة'],
     ['إجمالي التكلفة', totalCost, ''],
     ['تكلفة القطعة', perPiece, 'إجمالي التكلفة ÷ المسلَّم'],
     ['الربح المتوقع', expectedRevenue - totalCost, ''],
@@ -1971,11 +2001,7 @@ async function pageOrder(id, tab) {
       || Number(s.in_flight_qty) > 0), 'مفيش مراحل')}
 
         ${remaining > 0 && o.status === 'open' ? `
-          <h2>قص وعمل شنط</h2>
-          <div class="card">
-            <p class="hint" style="margin:0 0 10px">الباقي من الأمر <b>${num(remaining)}</b> قطعة</p>
-            <button class="btn btn-primary" id="cutBtn">قص وعمل شنط</button>
-          </div>` : ''}
+          <div id="cutInline"></div>` : ''}
       ` : ''}
 
       ${active === 'bundles' ? `
@@ -2170,8 +2196,7 @@ async function pageOrder(id, tab) {
     } catch (e) { notifyErr(humanError(e)); }
   };
 
-  const cutBtn = $('#cutBtn');
-  if (cutBtn) cutBtn.onclick = () => renderCutForm(o, remaining);
+  if ($('#cutInline')) renderCutForm(o, remaining, $('#cutInline'));
 
   const delBtn = $('#deliverBtn');
   if (delBtn) delBtn.onclick = () => renderDeliveryForm(o, bundles);
@@ -2351,8 +2376,8 @@ async function renderStageReceive(order, stage, stages, bundles) {
 /* Two ways to cut: by size alone, or by colour × size. The operator writes the
    count once per colour (عدد اللون) or once per size (عدد المقاس), and the grid
    shows exactly which bundles will come out before anything is saved. */
-function renderCutForm(order, remaining) {
-  const box = $('#actionBox');
+function renderCutForm(order, remaining, container) {
+  const box = container || $('#actionBox');
   let mode = 'size';            // 'size' = بالمقاسات فقط، 'colour' = مقاسات وألوان
   let sizes = [];
   let colours = [];
@@ -2361,7 +2386,7 @@ function renderCutForm(order, remaining) {
   box.innerHTML = `
     <div class="card">
       <h2 style="margin-top:0">قص وعمل شنط</h2>
-      <p class="hint">الباقي للقص: <b>${num(remaining)}</b> قطعة</p>
+      <p class="hint">الباقي من الأمر <b>${num(remaining)}</b> قطعة · اكتب المقاسات والألوان واضغط تطبيق</p>
 
       <div style="display:flex;gap:6px;margin:12px 0">
         <button class="btn btn-sm" id="mSize">بالمقاسات فقط</button>
@@ -2402,7 +2427,6 @@ function renderCutForm(order, remaining) {
 
       <div style="margin-top:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <button class="btn btn-primary" id="cGo">قص وعمل الشنط</button>
-        <button class="btn btn-ghost" id="cCancel">إلغاء</button>
         <span class="hint" id="cSum"></span>
       </div>
     </div>`;
@@ -2526,7 +2550,6 @@ function renderCutForm(order, remaining) {
   $('#cPerColour').onchange = () => { if (mode === 'colour') fill(); };
   $('#cPerSize').onchange = () => { if (mode === 'size') fill(); };
   $('#cBundle').oninput = updateSum;
-  $('#cCancel').onclick = () => { box.innerHTML = ''; };
 
   $('#cGo').onclick = async () => {
     const rows = mode === 'colour' ? colours : [''];
@@ -2686,13 +2709,13 @@ function printLabelSheet(order, bundles) {
     <div class="labels">${cells.join('')}</div>
     <style>
       .labels{display:grid;grid-template-columns:repeat(3,1fr);gap:5mm;margin-top:6mm}
-      .lbl-cell{border:1px dashed #999;border-radius:4px;padding:3mm;text-align:center;
+      .lbl-cell{border:1px dashed var(--dash);border-radius:4px;padding:3mm;text-align:center;
         page-break-inside:avoid;break-inside:avoid}
-      .lbl-top{font-size:8px;color:#4a5566}
+      .lbl-top{font-size:8px;color:var(--ink-soft)}
       .lbl-mid{font-size:10px;font-weight:700;margin:1mm 0}
       .lbl-bar svg{max-width:100%}
       .lbl-code{font-size:11px;font-weight:700;letter-spacing:.1em}
-      .lbl-ord{font-size:7px;color:#636c7d}
+      .lbl-ord{font-size:7px;color:var(--ink-faint)}
       @media print{ .labels{grid-template-columns:repeat(3,1fr)} }
     </style>`);
 }
@@ -2739,35 +2762,37 @@ async function pageWarehouse() {
       `<button class="btn btn-primary" id="whReceive">${btnIcon('plus', 'استلام قماش')}</button>
        <button class="btn btn-ghost" id="whReturn">${btnIcon('return', 'مرتجع للعميل')}</button>`)}
 
-    <div class="card" style="padding:12px;margin-bottom:14px">
+    <section class="card">
       <label class="label" for="whCustFilter">العميل</label>
       <select id="whCustFilter" class="input">
         <option value="">كل العملاء</option>
         ${customers.map((c) => `<option value="${esc(c.id)}"
           ${c.id === custFilter ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
       </select>
-    </div>
 
-    <h2>الأرصدة</h2>
-    ${tbl([
-      { label: 'العميل', key: 'customer_name' },
-      { label: 'اللون', key: 'colour' },
-      { label: 'الرصيد', num: true, render: (r) =>
-        `<b style="color:${Number(r.balance) < 0 ? 'var(--bad)' : 'inherit'}">${num(r.balance)}م</b>` },
-    ], shown, 'مفيش قماش في المخزن')}
+      <h2>الأرصدة</h2>
+      ${tbl([
+        { label: 'العميل', key: 'customer_name' },
+        { label: 'اللون', key: 'colour' },
+        { label: 'الرصيد', num: true, render: (r) =>
+          `<b style="color:${Number(r.balance) < 0 ? 'var(--bad)' : 'inherit'}">${num(r.balance)}م</b>` },
+      ], shown, 'مفيش قماش في المخزن')}
+    </section>
 
-    <h2>آخر الحركات</h2>
-    ${tbl([
-      { label: 'التاريخ', render: (r) => dateAr(r.txn_date || r.created_at) },
-      { label: 'الحركة', render: (r) => esc(moveAr(r.movement || r.kind)) },
-      { label: 'العميل', render: (r) =>
-        esc(r.customer_name || customers.find((c) => c.id === r.customer_id)?.name || '—') },
-      { label: 'اللون', key: 'colour' },
-      { label: 'الكمية', num: true, render: (r) => `${num(Math.abs(r.quantity))}م` },
-      { label: 'ملاحظات', render: (r) => esc(r.notes || '—') },
-      { label: '', render: (r) => (r.movement === 'receive' && can('production.fabric.receive')
-        ? `<button class="btn btn-sm btn-ghost" data-fabric="${esc(r.id)}">تعديل</button>` : '') },
-    ], shownMoves.slice(0, 40), 'مفيش حركات')}`;
+    <section class="card">
+      <h2 style="margin-top:0">آخر الحركات</h2>
+      ${tbl([
+        { label: 'التاريخ', render: (r) => dateAr(r.txn_date || r.created_at) },
+        { label: 'الحركة', render: (r) => esc(moveAr(r.movement || r.kind)) },
+        { label: 'العميل', render: (r) =>
+          esc(r.customer_name || customers.find((c) => c.id === r.customer_id)?.name || '—') },
+        { label: 'اللون', key: 'colour' },
+        { label: 'الكمية', num: true, render: (r) => `${num(Math.abs(r.quantity))}م` },
+        { label: 'ملاحظات', render: (r) => esc(r.notes || '—') },
+        { label: '', render: (r) => (r.movement === 'receive' && can('production.fabric.receive')
+          ? `<button class="btn btn-sm btn-ghost" data-fabric="${esc(r.id)}">تعديل</button>` : '') },
+      ], shownMoves.slice(0, 40), 'مفيش حركات')}
+    </section>`;
 
   $('#whCustFilter').onchange = (e) => {
     window.__whCust = e.target.value;
@@ -2891,11 +2916,16 @@ function fabricDialog(kind, customers, fabric, done) {
    ========================================================================== */
 async function pageCustomers() {
   loading();
-  const [customers, fabric] = await Promise.all([view('customers'), view('fabric')]);
+  const [customers, accounts] = await Promise.all([
+    view('customers'), view('customer_accounts').catch(() => []),
+  ]);
+  /* الأرصدة في view منفصل، فبنلزّقها بالعميل بدل ما نعمل استعلام لكل صف. */
+  const byCustomer = new Map(accounts.map((a) => [a.customer_id, a]));
+  const withMoney = customers.map((c) => ({ ...c, ...(byCustomer.get(c.id) || {}) }));
   const q = (window.__custQ || '').trim();
   const filtered = q
-    ? customers.filter((c) => `${c.name} ${c.code} ${c.phone || ''}`.includes(q))
-    : customers;
+    ? withMoney.filter((c) => `${c.name} ${c.code} ${c.phone || ''}`.includes(q))
+    : withMoney;
 
   app.innerHTML = `
     ${pageHead('العملاء', `${num(customers.length)} عميل`,
@@ -2912,18 +2942,12 @@ async function pageCustomers() {
       { label: 'حرف التشغيل', render: (r) => `<span class="chip chip-open mono">${esc(r.operating_letter)}</span>` },
       { label: 'الاسم', render: (r) => `<a class="link" href="#customer/${r.id}">${esc(r.name)}</a>` },
       { label: 'التليفون', render: (r) => `<span dir="ltr">${esc(r.phone || '—')}</span>` },
-      { label: 'أوامر', num: true, render: (r) => num(r.order_count) },
-      { label: 'مفتوحة', num: true, render: (r) => num(r.open_order_count) },
+      { label: 'إجمالي الفواتير', num: true, render: (r) => money(r.invoiced_total || 0) },
+      { label: 'المدفوع', num: true, render: (r) => money(r.paid_total || 0) },
+      { label: 'المتبقي', num: true, render: (r) => money(r.outstanding_total || 0) },
       { label: 'الحالة', render: (r) => r.is_active
-        ? '<span class="chip chip-done">نشط</span>' : '<span class="chip chip-bad">موقوف</span>' },
-    ], filtered, q ? 'مفيش عميل بالاسم ده' : 'مفيش عملاء لسه')}
-
-    <h2>قماش العملاء</h2>
-    ${tbl([
-      { label: 'العميل', key: 'customer_name' },
-      { label: 'اللون', key: 'colour' },
-      { label: 'الرصيد', num: true, render: (r) => num(r.balance) + ' متر' },
-    ], fabric, 'مفيش قماش')}`;
+        ? '<span class="chip chip-done">شغال</span>' : '<span class="chip chip-bad">موقوف</span>' },
+    ], filtered, q ? 'مفيش عميل بالاسم ده' : 'مفيش عملاء لسه')}`;
 
   const search = $('#custSearch');
   search.oninput = () => {
@@ -3915,27 +3939,12 @@ async function pageAccounts() {
   loading();
   const [accounts, txns] = await Promise.all([view('accounts'), table('financial_transactions')]);
   app.innerHTML = `
-    ${pageHead('الخزنة والبنوك', 'الأرصدة والحركات')}
+    ${pageHead('الخزنة والبنوك', 'الأرصدة والحركات',
+      `<button class="btn btn-primary" id="aNew">${btnIcon('plus', 'حساب جديد')}</button>`)}
     <div class="grid g2">
       ${accounts.map((a) => `<div class="kpi"><div class="lbl">${esc(a.name)}</div>
         <div class="val">${money(a.balance)}</div>
         <div class="hint mono">${esc(a.code)}</div></div>`).join('') || '<div class="empty">مفيش حسابات</div>'}
-    </div>
-
-    <h2>إضافة حساب</h2>
-    <div class="card tight">
-      <div class="grid g4">
-        <div><label class="label">الاسم</label><input id="aName" class="input" placeholder="خزنة فرعية"></div>
-        <div><label class="label">النوع</label>
-          <select id="aKind">
-            <option value="cash">خزنة</option>
-            <option value="bank">بنك</option>
-          </select></div>
-        <div><label class="label">رصيد افتتاحي</label>
-          <input id="aOpen" class="input" type="number" step="0.01" value="0"></div>
-        <div style="display:flex;align-items:flex-end">
-          <button class="btn btn-primary" id="aGo" style="width:100%">إضافة</button></div>
-      </div>
     </div>
 
     <h2>حركة جديدة</h2>
@@ -3988,13 +3997,18 @@ async function pageAccounts() {
     };
   });
 
-  $('#aGo').onclick = async () => {
-    const name = $('#aName').value.trim();
-    if (!name) { notify('اكتب اسم الحساب'); return; }
+  $('#aNew').onclick = async () => {
+    const v = await formDialog('حساب جديد', [
+      { key: 'name', label: 'الاسم', placeholder: 'خزنة فرعية' },
+      { key: 'kind', label: 'النوع', value: 'cash', options: [
+        { value: 'cash', label: 'خزنة' }, { value: 'bank', label: 'بنك' }] },
+      { key: 'opening', label: 'رصيد افتتاحي', type: 'number', value: '0' },
+    ]);
+    if (!v || !v.name) return;
     try {
       await rpc('rpc_create_account', {
-        p_name: name, p_kind: $('#aKind').value,
-        p_opening: Number($('#aOpen').value || 0),
+        p_name: v.name, p_kind: v.kind || 'cash',
+        p_opening: Number(v.opening || 0),
       });
       pageAccounts();
     } catch (e) { notifyErr(humanError(e)); }
@@ -4011,8 +4025,8 @@ async function pageExpenses() {
 
   /* بنود المصروفات بتتجمّع من البيانات نفسها بدل ما تكون قائمة ثابتة،
      عشان أي بند جديد يتسجل يظهر في الفلتر على طول. */
-  const used = expenses.map((e) => e.category).filter(Boolean);
-  const cats = [...new Set([...EXPENSE_CATS, ...used])];
+  const used = expenses.map((e) => e.category).filter(Boolean).map(catLabel);
+  const cats = [...new Set([...EXPENSE_NAMES, ...used])];
 
   const inRange = (d) => {
     const day = String(d || '').slice(0, 10);
@@ -4021,7 +4035,7 @@ async function pageExpenses() {
     return true;
   };
   const rows = expenses.filter((e) => inRange(e.expense_date)
-    && (!f.cat || e.category === f.cat)
+    && (!f.cat || normCat(catLabel(e.category)) === normCat(f.cat))
     && (!f.order || e.order_id === f.order));
   const total = rows.reduce((s, e) => s + Number(e.amount || 0), 0);
 
@@ -4038,7 +4052,7 @@ async function pageExpenses() {
         <div><label class="label" for="xfCat">البند</label>
           <select id="xfCat" class="input input-sm">
             <option value="">كل البنود</option>
-            ${cats.map((c) => `<option value="${esc(c)}" ${f.cat === c ? 'selected' : ''}>${esc(txnCategoryAr(c))}</option>`).join('')}
+            ${cats.map((c) => `<option value="${esc(c)}" ${normCat(f.cat) === normCat(c) ? 'selected' : ''}>${esc(catLabel(c))}</option>`).join('')}
           </select></div>
         <div><label class="label" for="xfOrder">أمر الإنتاج</label>
           <select id="xfOrder" class="input input-sm">
@@ -4068,8 +4082,9 @@ async function pageExpenses() {
     <h2>بنود المصروفات</h2>
     <div class="chips">${cats.length
       ? cats.map((c) => {
-        const n = expenses.filter((e) => e.category === c).length;
-        return `<span class="chip">${esc(c)} ${num(n)}</span>`;
+        const n = expenses.filter((e) => normCat(catLabel(e.category)) === normCat(c)).length;
+        return `<span class="chip"><span class="mono hint">${esc(catCode(c))}</span>
+          ${esc(c)} <b>${num(n)}</b></span>`;
       }).join('')
       : '<span class="hint">مفيش بنود لسه</span>'}</div>`;
 
@@ -4138,7 +4153,6 @@ async function pageSupplies() {
         <button class="btn btn-ghost" id="sRecv">استلام من عميل</button>
         <button class="btn btn-ghost" id="sIssue">صرف مستلزمات</button>
       </div>
-      <a class="btn btn-ghost btn-sm" href="#supplies-admin">إدارة الأصناف والمخازن</a>
     </div>
 
     <h2>الرصيد</h2>
@@ -4527,92 +4541,139 @@ async function pageSuppliesAdmin() {
 async function pageMachines() {
   loading();
   const [machines, maint] = await Promise.all([table('machines'), table('machine_maintenance')]);
+  const q = (window.__machQ || '').trim().toLowerCase();
+  const list = q
+    ? machines.filter((m) => `${m.name} ${m.code} ${m.model || ''}`.toLowerCase().includes(q))
+    : machines;
+  const maintOf = (id) => maint.filter((r) => r.machine_id === id);
+
   app.innerHTML = `
-    ${pageHead('الماكينات', 'الماكينات والصيانة')}
+    ${pageHead('الماكينات', '',
+      `<button class="btn btn-primary" id="mNew">${btnIcon('plus', 'ماكينة جديدة')}</button>`)}
 
-    <div class="card">
-      <h2 style="margin-top:0">ماكينة جديدة</h2>
-      <div class="grid g4">
-        <div><label class="label">الاسم</label><input id="mName" class="input" placeholder="أوفرلوك"></div>
-        <div><label class="label">الموديل</label><input id="mModel" class="input"></div>
-        <div><label class="label">تاريخ الشراء</label><input id="mDate" class="input" type="date"></div>
-        <div style="display:flex;align-items:flex-end">
-          <button class="btn btn-primary" id="mGo" style="width:100%">إضافة</button></div>
-      </div>
+    <div class="card tight" style="margin-bottom:12px">
+      <input class="input" id="machSearch" type="search" placeholder="دوّر بالاسم أو الكود…"
+             value="${esc(window.__machQ || '')}" autocomplete="off">
     </div>
 
-    <h2>الماكينات المسجلة</h2>
-    ${tbl([
-      { label: 'الكود', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
-      { label: 'الاسم', key: 'name' },
-      { label: 'الموديل', render: (r) => esc(r.model || '—') },
-      { label: 'تاريخ الشراء', render: (r) => dateAr(r.purchased_on) },
-      { label: 'الحالة', render: (r) => r.is_active
-        ? '<span class="chip chip-done">شغالة</span>' : '<span class="chip chip-idle">موقوفة</span>' },
-      { label: '', render: (r) => `<button class="btn btn-sm btn-ghost" data-mach="${esc(r.id)}">تعديل</button>` },
-    ], machines, 'مفيش ماكينات')}
+    <h2>كل الماكينات</h2>
+    ${list.length ? `<div class="grid g2">${list.map((m) => {
+      const rows = maintOf(m.id);
+      const cost = rows.reduce((s, r) => s + Number(r.cost || 0), 0);
+      const last = rows.map((r) => r.done_on).filter(Boolean).sort().pop();
+      return `<div class="card" style="margin-bottom:0">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+          <div>
+            <a class="link" href="#machine/${esc(m.id)}" style="font-weight:700">${esc(m.name)}</a>
+            <div class="hint mono" style="margin-top:2px">${esc(m.code)}${m.model ? ' · ' + esc(m.model) : ''}</div>
+          </div>
+          <span class="chip ${m.is_active ? 'chip-done' : 'chip-idle'}">${m.is_active ? 'شغال' : 'موقوف'}</span>
+        </div>
+        <div class="grid g3" style="margin-top:10px;gap:8px">
+          <div><div class="hint">عدد الصيانات</div><b>${num(rows.length)}</b></div>
+          <div><div class="hint">تكلفة الصيانة</div><b>${money(cost)}</b></div>
+          <div><div class="hint">آخر صيانة</div><b>${last ? dateAr(last) : '—'}</b></div>
+        </div>
+      </div>`;
+    }).join('')}</div>` : '<div class="empty">مفيش ماكينات</div>'}`;
 
-    <h2>الصيانة</h2>
-    <div class="card">
-      <h2 style="margin-top:0">تسجيل صيانة</h2>
-      <div class="grid g4">
-        <div><label class="label">الماكينة</label><select id="mtMachine"></select></div>
-        <div><label class="label">الوصف</label><input id="mtDesc" class="input" placeholder="تغيير إبرة"></div>
-        <div><label class="label">التكلفة</label>
-          <input id="mtCost" class="input" type="number" min="0" step="0.01" value="0"></div>
-        <div><label class="label">التاريخ</label><input id="mtDate" class="input" type="date"></div>
-      </div>
-      <div style="margin-top:12px"><button class="btn btn-primary" id="mtGo">تسجيل</button></div>
-    </div>
-    ${tbl([
-      { label: 'التاريخ', render: (r) => dateAr(r.done_on) },
-      { label: 'الماكينة', render: (r) => esc(machines.find((m) => m.id === r.machine_id)?.name || '—') },
-      { label: 'الوصف', key: 'description', wrap: true },
-      { label: 'التكلفة', num: true, render: (r) => money(r.cost) },
-    ], maint, 'مفيش صيانة مسجلة')}`;
-
-  $('#mtMachine').innerHTML = machines.map((m) =>
-    `<option value="${esc(m.id)}">${esc(m.name)} · ${esc(m.code)}</option>`).join('');
-  $('#mtGo').onclick = async () => {
-    const desc = $('#mtDesc').value.trim();
-    if (!desc) { notify('اكتب وصف الصيانة'); return; }
-    if (!$('#mtMachine').value) { notify('ضيف ماكينة الأول'); return; }
-    try {
-      await rpc('rpc_log_maintenance', {
-        p_machine: $('#mtMachine').value, p_description: desc,
-        p_cost: Number($('#mtCost').value || 0), p_date: $('#mtDate').value || null,
-      });
-      pageMachines();
-    } catch (e) { notifyErr(humanError(e)); }
+  const search = $('#machSearch');
+  search.oninput = () => {
+    window.__machQ = search.value;
+    const caret = search.selectionStart;
+    pageMachines().then(() => {
+      const again = $('#machSearch');
+      if (again) { again.focus(); again.setSelectionRange(caret, caret); }
+    });
   };
 
-  $('#mGo').onclick = async () => {
-    const name = $('#mName').value.trim();
-    if (!name) { notify('اكتب اسم الماكينة'); return; }
+  $('#mNew').onclick = async () => {
+    const v = await formDialog('ماكينة جديدة', [
+      { key: 'name', label: 'الاسم', placeholder: 'أوفرلوك' },
+      { key: 'model', label: 'الموديل' },
+      { key: 'date', label: 'تاريخ الشراء', type: 'date' },
+    ]);
+    if (!v || !v.name) return;
     try {
       await rpc('rpc_create_machine', {
-        p_name: name, p_model: $('#mModel').value.trim() || null,
-        p_purchased_on: $('#mDate').value || null });
+        p_name: v.name, p_model: v.model || null, p_purchased_on: v.date || null });
       pageMachines();
     } catch (e) { notifyErr(humanError(e)); }
   };
+}
 
-  app.querySelectorAll('[data-mach]').forEach((b) => {
-    b.onclick = async () => {
-      const m = machines.find((x) => x.id === b.dataset.mach);
-      const v = await formDialog('تعديل الماكينة', [
-        { key: 'name', label: 'اسم الماكينة', value: m.name },
-        { key: 'model', label: 'الموديل', value: m.model || '' },
-      ]);
-      if (!v) return;
-      try {
-        await rpc('rpc_update_machine', {
-          p_id: m.id, p_name: v.name, p_model: v.model || null,
-        });
-        pageMachines();
-      } catch (e) { notifyErr(humanError(e)); }
-    };
-  });
+/* تفاصيل ماكينة: مؤشرات + تسجيل صيانة + السجل. */
+async function pageMachine(id) {
+  loading();
+  const [machines, maint] = await Promise.all([table('machines'), table('machine_maintenance')]);
+  const m = machines.find((x) => x.id === id);
+  if (!m) { notifyErr('الماكينة مش موجودة'); return pageMachines(); }
+  const rows = maint.filter((r) => r.machine_id === id)
+    .sort((a, b) => String(b.done_on || '').localeCompare(String(a.done_on || '')));
+  const cost = rows.reduce((s, r) => s + Number(r.cost || 0), 0);
+
+  app.innerHTML = `
+    <p class="hint" style="margin-bottom:6px"><a class="link" href="#machines">كل الماكينات</a></p>
+    ${pageHead(esc(m.name), `<span class="mono">${esc(m.code)}</span>${m.model ? ' · ' + esc(m.model) : ''}`, `
+      <button class="btn btn-ghost" id="mToggle">${m.is_active ? 'إيقاف الماكينة' : 'تشغيل الماكينة'}</button>
+      <button class="btn btn-ghost" id="mEdit">${btnIcon('edit', 'تعديل')}</button>`)}
+
+    <div class="grid g3">
+      <div class="kpi"><div class="lbl">عدد الصيانات</div><div class="val">${num(rows.length)}</div></div>
+      <div class="kpi"><div class="lbl">تكلفة الصيانة</div><div class="val" style="font-size:1.2rem">${money(cost)}</div></div>
+      <div class="kpi"><div class="lbl">آخر صيانة</div>
+        <div class="val" style="font-size:1.1rem">${rows[0]?.done_on ? dateAr(rows[0].done_on) : '—'}</div></div>
+    </div>
+
+    <h2>تسجيل صيانة</h2>
+    <div class="card">
+      <div class="grid g4">
+        <div><label class="label">التاريخ</label><input id="mtDate" class="input" type="date"></div>
+        <div><label class="label">البيان</label><input id="mtDesc" class="input" placeholder="تغيير إبرة"></div>
+        <div><label class="label">قطعة الغيار</label><input id="mtPart" class="input"></div>
+        <div><label class="label">التكلفة</label>
+          <input id="mtCost" class="input" type="number" min="0" step="0.01" value="0"></div>
+      </div>
+      <div style="margin-top:12px"><button class="btn btn-primary" id="mtGo">تسجيل الصيانة</button></div>
+    </div>
+
+    <h2>سجل الصيانة</h2>
+    ${tbl([
+      { label: 'التاريخ', render: (r) => dateAr(r.done_on) },
+      { label: 'البيان', key: 'description', wrap: true },
+      { label: 'التكلفة', num: true, render: (r) => money(r.cost) },
+    ], rows, 'مفيش صيانات متسجّلة')}`;
+
+  $('#mtGo').onclick = async () => {
+    const desc = $('#mtDesc').value.trim();
+    if (!desc) { notify('اكتب بيان الصيانة'); return; }
+    try {
+      await rpc('rpc_log_maintenance', {
+        p_machine: id, p_description: desc,
+        p_cost: Number($('#mtCost').value || 0), p_date: $('#mtDate').value || null,
+      });
+      pageMachine(id);
+    } catch (e) { notifyErr(humanError(e)); }
+  };
+
+  $('#mToggle').onclick = async () => {
+    try {
+      await rpc('rpc_update_machine', { p_id: id, p_is_active: !m.is_active });
+      pageMachine(id);
+    } catch (e) { notifyErr(humanError(e)); }
+  };
+
+  $('#mEdit').onclick = async () => {
+    const v = await formDialog('تعديل الماكينة', [
+      { key: 'name', label: 'اسم الماكينة', value: m.name },
+      { key: 'model', label: 'الموديل', value: m.model || '' },
+    ]);
+    if (!v) return;
+    try {
+      await rpc('rpc_update_machine', { p_id: id, p_name: v.name, p_model: v.model || null });
+      pageMachine(id);
+    } catch (e) { notifyErr(humanError(e)); }
+  };
 }
 
 /* ============================================================================
@@ -4934,17 +4995,17 @@ async function pageReports() {
 
     <div class="card" style="padding:12px;margin-bottom:14px">
       <div class="hint" style="margin-bottom:8px">اختار التقرير</div>
-      <div class="chips" style="margin-bottom:12px">${REPORTS.map(([k, l]) =>
-        `<button class="chip ${k === sel ? 'chip-done' : 'chip-open'}" data-rep="${k}">${esc(l)}</button>`).join('')}</div>
       <div class="grid g3">
         <div><label class="label" for="repSel">التقرير</label>
           <select class="input" id="repSel">${REPORTS.map(([k, l]) =>
-            `<option value="${k}"${k === sel ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
+            `<option value="${k}"${k === sel ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+          <div class="chips" style="margin-top:8px">${REPORTS.map(([k, l]) =>
+            `<button class="chip ${k === sel ? 'chip-done' : 'chip-open'}" data-rep="${k}">${esc(l)}</button>`).join('')}</div></div>
         <div><label class="label" for="repPeriod">الفترة</label>
-          <div class="chips" style="margin-bottom:6px">${PERIODS.map(([k, l]) =>
-            `<button class="chip ${k === period ? 'chip-done' : 'chip-open'}" data-per="${k}">${esc(l)}</button>`).join('')}</div>
           <select class="input" id="repPeriod">${PERIODS.map(([k, l]) =>
-            `<option value="${k}"${k === period ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
+            `<option value="${k}"${k === period ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+          <div class="chips" style="margin-top:8px">${PERIODS.map(([k, l]) =>
+            `<button class="chip ${k === period ? 'chip-done' : 'chip-open'}" data-per="${k}">${esc(l)}</button>`).join('')}</div></div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
           <div><label class="label" for="repFrom">من</label>
             <input class="input" id="repFrom" type="date" value="${esc(from)}"></div>
@@ -5779,7 +5840,7 @@ async function pageAudit() {
     <div class="card" style="padding:12px;margin-bottom:14px">
       <div class="hint" style="margin-bottom:8px">فلترة</div>
       <div class="grid g3">
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <div class="adates">
           <div><label class="label" for="aFrom">من</label>
             <input class="input" id="aFrom" type="date" value="${esc(st.from)}"></div>
           <div><label class="label" for="aTo">لحد</label>
@@ -5805,14 +5866,14 @@ async function pageAudit() {
     <h2>الحركات</h2>
     ${page.length ? `<div class="card" style="padding:0">
       ${page.map((l) => `
-        <div style="display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-bottom:1px solid var(--line)">
-          <div style="min-width:130px" class="hint mono">${esc(tsAr(l.created_at))}</div>
-          <div style="min-width:64px"><span class="chip ${ACTION_CHIP[l.action] || 'chip-idle'}">${esc(ACTION_AR[l.action] || l.action)}</span></div>
-          <div style="flex:1">
+        <div class="alog">
+          <div class="alog-time hint mono">${esc(tsAr(l.created_at))}</div>
+          <div><span class="chip ${ACTION_CHIP[l.action] || 'chip-idle'}">${esc(ACTION_AR[l.action] || l.action)}</span></div>
+          <div class="alog-body">
             <div>${esc(tableAr(l.table_name))}</div>
             ${diffLine(l) ? `<div class="hint">— ${esc(diffLine(l))}</div>` : ''}
           </div>
-          <div class="hint">${esc(userName(l.actor_id))}</div>
+          <div class="hint alog-user">${esc(userName(l.actor_id))}</div>
         </div>`).join('')}
     </div>` : `<div class="empty">مفيش حركات مطابقة</div>`}
     ${filtered.length > page.length
@@ -5834,46 +5895,77 @@ async function pageAudit() {
    المساعدة
    ========================================================================== */
 function pageHelp() {
-  app.innerHTML = `
-    <h1>المساعدة</h1>
-    <p class="sub">إزاي تشتغل على السيستم خطوة بخطوة</p>
+  const step = (n, t) => `<li style="display:flex;gap:8px;margin-bottom:6px">
+    <b class="chip chip-open" style="flex:0 0 22px;justify-content:center">${n}</b>
+    <span>${t}</span></li>`;
 
-    <h2>تثبيت التطبيق على الموبايل</h2>
+  app.innerHTML = `
+    ${pageHead('المساعدة', 'إزاي تشتغل على السيستم — خطوة خطوة')}
+
+    <h2>نزّل التطبيق على الموبايل</h2>
     <div class="card">
       <b>أندرويد (كروم)</b>
-      <p class="hint">افتح الموقع وسجّل دخولك، وبعدين من قايمة المتصفح ⋮ اضغط «تثبيت التطبيق».</p>
+      <ol style="list-style:none;padding:0;margin:8px 0 14px">
+        ${step(1, 'افتح الموقع على كروم وسجّل دخولك.')}
+        ${step(2, 'اضغط زرار «نزّل التطبيق على الموبايل» من القايمة ☰ — أو من نقط كروم الـ ⋮ اختار «تثبيت التطبيق».')}
+        ${step(3, 'هتلاقي أيقونة «المصنع» على الشاشة الرئيسية، افتحه منها على طول.')}
+      </ol>
       <b>آيفون (سفاري)</b>
-      <p class="hint">اضغط زرار المشاركة واختار «إضافة إلى الشاشة الرئيسية».</p>
+      <ol style="list-style:none;padding:0;margin:8px 0 0">
+        ${step(1, 'افتح الموقع على سفاري (مش كروم) وسجّل دخولك.')}
+        ${step(2, 'اضغط زرار المشاركة ⬆ اللي تحت.')}
+        ${step(3, 'اختار «إضافة إلى الشاشة الرئيسية» وبعدين «إضافة».')}
+      </ol>
+      <p class="hint" style="margin-bottom:0">مسح الباركود بالكاميرا شغّال على كروم أندرويد. على الآيفون اكتب رقم الشنطة بإيدك أو استخدم قارئ باركود.</p>
     </div>
 
-    <h2>رئيس العمال — مسح الباركود</h2>
+    <h2>رئيس العمال: تسليم واستلام الشغل</h2>
     <div class="card">
-      <p class="hint">افتح «رئيس العمال» واضغط «مسح بالكاميرا»، ووجّه الكاميرا على ليبل الشنطة.
-        لو المتصفح ما بيدعمش القراءة، اكتب الكود في الخانة (مثال: <b class="mono">BND0001</b>).
-        ينفع كمان تمسح باركود قطعة (<b class="mono">MM0001</b>) والسيستم بيطلّع الشنطة بتاعتها.</p>
+      <b>تسليم شنطة لصنايعي</b>
+      <ol style="list-style:none;padding:0;margin:8px 0 14px">
+        ${step(1, 'افتح «تسليم واستلام» واكتب كود الشنطة (زي <b class="mono">NM0001</b>) أو اضغط «امسح بالكاميرا».')}
+        ${step(2, 'السيستم بيقولك العملية الجاية وعدد القطع. اختار المرحلة والصنايعي.')}
+        ${step(3, 'اضغط «سلّم الشنطة». الشنطة بقت مع الصنايعي ده لحد ما تستلمها منه.')}
+      </ol>
+      <b>استلام الشغل</b>
+      <ol style="list-style:none;padding:0;margin:8px 0 14px">
+        ${step(1, 'امسح نفس الشنطة. هيظهر «تسليم الشغل» وفيه عدد القطع.')}
+        ${step(2, 'اكتب المقبول والمرفوض والإعادة — لازم مجموعهم يساوي اللي اتسلّم.')}
+        ${step(3, 'لو فيه مرفوض، اكتب سببه (خياطة، قص، بقعة…) — ده بيطلع في تقرير العيوب.')}
+        ${step(4, 'اضغط «استلام الشغل». الأجر بيتحسب للصنايعي على المقبول بس.')}
+      </ol>
+      <p class="hint"><b>استلام سريع ⚡:</b> لو بتستلم شنط كتير ورا بعض، شغّل «استلام سريع» — بعد كل عملية الخانة بتفضى وتستنى الشنطة اللي بعدها.</p>
+      <p class="hint"><b>من غير نت:</b> كمّل عادي — العمليات بتتسجّل على الموبايل وبتتبعت لوحدها أول ما النت يرجع.</p>
+      <a class="btn btn-ghost" href="#foreman">افتح تسليم واستلام</a>
     </div>
 
-    <h2>تسليم واستلام</h2>
+    <h2>أمر تشغيل جديد</h2>
     <div class="card">
-      <b>تسليم</b>
-      <p class="hint">اختار المرحلة المتاحة والصنايعي، واضغط «سلّم الشنطة». المراحل المعتمدة على غيرها
-        مش بتظهر غير لما اللي قبلها يخلص.</p>
-      <b>استلام</b>
-      <p class="hint">امسح نفس الشنطة. المقبول + المرفوض + الإعادة لازم يساووا الكمية المسلّمة.
-        لو فيه مرفوض لازم سبب. الأجر بيتحسب على المقبول بس.</p>
+      <ol style="list-style:none;padding:0;margin:0 0 12px">
+        ${step(1, '«أوامر التشغيل» ← «أمر جديد»: اختار العميل والموديل وسعر القطعة وعدد القطع.')}
+        ${step(2, 'اختار قالب المراحل (قميص، بنطلون…) — تقدر تعدّل الأسعار للأمر ده بس.')}
+        ${step(3, 'بعد الإنشاء: «قص وعمل شنط» — اكتب المقاسات والألوان واضغط «تطبيق»، وبعدين الكميات وكمية الشنطة.')}
+        ${step(4, 'بعدها تبويب «الشنط» واطبع الليبلات.')}
+      </ol>
+      <p class="hint"><b>من غير نت:</b> لو صفحة الأمر اتفتحت قبل كده على الجهاز تقدر تقص عادي، والقص بيتبعت لما النت يرجع — أكواد الشنط والليبلات بتطلع بعدها.</p>
+      <a class="btn btn-ghost" href="#order-new">أمر جديد</a>
+      <a class="btn btn-ghost" href="#templates">قوالب المراحل</a>
     </div>
 
-    <h2>الطباعة و PDF</h2>
+    <h2>القبض الأسبوعي</h2>
     <div class="card">
-      <p class="hint">من تفاصيل الأمر: «طباعة الأمر»، ومن الشنط: «ليبل» بيطبع ليبلات بالباركود.
-        من صفحة العميل: «فاتورة PDF». من صفحة الصنايعي: «كشف حساب PDF».
-        في نافذة الطباعة اختار «حفظ كـ PDF».</p>
+      <ol style="list-style:none;padding:0;margin:0">
+        ${step(1, 'افتح ملف الصنايعي ← «صرف الأجور» واختار الأسبوع (سبت لحد جمعة).')}
+        ${step(2, 'راجع الحساب: الشغل والسلف والخصومات والصافي.')}
+        ${step(3, 'اختار الخزنة واضغط «تم القبض». لو اتصرف غلط: «إلغاء القبض» من القايمة تحت بسبب.')}
+      </ol>
     </div>
 
-    <h2>لو حاجة مش شغالة</h2>
+    <h2>لو حاجة مش شغّالة</h2>
     <div class="card">
-      <p class="hint">أي رسالة خطأ بتقول السبب بالعربي. كل عملية مالية أو مخزنية ليها «عكس» بسبب
-        إجباري، فمفيش حذف بيضيّع التاريخ.</p>
+      <p class="hint">لو ظهر شريط أحمر «في بيانات ماتحمّلتش» اضغط «إعادة تحميل».</p>
+      <p class="hint">لو الدخول بيقول «السيستم مش بيرد» يبقى المشكلة في النت أو السيرفر مش في كلمة السر.</p>
+      <p class="hint" style="margin-bottom:0">أي رسالة خطأ بتقول السبب — اقراها قبل ما تعيد. وأي عملية اتعملت غلط ليها زرار «إلغاء» بسبب.</p>
     </div>`;
 }
 
@@ -5903,7 +5995,7 @@ async function pageMyWork() {
         <input id="mwCode" class="input mono" placeholder="BND0001 أو MM0001" autocomplete="off"
                style="flex:1;min-width:180px;font-size:18px;letter-spacing:.08em">
         <button class="btn btn-primary" id="mwFind">بحث</button>
-        <button class="btn btn-ghost" id="mwCam">${btnIcon('camera', 'مسح بالكاميرا')}</button>
+        <button class="btn btn-ghost" id="mwCam">${btnIcon('camera', 'امسح بالكاميرا')}</button>
       </div>
       <div id="mwScan" style="margin-top:12px"></div>
     </div>
@@ -6035,7 +6127,7 @@ const ROUTES = {
   templates: pageTemplates, warehouse: pageWarehouse, customers: pageCustomers,
   workers: pageWorkers, accounts: pageAccounts, expenses: pageExpenses,
   supplies: pageSupplies, 'supplies-admin': pageSuppliesAdmin,
-  machines: pageMachines, analytics: pageAnalytics,
+  machines: pageMachines, machine: pageMachines, analytics: pageAnalytics,
   reports: pageReports, users: pageUsers, import: pageImport, audit: pageAudit,
   help: pageHelp,
 };
@@ -6063,6 +6155,7 @@ const ROUTE_PERM = {
   accounts: 'account.view',
   expenses: 'expense.view',
   machines: 'machine.view',
+  machine: 'machine.view',
   analytics: 'reports.view',
   reports: 'reports.view',
   users: 'system.user.manage',
@@ -6089,6 +6182,7 @@ function route() {
   if (key === 'my-work') navKey = 'my-work';
   if (key === 'customer') navKey = 'customers';
   if (key === 'worker') navKey = 'workers';
+  if (key === 'machine') navKey = 'machines';
   renderShell(NAV_KEYS.has(navKey) ? navKey : key);
 
   $('#sidebar').classList.remove('open');
@@ -6101,6 +6195,7 @@ function route() {
   if (key === 'order' && param) run = () => pageOrder(param, sub);
   if (key === 'customer' && param) run = () => pageCustomer(param, sub);
   if (key === 'worker' && param) run = () => pageWorker(param);
+  if (key === 'machine' && param) run = () => pageMachine(param);
   if (key === 'reports' && param) window.__report = param;
 
   if (!run) { app.innerHTML = '<div class="err">الصفحة مش موجودة</div>'; return; }
