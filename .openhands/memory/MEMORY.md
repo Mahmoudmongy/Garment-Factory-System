@@ -143,3 +143,22 @@ See `2026-11-20.md` for detail and the traps that cost time.
   not `/api/...`, and `set-password` is an action on that same function.
 - Branch from `origin/main`, never from whatever branch is checked out — doing
   so dragged an unrelated commit into the PR and needed a rebase --onto.
+- **CI: only `Workers Builds: garment-factory-system` fails, on every PR, forever**
+  ("Preview creation failed: Authentication error" — Cloudflare credentials, not
+  code). It fails identically on already-merged PRs #13/#14, so it is noise, not a
+  gate. `deploy` and `Apply database migrations` are the real signal.
+- The `apply-migrations` secret **is** configured; the workflow really applies.
+  Don't assume a merge leaves the live DB stale — check the run log for `OK <file>`.
+- Verify a live migration by calling the new RPC with `apikey`+`Bearer` of the
+  publishable key and no session. A missing function returns `PGRST202`; a
+  present one returns a domain error (`E_PERM`, `E_BUNDLE_NOT_FOUND`). That
+  distinction is the fastest "did it land" test.
+- Cloudflare Pages serves the SPA fallback for any unknown path: a deleted asset
+  returns **200 + index.html**, not 404. Compare byte size against `/` before
+  concluding a file is still deployed.
+
+## Merged 2026-11-22
+- PR #15 (`worker-queue-and-pay-basis`) → `main` as `da9ba88`. Migration `0026`
+  applied to the live project; `rpc_my_work`, `rpc_claim_work`, `rpc_submit_work`,
+  `rpc_set_pay_terms`, `rpc_scan_bundle` all confirmed live. Cloudflare deployed;
+  live bundle is `?v=56` / SW `v7`.
