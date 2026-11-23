@@ -82,3 +82,14 @@ See `2026-11-23.md` for the measured race numbers and the barrier technique.
   `git remote set-url origin "https://x-access-token:${GITHUB_TOKEN}@github.com/Mahmoudmongy/Garment-Factory-System.git"`.
 - Live: `https://garment-factory.pages.dev`; verify with `python3 tools/smoke_test.py <url>`.
 - Never hardcode `/workspace/project` in `tools/*.py` — it broke CI deploy.
+
+## Branch hygiene
+- Before claiming branches are independent, merge them **all** into a throwaway
+  branch and run the full suite. `git merge-tree` vs `main` shows zero conflicts
+  even when two feature branches conflict with each other.
+- To split a tangled working tree: snapshot to `/tmp/snap/`, `git checkout main
+  -- <files>`, then re-apply one concern per branch by string-replacing the other
+  concern's block out of the snapshot. Assert the removed block is gone — silent
+  partial splits are the failure mode.
+- `tools/run_concurrency_local.sh` is the race runner. The name
+  `run_race_tests.sh` appears in old fixture comments and never existed.
