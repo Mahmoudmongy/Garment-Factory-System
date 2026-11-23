@@ -548,9 +548,70 @@
     return body && body.signedURL ? SUPABASE_URL + '/storage/v1' + body.signedURL : null;
   };
 
+  /* صور الموديلات — نفس نمط مستندات الموظفين: bucket خاص، بنخزّن المسار،
+     والرابط بيتبني موقّع وقت العرض. الصورة بتتصغّر هنا قبل الرفع لأن صورة
+     موبايل خام بتوصل ٥ ميجا وبتاكل التخزين من غير داعي. */
+  const MAX_MODEL_IMAGE_EDGE = 1600;
+
+  const shrinkImage = async (file, maxEdge = MAX_MODEL_IMAGE_EDGE) => {
+    if (!file.type.startsWith('image/')) return file;
+    /* createImageBitmap بيرفض بعض صيغ الموبايل (HEIC على أندرويد قديم)،
+       فلو فشل بنرفع الملف زي ما هو بدل ما نمنع المستخدم. */
+    let bitmap;
+    try { bitmap = await createImageBitmap(file); } catch (e) { return file; }
+    const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
+    if (scale === 1 && file.size < 900 * 1024) { bitmap.close(); return file; }
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.82));
+    return blob ? new File([blob], 'model.jpg', { type: 'image/jpeg' }) : file;
+  };
+
+  const uploadOrderModelImage = async (file, orderCode) => {
+    const small = await shrinkImage(file);
+    const ext = (String(small.name || '').split('.').pop() || 'jpg').toLowerCase();
+    const stamp = Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+    const path = `${orderCode || 'new'}/${stamp}.${ext}`;
+    const res = await fetch(
+      SUPABASE_URL + '/storage/v1/object/order-models/' + encodeURIComponent(path).replace(/%2F/g, '/'),
+      {
+        method: 'POST',
+        headers: {
+          apikey: SUPABASE_KEY,
+          Authorization: 'Bearer ' + accessToken(),
+          'Content-Type': small.type || 'application/octet-stream',
+          'x-upsert': 'false',
+        },
+        body: small,
+      },
+    );
+    await unwrap(res);
+    return path;
+  };
+
+  const signedOrderImageUrl = async (path, seconds = 300) => {
+    if (!path) return null;
+    const res = await fetch(SUPABASE_URL + '/storage/v1/object/sign/order-models/'
+      + encodeURIComponent(path).replace(/%2F/g, '/'), {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_KEY,
+        Authorization: 'Bearer ' + accessToken(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ expiresIn: seconds }),
+    });
+    const body = await unwrap(res);
+    return body && body.signedURL ? SUPABASE_URL + '/storage/v1' + body.signedURL : null;
+  };
+
   window.OB = {
     view, table, rpc, meta, adminCreateUser, adminSetPassword,
     uploadEmployeeDocument, signedDocumentUrl,
+    uploadOrderModelImage, signedOrderImageUrl, shrinkImage,
     signIn, signOut, currentUser, refreshIfNeeded,
   };
 })();
