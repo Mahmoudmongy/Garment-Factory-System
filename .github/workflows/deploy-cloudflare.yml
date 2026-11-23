@@ -56,6 +56,12 @@ jobs:
           docker exec gfspg pg_isready -h 127.0.0.1 -U postgres
           python3 tools/test_rpc_contract.py
 
+      # The contract test proves the RPCs are callable. These suites prove they
+      # behave: money rules, stock movements, the production tree. They reuse the
+      # database the contract test just rebuilt, so no second migration run.
+      - name: Run the behaviour suites
+        run: python3 tools/run_sql_tests.py --container gfspg --db gf3
+
       # A fork or a repo without the secrets still gets a green build; only the
       # publishing step is skipped, so the check results stay trustworthy.
       - name: Look for deployment credentials
