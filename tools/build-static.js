@@ -33,6 +33,26 @@ for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
   count += 1;
 }
 
+/* VERSION في sw.js لازم يتغيّر مع كل نشر، وإلا الـ service worker بيفضل
+   يقدّم النسخة القديمة من app.js/db.js للمستخدمين للأبد. حد كان لازم يفتكر
+   يرفعه يدوياً، وده بيتنسى. بنحسبه من محتوى الملفات نفسها. */
+const crypto = require('crypto');
+
+const shellFiles = ['index.html', 'app.js', 'db.js', 'config.js'];
+const hash = crypto.createHash('sha256');
+for (const name of shellFiles) {
+  hash.update(fs.readFileSync(path.join(out, name)));
+}
+const version = 'v' + hash.digest('hex').slice(0, 12);
+
+const swPath = path.join(out, 'sw.js');
+const sw = fs.readFileSync(swPath, 'utf8');
+if (!/^const VERSION = '[^']*';$/m.test(sw)) {
+  console.error('sw.js: مش لاقي سطر const VERSION — مش هعرف أرقّيه');
+  process.exit(1);
+}
+fs.writeFileSync(swPath, sw.replace(/^const VERSION = '[^']*';$/m, `const VERSION = '${version}';`));
+
 /* لو الملفات دي ضاعت، النشر بيبان أخضر وهو مكسور. */
 for (const required of ['index.html', 'app.js', 'db.js', 'config.js', 'sw.js']) {
   if (!fs.existsSync(path.join(out, required))) {
