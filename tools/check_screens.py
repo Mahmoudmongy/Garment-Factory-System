@@ -91,6 +91,8 @@ def check_handlers(name: str, body: str, js: str) -> list[str]:
         r'<(button|input|select|textarea|a)\b[^>]*id="([A-Za-z][\w-]*)"', body))
     for _, el in sorted(ids):
         if (re.search(rf"\$\('#{re.escape(el)}'\)", js)
+                # المحدّد ممكن يتبعت لدالة مساعدة: onDateFilter('#aFrom', ...)
+                or re.search(rf"['\"]#{re.escape(el)}['\"]", js)
                 or f"'{el}'" in js
                 or re.search(rf"querySelector(?:All)?\([^)]*\b{re.escape(el)}\b", js)):
             continue

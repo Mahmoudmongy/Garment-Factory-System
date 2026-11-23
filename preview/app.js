@@ -20,6 +20,7 @@ const amount = (v) => (v === null || v === undefined ? '<span class="muted">—<
 const num = (v) => Number(v || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/* كل تاريخ في البرنامج يُعرض dd/mm/yyyy بعدّادات إنجليزية. */
 const dateAr = (d) => {
   if (!d) return '—';
   const x = new Date(String(d).length <= 10 ? d + 'T00:00:00' : d);
@@ -27,7 +28,62 @@ const dateAr = (d) => {
   return `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')}/${x.getFullYear()}`;
 };
 
-/* قيمة input[type=date] لازم تكون YYYY-MM-DD بالتوقيت المحلي، مش UTC. */
+/* حقل التاريخ نصّي بصيغة ثابتة: <input type="date"> بيرسم الشكل بلغة الجهاز،
+   فبيطلع شهر/يوم/سنة على أجهزة en-US ويلخبط اللي بيكتب 05/03. */
+const formatDmy = (iso) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+};
+
+/* بترجّع YYYY-MM-DD أو null. بتقبل 5/3 و05/03/2026 و05032026. */
+const parseDmy = (text) => {
+  const s = String(text || '').trim().replace(/[\s-]/g, '/');
+  if (!s) return null;
+  let d; let m; let y;
+  let r = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
+  if (r) [, d, m, y] = r;
+  else if ((r = /^(\d{1,2})\/(\d{1,2})$/.exec(s))) {
+    [, d, m] = r;
+    y = String(new Date().getFullYear());
+  } else if ((r = /^(\d{1,2})(\d{1,2})(\d{4})$/.exec(s))) [, d, m, y] = r;
+  else return null;
+  const day = Number(d); const mon = Number(m); const year = Number(y);
+  if (mon < 1 || mon > 12 || day < 1 || year < 1900 || year > 2200) return null;
+  const probe = new Date(Date.UTC(year, mon - 1, day));
+  if (probe.getUTCMonth() !== mon - 1 || probe.getUTCDate() !== day) return null;
+  const p = (n) => String(n).padStart(2, '0');
+  return `${year}-${p(mon)}-${p(day)}`;
+};
+
+/* قيمة حقل تاريخ جاهزة للـRPC، وبتنبّه لو الصيغة غلط بدل ما تبعتها فاضية. */
+const dateVal = (el, label) => {
+  if (!el) return null;
+  const raw = el.value;
+  if (!String(raw).trim()) return null;
+  const iso = parseDmy(raw);
+  if (!iso) throw new Error(`${label || 'التاريخ'} غير صحيح — اكتبه يوم/شهر/سنة، مثال 05/03/2026`);
+  return iso;
+};
+
+/* حقل تاريخ بيبعت ISO لأي فلتر. Enter بيشتغل زي الخروج من الحقل عشان
+   اللي بيكتب بالكيبورد ما يحتاجش يدوس بره. */
+const onDateFilter = (sel, apply) => {
+  const el = $(sel);
+  if (!el) return;
+  const run = () => {
+    const iso = parseDmy(el.value);
+    if (el.value.trim() && !iso) {
+      notifyErr('التاريخ غير صحيح — اكتبه يوم/شهر/سنة، مثال 05/03/2026');
+      el.focus();
+      return;
+    }
+    apply(iso || '');
+  };
+  el.onchange = run;
+  el.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); run(); } };
+};
+
+/* تاريخ اليوم ISO بالتوقيت المحلي، مش UTC — عشان الحدود الزمنية تتحسب صح. */
 const todayIso = () => {
   const d = new Date();
   const p = (n) => String(n).padStart(2, '0');
@@ -597,9 +653,13 @@ function formDialog(title, fields) {
   return new Promise((resolve) => {
     const mask = document.createElement('div');
     mask.className = 'mask';
-    const field = (f) => `<div class="field">
+    const field = (f) => {
+      const dateInput = `<input class="input date-in" id="fd-${esc(f.key)}" name="${esc(f.key)}"
+          type="text" inputmode="numeric" autocomplete="off" dir="ltr" maxlength="10"
+          placeholder="يوم/شهر/سنة" value="${esc(formatDmy(f.value))}" ${f.required ? 'required' : ''}>`;
+      return `<div class="field">
         <label class="label" for="fd-${esc(f.key)}">${esc(f.label)}</label>
-        ${f.options ? `<select class="input" id="fd-${esc(f.key)}" name="${esc(f.key)}">
+        ${f.type === 'dmy' ? dateInput : f.options ? `<select class="input" id="fd-${esc(f.key)}" name="${esc(f.key)}">
           ${f.options.map((o) => `<option value="${esc(o.value)}"
             ${String(o.value) === String(f.value ?? '') ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
         </select>` : f.type === 'textarea' ? `<textarea class="input" id="fd-${esc(f.key)}" name="${esc(f.key)}"
@@ -612,6 +672,7 @@ function formDialog(title, fields) {
           ${f.required ? 'required' : ''}>`}
         ${f.hint ? `<div class="hint">${esc(f.hint)}</div>` : ''}
       </div>`;
+    };
 
     /* الحقول المتجاورة اللي عليها half بتتجوّز اتنين اتنين في صف واحد،
        زي نوافذ المرجع؛ الباقي بعرض النافذة. */
@@ -644,7 +705,18 @@ function formDialog(title, fields) {
     form.onsubmit = (e) => {
       e.preventDefault();
       const out = {};
-      fields.forEach((f) => { out[f.key] = form.elements[f.key].value.trim(); });
+      for (const f of fields) {
+        const raw = form.elements[f.key].value.trim();
+        if (f.type !== 'dmy') { out[f.key] = raw; continue; }
+        if (!raw) { out[f.key] = ''; continue; }
+        const iso = parseDmy(raw);
+        if (!iso) {
+          notifyErr(`${f.label}: اكتب التاريخ يوم/شهر/سنة — مثال 05/03/2026`);
+          form.elements[f.key].focus();
+          return;
+        }
+        out[f.key] = iso;
+      }
       close(out);
     };
     mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = () => close(null); });
@@ -1406,7 +1478,7 @@ async function pageOrderNew() {
         <div><label class="label" for="oQty">عدد القطع</label>
           <input id="oQty" class="input" type="number" min="1" value="0"></div>
         <div><label class="label" for="oDue">ميعاد التسليم</label>
-          <input id="oDue" class="input" type="date"></div>
+          <input class="input date-in" id="oDue" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10"></div>
       </div>
       <p class="hint">الألوان والمقاسات بتتحدد عند القص</p>
       <div style="margin-top:12px"><label class="label" for="oNotes">ملاحظات</label>
@@ -1449,8 +1521,8 @@ async function pageOrderNew() {
             <input class="input input-sm" type="number" min="0" step="0.01"
               data-price="${i}" value="${Number(s.piece_price || 0)}"></div>
           <div><label class="label">الميعاد</label>
-            <input class="input input-sm" type="date" data-due="${i}"
-              value="${esc(s.due_date || '')}"></div>
+            <input class="input input-sm date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" data-due="${i}"
+              value="${esc(formatDmy(s.due_date))}"></div>
         </div>`).join('')}
       </div>
     </div>` : '<div class="empty">مفيش مراحل في القالب ده</div>';
@@ -1490,7 +1562,7 @@ async function pageOrderNew() {
         p_quantity: Number($('#oQty').value || 0),
         p_piece_price: Number($('#oPrice').value || 0),
         p_template: $('#oTemplate').value || null,
-        p_due_date: $('#oDue').value || null,
+        p_due_date: dateVal($('#oDue'), 'ميعاد التسليم'),
         p_notes: $('#oNotes').value.trim() || null,
         /* The order keeps its own copy of the stage list; the RPC does not read
            the template, so the chosen stages travel with the request. */
@@ -1507,7 +1579,7 @@ async function pageOrderNew() {
       const edits = stageRows.map((s, i) => ({
         seq: s.seq, code: s.code,
         piece_price: Number($(`[data-price="${i}"]`).value || 0),
-        due_date: $(`[data-due="${i}"]`).value || null,
+        due_date: dateVal($(`[data-due="${i}"]`), 'ميعاد المرحلة'),
       })).filter((e, i) => {
         const orig = stageRows[i];
         return e.piece_price !== Number(orig.piece_price || 0)
@@ -2348,8 +2420,8 @@ async function pageOrder(id, tab) {
         hint: `اتقص ${num(o.cut_quantity)} من ${num(o.quantity)} — تقدر تصحح الكمية حتى لو أقل` },
       { key: 'piece_price', label: 'سعر التصنيع للقطعة', value: String(o.piece_price), type: 'number' },
       { key: 'model', label: 'الموديل', value: o.model_name || '' },
-      { key: 'order_date', label: 'تاريخ الأمر', value: (o.order_date || '').slice(0, 10), type: 'date' },
-      { key: 'due_date', label: 'ميعاد التسليم', value: (o.due_date || '').slice(0, 10), type: 'date' },
+      { key: 'order_date', label: 'تاريخ الأمر', value: (o.order_date || '').slice(0, 10), type: 'dmy' },
+      { key: 'due_date', label: 'ميعاد التسليم', value: (o.due_date || '').slice(0, 10), type: 'dmy' },
       { key: 'notes', label: 'ملاحظات', value: o.notes || '', type: 'textarea' },
     ]);
     if (!v) return;
@@ -3019,7 +3091,7 @@ async function pageWarehouse() {
       const v = await formDialog('تعديل استلام القماش', [
         { key: 'colour', label: 'اللون', value: m.colour || '' },
         { key: 'quantity', label: 'الكمية (متر)', value: String(Math.abs(m.quantity)), type: 'number' },
-        { key: 'txn_date', label: 'التاريخ', value: (m.txn_date || '').slice(0, 10), type: 'date' },
+        { key: 'txn_date', label: 'التاريخ', value: (m.txn_date || '').slice(0, 10), type: 'dmy' },
         { key: 'notes', label: 'ملاحظات', value: m.notes || '', type: 'textarea' },
       ]);
       if (!v) return;
@@ -3314,7 +3386,7 @@ function openSupplierPayment(sup, onDone) {
           ${(accounts || []).map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}
         </select></label>
       <label class="block"><span class="label">التاريخ</span>
-        <input class="input" id="spDate" type="date" value="${todayIso()}"></label>
+        <input class="input date-in" id="spDate" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(todayIso()))}"></label>
       <label class="block"><span class="label">ملاحظات</span>
         <input class="input" id="spNotes"></label>
       <div class="acts">
@@ -3340,7 +3412,7 @@ function openSupplierPayment(sup, onDone) {
       try {
         await rpc('rpc_pay_supplier', { p: {
           supplier: sup.id, account, amount,
-          date: mask.querySelector('#spDate').value || null,
+          date: dateVal(mask.querySelector('#spDate'), 'التاريخ'),
           notes: mask.querySelector('#spNotes').value.trim() || null,
           method: 'cash',
         } });
@@ -3493,7 +3565,7 @@ function customerTab(active, ctx) {
         <h2 style="margin-top:0">فاتورة جديدة</h2>
         <div class="grid g3">
           <div><label class="label" for="invDate">التاريخ</label>
-            <input class="input" id="invDate" type="date" value="${todayIso()}"></div>
+            <input class="input date-in" id="invDate" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(todayIso()))}"></div>
           <div><label class="label" for="invAmount">المبلغ</label>
             <input class="input" id="invAmount" type="number" min="0" step="0.01"></div>
           <div><label class="label" for="invDesc">البيان</label>
@@ -3538,7 +3610,7 @@ function customerTab(active, ctx) {
           <div><label class="label" for="payAmount">المبلغ</label>
             <input class="input" id="payAmount" type="number" min="0" step="0.01"></div>
           <div><label class="label" for="payDate">التاريخ</label>
-            <input class="input" id="payDate" type="date" value="${todayIso()}"></div>
+            <input class="input date-in" id="payDate" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(todayIso()))}"></div>
           <div><label class="label" for="payReceipt">رقم الإيصال (اختياري)</label>
             <input class="input" id="payReceipt" dir="ltr"></div>
           <div><label class="label" for="payNotes">ملاحظات</label>
@@ -3587,7 +3659,7 @@ function customerTab(active, ctx) {
           <div><label class="label" for="cnAmount">المبلغ</label>
             <input class="input" id="cnAmount" type="number" min="0" step="0.01"></div>
           <div><label class="label" for="cnDate">التاريخ</label>
-            <input class="input" id="cnDate" type="date" value="${todayIso()}"></div>
+            <input class="input date-in" id="cnDate" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(todayIso()))}"></div>
           <div style="grid-column:span 3"><label class="label" for="cnReason">السبب</label>
             <input class="input" id="cnReason" placeholder="مثلاً: خصم على 20 قطعة"></div>
         </div>
@@ -3721,7 +3793,7 @@ function wireCustomerTab(active, ctx) {
         await rpc('rpc_create_invoice', {
           p_customer: id, p_amount: amount,
           p_description: $('#invDesc').value.trim() || null,
-          p_date: $('#invDate').value || null,
+          p_date: dateVal($('#invDate'), 'التاريخ'),
           p_orders: picked,
         });
         notify('اتسجلت الفاتورة');
@@ -3741,7 +3813,7 @@ function wireCustomerTab(active, ctx) {
       try {
         await rpc('rpc_record_payment', {
           p_customer: id, p_account: acct, p_amount: amount,
-          p_date: $('#payDate').value || null,
+          p_date: dateVal($('#payDate'), 'التاريخ'),
           p_receipt_no: $('#payReceipt').value.trim() || null,
           p_notes: $('#payNotes').value.trim() || null,
           p_invoice: $('#payInv').value || null,
@@ -3764,7 +3836,7 @@ function wireCustomerTab(active, ctx) {
         await rpc('rpc_create_credit_note', {
           p_customer: id, p_amount: amount, p_reason: reason,
           p_invoice: $('#cnInv').value || null,
-          p_date: $('#cnDate').value || null,
+          p_date: dateVal($('#cnDate'), 'التاريخ'),
         });
         notify('اتسجل الإشعار');
         pageCustomer(id, 'credits');
@@ -3966,7 +4038,7 @@ function employeeDialog(onDone) {
     </div>
     <div class="field">
       <label class="label" for="emStart">تاريخ التعيين</label>
-      <input class="input" type="date" id="emStart" name="start" value="${today}">
+      <input class="input date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" id="emStart" name="start" value="${esc(formatDmy(today))}">
     </div>
     <div class="field">
       <label class="label" for="emIdPhoto">صورة البطاقة</label>
@@ -4034,7 +4106,7 @@ function employeeDialog(onDone) {
         p_craft_stages: craft,
         p_phone: bare(p1.value) || null,
         p_phone2: bare(p2.value) || null,
-        p_start_date: form.elements.start.value || null,
+        p_start_date: dateVal(form.elements.start, 'تاريخ التعيين'),
       });
 
       /* الصورة بترفع بعد الإنشاء، فلو الرفع فشل الموظف يبقى متسجل ونقول
@@ -4441,7 +4513,7 @@ async function pageAccounts() {
         <div><label class="label" for="tAmt">المبلغ</label>
           <input id="tAmt" class="input" type="number" step="0.01" min="0" required></div>
         <div><label class="label" for="tDate">التاريخ</label>
-          <input id="tDate" class="input" type="date" value="${todayISO()}"></div>
+          <input id="tDate" class="input date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(todayISO()))}"></div>
         <div><label class="label" for="tDesc">البيان</label>
           <input id="tDesc" class="input"></div>
         <div class="span-all"><button type="submit" class="btn btn-primary">تسجيل الحركة</button></div>
@@ -4483,7 +4555,7 @@ async function pageAccounts() {
           p_amount: dir === 'in' ? amt : -amt,
           p_category: 'other',
           p_description: $('#tDesc').value.trim(),
-          p_date: $('#tDate').value || null,
+          p_date: dateVal($('#tDate'), 'التاريخ'),
         });
         pageAccounts();
       } catch (err) { notifyErr(humanError(err)); }
@@ -4556,9 +4628,9 @@ async function pageExpenses() {
 
     <div class="filters-grid">
         <div><label class="label" for="xfFrom">من</label>
-          <input id="xfFrom" class="input" type="date" value="${esc(f.from)}"></div>
+          <input id="xfFrom" class="input date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(f.from))}"></div>
         <div><label class="label" for="xfTo">إلى</label>
-          <input id="xfTo" class="input" type="date" value="${esc(f.to)}"></div>
+          <input id="xfTo" class="input date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(f.to))}"></div>
         <div><label class="label" for="xfCat">البند</label>
           <select id="xfCat" class="input">
             <option value="">كل البنود</option>
@@ -4602,7 +4674,7 @@ async function pageExpenses() {
 
   const applyFilter = () => {
     window.__expFilter = {
-      from: $('#xfFrom').value, to: $('#xfTo').value,
+      from: parseDmy($('#xfFrom').value) || '', to: parseDmy($('#xfTo').value) || '',
       cat: $('#xfCat').value, order: $('#xfOrder').value,
     };
     pageExpenses();
@@ -4691,7 +4763,7 @@ function openExpenseForm({ cats, orders, accounts, machines, presetCat, onDone }
 
     <div class="field">
       <label class="label" for="xeDate">التاريخ</label>
-      <input class="input" id="xeDate" type="date" value="${todayISO()}">
+      <input class="input date-in" id="xeDate" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(todayISO()))}">
     </div>
 
     <div class="field">
@@ -4765,7 +4837,7 @@ function openExpenseForm({ cats, orders, accounts, machines, presetCat, onDone }
         p_category: cat,
         p_description: form.querySelector('#xeDesc').value.trim() || cat,
         p_amount: amt,
-        p_date: form.querySelector('#xeDate').value || null,
+        p_date: dateVal(form.querySelector('#xeDate'), 'التاريخ'),
         p_order: form.querySelector('#xeOrder').value || null,
         p_machine: form.querySelector('#xeMachine').value || null,
       });
@@ -4916,7 +4988,7 @@ function openReceiveForm({ items, warehouses, customers, orders, onDone }) {
       </div>
       <div class="field">
         <label class="label" for="rcDate">التاريخ</label>
-        <input class="input" id="rcDate" type="date" value="${todayISO()}">
+        <input class="input date-in" id="rcDate" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(todayISO()))}">
       </div>
     </div>
 
@@ -5018,7 +5090,7 @@ function openReceiveForm({ items, warehouses, customers, orders, onDone }) {
       await rpc('rpc_receive_customer_supplies_multi', {
         p_customer: cust,
         p_lines: payload,
-        p_date: mask.querySelector('#rcDate').value || null,
+        p_date: dateVal(mask.querySelector('#rcDate'), 'التاريخ'),
         p_notes: mask.querySelector('#rcNotes').value.trim() || null,
       });
       notify('اتسجل الاستلام');
@@ -5055,7 +5127,7 @@ function openPurchaseForm(items, customers, onDone) {
         <label class="block"><span class="label">الحساب اللي هيدفع</span>
           <select class="input" id="pbAcct" required><option value="">اختار…</option></select></label>
         <label class="block"><span class="label">التاريخ</span>
-          <input class="input" id="pbDate" type="date" value="${todayIso()}"></label>
+          <input class="input date-in" id="pbDate" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(todayIso()))}"></label>
         <label class="block"><span class="label">المورد</span>
           <select class="input" id="pbSupplier"><option value="">بدون مورد (كاش)</option></select></label>
         <label class="block"><span class="label">للأمر</span>
@@ -5198,7 +5270,7 @@ function openPurchaseForm(items, customers, onDone) {
           p_paid_now: supplierId ? Number(mask.querySelector('#pbPaidNow').value || 0) : null,
           p_order: mask.querySelector('#pbOrder').value || null,
           p_shipping: Number(mask.querySelector('#pbShip').value || 0),
-          p_date: mask.querySelector('#pbDate').value || null,
+          p_date: dateVal(mask.querySelector('#pbDate'), 'التاريخ'),
           p_notes: mask.querySelector('#pbNotes').value.trim() || null,
         });
         notify('اتسجلت المشتريات');
@@ -5468,7 +5540,7 @@ async function pageMachine(id) {
     <h2>تسجيل صيانة</h2>
     <div class="card">
       <div class="grid g4">
-        <div><label class="label">التاريخ</label><input id="mtDate" class="input" type="date"></div>
+        <div><label class="label">التاريخ</label><input id="mtDate" class="input date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10"></div>
         <div><label class="label">البيان</label><input id="mtDesc" class="input" placeholder="تغيير إبرة"></div>
         <div><label class="label">قطعة الغيار</label><input id="mtPart" class="input"></div>
         <div><label class="label">التكلفة</label>
@@ -5490,7 +5562,7 @@ async function pageMachine(id) {
     try {
       await rpc('rpc_log_maintenance', {
         p_machine: id, p_description: desc,
-        p_cost: Number($('#mtCost').value || 0), p_date: $('#mtDate').value || null,
+        p_cost: Number($('#mtCost').value || 0), p_date: dateVal($('#mtDate'), 'التاريخ'),
       });
       pageMachine(id);
     } catch (e) { notifyErr(humanError(e)); }
@@ -5718,9 +5790,9 @@ async function pageAnalytics() {
       </div>
       ${period === 'custom' ? `<div class="period-dates">
         <label class="block"><span class="label">من</span>
-          <input class="input" id="anFrom" type="date" value="${esc(from)}"></label>
+          <input class="input date-in" id="anFrom" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(from))}"></label>
         <label class="block"><span class="label">إلى</span>
-          <input class="input" id="anTo" type="date" value="${esc(to)}"></label>
+          <input class="input date-in" id="anTo" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(to))}"></label>
       </div>` : ''}
     </section>
 
@@ -5813,8 +5885,8 @@ async function pageAnalytics() {
       pageAnalytics();
     };
   });
-  if ($('#anFrom')) $('#anFrom').onchange = (e) => { window.__anFrom = e.target.value; pageAnalytics(); };
-  if ($('#anTo')) $('#anTo').onchange = (e) => { window.__anTo = e.target.value; pageAnalytics(); };
+  onDateFilter('#anFrom', (v) => { window.__anFrom = v; pageAnalytics(); });
+  onDateFilter('#anTo', (v) => { window.__anTo = v; pageAnalytics(); });
 }
 
 /* ============================================================================
@@ -5908,9 +5980,9 @@ async function pageReports() {
 
       <div class="rep-dates">
         <label class="block"><span class="label">من</span>
-          <input class="input" id="repFrom" type="date" value="${esc(from)}"></label>
+          <input class="input date-in" id="repFrom" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(from))}"></label>
         <label class="block"><span class="label">إلى</span>
-          <input class="input" id="repTo" type="date" value="${esc(to)}"></label>
+          <input class="input date-in" id="repTo" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(to))}"></label>
       </div>
     </section>
 
@@ -5927,8 +5999,8 @@ async function pageReports() {
       pageReports();
     };
   });
-  $('#repFrom').onchange = (e) => { window.__repFrom = e.target.value; pageReports(); };
-  $('#repTo').onchange = (e) => { window.__repTo = e.target.value; pageReports(); };
+  onDateFilter('#repFrom', (v) => { window.__repFrom = v; pageReports(); });
+  onDateFilter('#repTo', (v) => { window.__repTo = v; pageReports(); });
   $('#repPrint').onclick = () => window.print();
   $('#repXls').onclick = () => exportTableCsv();
 
@@ -6839,9 +6911,9 @@ async function pageAudit() {
       <div class="card-head"><h2>فلترة</h2></div>
       <div class="audit-filters">
         <label class="block"><span class="label">من</span>
-          <input class="input" id="aFrom" type="date" value="${esc(st.from)}"></label>
+          <input class="input date-in" id="aFrom" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(st.from))}"></label>
         <label class="block"><span class="label">إلى</span>
-          <input class="input" id="aTo" type="date" value="${esc(st.to)}"></label>
+          <input class="input date-in" id="aTo" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(st.to))}"></label>
         <label class="block"><span class="label">النوع</span>
           <select class="input" id="aTable">
             <option value="">الكل</option>
@@ -6891,8 +6963,8 @@ async function pageAudit() {
 
   drawList();
 
-  $('#aFrom').onchange = (e) => { st.from = e.target.value; st.shown = PER_PAGE; drawList(); };
-  $('#aTo').onchange = (e) => { st.to = e.target.value; st.shown = PER_PAGE; drawList(); };
+  onDateFilter('#aFrom', (v) => { st.from = v; st.shown = PER_PAGE; drawList(); });
+  onDateFilter('#aTo', (v) => { st.to = v; st.shown = PER_PAGE; drawList(); });
   $('#aTable').onchange = (e) => { st.table = e.target.value; st.shown = PER_PAGE; drawList(); };
   $('#aActor').onchange = (e) => { st.actor = e.target.value; st.shown = PER_PAGE; drawList(); };
   $('#aQ').oninput = (e) => { st.q = e.target.value.trim(); st.shown = PER_PAGE; drawList(); };
