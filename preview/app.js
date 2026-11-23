@@ -3059,6 +3059,7 @@ async function pageWarehouse() {
       <h2>الأرصدة</h2>
       ${tbl([
         { label: 'العميل', key: 'customer_name' },
+        { label: 'نوع القماش', render: (r) => esc(r.fabric_type || '—') },
         { label: 'اللون', key: 'colour' },
         { label: 'الرصيد', num: true, render: (r) =>
           `<b style="color:${Number(r.balance) < 0 ? 'var(--bad)' : 'inherit'}">${num(r.balance)}م</b>` },
@@ -3072,6 +3073,7 @@ async function pageWarehouse() {
         { label: 'الحركة', render: (r) => esc(moveAr(r.movement || r.kind)) },
         { label: 'العميل', render: (r) =>
           esc(r.customer_name || customers.find((c) => c.id === r.customer_id)?.name || '—') },
+        { label: 'نوع القماش', render: (r) => esc(r.fabric_type || '—') },
         { label: 'اللون', key: 'colour' },
         { label: 'الكمية', num: true, render: (r) => `${num(Math.abs(r.quantity))}م` },
         { label: 'ملاحظات', render: (r) => esc(r.notes || '—') },
@@ -3132,18 +3134,18 @@ function fabricDialog(kind, customers, fabric, done) {
         ${customers.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}
       </select>
     </div>
-    <div class="field">
-      <label class="label" for="fbColour">اللون</label>
-      <input class="input" id="fbColour" list="fbColours" autocomplete="off">
-      <datalist id="fbColours">
-        ${[...new Set(fabric.map((f) => f.colour))].map((c) =>
-          `<option value="${esc(c)}"></option>`).join('')}
-      </datalist>
-    </div>
-    <div class="field">
-      <label class="label" for="fbQty">عدد الأمتار</label>
-      <input class="input" id="fbQty" type="number" min="0.01" step="0.01" required>
-    </div>
+
+    <div id="fbLines"></div>
+    <button type="button" class="btn btn-ghost" data-add-line>+ لون تاني</button>
+    <datalist id="fbColours">
+      ${[...new Set(fabric.map((f) => f.colour))].map((c) =>
+        `<option value="${esc(c)}"></option>`).join('')}
+    </datalist>
+    <datalist id="fbTypes">
+      ${[...new Set(fabric.map((f) => f.fabric_type).filter(Boolean))].map((t) =>
+        `<option value="${esc(t)}"></option>`).join('')}
+    </datalist>
+
     <div class="field">
       <label class="label" for="fbNotes">ملاحظات</label>
       <input class="input" id="fbNotes">
@@ -3157,32 +3159,74 @@ function fabricDialog(kind, customers, fabric, done) {
 
   const form = mask.querySelector('form');
   const close = () => mask.remove();
-  const colourInput = mask.querySelector('#fbColour');
+  const linesBox = mask.querySelector('#fbLines');
   const custSelect = mask.querySelector('#fbCust');
 
-  /* في المرتجع بنورّي رصيد العميل للون المختار عشان مايحاولش يرجّع أكتر منه. */
-  const showBalance = () => {
-    const hint = mask.querySelector('#fbBal');
-    if (!isReturn) { if (hint) hint.remove(); return; }
-    const row = fabric.find((f) => f.customer_id === custSelect.value
-      && f.colour === colourInput.value.trim());
-    let el = hint;
-    if (!el) {
-      el = document.createElement('div');
-      el.id = 'fbBal';
-      el.className = 'hint';
-      colourInput.parentElement.appendChild(el);
-    }
-    el.textContent = row ? `الرصيد المتاح ${num(row.balance)} متر` : 'مفيش رصيد للون ده';
+  /* في المرتجع بنورّي رصيد العميل للون والنوع المختارين عشان مايحاولش يرجّع
+     أكتر منه. النوع جزء من المفتاح: نفس اللون بنوعين رصيدين مختلفين. */
+  const showBalance = (row) => {
+    const hint = row.querySelector('.fbBal');
+    if (!isReturn) { hint.textContent = ''; return; }
+    const colour = row.querySelector('.fbColour').value.trim();
+    const type = row.querySelector('.fbType').value.trim();
+    const match = fabric.find((f) => f.customer_id === custSelect.value
+      && f.colour === colour
+      && (f.fabric_type || '') === type);
+    hint.textContent = colour
+      ? (match ? `الرصيد المتاح ${num(match.balance)} متر` : 'مفيش رصيد للون والنوع دول')
+      : '';
   };
-  if (isReturn) { custSelect.onchange = showBalance; colourInput.oninput = showBalance; }
+
+  const addLine = () => {
+    const row = document.createElement('div');
+    row.className = 'pb-line';
+    row.innerHTML = `<div class="pb-line-grid">
+        <div class="field">
+          <label class="label">نوع القماش</label>
+          <input class="input fbType" list="fbTypes" autocomplete="off"
+                 placeholder="قطن، بوليستر…">
+        </div>
+        <div class="field">
+          <label class="label">اللون</label>
+          <input class="input fbColour" list="fbColours" autocomplete="off">
+        </div>
+        <div class="field">
+          <label class="label">عدد الأمتار</label>
+          <input class="input fbQty" type="number" min="0.01" step="0.01">
+        </div>
+        <div class="field">
+          <label class="label">&nbsp;</label>
+          <button type="button" class="btn btn-sm btn-ghost fbDel">حذف</button>
+        </div>
+      </div>
+      <div class="hint fbBal"></div>`;
+    linesBox.appendChild(row);
+    row.querySelector('.fbDel').onclick = () => {
+      if (linesBox.children.length > 1) row.remove();
+    };
+    if (isReturn) {
+      row.querySelector('.fbType').oninput = () => showBalance(row);
+      row.querySelector('.fbColour').oninput = () => showBalance(row);
+    }
+  };
+
+  mask.querySelector('[data-add-line]').onclick = addLine;
+  addLine();
+
+  /* السطور الفاضية بتتساب برة؛ اللي بيتحفظ هو اللي فيه لون وكمية. */
+  const readLines = () => [...linesBox.querySelectorAll('.pb-line')].map((r) => ({
+    color: r.querySelector('.fbColour').value.trim(),
+    fabric_type: r.querySelector('.fbType').value.trim() || null,
+    meters: Number(r.querySelector('.fbQty').value || 0),
+  })).filter((l) => l.color && l.meters > 0);
 
   form.onsubmit = async (e) => {
     e.preventDefault();
+    const lines = readLines();
+    if (!lines.length) { notify('اكتب لون وكمية على الأقل'); return; }
     const payload = {
       p_customer: custSelect.value,
-      p_colour: colourInput.value.trim(),
-      p_quantity: Number(mask.querySelector('#fbQty').value || 0),
+      p_lines: lines,
       p_notes: mask.querySelector('#fbNotes').value.trim() || null,
     };
     try {
@@ -3194,7 +3238,7 @@ function fabricDialog(kind, customers, fabric, done) {
   mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = close; });
   mask.onclick = (e) => { if (e.target === mask) close(); };
   mask.onkeydown = (e) => { if (e.key === 'Escape') close(); };
-  colourInput.focus();
+  linesBox.querySelector('.fbType').focus();
 }
 
 /* ============================================================================

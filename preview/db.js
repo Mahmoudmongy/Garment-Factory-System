@@ -186,19 +186,27 @@
      spot a test can check.
      --------------------------------------------------------------------------- */
   const ARG_FIXUPS = {
-    /* The fabric screen collects one colour and one metre count; the RPC takes
-       the same data as a jsonb line. Sending p_colour/p_quantity straight
-       through would fail with "function ... does not exist". */
+    /* The fabric screen collects a list of colour/type lines; the RPC takes the
+       same data as a jsonb array. A single-line payload (p_colour/p_quantity)
+       still works, so callers that predate multi-line receipts keep posting. */
     rpc_receive_fabric: (a) => ({
       p_customer: a.p_customer,
       p_date: a.p_date || new Date().toISOString().slice(0, 10),
-      p_lines: [{ color: a.p_colour, meters: Number(a.p_quantity) || 0 }],
+      p_lines: a.p_lines || [{
+        color: a.p_colour,
+        fabric_type: a.p_fabric_type || null,
+        meters: Number(a.p_quantity) || 0,
+      }],
       p_notes: a.p_notes || null,
     }),
     rpc_return_fabric: (a) => ({
       p_customer: a.p_customer,
       p_date: a.p_date || new Date().toISOString().slice(0, 10),
-      p_lines: [{ color: a.p_colour, meters: Number(a.p_quantity) || 0 }],
+      p_lines: a.p_lines || [{
+        color: a.p_colour,
+        fabric_type: a.p_fabric_type || null,
+        meters: Number(a.p_quantity) || 0,
+      }],
       p_notes: a.p_notes || null,
     }),
     rpc_submit_work: (a) => ({
