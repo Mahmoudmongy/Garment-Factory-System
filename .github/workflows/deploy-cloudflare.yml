@@ -41,6 +41,29 @@ jobs:
           python3 tools/static_sql_check.py
           python3 tools/check_code_maps.py
 
+      # The static checks read the SQL as text. This runs it: every migration is
+      # applied to a throwaway Postgres and every RPC is called as a real
+      # authenticated user, so a broken migration fails here instead of in
+      # production.
+      - name: Run the migrations and the RPC contract
+        run: |
+          docker run -d --name gfspg -p 127.0.0.1:55432:5432 \
+            -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=postgres postgres:15-alpine
+          for _ in $(seq 1 60); do
+            docker exec gfspg pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1 && break
+            sleep 1
+          done
+          docker exec gfspg pg_isready -h 127.0.0.1 -U postgres
+          python3 tools/test_rpc_contract.py
+
+      # The contract test proves the RPCs are callable. These suites prove they
+      # behave: money rules, stock movements, the production tree. They rebuild
+      # the database first because the contract test leaves it mutated — it
+      # deactivates the default workflow template, and the suites assert
+      # invariants of a freshly migrated database.
+      - name: Run the behaviour suites
+        run: python3 tools/run_sql_tests.py --container gfspg --db gf3 --rebuild
+
       # A fork or a repo without the secrets still gets a green build; only the
       # publishing step is skipped, so the check results stay trustworthy.
       - name: Look for deployment credentials

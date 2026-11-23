@@ -79,8 +79,15 @@ for t in supabase/tests/*.test.sql; do
   out=$(sed '/create extension if not exists pgtap/d' "$t" \
         | docker exec -i "$CONTAINER" psql -U postgres -q -f - 2>&1)
   summary=$(grep -E '^ *# [0-9]+ of [0-9]+ assertions' <<<"$out" | tail -1)
-  if grep -q 'not ok' <<<"$out"; then
+  # psql pads result columns, so an assertion line arrives as " ok", not "ok".
+  assertions=$(grep -cE '^[[:space:]]*(ok|not ok)[[:space:]]*$' <<<"$out")
+  if grep -q 'not ok' <<<"$out" || grep -q 'ERROR' <<<"$out"; then
     echo "   FAIL $(basename "$t")"; grep -E 'not ok|ERROR' <<<"$out" | sed 's/^/        /'; fails=1
+  elif [ "$assertions" -eq 0 ]; then
+    # A suite that dies before its first assertion emits neither "not ok" nor a summary.
+    # Counting assertions is the only way to tell "passed" from "never ran".
+    echo "   FAIL $(basename "$t") ran 0 assertions — the suite never reached its checks"
+    fails=1
   else
     echo "   OK   $(basename "$t") ${summary:-(no summary)}"
   fi

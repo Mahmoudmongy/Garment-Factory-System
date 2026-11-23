@@ -27,7 +27,9 @@ def strip_sql_comments(sql):
 def constraint_values(sql, table, column):
     """Values of `check (<column> in (...))` for the given table, in file order."""
     body = strip_sql_comments(sql)
-    for m in re.finditer(r"create table (?:public\.)?(\w+)\s*\((.*?)\n\);", body, re.S | re.I):
+    for m in re.finditer(
+            r"create table (?:if not exists )?(?:public\.)?(\w+)\s*\((.*?)\n\);",
+            body, re.S | re.I):
         if m.group(1).lower() != table:
             continue
         cols = m.group(2)
@@ -53,8 +55,8 @@ def js_map(source, name):
 CHECKS = [
     ("ITEM_CATEGORIES", "items", "category", "تصنيف الصنف", "form"),
     ("WAREHOUSE_KINDS", "warehouses", "kind", "نوع المخزن", "display"),
-    ("TXN_CATEGORIES", "financial_transactions", "category", "تصنيف الحركة المالية", "form"),
-    ("MOVES", "inventory_transactions", "movement", "حركة المخزن", "display"),
+    ("TXN_CATEGORIES", "financial_transactions", "source_type", "تصنيف الحركة المالية", "display"),
+    ("MOVES", "inventory_transactions", "txn_type", "حركة المخزن", "display"),
     ("STATUS", "production_orders", "status", "حالة الأمر", "display"),
     ("STATUS", "bundles", "status", "حالة الشنطة", "display"),
 ]
