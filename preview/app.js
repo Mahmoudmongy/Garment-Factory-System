@@ -186,7 +186,28 @@ const ERRORS = {
   E_NOT_IN_SYSTEM: 'العملية دي مش موجودة في النظام',
   E_UNKNOWN_TABLE: 'الجدول مش موجود في قاعدة البيانات',
   E_UNKNOWN_VIEW: 'الشاشة دي مش مربوطة ببيانات',
+
+  /* الأكواد اللي القاعدة بترميها ومالهاش ترجمة كانت بتظهر إنجليزي للمستخدم
+     (this category already exists، the account balance is not enough …). */
+  E_DUPLICATE: 'ده متسجّل قبل كده — غيّر الاسم وحاول تاني',
+  E_REQUIRED: 'فيه خانة مطلوبة فاضية — كمّلها وحاول تاني',
+  E_INVALID: 'البيانات اللي دخلتها مش مقبولة — راجعها وحاول تاني',
+  E_FORBIDDEN: 'مالكش صلاحية للعملية دي',
+  E_INSUFFICIENT_FUNDS: 'الرصيد في الحساب مش كفاية للعملية دي',
+  E_INSUFFICIENT_STOCK: 'الكمية في المخزن مش كفاية',
+  E_QUANTITY_MISMATCH: 'الكميات مش متطابقة — راجع الأرقام وحاول تاني',
+  E_ALREADY_ASSIGNED: 'الشغل ده متسلّم لحد تاني خلاص',
+  E_ALREADY_VOID: 'العملية دي ملغية قبل كده',
+  E_HAS_OPEN_WORK: 'فيه شغل مفتوح على السجل ده — اقفله الأول',
+  E_IDEMPOTENCY_CONFLICT: 'الطلب ده اتنفّذ قبل كده ببيانات مختلفة — حدّث الشاشة وحاول تاني',
+  E_INVOICE_HAS_PAYMENTS: 'الفاتورة دي عليها دفعات — لازم تتشال الأول',
+  E_PERIOD_TOO_LONG: 'الفترة طويلة أوي — اختار فترة أقصر',
+  E_STAGE_INCOMPLETE: 'لسه فيه مراحل ما خلصتش',
 };
+/* المستخدم في المصنع مش لازم يشوف إنجليزي ولا أسماء جداول ولا أكواد.
+   القاعدة بترمي رسايل إنجليزي (this category already exists) وأخطاء PostgREST
+   بترمي أسماء أعمدة وعلاقات — كل دي بتتترجم لكلام مفهوم، والتفاصيل الخام
+   بتفضل في الكونسول لمين بيصلّح. */
 const humanError = (e) => {
   /* fetch بيرمي TypeError من غير أي كود لما الشبكة تقطع. الرسالة الخام
      "Failed to fetch" مش مفهومة لمستخدم في المصنع. */
@@ -195,8 +216,42 @@ const humanError = (e) => {
       ? 'مفيش نت على الجهاز. البيانات بتيجي من السرفر، فوصّل الواي فاي أو الداتا وحاول تاني'
       : 'السرفر مش راد. النت شغال بس مش بنوصل للسرفر — استنى شوية وحاول تاني';
   }
-  const [code, detail] = String(e.message || '').split('|');
-  return (ERRORS[code] || code) + (detail ? ' (' + detail + ')' : '');
+
+  const raw = String((e && e.message) || '');
+  const [code, detail] = raw.split('|');
+  /* التفاصيل اللي جوه detail جاية من القاعدة بالإنجليزي (this category already
+     exists). بتتسجّل في الكونسول بس — مش بتتعرض جنب الرسالة العربية. */
+  if (ERRORS[code]) return ERRORS[code];
+
+  /* الخطأ ممكن يوصل بصيغ مختلفة حسب الطبقة اللي رمته. */
+  const probe = (code || '') + ' ' + (detail || '');
+  if (/^E_/.test(code || '')) {
+    /* كود معروف الشكل بس مش مترجم — منسيبش الكود يظهر للمستخدم. */
+    return 'حصل خطأ ومقدرناش نكمّل. جرّب تاني، ولو فضلت المشكلة كلّم مسؤول النظام';
+  }
+  if (/does not exist|schema cache|Could not find the/i.test(probe)) {
+    return 'الشاشة دي محتاجة تحديث في السرفر — كلّم مسؤول النظام';
+  }
+  if (/duplicate key|already exists/i.test(probe)) {
+    return 'البيانات دي متسجّلة قبل كده';
+  }
+  if (/permission denied|row-level security|insufficient privilege/i.test(probe)) {
+    return 'مالكش صلاحية للعملية دي';
+  }
+  if (/violates foreign key|still referenced/i.test(probe)) {
+    return 'مش ممكن تتم العملية — فيه بيانات تانية مربوطة بالسجل ده';
+  }
+  if (/violates not-null|null value/i.test(probe)) {
+    return 'فيه خانة مطلوبة فاضية — كمّلها وحاول تاني';
+  }
+  if (/invalid input syntax|out of range/i.test(probe)) {
+    return 'القيمة اللي دخلتها مش مقبولة في الخانة دي';
+  }
+  if (/network|failed to fetch|load failed/i.test(probe)) {
+    return 'الاتصال بالسرفر اتقطع — حاول تاني';
+  }
+  /* أي حاجة تانية: رسالة عامة بدل ما نرمي إنجليزي على المستخدم. */
+  return 'حصل خطأ ومقدرناش نكمّل. جرّب تاني، ولو فضلت المشكلة كلّم مسؤول النظام';
 };
 
 /* ---------------------------------------------------------------- القائمة */
@@ -224,6 +279,7 @@ const NAV = [
     { key: 'users', label: 'المستخدمين والصلاحيات', icon: 'lock', perm: 'system.user.manage' },
     { key: 'import', label: 'استيراد البيانات', icon: 'upload', perm: 'system.user.manage' },
     { key: 'audit', label: 'سجل التعديلات', icon: 'history', perm: 'audit.view' },
+    { key: 'errors', label: 'سجل الأخطاء', icon: 'alert', perm: 'audit.view' },
   ]},
 ];
 const TABS = [
@@ -646,6 +702,9 @@ const chip = (s) => {
 
 function loading() { app.innerHTML = '<div class="empty">بيحمّل…</div>'; }
 function fail(e) {
+  /* أي خطأ بيوقف شاشة بيتسجّل، مش بس اللي جوه rpc. ده اللي بيخلي السجل
+     اليومي شامل: المستخدم شاف «ظهر خطأ»، والسجل عنده السبب. */
+  try { OB.logError((e && e.code) || 'E_UNKNOWN', (location.hash || '').slice(1).split('/')[0], 'render', humanError(e)); } catch (_) { /* التسجيل ما بيعطّلش الشاشة */ }
   app.innerHTML = `<div class="err">${esc(humanError(e))}</div>
     <button class="btn btn-ghost" onclick="location.reload()">إعادة تحميل</button>`;
 }
@@ -7021,6 +7080,125 @@ async function pageAudit() {
 }
 
 /* ============================================================================
+   سجل الأخطاء — مراجعة يومية
+   ========================================================================== */
+async function pageErrors() {
+  loading();
+  const PER_PAGE = 50;
+  const st = window.__errors || (window.__errors = { show: 'open', q: '', shown: PER_PAGE });
+
+  /* الجدول بيتقرأ مباشرة (RLS بتقصرها على audit.view). لو الشاشة اتفتحت
+     والجدول لسه مش متطبّق على السرفر، بنقولها بصراحة بدل شاشة فاضية. */
+  let rows;
+  try {
+    rows = await table('app_errors');
+  } catch (e) {
+    app.innerHTML = pageHead('سجل الأخطاء', '')
+      + `<div class="card"><div class="empty">سجل الأخطاء لسه مش متفعّل على السرفر.
+         محتاج ترحيل <b class="mono">0034_app_errors.sql</b> يتطبّق الأول.</div></div>`;
+    return;
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  const isOpen = (r) => !r.resolved_at;
+  const todayRows = rows.filter((r) => String(r.last_seen_at || '').slice(0, 10) === today);
+
+  const CODE_AR = {
+    E_DUPLICATE: 'مكرر', E_REQUIRED: 'خانة مطلوبة', E_INVALID: 'بيانات غلط',
+    E_FORBIDDEN: 'بدون صلاحية', E_INSUFFICIENT_FUNDS: 'رصيد مش كفاية',
+    E_INSUFFICIENT_STOCK: 'مخزون مش كفاية', E_NOT_FOUND: 'مش موجود',
+    E_QUANTITY_MISMATCH: 'كميات مش متطابقة', E_UNKNOWN: 'خطأ غير معروف',
+  };
+  const codeAr = (c) => CODE_AR[c] || (ERRORS[c] ? ERRORS[c] : 'خطأ في النظام');
+
+  const shown = rows
+    .filter((r) => (st.show === 'open' ? isOpen(r) : st.show === 'today'
+      ? String(r.last_seen_at || '').slice(0, 10) === today : true))
+    .filter((r) => {
+      if (!st.q) return true;
+      return [r.code, codeAr(r.code), r.screen, r.operation, r.message_ar]
+        .join(' ').toLowerCase().includes(st.q.toLowerCase());
+    })
+    .sort((a, b) => String(b.last_seen_at).localeCompare(String(a.last_seen_at)));
+
+  const page = shown.slice(0, st.shown);
+
+  const row = (r) => `
+    <tr>
+      <td>
+        <div style="font-weight:600">${esc(codeAr(r.code))}</div>
+        <div class="hint mono" style="font-size:11px">${esc(r.code)}</div>
+      </td>
+      <td>${r.screen ? `<span class="chip chip-open">${esc(r.screen)}</span>` : '—'}</td>
+      <td class="mono" style="font-size:12px">${esc(r.operation || '—')}</td>
+      <td style="text-align:center">
+        <b>${Number(r.occurrences || 1)}</b>
+      </td>
+      <td style="white-space:nowrap">${esc(whenAr(r.last_seen_at))}</td>
+      <td style="white-space:nowrap">${esc(whenAr(r.first_seen_at))}</td>
+      <td>${isOpen(r)
+        ? `<button class="btn btn-ghost btn-sm" data-resolve="${esc(r.id)}">تم الإصلاح</button>`
+        : `<span class="chip chip-done">اتصلح</span>`}</td>
+    </tr>`;
+
+  app.innerHTML = `
+    ${pageHead('سجل الأخطاء', 'كل خطأ حصل في التطبيق اتسجّل هنا أول ما حصل — راجعه كل يوم')}
+
+    <div class="kpis">
+      <div class="kpi"><div class="kpi-lbl">أخطاء النهاردة</div>
+        <div class="kpi-val">${todayRows.length}</div></div>
+      <div class="kpi"><div class="kpi-lbl">مرات التكرار النهاردة</div>
+        <div class="kpi-val">${todayRows.reduce((s, r) => s + Number(r.occurrences || 0), 0)}</div></div>
+      <div class="kpi"><div class="kpi-lbl">مفتوحة</div>
+        <div class="kpi-val">${rows.filter(isOpen).length}</div></div>
+    </div>
+
+    <div class="card">
+      <div class="filters-grid">
+        <div><label class="label" for="eShow">اعرض</label>
+          <select id="eShow" class="input">
+            <option value="open" ${st.show === 'open' ? 'selected' : ''}>المفتوحة</option>
+            <option value="today" ${st.show === 'today' ? 'selected' : ''}>النهاردة</option>
+            <option value="all" ${st.show === 'all' ? 'selected' : ''}>الكل</option>
+          </select></div>
+        <div><label class="label" for="eQ">بحث</label>
+          <input id="eQ" class="input" placeholder="كود، شاشة، عملية…" value="${esc(st.q)}"></div>
+      </div>
+
+      ${page.length ? `
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr>
+            <th>الخطأ</th><th>الشاشة</th><th>العملية</th><th>المرات</th>
+            <th>آخر مرة</th><th>أول مرة</th><th></th>
+          </tr></thead>
+          <tbody>${page.map(row).join('')}</tbody>
+        </table>
+      </div>
+      ${shown.length > page.length ? `<button class="btn btn-ghost" id="eMore">اعرض المزيد (${shown.length - page.length})</button>` : ''}
+      ` : '<div class="empty">مفيش أخطاء في الفلتر ده — الحمد لله</div>'}
+    </div>`;
+
+  $('#eShow').onchange = (e) => { st.show = e.target.value; st.shown = PER_PAGE; pageErrors(); };
+  $('#eQ').oninput = (e) => { st.q = e.target.value.trim(); st.shown = PER_PAGE; pageErrors(); };
+  if ($('#eMore')) $('#eMore').onclick = () => { st.shown += PER_PAGE; pageErrors(); };
+
+  app.querySelectorAll('[data-resolve]').forEach((b) => {
+    b.onclick = async () => {
+      b.disabled = true;
+      try {
+        await rpc('rpc_resolve_app_error', { p_id: b.dataset.resolve });
+        toast('اتعلّم إنه اتصلح', 'ok');
+        pageErrors();
+      } catch (e) {
+        toast(humanError(e), 'err');
+        b.disabled = false;
+      }
+    };
+  });
+}
+
+/* ============================================================================
    المساعدة
    ========================================================================== */
 function pageHelp() {
@@ -7261,6 +7439,7 @@ const ROUTES = {
   supplies: pageSupplies, 'supplies-admin': pageSuppliesAdmin,
   machines: pageMachines, machine: pageMachines, analytics: pageAnalytics,
   reports: pageReports, users: pageUsers, import: pageImport, audit: pageAudit,
+  errors: pageErrors,
   help: pageHelp,
 };
 
@@ -7294,6 +7473,7 @@ const ROUTE_PERM = {
   users: 'system.user.manage',
   import: 'system.user.manage',
   audit: 'audit.view',
+  errors: 'audit.view',
 };
 
 /* A blocked screen says so and offers a way back, rather than a blank page or a
