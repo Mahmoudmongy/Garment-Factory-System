@@ -38,7 +38,11 @@ for fn, where in sorted(called.items()):
 tests = "".join(open(f, encoding="utf8").read() for f in glob.glob(str(root / "supabase/tests/*.test.sql")))
 migrations = "".join(open(f, encoding="utf8").read() for f in files if "migrations" in f)
 codes = set(re.findall(r"fn_raise\('(E_[A-Z_]+)'", migrations))
-for c in set(re.findall(r"'(E_[A-Z_]+)", tests)):
+# A suite may raise a code of its own from a throwaway function it defines inline,
+# to test the error plumbing itself. Those are declared in the suite, not in a
+# migration, so they are excluded from the "must exist in a migration" rule.
+local_codes = set(re.findall(r"fn_raise\('(E_[A-Z_]+)'", tests))
+for c in set(re.findall(r"'(E_[A-Z_]+)", tests)) - local_codes:
     if c not in codes: errors.append(f"test expects error code {c} that no migration raises")
 
 # Column names in `insert into public.<t> (...)` are checked against the columns

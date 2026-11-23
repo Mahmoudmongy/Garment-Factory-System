@@ -5,7 +5,7 @@
 -- Where the behaviour is a gap rather than a rule, the assertion says so in its
 -- label and the suite records it as a known defect instead of enshrining it.
 begin;
-select plan(30);
+select plan(31);
 
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 
@@ -62,16 +62,37 @@ select is(
     where item_id = '30000000-0000-0000-0000-000000000001'),
   '0.000', 'a transfer moves stock without creating or destroying any');
 
--- This is a real defect, asserted as it stands rather than as it should be.
--- fn_assert_funds guards money; nothing guards stock, so a warehouse can be
--- driven negative. The label starts with KNOWN GAP so it is greppable.
+-- The issue path is the guarded one. The warehouse holds nothing at this point
+-- (the transfer above moved stock out and back, netting to zero), so issuing must
+-- fail with E_INSUFFICIENT_STOCK — the code the UI turns into a readable message.
+-- Asserting the exact message keeps this from passing on an unrelated error.
+select throws_ok(
+  format($q$ select public.rpc_issue_supplies(
+    null, current_date,
+    jsonb_build_array(jsonb_build_object(
+      'item_id', '30000000-0000-0000-0000-000000000001', 'quantity', 1)),
+    'TST issue', 'test_issue_0') $q$),
+  'P0001', 'requested quantity of خيط اختبار is more than the balance',
+  'issuing more stock than is on hand is refused by name');
+
+-- KNOWN GAP, narrow: rpc_move_stock is a pure relocation and does not check the
+-- source balance, so a transfer can drive a warehouse negative. The issue path
+-- (rpc_issue_supplies) does check, and that guard is asserted below. Transfers
+-- are the gap, not stock control as a whole.
 select lives_ok(
   format($q$ select public.rpc_move_stock(
     '30000000-0000-0000-0000-000000000001',
     '20000000-0000-0000-0000-000000000002',
     '20000000-0000-0000-0000-000000000001',
     9999, current_date, 'TST overdraw', 'test_mv_2') $q$),
-  'KNOWN GAP: stock can be moved beyond what the warehouse holds');
+  'KNOWN GAP: a transfer may exceed the source balance (issue path does check)');
+
+-- Put the warehouse back where the rest of the suite expects it.
+select public.rpc_move_stock(
+  '30000000-0000-0000-0000-000000000001',
+  '20000000-0000-0000-0000-000000000001',
+  '20000000-0000-0000-0000-000000000002',
+  9999, current_date, 'TST rebalance', 'test_mv_2b');
 
 -- ---------------------------------------------------------------- guards
 select throws_ok(
