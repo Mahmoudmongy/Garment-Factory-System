@@ -48,9 +48,6 @@ create or replace function public.fn_request_hash(p_payload jsonb)
 returns text
 language sql
 immutable
--- pgcrypto lives in `extensions` on Supabase and in `public` on a plain
--- Postgres. Both are on the path so `digest()` resolves either way.
-set search_path = public, extensions, pg_temp
 as $$
   select encode(digest(coalesce(p_payload, '{}'::jsonb)::text, 'sha256'), 'hex');
 $$;
