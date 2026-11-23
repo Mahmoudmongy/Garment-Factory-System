@@ -93,7 +93,7 @@
     fabric_moves: 'v_ui_fabric_moves',
     payments: 'v_ui_payments',
     users: 'profiles',
-    timeline: 'v_ui_orders',
+    timeline: 'v_order_timeline',
     customer_accounts: 'v_ui_customers',
     invoice_status: 'v_customer_balances',
   };
