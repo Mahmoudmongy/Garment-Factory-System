@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Guard: every database object the UI names must exist in the built schema.
+
+The UI calls views, tables and RPCs by name. Nothing type-checks those names, so
+a rename in a migration silently breaks a screen at runtime. This walks the
+mapping tables in preview/db.js and every rpc(...) call in preview/app.js, then
+checks each name against a freshly built database.
+
+Exit code 1 lists every name that resolves to nothing.
+
+    python3 tools/check_ui_contract.py [--db gf3] [--container gfspg]
+"""
+import argparse
+import re
+import subprocess
+import sys
+
+ROOT = "/workspace/project"
+
+
+def psql(container, db, query):
+    out = subprocess.run(
+        ["docker", "exec", container, "psql", "-U", "postgres", "-d", db, "-tAc", query],
+        capture_output=True, text=True)
+    if out.returncode != 0:
+        raise SystemExit("psql failed: " + out.stderr.strip())
+    return set(out.stdout.split())
+
+
+def block(source, start_marker, end_marker):
+    """The text between two markers, or '' when the markers are absent."""
+    if start_marker not in source:
+        return ""
+    tail = source.split(start_marker, 1)[1]
+    return tail.split(end_marker, 1)[0] if end_marker in tail else tail
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--db", default="gf3")
+    ap.add_argument("--container", default="gfspg")
+    args = ap.parse_args()
+
+    db_objects = psql(args.container, args.db,
+                      "select table_name from information_schema.views "
+                      "where table_schema='public' "
+                      "union select table_name from information_schema.tables "
+                      "where table_schema='public' "
+                      "union select proname from pg_proc p "
+                      "join pg_namespace n on n.oid = p.pronamespace "
+                      "where n.nspname='public'")
+
+    dbjs = open(f"{ROOT}/preview/db.js", encoding="utf-8").read()
+    appjs = open(f"{ROOT}/preview/app.js", encoding="utf-8").read()
+
+    # view('x') / table('x') go through these two maps, so the targets are what
+    # must exist — not the friendly keys the screens use.
+    view_targets = set(re.findall(r":\s*'([a-z_][a-z_0-9]*)',",
+                                  block(dbjs, "const VIEWS", "};")))
+    table_entries = set(re.findall(r"'([a-z_][a-z_0-9]*)'",
+                                   block(dbjs, "const TABLES", "]);")))
+
+    # rpc('x') is resolvable when x is implemented, aliased, or deliberately
+    # marked as not part of the system.
+    aliases = dict(re.findall(r"(rpc_[a-z_0-9]+):\s*'(rpc_[a-z_0-9]+)'",
+                              block(dbjs, "const RPC_ALIASES", "};")))
+    not_system = set(re.findall(r"(rpc_[a-z_0-9]+):\s*'",
+                                block(dbjs, "const NOT_IN_SYSTEM", "};")))
+    called = set(re.findall(r"rpc\('(rpc_[a-z_0-9]+)'", appjs))
+
+    problems = []
+    for name in sorted(view_targets - db_objects):
+        problems.append(f"view target missing from database: {name}")
+    for name in sorted(table_entries - db_objects):
+        problems.append(f"table entry missing from database: {name}")
+    for name in sorted(set(aliases.values()) - db_objects):
+        problems.append(f"alias points at a missing function: {name}")
+    for name in sorted(called - db_objects - set(aliases) - not_system):
+        problems.append(f"UI calls an RPC that does not exist: {name}")
+
+    if problems:
+        print("UI contract broken:")
+        for p in problems:
+            print("  " + p)
+        return 1
+
+    print(f"UI contract ok — {len(view_targets)} views, {len(table_entries)} tables, "
+          f"{len(called)} RPC calls all resolve")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

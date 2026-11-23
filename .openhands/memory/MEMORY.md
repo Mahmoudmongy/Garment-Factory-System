@@ -18,11 +18,30 @@ DB: PostgreSQL 15 via `supabase/migrations/` (0001 → 0018).
   (no `PREVIEW_LOCAL_CONFIG=1` → 401s from the real Supabase; no `PREVIEW_DSN`
   → defaults to port 55432, every `/rest/v1` call 500s).
 
-**Shape (verify, don't assume)**: 39 tables, 14 `v_*` views, 53 `rpc_*`,
-25 migrations (0001 → 0025), 9 test suites / 237 assertions.
-All 22 replay clean onto an empty DB, and all 22 are now applied to the live
-Supabase project (0020–0022 landed via `apply-migrations.yml` on the merge of
-PR #13). Verified live: `rpc_role_templates` returns 13 roles, and
+**Shape (verify, don't assume)**: 40 tables, 25 `v_*` views, 56 `rpc_*`,
+22 migrations (0001 → 0022).
+
+**v2 semantics that bite** (each cost a real bug):
+- Document status is `active|void`; `production_orders` is
+  `open|completed|cancelled`. The customer screen filtered `status === 'open'`
+  on invoices/payments/credit notes, which zeroed all four totals and hid every
+  void button. Never blanket-replace `'open'` — orders and `#sidebar.open` need it.
+- `financial_transactions` stores positive `amount` + `direction`; reads go
+  through `v_ui_*` alias views. A signed-amount assumption flips every expense
+  into income.
+- Permissions are seeded *ahead* of their RPCs. A screen that answers
+  "مش جزء من النظام المرجعي" from `NOT_IN_SYSTEM` (db.js) may just be covering a
+  missing function — check `pg_proc` before believing it. `rpc_record_payment`
+  was one of these; `0022` implements it (+ `rpc_void_payment`,
+  `rpc_allocate_payment`, `v_ui_payments`).
+- `tools/check_ui_contract.py` needs a DB literally named `gf3`;
+  `tools/test_rpc_contract.py` rebuilds its own and is the authoritative suite
+  (69 tests).
+All 22 replay clean onto an empty DB. Migrations 0001–0021 are applied to the
+live Supabase project (0020–0022 of the *v1* series landed via
+`apply-migrations.yml` on the merge of PR #13). **`0022_customer_payments.sql`
+is local only — it has not been applied to Supabase yet.** Verified live:
+`rpc_role_templates` returns 13 roles, and
 `rpc_split_bundle` / `rpc_create_invoice` answer with `E_PERM` rather than
 `PGRST202` (missing function).
 
@@ -108,6 +127,46 @@ promising it — matching the reference means leaving it out.
 See `2026-11-20.md` for detail and the traps that cost time.
 
 ## Hard-won facts
+- **The UI's write layer is broken against v2 (found 2026-11-22).** v2
+  collapsed most write RPCs to `(p jsonb, p_key text)`, but `preview/app.js`
+  still sends v1 named args: **26 of 56 call sites** fail with
+  `function ... does not exist`. Order creation, customer/item/machine/employee/
+  account/expense creation, bundle assign, stock move, cutting, delivery,
+  supplies issue, and both `p_patch` updaters are all dead. Verified live over
+  HTTP, not just by reading code. Fix point is `ARG_FIXUPS` in `preview/db.js`
+  (already used by `rpc_submit_work`). `rpc_create_customer_return` has no
+  counterpart at all.
+  **Status 2026-11-22: fixed in `ARG_FIXUPS`/`NOT_IN_SYSTEM`; contract guard
+  `sudo python3 tools/check_ui_contract.py --db postgres` reports all 47 RPC
+  calls resolving.**
+- **`rpc_create_production_order` never copies the workflow template.** It stores
+  `template_id` only as a label and builds `production_order_stages` from
+  `p->'stages'`. The UI sent no `p_stages`, so every order made through the UI
+  had ZERO stages — no queue, no assignment, no delivery, nothing downstream.
+  Fixed at the `db.js` fixup and the `#oSave` call site. Template columns are
+  `stage_code`/`name_ar`/`rate`/`depends_on`, not the UI's `code`/`piece_price`.
+- **`v_ui_bundle_queue` (migration 0020)** is the missing production read model:
+  one row per (bundle, stage) with `deps_done`, `stage_done`,
+  `open_assignment`, `current_holder`, `accepted_qty`. `v_ui_bundles` is one row
+  per bundle and has no queue fields — they are different grains, so the queue
+  cannot be a wider bundles view. `db.js` VIEWS maps `bundle_queue` to it.
+- **Green tests were lying.** `tools/run_db_tests_local.sh` passed any suite
+  whose output lacked `not ok`, so 7 suites that died on line ~8 reported
+  "OK (no summary)" while running **0 assertions**. Now fails on `ERROR` and on
+  an assertion count of 0. Treat "no summary" in old logs as a red flag.
+  Second bug in the same script (fixed 2026-11-22): the assertion counter used
+  `^(ok|not ok)$`, but psql right-pads, so lines arrive as ` ok` and the count
+  was always 0 — making the "0 assertions" guard dead code. Now
+  `^[[:space:]]*(ok|not ok)[[:space:]]*$`.
+- **`supabase/tests/*` are v1-era and fail by design.** The v1 migrations moved
+  to `supabase/legacy/migrations_v1/` but the suites were never rewritten, so
+  they call `rpc_create_customer(text,text,text)` etc. A failing suite here is
+  not a regression until the suites are ported.
+- `pageOrderNew`'s 8 stages are the REAL default `shirt` template via `meta()`,
+  not a hardcoded list (I reported otherwise once — that was wrong). The only
+  bug there is `table('stage_templates')`, a v1 name.
+- `pip install 'psycopg[binary]'` does not survive an environment restart; the
+  preview server dies with `ModuleNotFoundError` until reinstalled.
 - Cloudflare deploy workflow must gate on the credential check, or every PR
   fails: `wrangler` exits 1 when `CLOUDFLARE_API_TOKEN` is unset.
 - Dialog masks need `tabIndex = -1` + `focus()` for an Escape `keydown` listener
@@ -172,3 +231,46 @@ See `2026-11-20.md` for detail and the traps that cost time.
   must call `pageHead(...)`. `npm run check:screens` enforces title, balanced
   tags, and a handler for every interactive element.
 - `npm run check:all` = sql → code maps → route perms → colours → screens.
+- **Layout rule from the reference (Railway app):** every table/section sits in
+  a `.card` with `padding:24px` (16px mobile) and its title lives *inside* the
+  card in a `.card-head` row — never as a loose `<h2>` above it.
+  `.tbl-wrap` is itself a card surface, and `.card .tbl-wrap` cancels that box so
+  cards never nest. `foldHeadings()` (after each `route()`) moves any loose
+  `<h2>` + following `<p class="hint">` into the next card's `.card-head`.
+  Never put `.num` on `<th>` (inline-block breaks table-cell layout → white
+  gaps); header cells use `th-num`. Narrow pages (`#foreman`, `#help`) use
+  `.help-col{max-width:48rem}`.
+
+Reference parity facts (verified 2026-11-20):
+- Reference uses **buttons, not selects**, for period/report pickers.
+- All create modals are **576px wide**.
+- Escape must be handled on `document` — a focused `<select>` swallows the key
+  and leaves modals stuck open.
+- `npm run check:all` = static SQL, code maps, route perms, colours, screen
+  completeness. `check_screens.py` flags any element id with no handler.
+
+## Reference app — reverse engineered (2026-11-20)
+- It is **Next.js + Supabase**, not a SPA. Logic lives in per-route chunks at
+  `/_next/static/chunks/app/(app)/<route>/page-*.js`. Harvest with Playwright
+  (`/tmp/re/harvest.py`), not curl — the manifest is truncated.
+- Reference writes ONLY through RPCs (helper minified `f4`), always with a
+  `p_key` idempotency token. 31 RPCs, 47 permission keys.
+- Supabase project `kqncdxftytfxyoettusa`; anon key is in the bundle but tables
+  are RLS-locked — use the browser session bearer token to read.
+- Formulas confirmed live: `total_cost = materials + wages + shipping +
+  direct_expenses + overhead`; `expected_revenue = ordered * unit_price`;
+  `cost_per_piece = total_cost / finished` (null when 0).
+- Server enforces a 400-day cap on `rpc_report`/`rpc_analytics`.
+- Full spec + gap analysis: `docs/REVERSE_ENGINEERING.md`.
+
+See `2026-11-20.md` for method and evidence.
+
+## Visual parity with the reference app
+The reference is a Next.js + Tailwind app; our replica is vanilla JS, so
+class names differ but computed styles must match. Compare with Playwright
+`getComputedStyle` dumps, never by eye — see `2026-11-22.md`.
+Reference routes are real paths (`/customers`, `/admin/audit`); `/users`,
+`/import`, `/audit` are 404s. Ours are hash routes (`#customers`).
+Measured: aside 256px, nav links 16px/40px tall/`0 12px`/r6, active link is
+filled `#0f5c50` with white text, main max-width 1152px pad `32px 24px 40px`,
+h1 28px, card pad 16px. Body font is Times New Roman serif on `#f6f4ef`.
