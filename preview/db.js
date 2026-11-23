@@ -167,6 +167,8 @@
        metres from a customer, not finished garments against an order. Mapping one
        to the other would post a fabric movement. The screen says so instead. */
     rpc_submit_work: 'rpc_receive_work',
+    rpc_receive_fabric: 'rpc_receive_customer_fabric',
+    rpc_return_fabric: 'rpc_return_customer_fabric',
   };
 
   /* النداءات اللي بتغيّر شكل الوسائط أثناء الترجمة. */
@@ -178,6 +180,21 @@
      spot a test can check.
      --------------------------------------------------------------------------- */
   const ARG_FIXUPS = {
+    /* The fabric screen collects one colour and one metre count; the RPC takes
+       the same data as a jsonb line. Sending p_colour/p_quantity straight
+       through would fail with "function ... does not exist". */
+    rpc_receive_fabric: (a) => ({
+      p_customer: a.p_customer,
+      p_date: a.p_date || new Date().toISOString().slice(0, 10),
+      p_lines: [{ color: a.p_colour, meters: Number(a.p_quantity) || 0 }],
+      p_notes: a.p_notes || null,
+    }),
+    rpc_return_fabric: (a) => ({
+      p_customer: a.p_customer,
+      p_date: a.p_date || new Date().toISOString().slice(0, 10),
+      p_lines: [{ color: a.p_colour, meters: Number(a.p_quantity) || 0 }],
+      p_notes: a.p_notes || null,
+    }),
     rpc_submit_work: (a) => ({
       p_assignment: a.p_assignment,
       p_accepted: a.p_accepted,
@@ -323,6 +340,12 @@
   const NOT_IN_SYSTEM = {
     rpc_create_invoice: 'الفاتورة مش جزء من النظام المرجعي',
     rpc_create_credit_note: 'إشعار الخصم مش جزء من النظام المرجعي',
+    /* The invoice screen renders void buttons for rows it may show from legacy
+       data. The schema ships the invoices/credit_notes tables and the
+       customer.invoice.void / customer.creditnote.void permissions, but no RPC
+       writes them, so say so instead of letting the call 404. */
+    rpc_void_invoice: 'إلغاء الفاتورة مش متاح — مفيش دالة إلغاء فواتير في القاعدة',
+    rpc_void_credit_note: 'إلغاء إشعار الخصم مش متاح — مفيش دالة إلغاء إشعارات في القاعدة',
     rpc_update_order: 'تعديل أمر التشغيل مش متاح — الأوامر بتتعمل وتتقفل',
     rpc_update_order_stages: 'مراحل الأمر بتتحدد وقت الإنشاء من القالب',
     rpc_update_item: 'تعديل الأصناف مش جزء من النظام المرجعي',

@@ -10,6 +10,14 @@ Usage:
 A bookkeeping table `public.schema_migrations` records which files landed, so re-running
 is safe and never re-applies a file. Each file runs in its own transaction: a failure
 rolls that file back and stops, leaving the database in the last good state.
+
+Replacing the migration history
+-------------------------------
+The rebuilt schema reuses filenames (`0002_identity.sql`) for different content, so a
+database migrated from the old set reports every file as CHANGED and nothing can be
+applied. `--baseline` is the deliberate way past that: it drops the public schema,
+forgets the recorded files, and applies the current set from empty. It refuses to run
+without `--yes`, because it destroys every row in the database.
 """
 
 import argparse
@@ -114,17 +122,42 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--status", action="store_true")
+    ap.add_argument("--baseline", action="store_true",
+                    help="drop the public schema and apply the current migration set from empty")
+    ap.add_argument("--yes", action="store_true",
+                    help="required with --baseline; confirms the data loss")
     args = ap.parse_args()
+
+    if args.baseline and not args.yes:
+        sys.exit(
+            "--baseline destroys every row in the public schema.\n"
+            "Re-run with --yes if that is really what you want."
+        )
 
     files = load_files()
 
     with connect() as conn:
         with conn.cursor() as cur:
-            if not args.dry_run and not args.status:
+            if args.baseline and (args.dry_run or args.status):
+                # Nothing is dropped in a read-only mode; report the plan instead.
+                print("baseline (not applied): would drop schema public and apply all files")
+                done = {}
+            elif args.baseline:
+                # The old set and the rebuilt set share filenames but not content, so the
+                # bookkeeping cannot tell them apart. Dropping the schema is the only
+                # honest starting point; a half-applied mix is worse than an empty database.
+                print("baseline: dropping schema public")
+                cur.execute("drop schema if exists public cascade")
+                cur.execute("create schema public")
+                conn.commit()
                 cur.execute(BOOKKEEPING)
                 conn.commit()
-
-            done = applied_map(cur)
+                done = {}
+            else:
+                if not args.dry_run and not args.status:
+                    cur.execute(BOOKKEEPING)
+                    conn.commit()
+                done = applied_map(cur)
 
             pending = []
             for path in files:

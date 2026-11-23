@@ -61,12 +61,16 @@ def main():
                                    block(dbjs, "const TABLES", "]);")))
 
     # rpc('x') is resolvable when x is implemented, aliased, or deliberately
-    # marked as not part of the system.
+    # marked as not part of the system. Names can arrive through a ternary
+    # (`rpc(isReturn ? 'a' : 'b', ...)`) or a variable, so scan every string
+    # literal inside each rpc(...) call rather than only the literal argument.
     aliases = dict(re.findall(r"(rpc_[a-z_0-9]+):\s*'(rpc_[a-z_0-9]+)'",
                               block(dbjs, "const RPC_ALIASES", "};")))
     not_system = set(re.findall(r"(rpc_[a-z_0-9]+):\s*'",
                                 block(dbjs, "const NOT_IN_SYSTEM", "};")))
-    called = set(re.findall(r"rpc\('(rpc_[a-z_0-9]+)'", appjs))
+    called = set()
+    for call in re.findall(r"\brpc\((.*?)\)\s*[;,\n]", appjs, re.S):
+        called.update(re.findall(r"'(rpc_[a-z_0-9]+)'", call))
 
     problems = []
     for name in sorted(view_targets - db_objects):
