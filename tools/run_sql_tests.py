@@ -2,7 +2,7 @@
 """Run the SQL suites in supabase/tests against a live Postgres.
 
 Usage:
-    python3 tools/run_sql_tests.py --dsn postgresql://postgres:postgres@127.0.0.1:5432/gf3
+    python3 tools/run_sql_tests.py --dsn postgresql://postgres:postgres@127.0.0.1:5432/gf3 --rebuild
     python3 tools/run_sql_tests.py            # uses $PREVIEW_DSN, then the local default
 
 Exit code is 0 only when every suite passes.
@@ -25,6 +25,7 @@ import pathlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TESTS = ROOT / "supabase/tests"
 SHIM = ROOT / "tools/pgtap_shim.sql"
+SUPABASE_SHIM = ROOT / "tools/local_supabase_shim.sql"
 SEED = ROOT / "tools/seed_base.sql"
 
 
@@ -40,7 +41,12 @@ class Psql:
     def __init__(self, dsn=None, container=None, db="postgres"):
         self.dsn = dsn
         self.container = container
-        self.db = db
+        # In dsn mode the database name is part of the URL; deriving it here keeps
+        # --rebuild from dropping a database the caller never named.
+        if container:
+            self.db = db
+        else:
+            self.db = dsn.rsplit("/", 1)[-1].split("?")[0]
 
     def run(self, sql_text):
         if self.container:
@@ -50,6 +56,42 @@ class Psql:
         else:
             cmd = ["psql", self.dsn, "-v", "ON_ERROR_STOP=0", "-q", "-tA"]
         return subprocess.run(cmd, input=sql_text, capture_output=True, text=True)
+
+    def run_admin(self, sql_text):
+        """Run SQL against the maintenance database, to create or drop databases."""
+        if self.container:
+            cmd = ["docker", "exec", "-i", self.container,
+                   "psql", "-U", "postgres", "-d", "postgres",
+                   "-v", "ON_ERROR_STOP=1", "-q", "-tA"]
+        else:
+            admin = self.dsn.rsplit("/", 1)[0] + "/postgres"
+            cmd = ["psql", admin, "-v", "ON_ERROR_STOP=1", "-q", "-tA"]
+        return subprocess.run(cmd, input=sql_text, capture_output=True, text=True)
+
+
+def rebuild(psql, db):
+    """Drop the database and build it from the migrations, so a run starts clean.
+
+    The suites assert invariants of a freshly migrated database (one default
+    workflow template, a seeded chart of accounts). Another test that mutates the
+    same database would otherwise make those assertions fail for reasons that
+    have nothing to do with the code under test.
+    """
+    r = psql.run_admin(
+        f"drop database if exists {db} with (force); create database {db};")
+    if r.returncode != 0:
+        print(f"FAILED to recreate {db}")
+        print(r.stderr.strip()[:2000])
+        sys.exit(1)
+
+    migs = sorted((ROOT / "supabase/migrations").glob("*.sql"))
+    for path in [SUPABASE_SHIM] + migs:
+        r = psql.run(path.read_text())
+        if r.returncode != 0 or "ERROR" in r.stderr:
+            print(f"FAILED to apply {path.name}")
+            print(r.stderr.strip()[:2000])
+            sys.exit(1)
+    print(f"rebuilt {db} from {len(migs)} migrations")
 
 
 def apply_file(psql, path):
@@ -103,9 +145,14 @@ def main():
     ap.add_argument("--db", default=os.environ.get("GF_DB", "postgres"))
     ap.add_argument("--skip-seed", action="store_true",
                     help="assume the database is already migrated and seeded")
+    ap.add_argument("--rebuild", action="store_true",
+                    help="drop and recreate the database from the migrations first")
     args = ap.parse_args()
 
     psql = Psql(dsn=args.dsn, container=args.container, db=args.db)
+
+    if args.rebuild:
+        rebuild(psql, psql.db)
 
     if not args.skip_seed:
         apply_file(psql, SHIM)
