@@ -12,7 +12,7 @@ const app = $('#app');
 /* ---------------------------------------------------------------- تنسيق */
 /* null يعني «مش مسموح تشوفه» (الـ view بيرجّعه فاضي)، مش صفر. */
 const money = (v) => (v === null || v === undefined ? '—'
-  : Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ج.م');
+  : Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + 'ج.م');
 /* نفس تنسيق المرجع: الرقم LTR ثابت العرض، والعملة أصغر منه (0.62em). */
 const amount = (v) => (v === null || v === undefined ? '<span class="muted">—</span>'
   : `<span class="num">${Number(v || 0).toLocaleString('en-US',
@@ -191,6 +191,7 @@ function renderShell(activeKey) {
         <div class="sb-title">نظام المصنع</div>
       </div>
     </div>
+    <div class="sb-nav">
     ${NAV.map((g) => {
       const items = g.items.filter((i) => (!i.perm || can(i.perm))
         && !(i.hideFor && can(i.hideFor)));
@@ -201,6 +202,7 @@ function renderShell(activeKey) {
           ${icon(i.icon)}${esc(i.label)}
         </a>`).join('')}`;
     }).join('')}
+    </div>
     <div class="sb-foot">
       <div class="sb-avatar">${esc(initial)}</div>
       <div>
@@ -956,15 +958,14 @@ async function pageForeman() {
 
     <div class="help-col">
     <div class="card">
-      <label class="label" for="fCode">كود الشنطة</label>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <input id="fCode" class="input mono" placeholder="BND0001" autocomplete="off"
-               style="flex:1;min-width:180px;font-size:18px;letter-spacing:.08em">
-        <button class="btn btn-primary" id="fFind">بحث</button>
-        <button class="btn btn-ghost" id="fCam">${btnIcon('camera', 'امسح بالكاميرا')}</button>
-        <button class="btn btn-ghost" id="fQuick">${btnIcon('check', 'استلام سريع')}</button>
+        <input id="fCode" class="input mono" placeholder="اكتب كود الشنطة" autocomplete="off"
+               aria-label="كود الشنطة" dir="ltr" autocapitalize="characters" spellcheck="false"
+               style="flex:1;min-width:10rem;height:56px;text-align:center;font-size:24px;font-weight:700;letter-spacing:.1em">
+        <button class="btn btn-primary" id="fFind" style="height:56px;padding:0 24px;font-size:18px">بحث</button>
+        <button class="btn btn-ghost" id="fCam" style="height:56px;padding:0 16px;font-size:18px">${btnIcon('camera', 'امسح بالكاميرا')}</button>
+        <button class="btn btn-ghost" id="fQuick" style="height:56px;padding:0 16px;font-size:18px">${btnIcon('check', 'استلام سريع')}</button>
       </div>
-      <p class="hint" style="margin:8px 0 0">بيقرأ كود الشنطة (BND…) أو باركود القطعة (MM0001).</p>
       <div id="camBox" style="margin-top:12px"></div>
     </div>
 
@@ -4145,7 +4146,7 @@ async function pageExpenses() {
     <div class="filters-grid">
         <div><label class="label" for="xfFrom">من</label>
           <input id="xfFrom" class="input" type="date" value="${esc(f.from)}"></div>
-        <div><label class="label" for="xfTo">لحد</label>
+        <div><label class="label" for="xfTo">إلى</label>
           <input id="xfTo" class="input" type="date" value="${esc(f.to)}"></div>
         <div><label class="label" for="xfCat">البند</label>
           <select id="xfCat" class="input">
@@ -4369,16 +4370,16 @@ function openExpenseForm({ cats, orders, accounts, machines, presetCat, onDone }
    ========================================================================== */
 async function pageSupplies() {
   loading();
-  const [items, warehouses, moves, stock, customers, purchasesDocs, orders] = await Promise.all([
+  const [items, warehouses, moves, stock, customers, purchasesDocs, orders, fabric] = await Promise.all([
     table('items'), table('warehouses'), view('stock_moves'),
-    view('stock'), view('customers'), table('purchases'), view('orders'),
+    view('stock'), view('customers'), table('purchases'), view('orders'), view('fabric'),
   ]);
 
   const supQ = (window.__supQ || '').trim();
   const factoryStock = stock
-    .filter((r) => r.ownership !== 'customer' && Number(r.quantity) !== 0)
-    .filter((r) => !supQ || String(r.item_name || '').includes(supQ));
-  const customerStock = stock.filter((r) => r.ownership === 'customer' && Number(r.quantity) !== 0);
+    .filter((r) => Number(r.quantity) !== 0)
+    .filter((r) => !supQ || String(r.name || r.item_name || '').includes(supQ));
+  const customerStock = fabric.filter((r) => Number(r.quantity) !== 0);
   const itemName = (id) => items.find((i) => i.id === id)?.name || '—';
   const orderCode = (oid) => orders.find((o) => o.id === oid)?.code || '—';
   const purchases = purchasesDocs.slice().sort((a, b) =>
@@ -4403,9 +4404,9 @@ async function pageSupplies() {
                placeholder="دوّر على صنف…" value="${esc(window.__supQ || '')}">
       </div>
       ${tbl([
-      { label: 'الصنف', render: (r) => esc(r.item_name) },
-      { label: 'المخزن', render: (r) => esc(r.warehouse_name) },
-      { label: 'الرصيد', num: true, render: (r) => `${num(r.quantity)} ${esc(r.base_unit || '')}` },
+      { label: 'الصنف', render: (r) => `<div>${esc(r.name || r.item_name || '—')}</div>
+        ${r.code ? `<div class="hint mono">${esc(r.code)}</div>` : ''}` },
+      { label: 'الرصيد', num: true, render: (r) => `${num(r.quantity)}<span class="cur">${esc(r.base_unit || '')}</span>` },
     ], factoryStock, 'مفيش مستلزمات لسه')}
     </section>
 
@@ -4416,8 +4417,9 @@ async function pageSupplies() {
       </div>
       ${tbl([
       { label: 'العميل', render: (r) => esc(r.customer_name || '—') },
-      { label: 'الصنف', render: (r) => esc(r.item_name) },
-      { label: 'الرصيد', num: true, render: (r) => `${num(r.quantity)}${esc(r.base_unit || '')}` },
+      { label: 'الصنف', render: (r) => `<div>${esc(r.item_name || r.name || '—')}</div>
+        ${r.code ? `<div class="hint mono">${esc(r.code)}</div>` : ''}` },
+      { label: 'الرصيد', num: true, render: (r) => `${num(r.quantity)}<span class="cur">${esc(r.base_unit || '')}</span>` },
     ], customerStock, 'مفيش مستلزمات عملاء')}
     </section>
 
@@ -5239,7 +5241,7 @@ async function pageAnalytics() {
       ${period === 'custom' ? `<div class="period-dates">
         <label class="block"><span class="label">من</span>
           <input class="input" id="anFrom" type="date" value="${esc(from)}"></label>
-        <label class="block"><span class="label">لحد</span>
+        <label class="block"><span class="label">إلى</span>
           <input class="input" id="anTo" type="date" value="${esc(to)}"></label>
       </div>` : ''}
     </section>
@@ -5358,7 +5360,7 @@ const REPORTS = [
 /* الفترات الجاهزة. الأسبوع بيبدأ السبت، زي ما المصنع بيشتغل هنا. */
 const PERIODS = [
   ['today', 'النهارده'],
-  ['yesterday', 'مبارح'],
+  ['yesterday', 'امبارح'],
   ['this_week', 'الأسبوع ده'],
   ['last_week', 'الأسبوع اللي فات'],
   ['this_month', 'الشهر ده'],
@@ -5429,7 +5431,7 @@ async function pageReports() {
       <div class="rep-dates">
         <label class="block"><span class="label">من</span>
           <input class="input" id="repFrom" type="date" value="${esc(from)}"></label>
-        <label class="block"><span class="label">لحد</span>
+        <label class="block"><span class="label">إلى</span>
           <input class="input" id="repTo" type="date" value="${esc(to)}"></label>
       </div>
     </section>
@@ -6304,10 +6306,18 @@ async function pageAudit() {
     return u ? (u.display_name || u.username) : 'النظام';
   };
 
-  const ACTION_AR = { insert: 'إضافة', update: 'تعديل', delete: 'مسح' };
+  const ACTION_AR = {
+    insert: 'إضافة', update: 'تعديل', delete: 'مسح',
+    reverse: 'عكس', void: 'إلغاء', cut: 'قص', assign: 'تخصيص',
+    receive: 'استلام', return: 'مرتجع', deactivate: 'إيقاف',
+    set_stages: 'ضبط المراحل', set_permission: 'ضبط صلاحية',
+    set_default: 'تعيين افتراضي', assign_role: 'إسناد دور',
+    revoke_role: 'سحب دور', post_salaries: 'ترحيل مرتبات',
+  };
   const ACTION_CHIP = { insert: 'chip-done', update: 'chip-open', delete: 'chip-bad' };
 
-  const tables = [...new Set(logs.map((l) => l.table_name))].sort();
+  // القائمة من المخطط مش من السجلات: قاعدة فاضية لازم تفضل تعرض نفس الأنواع
+  const tables = [...new Set([...logs.map((l) => l.table_name), ...Object.keys(TABLE_AR)])].sort();
   const filtered = logs
     .filter((l) => !st.table || l.table_name === st.table)
     .filter((l) => !st.actor || l.actor_id === st.actor)
@@ -6341,7 +6351,7 @@ async function pageAudit() {
       <div class="audit-filters">
         <label class="block"><span class="label">من</span>
           <input class="input" id="aFrom" type="date" value="${esc(st.from)}"></label>
-        <label class="block"><span class="label">لحد</span>
+        <label class="block"><span class="label">إلى</span>
           <input class="input" id="aTo" type="date" value="${esc(st.to)}"></label>
         <label class="block"><span class="label">النوع</span>
           <select class="input" id="aTable">
