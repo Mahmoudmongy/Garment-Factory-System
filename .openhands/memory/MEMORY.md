@@ -293,3 +293,10 @@ layer has no automated regression coverage.
 `npm run check:all` is the static gate. Verify in a **fresh clone of the pushed
 branch** — an uncommitted local fix once made it pass locally and fail on push.
 `Workers Builds` fails with a Cloudflare auth error (account issue, not code).
+
+## Testing (PR #16)
+- SQL behaviour suites: `python3 tools/run_sql_tests.py --dsn <url> --rebuild`
+  (90 assertions). Always `--rebuild`: the RPC contract test mutates the DB.
+- `gh` is unauthenticated here; use `curl` + `$GITHUB_TOKEN` for GitHub API.
+- To debug CI-only DB failures, put a fake `docker` on PATH that forwards
+  `docker exec ... psql` to local psql and replay the workflow order.
