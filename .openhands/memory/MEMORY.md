@@ -61,3 +61,13 @@ See `2026-11-20.md` for the migration-reset design and the RPC bugs it surfaced.
   `pgtap_shim.sql` → `seed_base.sql`.
 
 See `2026-11-23.md` for the measured race numbers and the barrier technique.
+
+## Deploy & migrate (from this sandbox)
+- **Secrets live in GitHub Actions, not the agent shell.** `CLOUDFLARE_API_TOKEN`,
+  `SUPABASE_DB_URL`, `DATABASE_PASSWORD` are repo secrets; referencing them in a
+  shell command yields an empty value. Deploy/migrate by pushing to `main`:
+  `deploy-cloudflare.yml` and `apply-migrations.yml` both fire on push.
+- `git push` from here fails/hangs on the stale remote token. Reset it first:
+  `git remote set-url origin "https://x-access-token:${GITHUB_TOKEN}@github.com/Mahmoudmongy/Garment-Factory-System.git"`.
+- Live: `https://garment-factory.pages.dev`; verify with `python3 tools/smoke_test.py <url>`.
+- Never hardcode `/workspace/project` in `tools/*.py` — it broke CI deploy.
