@@ -86,6 +86,21 @@ credited=$("${PSQL[@]}" -A -t -c "select coalesce(sum(amount),0)::int
  where invoice_id='40000000-0000-0000-0000-000000000001' and status='active'")
 check "invoice was never credited more than it owed" 100 "$credited"
 
+say "== fund check race: 2 x withdraw 40,000 against 50,000 on hand =="
+# Two is enough to expose it and keeps the window tight; with 20 sessions the
+# first one usually commits before the rest read, which hides the defect.
+out=$(race supabase/tests/008_fund_check_race.sql \
+          supabase/tests/008_fund_check_race.session.sql 2)
+check "exactly 1 withdrawal is accepted" 1 "$(grep -c '^RESULT OK$' <<<"$out")"
+check "exactly 1 refused for lack of funds" 1 "$(grep -c '^RESULT BLOCKED$' <<<"$out")"
+# Cast to int: numeric renders as 0.000, which would not equal "0".
+funds=$("${PSQL[@]}" -A -t -c "select (coalesce(a.opening_balance,0)
+    + coalesce((select sum(case when t.direction='in' then t.amount else -t.amount end)
+                  from public.financial_transactions t where t.account_id = a.id), 0))::int
+  from public.financial_accounts a
+ where a.id = '99990000-0000-0000-0000-000000000001'")
+check "the account never went overdrawn (exactly the 40,000 left)" 10000 "$funds"
+
 say ""
 if [ $fails -eq 0 ]; then
   say "CONCURRENCY: all checks passed"

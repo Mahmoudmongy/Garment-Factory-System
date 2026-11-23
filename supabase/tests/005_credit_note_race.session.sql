@@ -1,4 +1,4 @@
--- One parallel attempt, driven by tools/run_race_tests.sh. Prints RESULT OK or
+-- One parallel attempt, driven by tools/run_concurrency_local.sh. Prints RESULT OK or
 -- RESULT BLOCKED; the runner counts them. Ids come from the fixture, so no psql
 -- variable is needed (they cannot be interpolated inside a $$ body anyway).
 \set ON_ERROR_STOP on

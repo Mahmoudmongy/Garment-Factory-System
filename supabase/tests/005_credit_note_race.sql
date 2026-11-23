@@ -6,7 +6,7 @@
 -- locked FOR UPDATE: 2 of 8 parallel credits of 100 landed on an invoice that
 -- owed 100, leaving it at 200 credited.
 --
--- Driven by tools/run_race_tests.sh: this file builds the fixture, and one
+-- Driven by tools/run_concurrency_local.sh: this file builds the fixture, and one
 -- session per parallel attempt runs 005_credit_note_race.session.sql.
 \set ON_ERROR_STOP on
 
