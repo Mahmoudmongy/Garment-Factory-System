@@ -4994,7 +4994,7 @@ function openPurchaseForm(items, customers, onDone) {
           <input class="input" id="pbPaidNow" type="number" min="0" step="0.01" value="0">
           <span class="hint block">الباقي يتسجل على حساب المورد ويظهر في شاشة الموردين.</span></label>
         <label class="block"><span class="label">المتبقي على المورد</span>
-          <div class="input" id="pbRemain" style="background:var(--paper-2)">0.00 ج.م</div></label>
+          <div class="input" id="pbRemain" style="background:var(--bg-soft)">0.00 ج.م</div></label>
       </div>
 
       <div class="acts">
