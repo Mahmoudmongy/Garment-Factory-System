@@ -71,38 +71,46 @@
   };
 
   /* ---------------------------------------------------------------- قراءة */
-  /* اسم العرض اللي الواجهة بتطلبه -> اسمه الحقيقي في القاعدة. */
+  /* اسم العرض اللي الواجهة بتطلبه -> اسمه الحقيقي في القاعدة.
+     الأعمدة القديمة (piece_price / model_name …) موجودة كأسماء بديلة في نفس
+     العرض، فالشاشات ما اتغيّرتش. */
   const VIEWS = {
-    orders: 'v_production_orders',
-    order_stages: 'v_order_stages',
-    bundles: 'v_bundles',
-    bundle_queue: 'v_bundle_queue',
-    workers: 'v_workers',
-    customers: 'v_customers',
-    fabric: 'v_customer_fabric_balances',
-    accounts: 'v_account_balances',
-    costing: 'v_order_costing',
-    timeline: 'v_order_timeline',
+    orders: 'v_ui_orders',
+    order_stages: 'v_ui_order_stages',
+    bundles: 'v_ui_bundles',
+    bundle_queue: 'v_ui_bundle_queue',
+    workers: 'v_ui_workers',
+    customers: 'v_ui_customers',
+    fabric: 'v_ui_fabric',
+    accounts: 'v_ui_accounts',
+    costing: 'v_ui_costing',
+    stock: 'v_ui_stock',
+    machines: 'v_machine_summary',
     assignments: 'work_assignments',
-    expenses: 'expenses',
-    cash: 'financial_transactions',
-    stock: 'v_stock_balances',
-    users: 'v_users',
-    customer_accounts: 'v_customer_accounts',
-    invoice_status: 'v_invoice_status',
+    expenses: 'v_ui_expenses',
+    cash: 'v_ui_cash',
+    stock_moves: 'v_ui_stock_moves',
+    fabric_moves: 'v_ui_fabric_moves',
+    payments: 'v_ui_payments',
+    users: 'profiles',
+    timeline: 'v_ui_orders',
+    customer_accounts: 'v_ui_customers',
+    invoice_status: 'v_customer_balances',
   };
 
-  /* الجداول المسموح بقراءتها مباشرة (نفس القائمة البيضاء بتاعة السيرفر المحلي). */
+  /* الجداول المسموح بقراءتها مباشرة. أي كتابة بتمر عبر RPC. */
   const TABLES = new Set([
-    'operational_codes', 'work_assignments', 'deliveries', 'delivery_lines',
-    'customer_returns', 'customer_fabric_movements', 'cut_lines', 'stage_templates',
-    'stage_template_stages', 'items', 'warehouses', 'inventory_transactions',
-    'machines', 'machine_maintenance', 'audit_log', 'expenses',
-    'financial_transactions', 'employees', 'employee_pay_terms', 'profiles',
-    'roles', 'permissions', 'role_permissions', 'user_roles',
-    'invoices', 'invoice_lines', 'payments', 'payment_allocations',
-    'credit_notes', 'purchase_invoices', 'purchase_invoice_lines',
-    'financial_accounts',
+    'work_assignments', 'work_receipts', 'work_receipt_rejects', 'deliveries',
+    'bundles', 'production_order_stages', 'workflow_templates',
+    'workflow_template_stages', 'items', 'warehouses', 'inventory_transactions',
+    'machines', 'machine_maintenance', 'audit_events', 'expenses',
+    'expense_categories', 'financial_transactions', 'financial_accounts',
+    'employees', 'profiles', 'roles', 'permissions', 'role_permissions',
+    'user_roles', 'user_permissions', 'invoices', 'invoice_lines',
+    'credit_notes', 'customer_payments', 'payment_allocations',
+    'purchases', 'purchase_lines', 'worker_payments', 'customers',
+    'production_orders', 'fabric_movements', 'fabric_movement_lines',
+    'reject_reasons', 'rpc_idempotency',
   ]);
 
   const FILTER_COLS = new Set([
@@ -125,10 +133,7 @@
   const view = async (name, params) => {
     const tableName = VIEWS[name];
     if (!tableName) throw new Error('E_UNKNOWN_VIEW|' + name);
-    /* نفس منطق السيرفر: الفلاتر بتتطبق على كل حاجة ما عدا v_production_orders. */
-    const allow = tableName === 'v_production_orders'
-      ? new Set()
-      : new Set(['order_id', 'customer_id', 'bundle_id', 'code', 'stage_code']);
+    const allow = new Set(['order_id', 'customer_id', 'bundle_id', 'code', 'stage_code']);
     const parts = buildFilters(params, allow);
     parts.push('limit=500');
     const res = await rest(tableName + '?' + parts.join('&'));
@@ -144,10 +149,205 @@
   };
 
   /* ---------------------------------------------------------------- كتابة */
+  /* أسماء النداءات القديمة -> أسماء القاعدة الحقيقية. الواجهة لسه بتنادي
+     بالأسماء القديمة في بعض الشاشات، والخريطة دي بتوصلها بالدالة الصح بنفس
+     الشكل اللي بترجعه. اللي مالوش مقابل حقيقي بيفشل برسالة واضحة بدل ما
+  /* أسماء النداءات القديمة -> أسماء القاعدة الحقيقية.
+     دي بس اللي ليها مقابل حقيقي في النظام المرجعي وبنفس شكل الوسائط. */
+  const RPC_ALIASES = {
+    rpc_create_account: 'rpc_create_financial_account',
+    rpc_create_expense: 'rpc_record_expense',
+    rpc_create_expense_category: 'rpc_add_expense_category',
+    rpc_create_purchase: 'rpc_purchase_supplies',
+    rpc_receive_customer_supplies_multi: 'rpc_receive_customer_supplies',
+    rpc_post_cash: 'rpc_post_manual_transaction',
+    rpc_reverse_cash: 'rpc_reverse_financial_transaction',
+    rpc_scan_bundle: 'rpc_bundle_lookup',
+    /* No alias for rpc_create_customer_return: v2's return RPC is about fabric
+       metres from a customer, not finished garments against an order. Mapping one
+       to the other would post a fabric movement. The screen says so instead. */
+    rpc_submit_work: 'rpc_receive_work',
+  };
+
+  /* النداءات اللي بتغيّر شكل الوسائط أثناء الترجمة. */
+  /* ---------------------------------------------------------------------------
+     v2 collapsed most write RPCs to (p jsonb, p_key text). The screens were
+     written against v1's one-parameter-per-field signatures, so every call here
+     would otherwise fail with "function ... does not exist". Translating in one
+     place keeps the 26 call sites readable and puts the contract in a single
+     spot a test can check.
+     --------------------------------------------------------------------------- */
+  const ARG_FIXUPS = {
+    rpc_submit_work: (a) => ({
+      p_assignment: a.p_assignment,
+      p_accepted: a.p_accepted,
+      p_rejected: a.p_rejected,
+      p_rework: a.p_rework,
+      p_reject_reasons: a.p_reason
+        ? [{ reason: a.p_reason, quantity: Number(a.p_rejected || 0) }]
+        : [],
+    }),
+    rpc_receive_work: (a) => ({
+      p_assignment: a.p_assignment,
+      p_accepted: a.p_accepted,
+      p_rejected: a.p_rejected,
+      p_rework: a.p_rework || 0,
+      p_date: a.p_date,
+      p_reject_reasons: a.p_reason
+        ? [{ reason: a.p_reason, quantity: Number(a.p_rejected || 0) }]
+        : (a.p_reject_reasons || []),
+    }),
+
+    /* Wrapped: (p jsonb, p_key) */
+    rpc_create_production_order: (a) => ({ p: {
+      customer_id: a.p_customer,
+      model: a.p_model,
+      quantity: a.p_quantity,
+      unit_price: a.p_piece_price,
+      template_id: a.p_template,
+      due_date: a.p_due_date,
+      notes: a.p_notes,
+      /* template_id alone is only a label: rpc_create_production_order builds the
+         order's stages from p.stages and does not copy the template. Without this
+         an order is created with zero stages and nothing downstream can start. */
+      stages: a.p_stages,
+    } }),
+    rpc_create_customer: (a) => ({ p: {
+      name: a.p_name,
+      phone: a.p_phone,
+      address: a.p_address,
+      notes: a.p_notes,
+      /* the order form calls it p_letter, the batch import p_letter too */
+      op_letter: a.p_letter ?? a.p_op_letter,
+    } }),
+    rpc_create_employee: (a) => ({ p: {
+      full_name: a.p_full_name,
+      job_title: a.p_job_title,
+      department: a.p_department,
+      employment_type: a.p_employment_type,
+      phone: a.p_phone,
+      phone2: a.p_phone2,
+      start_date: a.p_start_date,
+      craft_stages: a.p_craft_stages,
+    } }),
+    rpc_create_item: (a) => ({ p: {
+      name: a.p_name,
+      category: a.p_category,
+      base_unit: a.p_unit ?? a.p_base_unit,
+      default_cost: a.p_cost,
+      min_quantity: a.p_min,
+    } }),
+    rpc_create_machine: (a) => ({ p: {
+      name: a.p_name,
+      /* v1 called it p_model; v2 stores it as kind */
+      kind: a.p_kind ?? a.p_model,
+      location: a.p_place ?? a.p_location,
+      notes: a.p_notes,
+    } }),
+    rpc_create_account: (a) => ({ p: {
+      name: a.p_name,
+      account_type: a.p_kind,
+      opening_balance: a.p_opening,
+    } }),
+    rpc_create_expense: (a) => ({ p: {
+      account: a.p_account,
+      category: a.p_category,
+      description: a.p_description,
+      amount: a.p_amount,
+      date: a.p_date,
+      order: a.p_order,
+      machine: a.p_machine,
+    } }),
+
+    /* p_patch updaters */
+    rpc_update_customer: (a) => ({
+      p_id: a.p_id,
+      p_patch: {
+        name: a.p_name,
+        phone: a.p_phone,
+        notes: a.p_notes,
+        address: a.p_address,
+        ...(a.p_is_active === undefined ? {} : { is_active: a.p_is_active }),
+      },
+    }),
+    rpc_update_employee: (a) => ({
+      p_id: a.p_id,
+      p_patch: {
+        full_name: a.p_name,
+        job_title: a.p_job_title,
+        department: a.p_department,
+        phone: a.p_phone,
+        phone2: a.p_phone2,
+        ...(a.p_craft_stages === undefined ? {} : { craft_stages: a.p_craft_stages }),
+        ...(a.p_patch || {}),
+      },
+    }),
+    /* rpc_update_profile takes ONLY p_patch, and only the signed-in profile can be
+       edited with it. Editing someone else is rpc_set_profile_active. */
+    rpc_update_profile: (a) => ({ p_patch: {
+      display_name: a.p_display,
+      ...(a.p_patch || {}),
+    } }),
+    rpc_set_profile_active: (a) => ({
+      p_profile: a.p_profile ?? a.p_id,
+      p_active: a.p_is_active ?? a.p_active,
+      p_reason: a.p_reason,
+    }),
+
+    /* Cash in/out: v2 names the direction instead of signing the amount, and has
+       nowhere to put a category or an employee — worker pay is its own document. */
+    rpc_post_cash: (a) => ({
+      p_account: a.p_account,
+      p_direction: Number(a.p_amount) < 0 ? 'out' : 'in',
+      p_amount: Math.abs(Number(a.p_amount) || 0),
+      p_date: a.p_date,
+      p_description: a.p_description,
+    }),
+
+    /* The payment screen names the receipt and the invoice the way v1 did; the
+       RPC keeps those names, so only the empties need normalising to null. */
+    rpc_record_payment: (a) => ({
+      p_customer: a.p_customer,
+      p_account: a.p_account,
+      p_amount: a.p_amount,
+      p_date: a.p_date,
+      p_receipt_no: a.p_receipt_no || null,
+      p_notes: a.p_notes || null,
+      p_invoice: a.p_invoice || null,
+      p_method: a.p_method || 'cash',
+    }),
+  };
+
+  /* شاشات الواجهة فيها أزرار لعمليات النظام المرجعي ما فيهاش. بدل ما النداء
+     يروح لـ 404 ويرجع خطأ شبكة مبهم، بيرجع سبب واضح بالعربي. */
+  const NOT_IN_SYSTEM = {
+    rpc_create_invoice: 'الفاتورة مش جزء من النظام المرجعي',
+    rpc_create_credit_note: 'إشعار الخصم مش جزء من النظام المرجعي',
+    rpc_update_order: 'تعديل أمر التشغيل مش متاح — الأوامر بتتعمل وتتقفل',
+    rpc_update_order_stages: 'مراحل الأمر بتتحدد وقت الإنشاء من القالب',
+    rpc_update_item: 'تعديل الأصناف مش جزء من النظام المرجعي',
+    rpc_update_machine: 'تعديل الماكينات مش جزء من النظام المرجعي',
+    rpc_update_warehouse: 'المخازن ثابتة (قماش عملاء / مستلزمات / تام)',
+    rpc_create_warehouse: 'المخازن ثابتة (قماش عملاء / مستلزمات / تام)',
+    rpc_log_maintenance: 'سجل صيانة الماكينات مش جزء من النظام المرجعي',
+    rpc_split_bundle: 'تقسيم الشنطة مش جزء من النظام المرجعي',
+    rpc_set_pay_terms: 'شروط الأجر مش جزء من النظام المرجعي',
+    rpc_update_fabric_receipt: 'إيصال القماش بيتلغى بالإرجاع، مش بالتعديل',
+    rpc_claim_work: 'الصنايعي بيستلم الشغل من رئيس العمال',
+    rpc_claim_bundle: 'رئيس العمال هو اللي بيسلّم الشنطة للصنايعي',
+    rpc_save_stage_template: 'استخدم rpc_set_template_stages',
+  };
+
   const rpc = async (fn, args) => {
-    const res = await rest('rpc/' + fn, {
+    if (NOT_IN_SYSTEM[fn]) throw new Error('E_NOT_IN_SYSTEM|' + NOT_IN_SYSTEM[fn]);
+    const target = RPC_ALIASES[fn] || fn;
+
+    const fixup = ARG_FIXUPS[fn];
+    const body = fixup ? fixup(args || {}) : (args || {});
+
+    const res = await rest('rpc/' + target, {
       method: 'POST',
-      body: JSON.stringify(args || {}),
+      body: JSON.stringify(body),
     });
     return unwrap(res);
   };
@@ -237,34 +437,52 @@
     const meId = me && me.id;
     if (!meId) throw new Error('E_NO_SESSION');
 
-    const [perms, profiles, templates, stages, accounts, roles] = await Promise.all([
-      rest('permissions?select=code,group_ar,name_ar&order=sort_order'),
-      rest('profiles?select=id,username,display_name,is_superuser,employee_id&id=eq.' + encodeURIComponent(meId)),
-      rest('stage_templates?select=id&is_default=eq.true&limit=1'),
-      rest('stage_template_stages?select=name_ar,code,piece_price,depends_on,is_final,seq,template_id&order=seq'),
-      rest('financial_accounts?select=id,code,name&is_active=eq.true&order=code'),
-      rest('roles?select=key,name_ar&order=name_ar'),
-    ]);
-    const [permissions, profileRows, tmpl, stageRows, accts, roleRows] = await Promise.all(
-      [perms, profiles, templates, stages, accounts, roles].map(unwrap));
+    /* الشكل اللي app.js مستنيه هو اللي كان بيجي من /api/meta، فبنعيد بناءه من
+       الجداول الجديدة بدل ما نغيّر كل شاشة. */
+    const [permRows, profileRows, tmplRows, stageRows, acctRows, roleRows, rpRows, myRoleRows] =
+      await Promise.all([
+        rest('permissions?select=key,module,description_ar&order=module,key'),
+        rest('profiles?select=id,username,display_name,employee_id&id=eq.' + encodeURIComponent(meId)),
+        rest('workflow_templates?select=id&is_default=eq.true&limit=1'),
+        rest('workflow_template_stages?select=stage_code,name_ar,rate,depends_on,seq,template_id&order=seq'),
+        rest('financial_accounts?select=id,code,name&is_active=eq.true&order=code'),
+        rest('roles?select=code,name_ar,is_superuser&order=name_ar'),
+        rest('role_permissions?select=role_id,permission_key'),
+        rest('user_roles?select=role_id&profile_id=eq.' + encodeURIComponent(meId)),
+      ]);
+    const [perms, profiles, tmpl, stages, accts, roles, rp, myRoles] = await Promise.all(
+      [permRows, profileRows, tmplRows, stageRows, acctRows, roleRows, rpRows, myRoleRows].map(unwrap));
 
     const defaultId = (tmpl && tmpl[0] && tmpl[0].id) || null;
-    const myStages = (stageRows || [])
+    const myStages = (stages || [])
       .filter((s) => s.template_id === defaultId)
-      .sort((a, b) => (a.seq || 0) - (b.seq || 0));
+      .sort((a, b) => (a.seq || 0) - (b.seq || 0))
+      .map((s) => ({
+        code: s.stage_code, name_ar: s.name_ar, piece_price: s.rate,
+        depends_on: s.depends_on, seq: s.seq,
+      }));
 
-    const rp = await unwrap(await rest('role_permissions?select=role_key,perm_code'));
     const byRole = {};
-    (rp || []).forEach((r) => { (byRole[r.role_key] = byRole[r.role_key] || []).push(r.perm_code); });
+    (rp || []).forEach((r) => {
+      (byRole[r.role_id] = byRole[r.role_id] || []).push(r.permission_key);
+    });
+
+    const profile = (profiles && profiles[0]) || null;
+    if (profile) {
+      /* Superuser is holding the admin role, not a column on the profile. */
+      const mine = new Set((myRoles || []).map((r) => r.role_id));
+      profile.is_superuser = (roles || []).some((r) => r.is_superuser && mine.has(r.id));
+    }
 
     return {
-      permissions: permissions || [],
-      profile: (profileRows && profileRows[0]) || null,
+      permissions: (perms || []).map((p) => ({
+        code: p.key, group_ar: p.module, name_ar: p.description_ar,
+      })),
+      profile,
       stages: myStages,
       accounts: accts || [],
-      roles: (roleRows || []).map((r) => ({
-        key: r.key, name_ar: r.name_ar,
-        perms: (byRole[r.key] || []).sort(),
+      roles: (roles || []).map((r) => ({
+        key: r.code, name_ar: r.name_ar, perms: (byRole[r.id] || []).sort(),
       })),
     };
   };

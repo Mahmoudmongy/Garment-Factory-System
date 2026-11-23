@@ -121,6 +121,9 @@ const ERRORS = {
   E_PASSWORD_SHORT: 'كلمة السر لازم ٨ حروف على الأقل',
   E_USER_CREATE_FAILED: 'مش قادرين نعمل الحساب دلوقتي — حاول تاني، ولو المشكلة فضلت كلّم مسؤول النظام',
   E_METHOD_NOT_ALLOWED: 'طلب غير مدعوم',
+  E_NOT_IN_SYSTEM: 'العملية دي مش موجودة في النظام',
+  E_UNKNOWN_TABLE: 'الجدول مش موجود في قاعدة البيانات',
+  E_UNKNOWN_VIEW: 'الشاشة دي مش مربوطة ببيانات',
 };
 const humanError = (e) => {
   /* fetch بيرمي TypeError من غير أي كود لما الشبكة تقطع. الرسالة الخام
@@ -281,12 +284,12 @@ function renderLogin() {
 /* ---------------------------------------------------------------- عناصر */
 function tbl(cols, rows, emptyText, emptyIcon, foot) {
   if (!rows || !rows.length) {
-    return emptyIcon
+    return `<div class="tbl-wrap">${emptyIcon
       ? emptyState(emptyIcon, emptyText || 'مفيش بيانات')
-      : `<div class="empty">${esc(emptyText || 'مفيش بيانات')}</div>`;
+      : `<div class="empty">${esc(emptyText || 'مفيش بيانات')}</div>`}</div>`;
   }
   return `<div class="tbl-wrap"><table class="rtable">
-    <thead><tr>${cols.map((c) => `<th class="${c.num ? 'num' : ''}">${esc(c.label)}</th>`).join('')}</tr></thead>
+    <thead><tr>${cols.map((c) => `<th class="${c.num ? 'th-num' : ''}">${esc(c.label)}</th>`).join('')}</tr></thead>
     <tbody>${rows.map((r) => `<tr>${cols.map((c) => {
       const v = c.render ? c.render(r) : esc(r[c.key] == null ? '—' : r[c.key]);
       return `<td data-label="${esc(c.label)}" class="${c.num ? 'num' : ''}${c.wrap ? ' wrap' : ''}">${v}</td>`;
@@ -358,6 +361,7 @@ const STATUS = {
   open: ['chip-open', 'مفتوح'], completed: ['chip-done', 'مكتمل'], cancelled: ['chip-bad', 'ملغي'],
   pending: ['chip-idle', 'لسه'], in_progress: ['chip-warn', 'شغال'], done: ['chip-done', 'خلص'],
   finished: ['chip-done', 'جاهز'], delivered: ['chip-done', 'اتسلّم'],
+  held: ['chip-warn', 'موقوفة'],
 };
 
 /* Movement / warehouse kinds are stored as English codes. */
@@ -366,6 +370,7 @@ const MOVES = {
   in: 'دخول', out: 'خروج', adjust: 'تسوية', transfer: 'تحويل',
   purchase: 'شراء', customer_receipt: 'استلام من عميل',
   transfer_in: 'تحويل وارد', transfer_out: 'تحويل صادر', adjustment: 'تسوية جرد',
+  receipt: 'استلام', consumption: 'صرف', opening: 'رصيد افتتاحي',
 };
 const moveAr = (m) => (m ? (MOVES[m] || m) : '—');
 const WAREHOUSE_KINDS = {
@@ -390,41 +395,32 @@ const itemCategoryAr = (c) => (c ? (ITEM_CATEGORIES[c] || c) : '—');
 /* Must match financial_transactions_category_check exactly — anything outside
    this set is rejected by the database with 23514. */
 const TXN_CATEGORIES = {
+  expense: 'مصروف',
+  purchase: 'شراء مستلزمات',
   customer_payment: 'تحصيل من عميل',
   worker_payment: 'صرف أجر صنايعي',
-  expense: 'مصروف',
-  supply_purchase: 'شراء مستلزمات',
-  capital: 'رأس مال',
   transfer: 'تحويل',
-  other: 'أخرى',
+  manual: 'حركة يدوية',
+  opening: 'رصيد افتتاحي',
+  reversal: 'عكس حركة',
+  salary: 'مرتبات',
 };
 const txnCategoryAr = (c) => (c ? (TXN_CATEGORIES[c] || c) : '—');
-/* بنود مصروفات المصنع زي المرجع — بتتستخدم كاقتراحات في الفلتر والفورم. */
-/* البنود القياسية بأكوادها زي المرجع. الأكواد بتطبع في شاشة المصروفات
-   وفي التقارير، فبتفضل ثابتة مهما اتغير اسم البند المعروض. */
+/* بنود مصروفات المصنع زي المرجع — بتتستخدم كاقتراحات في الفلتر والفورم.
+   الواجهة عربية بالكامل، فمفيش أكواد إنجليزية بتتعرض جنب اسم البند. */
 const EXPENSE_CATS = [
-  { code: 'CAT09', name: 'كهربا' },
-  { code: 'CAT10', name: 'مياه' },
-  { code: 'CAT11', name: 'إيجار' },
-  { code: 'CAT12', name: 'صيانة' },
-  { code: 'CAT13', name: 'نقل وشحن' },
-  { code: 'CAT14', name: 'مرتبات إدارية' },
-  { code: 'CAT15', name: 'بوفيه ونظافة' },
-  { code: 'CAT16', name: 'أخرى' },
+  'كهربا', 'مياه', 'إيجار', 'صيانة', 'نقل وشحن',
+  'مرتبات إدارية', 'بوفيه ونظافة', 'أخرى',
 ];
-const EXPENSE_NAMES = EXPENSE_CATS.map((c) => c.name);
+const EXPENSE_NAMES = EXPENSE_CATS;
 /* نفس البند بيتكتب بأشكال مختلفة (كهربا/كهرباء) — التطبيع بيمنع
    ما يظهرش البند مرتين في الفلتر أو في عدّ البنود. */
 const normCat = (c) => String(c || '').trim()
   .replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي')
   .replace(/ة$/, 'ه').replace(/[ء]$/, '').replace(/\s+/g, ' ');
 const catLabel = (c) => {
-  const hit = EXPENSE_CATS.find((x) => normCat(x.name) === normCat(c));
-  return hit ? hit.name : c;
-};
-const catCode = (c) => {
-  const hit = EXPENSE_CATS.find((x) => normCat(x.name) === normCat(c));
-  return hit ? hit.code : '';
+  const hit = EXPENSE_CATS.find((x) => normCat(x) === normCat(c));
+  return hit || c;
 };
 /* البنود اللي بتتحسب شحن في تاب التكلفة. الفورم بيكتب «نقل وشحن» و«شحن»
    الاتنين، فلازم الاتنين يتطابقوا بدل ما الشحن يفضل صفر. */
@@ -592,9 +588,7 @@ function formDialog(title, fields) {
   return new Promise((resolve) => {
     const mask = document.createElement('div');
     mask.className = 'mask';
-    mask.innerHTML = `<form class="modal">
-      <h3>${esc(title)}</h3>
-      ${fields.map((f) => `<div class="field">
+    const field = (f) => `<div class="field">
         <label class="label" for="fd-${esc(f.key)}">${esc(f.label)}</label>
         ${f.options ? `<select class="input" id="fd-${esc(f.key)}" name="${esc(f.key)}">
           ${f.options.map((o) => `<option value="${esc(o.value)}"
@@ -602,11 +596,32 @@ function formDialog(title, fields) {
         </select>` : f.type === 'textarea' ? `<textarea class="input" id="fd-${esc(f.key)}" name="${esc(f.key)}"
           rows="3" ${f.required ? 'required' : ''}>${esc(f.value ?? '')}</textarea>` : `<input class="input" id="fd-${esc(f.key)}" name="${esc(f.key)}"
           type="${esc(f.type || 'text')}" value="${esc(f.value ?? '')}"
+          ${f.dir ? `dir="${esc(f.dir)}"` : ''}
           ${f.min !== undefined ? `min="${esc(String(f.min))}"` : ''}
           ${f.step !== undefined ? `step="${esc(String(f.step))}"` : ''}
+          ${f.placeholder ? `placeholder="${esc(f.placeholder)}"` : ''}
           ${f.required ? 'required' : ''}>`}
         ${f.hint ? `<div class="hint">${esc(f.hint)}</div>` : ''}
-      </div>`).join('')}
+      </div>`;
+
+    /* الحقول المتجاورة اللي عليها half بتتجوّز اتنين اتنين في صف واحد،
+       زي نوافذ المرجع؛ الباقي بعرض النافذة. */
+    let body = '';
+    for (let i = 0; i < fields.length; i += 1) {
+      const f = fields[i];
+      const next = fields[i + 1];
+      if (f.half && next && next.half) {
+        body += `<div class="modal-grid two">${field(f)}${field(next)}</div>`;
+        i += 1;
+      } else body += field(f);
+    }
+
+    mask.innerHTML = `<form class="modal">
+      <div class="modal-head">
+        <h3>${esc(title)}</h3>
+        <button type="button" class="modal-x" data-cancel aria-label="إغلاق">✕</button>
+      </div>
+      ${body}
       <div class="acts">
         <button type="submit" class="btn btn-primary">حفظ</button>
         <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
@@ -623,12 +638,22 @@ function formDialog(title, fields) {
       fields.forEach((f) => { out[f.key] = form.elements[f.key].value.trim(); });
       close(out);
     };
-    mask.querySelector('[data-cancel]').onclick = () => close(null);
+    mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = () => close(null); });
     mask.onclick = (e) => { if (e.target === mask) close(null); };
     mask.onkeydown = (e) => { if (e.key === 'Escape') close(null); };
     form.elements[fields[0].key].focus();
   });
 }
+
+/* Escape على مستوى المستند: التركيز جوه <select> بيبلع المفتاح قبل ما
+   يوصل للماسك، فبنقفل آخر نافذة مفتوحة من هنا. */
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const masks = document.querySelectorAll('.mask');
+  if (!masks.length) return;
+  const top = masks[masks.length - 1];
+  top.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: false }));
+});
 
 /* رسالة المتصفح الافتراضية إنجليزي ("Please fill out this field").
    بقت عربية عشان الشاشة كلها عربي. */
@@ -779,6 +804,12 @@ const monthStart = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
 };
+/* بداية الأسبوع (السبت) — الرئيسية في المرجع بتقيس إنتاج الصنايعية بالأسبوع. */
+const weekStart = () => {
+  const d = new Date();
+  d.setDate(d.getDate() - ((d.getDay() + 1) % 7));
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 const todayISO = () => new Date().toISOString().slice(0, 10);
 const daysBetween = (from, to) => {
   if (!from) return 0;
@@ -789,10 +820,10 @@ const daysBetween = (from, to) => {
 
 async function pageHome() {
   loading();
-  const since = monthStart();
+  const since = weekStart();
   const [orders, workers, accounts, stages, cashTxns] = await Promise.all([
     view('orders'), view('workers'), view('accounts'),
-    view('order_stages'), table('financial_transactions'),
+    view('order_stages'), view('cash'),
   ]);
 
   const open = orders.filter((o) => o.status === 'open');
@@ -845,29 +876,27 @@ async function pageHome() {
     </div>
 
     ${late.length ? `<section class="card">
-        <div class="alerts-head">
-          <h2 style="margin:0">تنبيهات</h2>
-          <span class="chip chip-bad">مراحل متأخرة (${num(late.length)})</span>
-        </div>
+        <div class="alerts-head"><h2 style="margin:0">تنبيهات</h2></div>
         <div class="alerts-grid">
-          ${late.slice(0, 8).map((s) => {
+          <div class="alert-box">
+            <h3>مراحل متأخرة (${num(late.length)})</h3>
+            <ul>
+              ${late.slice(0, 8).map((s) => {
           const o = byOrder.get(s.order_id);
-          return `<a class="alert-box" href="#order/${esc(s.order_id)}">
-              <div class="alert-box-top">
-                <b>${esc(o?.code || '')}</b>
-                <span class="chip chip-bad">متأخرة ${num(s.lateDays)} يوم</span>
-              </div>
-              <div class="hint">${esc(s.name_ar)} — <span class="num">${num(s.accepted_qty)}</span>
-                من <span class="num">${num(s.cut_quantity)}</span></div>
-            </a>`;
+          return `<li><a href="#order/${esc(s.order_id)}"><b dir="ltr">${esc(o?.code || '')}</b>
+                  — ${esc(s.name_ar)}: <span class="num">${num(s.accepted_qty)}</span>
+                  من <span class="num">${num(s.cut_quantity)}</span>
+                  — متأخرة <span class="num">${num(s.lateDays)}</span> يوم</a></li>`;
         }).join('')}
+            </ul>
+          </div>
         </div>
       </section>` : ''}
 
     <div class="hsplit">
-      <div>
-        <div class="hsplit-head">
-          <h2 style="margin:0">تقدّم الأوامر المفتوحة</h2>
+      <section class="card">
+        <div class="card-head">
+          <h2>تقدّم الأوامر المفتوحة</h2>
           <a class="link" href="#orders">كل الأوامر</a>
         </div>
         ${open.length ? `<div class="ogrid">
@@ -875,26 +904,30 @@ async function pageHome() {
           const pct = Number(o.quantity) ? Math.round(Number(o.cut_quantity) / Number(o.quantity) * 100) : 0;
           return `<a class="card order-card" href="#order/${esc(o.id)}">
               <div class="order-card-top">
-                <b>${esc(o.code)}</b>
-                <span class="hint">${esc(o.model_name || '')}</span>
+                <div class="order-card-title"><span dir="ltr">${esc(o.code)}</span>
+                  <span>— ${esc(o.customer_name)} — ${esc(o.model_name || '')}</span></div>
+                <div class="order-card-meta">
+                  <span class="num">${num(o.cut_quantity)}</span> /
+                  <span class="num">${num(o.quantity)}</span> اتقص${o.due_date
+                    ? `<span class="ms">التسليم ${dateAr(o.due_date)}</span>` : ''}
+                </div>
               </div>
-              <div class="hint" style="margin:2px 0 10px">${esc(o.customer_name)}</div>
-              <div class="order-card-nums">
-                <span><span class="num">${num(o.cut_quantity)}</span> / <span class="num">${num(o.quantity)}</span> اتقص</span>
-                <span class="num">${pct}%</span>
+              <div class="order-card-bar">
+                <div class="bar" style="flex:1"><i style="width:${pct}%"></i></div>
+                <span class="num pct">${pct}%</span>
               </div>
-              <div class="bar" style="margin-top:6px"><i style="width:${pct}%"></i></div>
-              ${o.due_date ? `<div class="hint" style="margin-top:8px">التسليم ${dateAr(o.due_date)}</div>` : ''}
             </a>`;
         }).join('')}
         </div>` : emptyState('box', 'مفيش أوامر مفتوحة', 'ابدأ بأمر جديد من الزرار فوق')}
-      </div>
+      </section>
 
-      <div>
-        <h2 style="margin-top:0">إنتاج كل صنايعي (من ${dateAr(since)})</h2>
+      <section class="card">
+        <div class="card-head">
+          <h2>إنتاج كل صنايعي (من ${dateAr(since)})</h2>
+        </div>
         ${(() => {
           const rows = workers.filter((w) => w.kind === 'worker' && Number(w.accepted_total) > 0);
-          if (!rows.length) return emptyState('worker', 'مفيش شغل اتسلّم الشهر ده', 'الاستلام من شاشة رئيس العمال');
+          if (!rows.length) return emptyState('worker', 'مفيش شغل اتسلّم الأسبوع ده', 'الاستلام من شاشة رئيس العمال');
           return tbl([
             { label: 'الصنايعي', render: (r) => `<a class="link" href="#worker/${r.id}">${esc(r.name)}</a>` },
             { label: 'مقبول', num: true, render: (r) => num(r.accepted_total) },
@@ -902,7 +935,7 @@ async function pageHome() {
             { label: 'الأجر', num: true, render: (r) => amount(r.earned_total) },
           ], rows, 'مفيش شغل');
         })()}
-      </div>
+      </section>
     </div>`;
 }
 
@@ -921,6 +954,7 @@ async function pageForeman() {
   app.innerHTML = `
     ${pageHead('رئيس العمال', 'اكتب كود الشنطة وسلّم أو استلم الشغل')}
 
+    <div class="help-col">
     <div class="card">
       <label class="label" for="fCode">كود الشنطة</label>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -936,12 +970,17 @@ async function pageForeman() {
 
     <div id="fResult"></div>
 
-    <h2 style="display:flex;align-items:center;gap:10px">الشغل مع الصنايعية
-      <button class="btn btn-ghost btn-sm" id="fRefresh">تحديث</button></h2>
-    <div style="margin-bottom:12px">
-      ${segFilter('foreman', [['available', 'المتاح للتسليم'], ['received', 'تم استلامه']], tab)}
-    </div>
-    <div id="fQueue"><div class="empty">بيحمّل…</div></div>`;
+    <section class="card">
+      <div class="card-head">
+        <h2>الشغل مع الصنايعية</h2>
+        <button class="btn btn-ghost btn-sm" id="fRefresh">تحديث</button>
+      </div>
+      <div style="margin-bottom:16px">
+        ${segFilter('foreman', [['available', 'المتاح للتسليم'], ['received', 'تم استلامه']], tab)}
+      </div>
+      <div id="fQueue"><div class="empty">بيحمّل…</div></div>
+    </section>
+    </div>`;
 
   $('#fFind').onclick = () => lookupBundle($('#fCode').value.trim());
   $('#fCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') lookupBundle(e.target.value.trim()); });
@@ -1204,7 +1243,7 @@ function renderAssign(b, available) {
   $('#aGo').onclick = async () => {
     try {
       await rpc('rpc_assign_bundle', {
-        p_bundle: b.id, p_stage: $('#aStage').value, p_employee: $('#aEmp').value,
+        p_code: b.code, p_stage: $('#aStage').value, p_employee: $('#aEmp').value,
       });
       lookupBundle(b.code);
     } catch (e) { notifyErr(humanError(e)); }
@@ -1213,7 +1252,11 @@ function renderAssign(b, available) {
   const selfBtn = $('#aSelf');
   if (selfBtn) selfBtn.onclick = async () => {
     try {
-      await rpc('rpc_claim_bundle', { p_bundle: b.id, p_stage: $('#aStage').value });
+      /* Handing a bundle to yourself is still an assignment; v2 has no separate
+         self-claim RPC, so it goes through the same one with your own employee id. */
+      await rpc('rpc_assign_bundle', {
+        p_code: b.code, p_stage: $('#aStage').value, p_employee: PROFILE.employee_id,
+      });
       lookupBundle(b.code);
     } catch (e) { notifyErr(humanError(e)); }
   };
@@ -1305,7 +1348,7 @@ async function pageOrders() {
 async function pageOrderNew() {
   loading();
   const [customers, templates, m] = await Promise.all([
-    view('customers'), table('stage_templates').catch(() => []), meta(),
+    view('customers'), table('workflow_templates').catch(() => []), meta(),
   ]);
   const active = customers.filter((c) => c.is_active);
   /* لو القوالب مش مقروءة تحت الصلاحيات الحالية، بنكمل بالمراحل الافتراضية
@@ -1362,7 +1405,7 @@ async function pageOrderNew() {
   const loadStages = async () => {
     const tpl = $('#oTemplate').value;
     stageRows = tpl
-      ? await table('stage_template_stages', { template_id: tpl })
+      ? await table('workflow_template_stages', { template_id: tpl })
       : (m.stages || []);
     stageRows = [...stageRows].sort((a, b) => Number(a.seq) - Number(b.seq));
 
@@ -1399,6 +1442,14 @@ async function pageOrderNew() {
         p_template: $('#oTemplate').value || null,
         p_due_date: $('#oDue').value || null,
         p_notes: $('#oNotes').value.trim() || null,
+        /* The order keeps its own copy of the stage list; the RPC does not read
+           the template, so the chosen stages travel with the request. */
+        p_stages: stageRows.map((s) => ({
+          stage_code: s.stage_code,
+          name_ar: s.name_ar,
+          rate: Number(s.rate || 0),
+          depends_on: s.depends_on || [],
+        })),
       });
 
       /* الأسعار والميعاد اللي المستخدم عدّلها بتروح للأمر بعد الإنشاء،
@@ -1425,7 +1476,7 @@ async function pageOrderNew() {
 
 async function pageTemplates() {
   loading();
-  const templates = await table('stage_templates');
+  const templates = await table('workflow_templates');
   if (!templates.length) {
     app.innerHTML = `
       ${pageHead('قوالب المراحل',
@@ -1438,7 +1489,7 @@ async function pageTemplates() {
   }
 
   const list = await Promise.all(templates.map(async (t) => ({
-    t, stages: await table('stage_template_stages', { template_id: t.id }),
+    t, stages: await table('workflow_template_stages', { template_id: t.id }),
   })));
 
   const wanted = String(location.hash.split('/')[1] || '');
@@ -1622,7 +1673,7 @@ async function renameTemplate(tpl) {
     { key: 'name_ar', label: 'اسم القالب', value: tpl.name_ar, required: true },
   ]);
   if (!v || !v.name_ar.trim()) return;
-  const current = await table('stage_template_stages', { template_id: tpl.id });
+  const current = await table('workflow_template_stages', { template_id: tpl.id });
   const stages = current.map((s, i) => ({
     seq: i + 1, name_ar: s.name_ar, code: s.code,
     piece_price: s.piece_price, depends_on: s.depends_on || [],
@@ -1691,7 +1742,7 @@ function bundlesTable(bundles, order) {
   const head = `<thead><tr>
       <th>الكود التشغيلي</th><th>الكود</th><th>المقاس</th>
       ${hasColour ? '<th>اللون</th>' : ''}
-      <th class="num">الكمية</th><th>المرحلة</th><th>الحالة</th><th></th>
+      <th class="th-num">الكمية</th><th>المرحلة</th><th>الحالة</th><th></th>
     </tr></thead>`;
 
   const body = groups.map((g) => {
@@ -1720,7 +1771,7 @@ function bundlesTable(bundles, order) {
       </td></tr>${rows}`;
   }).join('');
 
-  return `<div class="tbl-wrap"><table>${head}<tbody>${body}</tbody></table></div>`;
+  return `<div class="tbl-wrap"><table class="rtable">${head}<tbody>${body}</tbody></table></div>`;
 }
 
 /* Which buttons a stage row offers: hand over, or receive what came back. */
@@ -1798,8 +1849,8 @@ function deliveryMatrix(order, bundles, deliveries, returns, hasColour) {
 
   const head = `<thead><tr>
     <th>${hasColour ? 'اللون / المقاس' : 'المقاس'}</th>
-    <th class="num">المطلوب</th><th class="num">اتقص</th><th class="num">جاهز</th>
-    <th class="num">اتسلّم</th><th class="num">مرتجع</th><th class="num">متاح للتسليم</th>
+    <th class="th-num">المطلوب</th><th class="th-num">اتقص</th><th class="th-num">جاهز</th>
+    <th class="th-num">اتسلّم</th><th class="th-num">مرتجع</th><th class="th-num">متاح للتسليم</th>
   </tr></thead>`;
 
   const body = list.map((r) => `<tr>
@@ -1813,7 +1864,7 @@ function deliveryMatrix(order, bundles, deliveries, returns, hasColour) {
     <td class="num"><b>${num(available(r))}</b></td>
   </tr>`).join('');
 
-  return `<div class="tbl-wrap"><table>${head}<tbody>${body}
+  return `<div class="tbl-wrap"><table class="rtable">${head}<tbody>${body}
     <tr class="grp">
       <td>الإجمالي</td>
       <td class="num">${num(tot.required)}</td><td class="num">${num(tot.cut)}</td>
@@ -1841,8 +1892,8 @@ function sizeMatrix(rows, hasColour) {
   const total = rows.reduce((s, r) => s + Number(r.cut_qty), 0);
 
   const head = `<thead><tr><th>${hasColour ? 'اللون' : 'المقاس'}</th>
-    ${sizes.map((s) => `<th class="num">${esc(s)}</th>`).join('')}
-    <th class="num">الإجمالي</th></tr></thead>`;
+    ${sizes.map((s) => `<th class="th-num">${esc(s)}</th>`).join('')}
+    <th class="th-num">الإجمالي</th></tr></thead>`;
 
   const body = colours.map((c) => {
     const vals = sizes.map((s) => cell.get(c + '||' + s) || 0);
@@ -1854,7 +1905,7 @@ function sizeMatrix(rows, hasColour) {
     </tr>`;
   }).join('');
 
-  return `<div class="tbl-wrap"><table>${head}<tbody>${body}
+  return `<div class="tbl-wrap"><table class="rtable">${head}<tbody>${body}
     <tr class="grp"><td colspan="${sizes.length + 2}">
       الإجمالي <b>${num(total)}</b> قطعة</td></tr>
     </tbody></table></div>`;
@@ -1896,7 +1947,7 @@ async function pageOrder(id, tab) {
     await Promise.all([
       view('orders'), view('order_stages', { order_id: id }), view('bundles', { order_id: id }),
       view('costing'), view('timeline', { order_id: id }), table('deliveries', { order_id: id }),
-      table('customer_returns', { order_id: id }), table('expenses'),
+      view('fabric_moves', { order_id: id }), view('expenses'),
     ]);
   const o = orders.find((x) => x.id === id);
   if (!o) { app.innerHTML = '<div class="err">الأمر مش موجود</div>'; return; }
@@ -1904,7 +1955,7 @@ async function pageOrder(id, tab) {
   /* سطور التسليم بتتجاب لكل إذن على حدة: مفيش فلتر على مستوى الأمر في
      delivery_lines، وسحب الجدول كله مع كل صفحة كان بيهدّي تحميل الصفحة. */
   const dlvLines = (await Promise.all(
-    deliveries.map((d) => table('delivery_lines', { delivery_id: d.id }))
+    deliveries.map((d) => table('deliveries', { order_id: id }))
   )).flat();
   deliveries.forEach((d) => {
     d.lines = dlvLines.filter((l) => l.delivery_id === d.id);
@@ -2142,7 +2193,7 @@ async function pageOrder(id, tab) {
   app.querySelectorAll('[data-doc]').forEach((b) => {
     b.onclick = async () => {
       const d = deliveries.find((x) => x.id === b.dataset.doc);
-      const lines = await table('delivery_lines', { delivery_id: d.id });
+      const lines = await table('deliveries', { order_id: id });
       printDeliveryDoc(o, d, lines);
     };
   });
@@ -2245,15 +2296,11 @@ function renderReturnForm(order, bundles) {
   $('#rtGo').onclick = async () => {
     const qty = Number($('#rtQty').value || 0);
     if (!qty || qty <= 0) { notify('اكتب كمية صحيحة'); return; }
-    const p = pairs[Number($('#rtPair').value)];
-    try {
-      await rpc('rpc_create_customer_return', {
-        p_order: order.id, p_colour: p.colour || null, p_size: p.size || null,
-        p_quantity: qty, p_reason: $('#rtReason').value.trim() || null,
-        p_disposition: $('#rtDisp').value,
-      });
-      pageOrder(order.id);
-    } catch (e) { notifyErr(humanError(e)); }
+    /* The reference app returns finished garments against an order. v2 only models
+       fabric returns from a customer (rpc_return_customer_fabric: customer + metres),
+       so there is no document to write here. Say so instead of posting fabric. */
+    notifyErr(humanError(new Error(
+      'E_NOT_IN_SYSTEM|مرتجع القطع الجاهزة لسه مش مسجّل في قاعدة البيانات — المتاح دلوقتي مرتجع القماش من شاشة المخزن')));
   };
 }
 
@@ -2293,9 +2340,11 @@ async function renderStageAssign(order, stage, bundles) {
 
   $('#sCancel').onclick = () => { box.innerHTML = ''; };
   $('#sGo').onclick = async () => {
+    const picked = ready.find((q) => q.bundle_id === $('#sBundle').value);
     try {
       await rpc('rpc_assign_bundle', {
-        p_bundle: $('#sBundle').value, p_stage: stage, p_employee: $('#sEmp').value,
+        p_code: picked ? picked.code : $('#sBundle').value,
+        p_stage: stage, p_employee: $('#sEmp').value,
       });
       pageOrder(order.id);
     } catch (e) { notifyErr(humanError(e)); }
@@ -2490,13 +2539,13 @@ function renderCutForm(order, remaining, container) {
           <td class="num"><input class="input qCell" data-c="" data-s="${esc(s)}" type="number"
             min="0" value="${qty['||' + s] || 0}" style="width:96px;text-align:center"></td>
         </tr>`).join('');
-      $('#cGrid').innerHTML = `<div class="tbl-wrap"><table>
-        <thead><tr><th>المقاس</th><th class="num">عدد المقاس</th></tr></thead>
+      $('#cGrid').innerHTML = `<div class="tbl-wrap"><table class="rtable">
+        <thead><tr><th>المقاس</th><th class="th-num">عدد المقاس</th></tr></thead>
         <tbody>${body}</tbody></table></div>`;
     } else {
       const head = `<thead><tr><th>اللون</th>
-          ${sizes.map((s) => `<th class="num">${esc(s)}</th>`).join('')}
-          <th class="num">الإجمالي</th></tr></thead>`;
+          ${sizes.map((s) => `<th class="th-num">${esc(s)}</th>`).join('')}
+          <th class="th-num">الإجمالي</th></tr></thead>`;
       const body = colours.map((c) => {
         const cells = sizes.map((s) => `<td class="num">
             <input class="input qCell" data-c="${esc(c)}" data-s="${esc(s)}" type="number"
@@ -2506,7 +2555,7 @@ function renderCutForm(order, remaining, container) {
         return `<tr data-row="${esc(c)}"><td>${esc(c)}</td>${cells}
           <td class="num"><b class="rowTotal">${num(total)}</b></td></tr>`;
       }).join('');
-      $('#cGrid').innerHTML = `<div class="tbl-wrap"><table>${head}<tbody>${body}</tbody></table></div>`;
+      $('#cGrid').innerHTML = `<div class="tbl-wrap"><table class="rtable">${head}<tbody>${body}</tbody></table></div>`;
     }
 
     box.querySelectorAll('.qCell').forEach((inp) => {
@@ -2559,13 +2608,24 @@ function renderCutForm(order, remaining, container) {
       if (q > 0) lines.push({ colour: c, size: s, quantity: q });
     }));
     if (!lines.length) { notify('اكتب الكميات في الجدول'); return; }
+    const per = Math.max(1, Number($('#cBundle').value || 40));
+    /* v2 takes explicit bundles rather than a size/colour grid plus a bundle size,
+       so the split happens here: each grid cell is cut into ceil(qty/per) bundles.
+       The remainder rides on the last bundle of the cell. */
+    const bundles = [];
+    lines.forEach((l) => {
+      let left = l.quantity;
+      while (left > 0) {
+        const take = Math.min(per, left);
+        bundles.push({ quantity: take, color: l.colour || null });
+        left -= take;
+      }
+    });
     try {
       const r = await rpc('rpc_execute_cutting', {
-        p_order: order.id, p_lines: lines,
-        p_bundle_size: Number($('#cBundle').value || 40),
-        p_has_colour: mode === 'colour',
+        p_order: order.id, p_bundles: bundles,
       });
-      notify(`اتعمل ${r.bundles} شنطة و ${r.operational_codes} كود تشغيل`);
+      notify(`اتعمل ${r.bundles} شنطة و ${num(r.pieces)} قطعة`);
       pageOrder(order.id);
     } catch (e) { notifyErr(humanError(e)); }
   };
@@ -2590,8 +2650,8 @@ function renderDeliveryForm(order, bundles) {
     <div class="card">
       <h2 style="margin-top:0">إذن تسليم جديد</h2>
       <p class="hint">الجاهز للتسليم: <b>${num(order.ready_quantity)}</b> قطعة</p>
-      ${groups.length ? `<div class="tbl-wrap" style="margin-top:10px"><table>
-        <thead><tr><th>اللون</th><th>المقاس</th><th class="num">المتاح</th><th class="num">الكمية</th></tr></thead>
+      ${groups.length ? `<div class="tbl-wrap" style="margin-top:10px"><table class="rtable">
+        <thead><tr><th>اللون</th><th>المقاس</th><th class="th-num">المتاح</th><th class="th-num">الكمية</th></tr></thead>
         <tbody>${groups.map((g, i) => `<tr>
           <td>${esc(g.label)}</td><td>${esc(g.size)}</td><td class="num">${num(g.qty)}</td>
           <td class="num"><input class="input d-qty" data-i="${i}" type="number" min="0" value="0" style="max-width:110px"></td>
@@ -2614,15 +2674,15 @@ function renderDeliveryForm(order, bundles) {
       }
     });
     if (!lines.length) { notify('اكتب كمية واحدة على الأقل'); return; }
+    /* A v2 delivery is one document with one total quantity; the colour/size grid
+       is presentation. Sum it and hand the total over. */
+    const total = lines.reduce((s, l) => s + Number(l.quantity || 0), 0);
     try {
       const r = await rpc('rpc_create_delivery', {
-        p_order: order.id, p_lines: lines, p_notes: $('#dNotes').value.trim() || null,
+        p_order: order.id, p_quantity: total, p_notes: $('#dNotes').value.trim() || null,
       });
-      const d = await table('deliveries', { order_id: order.id });
-      const doc = d.find((x) => x.code === r.code) || d[0];
-      const dlines = doc ? await table('delivery_lines', { delivery_id: doc.id }) : [];
       notify('اتعمل الإذن ' + (r.code || ''));
-      if (doc) printDeliveryDoc({ ...order }, doc, dlines);
+      printDeliveryDoc({ ...order }, r, []);
       pageOrder(order.id);
     } catch (e) { notifyErr(humanError(e)); }
   };
@@ -2641,7 +2701,7 @@ function printOrderDoc(o, stages, bundles) {
       <div><b>الحالة</b>${esc(statusAr(o.status))}</div>
     </div>
     <table>
-      <thead><tr><th>المرحلة</th><th>بتبدأ بعد</th><th class="num">سعر القطعة</th><th class="num">مقبول</th><th class="num">مرفوض</th></tr></thead>
+      <thead><tr><th>المرحلة</th><th>بتبدأ بعد</th><th class="th-num">سعر القطعة</th><th class="th-num">مقبول</th><th class="th-num">مرفوض</th></tr></thead>
       <tbody>${stages.map((s) => `<tr>
         <td>${esc(s.name_ar)}</td>
         <td>${esc(depList(s.depends_on))}</td>
@@ -2651,7 +2711,7 @@ function printOrderDoc(o, stages, bundles) {
     </table>
     <h1 class="doc-title" style="margin-top:18px;font-size:14px">الشنط</h1>
     <table>
-      <thead><tr><th>الكود</th><th>المقاس</th><th>اللون</th><th class="num">العدد</th><th>أكواد التشغيل</th></tr></thead>
+      <thead><tr><th>الكود</th><th>المقاس</th><th>اللون</th><th class="th-num">العدد</th><th>أكواد التشغيل</th></tr></thead>
       <tbody>${bundles.map((b) => `<tr>
         <td>${esc(b.code)}</td><td>${esc(b.size)}</td><td>${esc(colourAr(b.colour_label))}</td>
         <td class="num">${num(b.quantity)}</td>
@@ -2731,7 +2791,7 @@ function printDeliveryDoc(order, delivery, lines) {
       <div><b>إجمالي القطع</b>${num(total)}</div>
     </div>
     <table>
-      <thead><tr><th>اللون</th><th>المقاس</th><th class="num">الكمية</th></tr></thead>
+      <thead><tr><th>اللون</th><th>المقاس</th><th class="th-num">الكمية</th></tr></thead>
       <tbody>${lines.map((l) => `<tr><td>${esc(l.colour)}</td><td>${esc(l.size)}</td>
         <td class="num">${num(l.quantity)}</td></tr>`).join('')}</tbody>
       <tfoot><tr><td colspan="2">الإجمالي</td><td class="num">${num(total)}</td></tr></tfoot>
@@ -2748,7 +2808,7 @@ function printDeliveryDoc(order, delivery, lines) {
 async function pageWarehouse() {
   loading();
   const [fabric, customers, moves] = await Promise.all([
-    view('fabric'), view('customers'), table('customer_fabric_movements'),
+    view('fabric'), view('customers'), view('fabric_moves'),
   ]);
   const custFilter = window.__whCust || '';
   const shown = custFilter ? fabric.filter((f) => f.customer_id === custFilter) : fabric;
@@ -2931,13 +2991,10 @@ async function pageCustomers() {
     ${pageHead('العملاء', `${num(customers.length)} عميل`,
       `<button class="btn btn-primary" id="newCust">${btnIcon('plus', 'عميل جديد')}</button>`)}
 
-    <div class="card" style="padding:12px;margin-bottom:14px">
-      <label class="label" for="custSearch">بحث</label>
+    <section class="card">
       <input class="input" id="custSearch" type="search" placeholder="بالاسم أو الكود أو التليفون"
-             value="${esc(q)}" autocomplete="off">
-    </div>
-
-    ${tbl([
+             value="${esc(q)}" autocomplete="off" style="margin-bottom:16px">
+      ${tbl([
       { label: 'الكود', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
       { label: 'حرف التشغيل', render: (r) => `<span class="chip chip-open mono">${esc(r.operating_letter)}</span>` },
       { label: 'الاسم', render: (r) => `<a class="link" href="#customer/${r.id}">${esc(r.name)}</a>` },
@@ -2947,7 +3004,8 @@ async function pageCustomers() {
       { label: 'المتبقي', num: true, render: (r) => money(r.outstanding_total || 0) },
       { label: 'الحالة', render: (r) => r.is_active
         ? '<span class="chip chip-done">شغال</span>' : '<span class="chip chip-bad">موقوف</span>' },
-    ], filtered, q ? 'مفيش عميل بالاسم ده' : 'مفيش عملاء لسه')}`;
+    ], filtered, q ? 'مفيش عميل بالاسم ده' : 'مفيش عملاء لسه')}
+    </section>`;
 
   const search = $('#custSearch');
   search.oninput = () => {
@@ -2993,7 +3051,7 @@ async function pageCustomer(id, tab) {
     notes, acctRows] = await Promise.all([
     view('customers'), view('orders'), view('fabric'), view('accounts'),
     view('invoice_status'), table('invoices', { customer_id: id }),
-    table('payments', { customer_id: id }), table('payment_allocations'),
+    view('payments', { customer_id: id }), table('payment_allocations'),
     table('credit_notes', { customer_id: id }), table('financial_accounts'),
   ]);
 
@@ -3013,12 +3071,12 @@ async function pageCustomer(id, tab) {
   const payById = Object.fromEntries(myPay.map((p) => [p.id, p]));
 
   /* نفس الأرقام الأربعة اللي في المرجع، محسوبة من المستندات المفتوحة بس. */
-  const openInv = myInv.filter((i) => i.status === 'open');
-  const openPay = myPay.filter((p) => p.status === 'open');
-  const openNotes = myNotes.filter((n) => n.status === 'open');
+  const openInv = myInv.filter((i) => i.status === 'active');
+  const openPay = myPay.filter((p) => p.status === 'active');
+  const openNotes = myNotes.filter((n) => n.status === 'active');
   const openAllocs = myAllocs.filter((a) => payById[a.payment_id]
-    && payById[a.payment_id].status === 'open'
-    && invById[a.invoice_id] && invById[a.invoice_id].status === 'open');
+    && payById[a.payment_id].status === 'active'
+    && invById[a.invoice_id] && invById[a.invoice_id].status === 'active');
 
   const sum = (arr, f) => arr.reduce((s, x) => s + Number(f(x) || 0), 0);
   const invoicedTotal = sum(openInv, (i) => i.amount);
@@ -3136,14 +3194,14 @@ function customerTab(active, ctx) {
     { label: 'المسدد', num: true, render: (r) => money((st[r.id] || {}).paid_amount) },
     { label: 'المتبقي', num: true, render: (r) => money((st[r.id] || {}).remaining_amount) },
     { label: 'الحالة', render: (r) => invoiceChip(r.status) },
-    { label: '', render: (r) => (r.status === 'open' && can('customer.invoice.void')
+    { label: '', render: (r) => (r.status === 'active' && can('customer.invoice.void')
       ? `<button class="btn btn-ghost btn-sm" data-void-inv="${esc(r.id)}">إلغاء</button>` : '') },
   ], rows, 'مفيش فواتير')}`;
   }
 
   if (active === 'payments') {
     const rows = myPay.slice().sort((a, b) => String(b.payment_date).localeCompare(String(a.payment_date)));
-    const openInv = myInv.filter((i) => i.status === 'open');
+    const openInv = myInv.filter((i) => i.status === 'active');
     return `
       ${canPay ? `<div class="card">
         <h2 style="margin-top:0">تسجيل دفعة</h2>
@@ -3179,7 +3237,7 @@ function customerTab(active, ctx) {
     { label: 'المبلغ', num: true, render: (r) => money(r.amount) },
     { label: 'المخصص', num: true, render: (r) => money(allocOf(r.id)) },
     { label: 'الحالة', render: (r) => invoiceChip(r.status) },
-    { label: '', render: (r) => (r.status === 'open' && can('customer.payment.void')
+    { label: '', render: (r) => (r.status === 'active' && can('customer.payment.void')
       ? `<button class="btn btn-ghost btn-sm" data-void-pay="${esc(r.id)}">إلغاء</button>` : '') },
   ], rows, 'مفيش دفعات')}
       <h2>التخصيصات</h2>
@@ -3192,7 +3250,7 @@ function customerTab(active, ctx) {
 
   if (active === 'credits') {
     const rows = myNotes.slice().sort((a, b) => String(b.note_date).localeCompare(String(a.note_date)));
-    const openInv = myInv.filter((i) => i.status === 'open');
+    const openInv = myInv.filter((i) => i.status === 'active');
     return `
       ${canCn ? `<div class="card">
         <h2 style="margin-top:0">إشعار دائن جديد</h2>
@@ -3219,7 +3277,7 @@ function customerTab(active, ctx) {
     { label: 'السبب', render: (r) => esc(r.reason || '—'), wrap: true },
     { label: 'المبلغ', num: true, render: (r) => money(r.amount) },
     { label: 'الحالة', render: (r) => invoiceChip(r.status) },
-    { label: '', render: (r) => (r.status === 'open' && can('customer.creditnote.void')
+    { label: '', render: (r) => (r.status === 'active' && can('customer.creditnote.void')
       ? `<button class="btn btn-ghost btn-sm" data-void-cn="${esc(r.id)}">إلغاء</button>` : '') },
   ], rows, 'مفيش إشعارات دائن')}`;
   }
@@ -3227,18 +3285,18 @@ function customerTab(active, ctx) {
   /* كشف حساب: كل حركة مؤثرة في رصيد العميل، مرتبة بالتاريخ، برصيد تراكمي. */
   const events = [];
   myInv.forEach((i) => {
-    if (i.status !== 'open') return;
+    if (i.status !== 'active') return;
     events.push({ d: i.invoice_date, t: 'فاتورة', ref: i.code, desc: i.description,
       debit: Number(i.amount), credit: 0, seq: 1 });
   });
   myPay.forEach((p) => {
-    if (p.status !== 'open') return;
+    if (p.status !== 'active') return;
     events.push({ d: p.payment_date, t: 'دفعة', ref: p.code,
       desc: p.receipt_no ? 'إيصال ' + p.receipt_no : (p.notes || ''),
       debit: 0, credit: Number(p.amount), seq: 2 });
   });
   myNotes.forEach((n) => {
-    if (n.status !== 'open') return;
+    if (n.status !== 'active') return;
     events.push({ d: n.note_date, t: 'إشعار دائن', ref: n.code, desc: n.reason,
       debit: 0, credit: Number(n.amount), seq: 3 });
   });
@@ -3430,8 +3488,8 @@ function printInvoice(c, orders, fabric) {
       <div><b>حرف التشغيل</b>${esc(c.operating_letter)}</div>
     </div>
     <table>
-      <thead><tr><th>الأمر</th><th>الموديل</th><th class="num">الكمية</th>
-        <th class="num">سعر القطعة</th><th class="num">الإجمالي</th></tr></thead>
+      <thead><tr><th>الأمر</th><th>الموديل</th><th class="th-num">الكمية</th>
+        <th class="th-num">سعر القطعة</th><th class="th-num">الإجمالي</th></tr></thead>
       <tbody>${rows.map((r) => `<tr>
         <td>${esc(r.code)}</td><td>${esc(r.model)}</td>
         <td class="num">${num(r.qty)}</td>
@@ -3443,7 +3501,7 @@ function printInvoice(c, orders, fabric) {
     ${fabric.length ? `
       <h1 class="doc-title" style="margin-top:16px;font-size:13px">رصيد القماش</h1>
       <table>
-        <thead><tr><th>اللون</th><th class="num">الرصيد (متر)</th></tr></thead>
+        <thead><tr><th>اللون</th><th class="th-num">الرصيد (متر)</th></tr></thead>
         <tbody>${fabric.map((f) => `<tr><td>${esc(f.colour)}</td>
           <td class="num">${num(f.balance)}</td></tr>`).join('')}</tbody>
       </table>` : ''}
@@ -3663,7 +3721,7 @@ async function pageWorkers() {
       <input id="wSearch" class="input" placeholder="دوّر بالكود أو الاسم أو التليفون"
         value="${esc(window.__workerQ || '')}">
     </div>
-    <div>
+    <section class="card" style="padding:8px 16px">
       ${tbl([
         { label: 'الكود', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
         { label: 'الاسم', render: (r) => `<a class="link" href="#worker/${r.id}">${esc(r.name)}</a>` },
@@ -3679,7 +3737,7 @@ async function pageWorkers() {
           ${can('employee.edit') ? `<button class="btn btn-sm btn-ghost" data-emp="${esc(r.id)}"
             data-job="${esc(r.job_title || '')}">تعديل</button>` : ''}` },
       ], rows, q ? 'مفيش نتايج للبحث ده' : 'مفيش صنايعية لسه')}
-    </div>`;
+    </section>`;
 
   const search = $('#wSearch');
   search.oninput = () => {
@@ -3750,7 +3808,7 @@ async function pageWorker(id) {
   loading();
   const [workers, assignments, cash, rates] = await Promise.all([
     view('workers'), table('work_assignments'), table('financial_transactions', { employee_id: id }),
-    table('employee_pay_terms', { employee_id: id }),
+    table('worker_payments', { employee_id: id }),
   ]);
   const w = workers.find((x) => x.id === id);
   if (!w) { app.innerHTML = '<div class="err">الصنايعي مش موجود</div>'; return; }
@@ -3914,8 +3972,8 @@ function printWorkerStatement(w, assignments, cash) {
 
     <h1 class="doc-title" style="font-size:13px">الشغل المستلم</h1>
     <table>
-      <thead><tr><th>التاريخ</th><th>المرحلة</th><th class="num">مسلّم</th>
-        <th class="num">مقبول</th><th class="num">مرفوض</th><th class="num">الأجر</th></tr></thead>
+      <thead><tr><th>التاريخ</th><th>المرحلة</th><th class="th-num">مسلّم</th>
+        <th class="th-num">مقبول</th><th class="th-num">مرفوض</th><th class="th-num">الأجر</th></tr></thead>
       <tbody>${rows.map((r) => `<tr>
         <td>${dateAr(r.date)}</td><td>${esc(stageAr(r.stage))}</td>
         <td class="num">${num(r.qty)}</td><td class="num">${num(r.accepted)}</td>
@@ -3937,53 +3995,88 @@ function printWorkerStatement(w, assignments, cash) {
    ========================================================================== */
 async function pageAccounts() {
   loading();
-  const [accounts, txns] = await Promise.all([view('accounts'), table('financial_transactions')]);
+  const [accounts, txns] = await Promise.all([view('accounts'), view('cash')]);
+  const sel = window.__acctSel || (accounts[0] && accounts[0].id) || '';
+  const cur = accounts.find((a) => a.id === sel) || accounts[0];
+  const mine = txns.filter((t) => t.account_id === sel);
+
   app.innerHTML = `
-    ${pageHead('الخزنة والبنوك', 'الأرصدة والحركات',
+    ${pageHead('الخزنة والبنوك', '',
       `<button class="btn btn-primary" id="aNew">${btnIcon('plus', 'حساب جديد')}</button>`)}
-    <div class="grid g2">
-      ${accounts.map((a) => `<div class="kpi"><div class="lbl">${esc(a.name)}</div>
-        <div class="val">${money(a.balance)}</div>
-        <div class="hint mono">${esc(a.code)}</div></div>`).join('') || '<div class="empty">مفيش حسابات</div>'}
+
+    <div class="acct-grid">
+      ${accounts.map((a) => `<button type="button" class="acct-card${a.id === sel ? ' on' : ''}"
+        data-acct="${esc(a.id)}">
+        <div class="acct-top">
+          <span class="acct-name">${esc(a.name)}</span>
+          <span class="chip">${a.kind === 'bank' ? 'بنك' : 'كاش'}</span>
+        </div>
+        <div class="acct-val">${money(a.balance)}</div>
+      </button>`).join('') || '<div class="empty">مفيش حسابات لسه</div>'}
     </div>
 
-    <h2>حركة جديدة</h2>
-    <div class="card">
-      <div class="grid g4">
-        <div><label class="label">الحساب</label>
-          <select id="tAcct">${accounts.map((a) =>
-            `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}</select></div>
-        <div><label class="label">المبلغ (±)</label>
-          <input id="tAmt" class="input" type="number" step="0.01" value="0"></div>
-        <div><label class="label">التصنيف</label>
-          <select id="tCat">${categoryOptions('other')}</select></div>
-        <div><label class="label">البيان</label><input id="tDesc" class="input"></div>
-      </div>
-      <div style="margin-top:12px"><button class="btn btn-primary" id="tGo">تسجيل الحركة</button></div>
-    </div>
+    ${cur ? `
+    <section class="card">
+      <div class="card-head"><h2>حركة يدوية — ${esc(cur.name)}</h2></div>
+      <form class="acct-form" id="tForm">
+        <div>
+          <span class="label">النوع</span>
+          <div class="seg-pair">
+            <button type="button" class="seg on" data-dir="in">داخل</button>
+            <button type="button" class="seg" data-dir="out">خارج</button>
+          </div>
+        </div>
+        <div><label class="label" for="tAmt">المبلغ</label>
+          <input id="tAmt" class="input" type="number" step="0.01" min="0" required></div>
+        <div><label class="label" for="tDate">التاريخ</label>
+          <input id="tDate" class="input" type="date" value="${todayISO()}"></div>
+        <div><label class="label" for="tDesc">البيان</label>
+          <input id="tDesc" class="input"></div>
+        <div class="span-all"><button type="submit" class="btn btn-primary">تسجيل الحركة</button></div>
+      </form>
+    </section>
 
-    <h2>آخر الحركات</h2>
-    ${tbl([
+    <section class="card">
+      <div class="card-head"><h2>حركات ${esc(cur.name)}</h2></div>
+      ${tbl([
       { label: 'التاريخ', render: (r) => dateAr(r.txn_date) },
-      { label: 'البيان', key: 'description', wrap: true },
-      { label: 'التصنيف', render: (r) => `<span class="hint">${esc(txnCategoryAr(r.category))}</span>` },
+      { label: 'البيان', render: (r) => esc(r.description || txnCategoryAr(r.category)) },
       { label: 'المبلغ', num: true, render: (r) =>
         `<span style="color:${Number(r.amount) < 0 ? 'var(--bad)' : 'var(--good)'}">${money(r.amount)}</span>` },
       { label: '', render: (r) => (r.reverses_id ? '<span class="chip chip-idle">عكس</span>'
         : `<button class="btn btn-sm btn-ghost" data-rev="${esc(r.id)}">عكس</button>`) },
-    ], txns.slice(0, 60), 'مفيش حركات')}`;
+    ], mine.slice(0, 60), 'مفيش حركات')}
+    </section>` : ''}`;
 
-  $('#tGo').onclick = async () => {
-    try {
-      await rpc('rpc_post_cash', {
-        p_account: $('#tAcct').value,
-        p_amount: Number($('#tAmt').value || 0),
-        p_category: $('#tCat').value || 'other',
-        p_description: $('#tDesc').value.trim(),
-      });
-      pageAccounts();
-    } catch (e) { notifyErr(humanError(e)); }
-  };
+  let dir = 'in';
+  app.querySelectorAll('[data-dir]').forEach((b) => {
+    b.onclick = () => {
+      dir = b.dataset.dir;
+      app.querySelectorAll('[data-dir]').forEach((x) => x.classList.toggle('on', x === b));
+    };
+  });
+  app.querySelectorAll('[data-acct]').forEach((b) => {
+    b.onclick = () => { window.__acctSel = b.dataset.acct; pageAccounts(); };
+  });
+
+  const form = $('#tForm');
+  if (form) {
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const amt = Math.abs(Number($('#tAmt').value || 0));
+      if (!amt) { notify('اكتب مبلغ صحيح'); return; }
+      try {
+        await rpc('rpc_post_cash', {
+          p_account: cur.id,
+          p_amount: dir === 'in' ? amt : -amt,
+          p_category: 'other',
+          p_description: $('#tDesc').value.trim(),
+          p_date: $('#tDate').value || null,
+        });
+        pageAccounts();
+      } catch (err) { notifyErr(humanError(err)); }
+    };
+  }
 
   app.querySelectorAll('[data-rev]').forEach((b) => {
     b.onclick = async () => {
@@ -3993,13 +4086,13 @@ async function pageAccounts() {
       ]);
       if (!v || !v.why) return;
       try { await rpc('rpc_reverse_cash', { p_id: b.dataset.rev, p_reason: v.why }); pageAccounts(); }
-      catch (e) { notifyErr(humanError(e)); }
+      catch (err) { notifyErr(humanError(err)); }
     };
   });
 
   $('#aNew').onclick = async () => {
     const v = await formDialog('حساب جديد', [
-      { key: 'name', label: 'الاسم', placeholder: 'خزنة فرعية' },
+      { key: 'name', label: 'الاسم', placeholder: 'خزنة فرعية', required: true },
       { key: 'kind', label: 'النوع', value: 'cash', options: [
         { value: 'cash', label: 'خزنة' }, { value: 'bank', label: 'بنك' }] },
       { key: 'opening', label: 'رصيد افتتاحي', type: 'number', value: '0' },
@@ -4020,13 +4113,19 @@ async function pageAccounts() {
    ========================================================================== */
 async function pageExpenses() {
   loading();
-  const [expenses, orders] = await Promise.all([table('expenses'), view('orders')]);
+  const [expenses, orders, catRows, machines] = await Promise.all([
+    view('expenses'), view('orders'),
+    table('expense_categories').catch(() => []), view('machines').catch(() => []),
+  ]);
   const f = window.__expFilter || { from: '', to: '', cat: '', order: '' };
 
-  /* بنود المصروفات بتتجمّع من البيانات نفسها بدل ما تكون قائمة ثابتة،
-     عشان أي بند جديد يتسجل يظهر في الفلتر على طول. */
+  /* البنود بتيجي من الجدول، وأي بند قديم متسجل على مصروف ومالوش صف
+     بيتضاف للقائمة عشان الفلتر يفضل شامل. */
   const used = expenses.map((e) => e.category).filter(Boolean).map(catLabel);
-  const cats = [...new Set([...EXPENSE_NAMES, ...used])];
+  const cats = [...new Set([
+    ...(catRows || []).filter((c) => c.is_active !== false).map((c) => c.name_ar),
+    ...EXPENSE_NAMES, ...used,
+  ])];
 
   const inRange = (d) => {
     const day = String(d || '').slice(0, 10);
@@ -4040,53 +4139,54 @@ async function pageExpenses() {
   const total = rows.reduce((s, e) => s + Number(e.amount || 0), 0);
 
   app.innerHTML = `
-    ${pageHead('المصروفات', 'مصروفات المصنع التشغيلية')}
+    ${pageHead('المصروفات', '',
+      `<button class="btn btn-primary" id="xNew">${btnIcon('plus', 'مصروف جديد')}</button>`)}
 
-    <div class="toolbar">
-      <button class="btn btn-primary" id="xNew">مصروف جديد</button>
-      <div class="filters">
+    <div class="filters-grid">
         <div><label class="label" for="xfFrom">من</label>
-          <input id="xfFrom" class="input input-sm" type="date" value="${esc(f.from)}"></div>
+          <input id="xfFrom" class="input" type="date" value="${esc(f.from)}"></div>
         <div><label class="label" for="xfTo">لحد</label>
-          <input id="xfTo" class="input input-sm" type="date" value="${esc(f.to)}"></div>
+          <input id="xfTo" class="input" type="date" value="${esc(f.to)}"></div>
         <div><label class="label" for="xfCat">البند</label>
-          <select id="xfCat" class="input input-sm">
+          <select id="xfCat" class="input">
             <option value="">كل البنود</option>
             ${cats.map((c) => `<option value="${esc(c)}" ${normCat(f.cat) === normCat(c) ? 'selected' : ''}>${esc(catLabel(c))}</option>`).join('')}
           </select></div>
         <div><label class="label" for="xfOrder">أمر الإنتاج</label>
-          <select id="xfOrder" class="input input-sm">
+          <select id="xfOrder" class="input">
             <option value="">كل الأوامر</option>
             ${orders.map((o) => `<option value="${esc(o.id)}" ${f.order === o.id ? 'selected' : ''}>${esc(o.code)} — ${esc(o.customer_name)}${o.model_name ? ' — ' + esc(o.model_name) : ''}</option>`).join('')}
           </select></div>
+      <div class="card filter-total-card">
+        <div class="ftc-lbl">إجمالي المصروفات</div>
+        <div class="ftc-val"><span class="nowrap">${amount(total)}</span></div>
       </div>
     </div>
 
-    <div class="kpi" style="max-width:280px">
-      <div class="lbl">إجمالي المصروفات</div>
-      <div class="val">${money(total)}</div>
-    </div>
-
-    <h2>المصروفات</h2>
-    ${tbl([
+    <section class="card">
+      <div class="card-head"><h2>المصروفات</h2></div>
+      ${tbl([
       { label: 'التاريخ', render: (r) => dateAr(r.expense_date) },
-      { label: 'البند', render: (r) => esc(txnCategoryAr(r.category)) },
-      { label: 'الوصف', key: 'description', wrap: true },
+      { label: 'البند', render: (r) => esc(catLabel(r.category)) },
+      { label: 'الوصف', render: (r) => esc(r.description || '—') },
       { label: 'الأمر', render: (r) => {
         const o = orders.find((x) => x.id === r.order_id);
         return o ? `<a class="link mono" href="#order/${esc(o.id)}">${esc(o.code)}</a>` : '<span class="hint">—</span>';
       } },
+      { label: 'الماكينة', render: (r) => {
+        const m = (machines || []).find((x) => x.id === r.machine_id);
+        return m ? esc(m.name) : '<span class="hint">—</span>';
+      } },
       { label: 'المبلغ', num: true, render: (r) => money(r.amount) },
     ], rows, 'مفيش مصروفات في الفترة دي')}
+    </section>
 
-    <h2>بنود المصروفات</h2>
-    <div class="chips">${cats.length
-      ? cats.map((c) => {
-        const n = expenses.filter((e) => normCat(catLabel(e.category)) === normCat(c)).length;
-        return `<span class="chip"><span class="mono hint">${esc(catCode(c))}</span>
-          ${esc(c)} <b>${num(n)}</b></span>`;
-      }).join('')
-      : '<span class="hint">مفيش بنود لسه</span>'}</div>`;
+    <section class="card">
+      <div class="card-head"><h2>بنود المصروفات</h2></div>
+      <div class="cat-chips">
+        ${cats.map((c) => `<span class="chip chip-idle">${esc(catLabel(c))}</span>`).join('')}
+      </div>
+    </section>`;
 
   const applyFilter = () => {
     window.__expFilter = {
@@ -4099,30 +4199,168 @@ async function pageExpenses() {
     $(sel).onchange = applyFilter;
   });
 
-  $('#xNew').onclick = async () => {
-    const picked = await formDialog('مصروف جديد', [
-      { key: 'category', label: 'البند', required: true, value: f.cat || '',
-        options: cats.map((c) => ({ value: c, label: c })) },
-      { key: 'amount', label: 'المبلغ', type: 'number', min: 0, step: '0.01', required: true },
-      { key: 'account', label: 'من حساب',
-        options: (META.accounts || []).map((a) => ({ value: a.id, label: a.name })) },
-      { key: 'description', label: 'الوصف' },
-      { key: 'order', label: 'على أمر (اختياري)',
-        options: [{ value: '', label: '— بدون —' },
-          ...orders.map((o) => ({ value: o.id, label: `${o.code} · ${o.model_name || ''}` }))] },
-    ]);
-    if (!picked) return;
+  $('#xNew').onclick = () => openExpenseForm({
+    cats, orders, accounts: META.accounts || [], machines: machines || [],
+    presetCat: f.cat, onDone: () => pageExpenses(),
+  });
+}
+
+/* نافذة نص صغيرة — بتستخدم بدل prompt() عشان تفضل بنفس شكل التطبيق. */
+function askText(title, label, hint) {
+  return new Promise((resolve) => {
+    const mask = document.createElement('div');
+    mask.className = 'mask';
+    mask.innerHTML = `<form class="modal modal-sm">
+      <div class="modal-head">
+        <h3>${esc(title)}</h3>
+        <button type="button" class="modal-x" data-cancel aria-label="إغلاق">✕</button>
+      </div>
+      <div class="field">
+        <label class="label" for="atVal">${esc(label)}</label>
+        <input class="input" id="atVal" autocomplete="off">
+        ${hint ? `<div class="hint">${esc(hint)}</div>` : ''}
+      </div>
+      <div class="acts">
+        <button type="submit" class="btn btn-primary">حفظ</button>
+        <button type="button" class="btn btn-ghost" data-cancel>رجوع</button>
+      </div>
+    </form>`;
+    document.body.appendChild(mask);
+    const form = mask.querySelector('form');
+    const close = (v) => { mask.remove(); resolve(v); };
+    mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = () => close(null); });
+    mask.onclick = (e) => { if (e.target === mask) close(null); };
+    mask.onkeydown = (e) => { if (e.key === 'Escape') close(null); };
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const v = form.querySelector('#atVal').value.trim();
+      if (!v) return;
+      close(v);
+    };
+    form.querySelector('#atVal').focus();
+  });
+}
+
+/* نافذة المصروف: البند جنبه زرار «+ بند جديد»، والماكينة اختيارية —
+   الاتنين زي المرجع بالظبط. */
+function openExpenseForm({ cats, orders, accounts, machines, presetCat, onDone }) {
+  const mask = document.createElement('div');
+  mask.className = 'mask';
+  mask.innerHTML = `<form class="modal">
+    <div class="modal-head">
+      <h3>مصروف جديد</h3>
+      <button type="button" class="modal-x" data-cancel aria-label="إغلاق">✕</button>
+    </div>
+
+    <div class="field">
+      <label class="label" for="xeCat">البند</label>
+      <div class="row-gap">
+        <select class="input" id="xeCat" required>
+          <option value="">اختار…</option>
+          ${cats.map((c) => `<option value="${esc(c)}"${c === presetCat ? ' selected' : ''}>${esc(c)}</option>`).join('')}
+        </select>
+        <button type="button" class="btn btn-ghost nowrap" id="xeNewCat">+ بند جديد</button>
+      </div>
+    </div>
+
+    <div class="modal-grid two">
+      <div class="field">
+        <label class="label" for="xeAcct">الحساب اللي هيدفع</label>
+        <select class="input" id="xeAcct" required>
+          <option value="">اختار…</option>
+          ${accounts.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field">
+        <label class="label" for="xeAmt">المبلغ</label>
+        <input class="input" id="xeAmt" type="number" min="0" step="0.01" required>
+      </div>
+    </div>
+
+    <div class="field">
+      <label class="label" for="xeDate">التاريخ</label>
+      <input class="input" id="xeDate" type="date" value="${todayISO()}">
+    </div>
+
+    <div class="field">
+      <label class="label" for="xeDesc">بيان المصروف</label>
+      <input class="input" id="xeDesc">
+    </div>
+
+    <div class="modal-grid two">
+      <div class="field">
+        <label class="label" for="xeOrder">للأمر (اختياري)</label>
+        <select class="input" id="xeOrder">
+          <option value="">—</option>
+          ${orders.map((o) => `<option value="${esc(o.id)}">${esc(o.code)} — ${esc(o.customer_name)}${o.model_name ? ' — ' + esc(o.model_name) : ''}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field">
+        <label class="label" for="xeMachine">للماكينة (اختياري)</label>
+        <select class="input" id="xeMachine">
+          <option value="">—</option>
+          ${machines.map((m) => `<option value="${esc(m.id)}">${esc(m.code || '')}${m.code ? ' — ' : ''}${esc(m.name)}</option>`).join('')}
+        </select>
+      </div>
+    </div>
+
+    <div class="acts">
+      <button type="submit" class="btn btn-primary">حفظ المصروف</button>
+      <button type="button" class="btn btn-ghost" data-cancel>رجوع</button>
+    </div>
+  </form>`;
+  document.body.appendChild(mask);
+  mask.tabIndex = -1;
+  mask.focus();
+
+  const form = mask.querySelector('form');
+  const close = () => mask.remove();
+  mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = close; });
+  mask.onclick = (e) => { if (e.target === mask) close(); };
+  mask.onkeydown = (e) => { if (e.key === 'Escape') close(); };
+
+  /* بند جديد بيتسجل في الجدول على طول وبيتحدد في الـselect،
+     فالفلتر والشاشة بيشوفوه بعد كده. */
+  mask.querySelector('#xeNewCat').onclick = async () => {
+    const name = await askText('بند جديد', 'اسم البند', 'زي: كهربا، إيجار، صيانة');
+    if (!name) return;
+    try {
+      await rpc('rpc_create_expense_category', { p_name: name });
+      const sel = mask.querySelector('#xeCat');
+      const opt = document.createElement('option');
+      opt.value = name;
+      opt.textContent = name;
+      sel.appendChild(opt);
+      sel.value = name;
+      notify('اتضاف البند');
+    } catch (e) { notifyErr(humanError(e)); }
+  };
+
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const cat = form.querySelector('#xeCat').value;
+    const acct = form.querySelector('#xeAcct').value;
+    const amt = Number(form.querySelector('#xeAmt').value || 0);
+    if (!cat) { notify('اختار البند'); return; }
+    if (!acct) { notify('اختار الحساب اللي هيدفع'); return; }
+    if (!(amt > 0)) { notify('المبلغ لازم يكون أكبر من صفر'); return; }
+
+    const btn = form.querySelector('button[type=submit]');
+    btn.disabled = true;
     try {
       await rpc('rpc_create_expense', {
-        p_account: picked.account,
-        p_category: picked.category.trim() || 'عام',
-        p_description: picked.description || '',
-        p_amount: Number(picked.amount || 0),
-        p_order: picked.order || null,
+        p_account: acct,
+        p_category: cat,
+        p_description: form.querySelector('#xeDesc').value.trim() || cat,
+        p_amount: amt,
+        p_date: form.querySelector('#xeDate').value || null,
+        p_order: form.querySelector('#xeOrder').value || null,
+        p_machine: form.querySelector('#xeMachine').value || null,
       });
       notify('اتسجل المصروف');
-      pageExpenses();
-    } catch (e) { notifyErr(humanError(e)); }
+      close();
+      onDone();
+    } catch (err) { notifyErr(humanError(err)); btn.disabled = false; }
   };
 }
 
@@ -4132,11 +4370,14 @@ async function pageExpenses() {
 async function pageSupplies() {
   loading();
   const [items, warehouses, moves, stock, customers, purchasesDocs, orders] = await Promise.all([
-    table('items'), table('warehouses'), table('inventory_transactions'),
-    view('stock'), view('customers'), table('purchase_invoices'), view('orders'),
+    table('items'), table('warehouses'), view('stock_moves'),
+    view('stock'), view('customers'), table('purchases'), view('orders'),
   ]);
 
-  const factoryStock = stock.filter((r) => r.ownership !== 'customer' && Number(r.quantity) !== 0);
+  const supQ = (window.__supQ || '').trim();
+  const factoryStock = stock
+    .filter((r) => r.ownership !== 'customer' && Number(r.quantity) !== 0)
+    .filter((r) => !supQ || String(r.item_name || '').includes(supQ));
   const customerStock = stock.filter((r) => r.ownership === 'customer' && Number(r.quantity) !== 0);
   const itemName = (id) => items.find((i) => i.id === id)?.name || '—';
   const orderCode = (oid) => orders.find((o) => o.id === oid)?.code || '—';
@@ -4155,23 +4396,34 @@ async function pageSupplies() {
       </div>
     </div>
 
-    <h2>الرصيد</h2>
-    ${tbl([
+    <section class="card">
+      <div class="card-head">
+        <h2>الرصيد</h2>
+        <input class="input input-sm" id="sSearch" type="search"
+               placeholder="دوّر على صنف…" value="${esc(window.__supQ || '')}">
+      </div>
+      ${tbl([
       { label: 'الصنف', render: (r) => esc(r.item_name) },
       { label: 'المخزن', render: (r) => esc(r.warehouse_name) },
       { label: 'الرصيد', num: true, render: (r) => `${num(r.quantity)} ${esc(r.base_unit || '')}` },
     ], factoryStock, 'مفيش مستلزمات لسه')}
+    </section>
 
-    <h2>مستلزمات العملاء</h2>
-    <p class="hint">بتتصرف على أوامر العميل نفسه بس، ومن غير تكلفة</p>
-    ${tbl([
+    <section class="card">
+      <div class="card-head">
+        <h2>مستلزمات العملاء</h2>
+        <span class="hint">بتتصرف على أوامر العميل نفسه بس، ومن غير تكلفة</span>
+      </div>
+      ${tbl([
       { label: 'العميل', render: (r) => esc(r.customer_name || '—') },
-      { label: 'الصنف', render: (r) => `${esc(r.item_name)} <span class="hint mono">${esc(r.item_code || '')}</span>` },
+      { label: 'الصنف', render: (r) => esc(r.item_name) },
       { label: 'الرصيد', num: true, render: (r) => `${num(r.quantity)}${esc(r.base_unit || '')}` },
     ], customerStock, 'مفيش مستلزمات عملاء')}
+    </section>
 
-    <h2>آخر المشتريات</h2>
-    ${tbl([
+    <section class="card">
+      <div class="card-head"><h2>آخر المشتريات</h2></div>
+      ${tbl([
       { label: 'الكود', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
       { label: 'التاريخ', render: (r) => dateAr(r.purchase_date) },
       { label: 'المورد', render: (r) => esc(r.supplier || '—') },
@@ -4180,63 +4432,194 @@ async function pageSupplies() {
         : '<span class="hint">عام</span>') },
       { label: 'الشحن', num: true, render: (r) => money(r.shipping) },
       { label: 'الحالة', render: (r) => invoiceChip(r.status) },
-    ], purchases, 'مفيش مشتريات لسه')}`;
+    ], purchases, 'مفيش مشتريات لسه')}
+    </section>`;
 
   const opts = (rows, label, blank) => (blank ? `<option value="">${esc(blank)}</option>` : '')
     + rows.map((r) => `<option value="${esc(r.id)}">${esc(label(r))}</option>`).join('');
 
+  const supSearch = $('#sSearch');
+  if (supSearch) {
+    supSearch.oninput = () => {
+      window.__supQ = supSearch.value;
+      pageSupplies().then(() => {
+        const el = $('#sSearch');
+        if (el) { el.focus(); el.setSelectionRange(window.__supQ.length, window.__supQ.length); }
+      });
+    };
+  }
+
   $('#sBuy').onclick = () => openPurchaseForm(items, customers, () => pageSupplies());
 
-  $('#sRecv').onclick = async () => {
-    const v = await formDialog('استلام مستلزمات من عميل', [
-      { key: 'customer', label: 'العميل', required: true,
-        options: customers.map((c) => ({ value: c.id, label: c.name })) },
-      { key: 'item', label: 'الصنف', options: items.map((i) => ({ value: i.id, label: i.name })) },
-      { key: 'warehouse', label: 'المخزن', options: warehouses.map((w) => ({ value: w.id, label: w.name })) },
-      { key: 'quantity', label: 'الكمية', type: 'number', min: 0, step: '0.001', required: true },
-      { key: 'notes', label: 'ملاحظات' },
-    ]);
-    if (!v) return;
-    try {
-      await rpc('rpc_receive_customer_supplies', {
-        p_customer: v.customer, p_item: v.item, p_warehouse: v.warehouse,
-        p_quantity: Number(v.quantity || 0), p_notes: v.notes || null,
-      });
-      notify('اتسجل الاستلام');
-      pageSupplies();
-    } catch (e) { notifyErr(humanError(e)); }
-  };
+  $('#sRecv').onclick = () => openReceiveForm({ items, warehouses, customers, orders,
+    onDone: () => pageSupplies() });
 
   $('#sIssue').onclick = async () => {
     const orders = await view('orders');
     const v = await formDialog('صرف مستلزمات', [
       { key: 'item', label: 'الصنف', options: items.map((i) => ({ value: i.id, label: i.name })) },
-      { key: 'warehouse', label: 'المخزن', options: warehouses.map((w) => ({ value: w.id, label: w.name })) },
       { key: 'quantity', label: 'الكمية', type: 'number', min: 0, step: '0.001', required: true },
       { key: 'ownership', label: 'الملكية', options: [
         { value: 'factory', label: 'مستلزمات المصنع' },
         { value: 'customer', label: 'مستلزمات عميل' },
       ] },
-      { key: 'customer', label: 'العميل', options: [{ value: '', label: '—' },
-        ...customers.map((c) => ({ value: c.id, label: c.name }))] },
-      { key: 'order', label: 'الأمر (اختياري)', options: [{ value: '', label: '—' },
-        ...orders.map((o) => ({ value: o.id, label: `${o.code} · ${o.model_name || ''}` }))] },
-      { key: 'notes', label: 'ملاحظات' },
+      { key: 'order', label: 'الأمر', required: true, options: orders.map((o) =>
+        ({ value: o.id, label: `${o.code} · ${o.model_name || ''}` })) },
+      { key: 'notes', label: 'ملاحظات', hint: 'المخزن بيتحدد من الملكية: مستلزمات المصنع أو قماش العملاء' },
     ]);
     if (!v) return;
     try {
       await rpc('rpc_issue_supplies', {
-        p_item: v.item, p_warehouse: v.warehouse,
-        p_quantity: Number(v.quantity || 0),
-        p_ownership: v.ownership,
-        p_customer: v.customer || null,
-        p_order: v.order || null,
+        p_order: v.order,
+        p_date: new Date().toISOString().slice(0, 10),
+        p_lines: [{ item_id: v.item, quantity: Number(v.quantity || 0), owner: v.ownership }],
         p_notes: v.notes || null,
       });
       notify('اتسجل الصرف');
       pageSupplies();
     } catch (e) { notifyErr(humanError(e)); }
   };
+}
+
+/* استلام مستلزمات من عميل — سطور متعددة، كل سطر صنفه ووحدته وكميته،
+   زي المرجع. الصرف نفسه بيتعمل من «صرف مستلزمات»، فالأمر هنا للمتابعة بس. */
+function openReceiveForm({ items, warehouses, customers, orders, onDone }) {
+  const UNITS = ['قطعة', 'كيلو', 'متر'];
+  const mask = document.createElement('div');
+  mask.className = 'mask';
+  mask.innerHTML = `<form class="modal">
+    <div class="modal-head">
+      <h3>استلام مستلزمات من عميل</h3>
+      <button type="button" class="modal-x" data-cancel aria-label="إغلاق">✕</button>
+    </div>
+
+    <div class="modal-grid two">
+      <div class="field">
+        <label class="label" for="rcCust">العميل</label>
+        <select class="input" id="rcCust" required>
+          <option value="">اختار…</option>
+          ${customers.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field">
+        <label class="label" for="rcDate">التاريخ</label>
+        <input class="input" id="rcDate" type="date" value="${todayISO()}">
+      </div>
+    </div>
+
+    <div class="field">
+      <label class="label" for="rcOrder">لأمر (اختياري)</label>
+      <select class="input" id="rcOrder">
+        <option value="">—</option>
+        ${orders.map((o) => `<option value="${esc(o.id)}">${esc(o.code)} — ${esc(o.model_name || o.customer_name || '')}</option>`).join('')}
+      </select>
+      <div class="hint">للمتابعة بس — الصرف بيتعمل من «صرف مستلزمات»</div>
+    </div>
+
+    <div id="rcLines"></div>
+    <button type="button" class="btn btn-ghost" id="rcAdd">+ صنف تاني</button>
+
+    <div class="field">
+      <label class="label" for="rcNotes">ملاحظات</label>
+      <input class="input" id="rcNotes">
+    </div>
+
+    <div class="acts">
+      <button type="submit" class="btn btn-primary">تسجيل الاستلام</button>
+      <button type="button" class="btn btn-ghost" data-cancel>رجوع</button>
+    </div>
+  </form>`;
+  document.body.appendChild(mask);
+  mask.tabIndex = -1;
+  mask.focus();
+
+  const linesBox = mask.querySelector('#rcLines');
+  const close = () => mask.remove();
+  mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = close; });
+  mask.onclick = (e) => { if (e.target === mask) close(); };
+  mask.onkeydown = (e) => { if (e.key === 'Escape') close(); };
+
+  const addLine = () => {
+    const row = document.createElement('div');
+    row.className = 'pb-line';
+    row.innerHTML = `<div class="pb-line-grid">
+        <div class="field col-span-2">
+          <label class="label">الصنف</label>
+          <input class="input rcItem" list="rcItemList" autocomplete="off" placeholder="اكتب اسم الصنف">
+        </div>
+        <div class="field">
+          <label class="label">الوحدة</label>
+          <select class="input rcUnit">
+            ${UNITS.map((u) => `<option>${esc(u)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field">
+          <label class="label">الكمية</label>
+          <input class="input rcQty" type="number" min="0" step="0.001">
+        </div>
+      </div>`;
+    linesBox.appendChild(row);
+  };
+
+  /* الأصناف بتتكتب بالاسم؛ الـdatalist بيساعد بس مش بيجبر —
+     والصنف اللي مش موجود بيتعمل تلقائيًا وقت الحفظ. */
+  const dl = document.createElement('datalist');
+  dl.id = 'rcItemList';
+  dl.innerHTML = items.map((i) => `<option value="${esc(i.name)}">`).join('');
+  mask.querySelector('form').appendChild(dl);
+
+  mask.querySelector('#rcAdd').onclick = addLine;
+  addLine();
+
+  const readLines = () => [...linesBox.querySelectorAll('.pb-line')].map((r) => ({
+    name: r.querySelector('.rcItem').value.trim(),
+    unit: r.querySelector('.rcUnit').value,
+    quantity: Number(r.querySelector('.rcQty').value || 0),
+  })).filter((l) => l.name && l.quantity > 0);
+
+  mask.querySelector('form').onsubmit = async (e) => {
+    e.preventDefault();
+    const cust = mask.querySelector('#rcCust').value;
+    const lines = readLines();
+    if (!cust) { notify('اختار العميل'); return; }
+    if (!lines.length) { notify('ضيف صنف واحد على الأقل بكمية أكبر من صفر'); return; }
+
+    const btn = mask.querySelector('button[type=submit]');
+    btn.disabled = true;
+    try {
+      /* المخزن الافتراضي هو مخزن العميل؛ لو مفيش، أول مخزن متاح. */
+      const wh = (warehouses.find((w) => w.kind === 'customer_supplies')
+        || warehouses.find((w) => w.kind === 'customer_fabric')
+        || warehouses[0] || {}).id;
+      if (!wh) throw new Error('E_NOT_FOUND|warehouse');
+
+      const payload = [];
+      for (const l of lines) {
+        const found = items.find((i) => i.name.trim() === l.name);
+        payload.push({
+          item_id: found ? found.id : await createItemByName(l.name, l.unit),
+          warehouse_id: wh, quantity: l.quantity, unit: l.unit,
+        });
+      }
+
+      await rpc('rpc_receive_customer_supplies_multi', {
+        p_customer: cust,
+        p_lines: payload,
+        p_date: mask.querySelector('#rcDate').value || null,
+        p_notes: mask.querySelector('#rcNotes').value.trim() || null,
+      });
+      notify('اتسجل الاستلام');
+      close();
+      onDone();
+    } catch (err) { notifyErr(humanError(err)); btn.disabled = false; }
+  };
+}
+
+/* صنف جديد بيتكتب في الفورم بالاسم — بنعمله قبل الاستلام بدل ما نقول
+   للمستخدم يروح شاشة تانية. */
+async function createItemByName(name, unit) {
+  const res = await rpc('rpc_create_item', { p_name: name, p_unit: unit || 'قطعة' });
+  return res.id;
 }
 
 /* ============================================================================
@@ -4249,41 +4632,38 @@ function openPurchaseForm(items, customers, onDone) {
   view('orders').then((orders) => {
     const mask = document.createElement('div');
     mask.className = 'mask';
-    mask.innerHTML = `<form class="modal modal-wide">
-      <h3>شراء مستلزمات</h3>
-
-      <div class="grid g3">
-        <div><label class="label">الحساب اللي هيدفع</label>
-          <select class="input" id="pbAcct" required><option value="">اختار…</option></select></div>
-        <div><label class="label">التاريخ</label>
-          <input class="input" id="pbDate" type="date" value="${todayIso()}"></div>
-        <div><label class="label">المورد</label>
-          <input class="input" id="pbSupplier"></div>
+    mask.innerHTML = `<form class="modal">
+      <div class="modal-head">
+        <h3>شراء مستلزمات</h3>
+        <button type="button" class="modal-x" data-cancel aria-label="إغلاق">✕</button>
       </div>
 
-      <div class="field" style="margin-top:10px">
-        <label class="label" for="pbOrder">لأمر</label>
-        <select class="input" id="pbOrder">
-          <option value="">عام (مش لأمر معيّن)</option>
-          ${orders.map((o) => `<option value="${esc(o.id)}">${esc(o.code)} — ${esc(o.customer_name || '')} — ${esc(o.model_name || '')}</option>`).join('')}
-        </select>
-        <div class="hint">سيبه فاضي لو الأصناف داخلة المخزن. لو اخترت أمر، التكلفة بتتحمّل على الأمر ومش بتزيد مخزن المصنع.</div>
+      <div class="pb-head">
+        <label class="block"><span class="label">الحساب اللي هيدفع</span>
+          <select class="input" id="pbAcct" required><option value="">اختار…</option></select></label>
+        <label class="block"><span class="label">التاريخ</span>
+          <input class="input" id="pbDate" type="date" value="${todayIso()}"></label>
+        <label class="block"><span class="label">المورد</span>
+          <input class="input" id="pbSupplier"></label>
+        <label class="block"><span class="label">للأمر</span>
+          <select class="input" id="pbOrder">
+            <option value="">عام (مش لأمر معيّن)</option>
+            ${orders.map((o) => `<option value="${esc(o.id)}">${esc(o.code)} — ${esc(o.customer_name || '')} — ${esc(o.model_name || '')}</option>`).join('')}
+          </select>
+          <span class="hint block">سيبه فاضي لو الأصناف داخلة المخزن</span></label>
       </div>
 
-      <h3 style="font-size:13px;margin:14px 0 6px">الأصناف</h3>
       <div id="pbLines"></div>
-      <button type="button" class="btn btn-ghost btn-sm" id="pbAdd">+ صنف تاني</button>
+      <button type="button" class="btn btn-ghost" id="pbAdd">+ صنف تاني</button>
 
-      <div class="grid g2" style="margin-top:12px">
-        <div><label class="label">الشحن</label>
-          <input class="input" id="pbShip" type="number" min="0" step="0.01" value="0"></div>
-        <div><label class="label">ملاحظات</label>
-          <input class="input" id="pbNotes"></div>
+      <div class="pb-head">
+        <label class="block"><span class="label">الشحن</span>
+          <input class="input" id="pbShip" type="number" min="0" step="0.01" value="0"></label>
+        <label class="block"><span class="label">ملاحظات</span>
+          <input class="input" id="pbNotes"></label>
       </div>
 
-      <div style="display:flex;justify-content:space-between;margin-top:14px;font-weight:600">
-        <span>الإجمالي</span><span id="pbTotal">0.00 ج.م</span>
-      </div>
+      <div class="pb-total"><span>الإجمالي</span><b id="pbTotal">0.00 ج.م</b></div>
 
       <div class="acts">
         <button type="submit" class="btn btn-primary">حفظ المشتريات</button>
@@ -4291,8 +4671,12 @@ function openPurchaseForm(items, customers, onDone) {
       </div>
     </form>`;
     document.body.appendChild(mask);
+    mask.tabIndex = -1;
+    mask.focus();
 
     const close = () => mask.remove();
+    mask.onkeydown = (e) => { if (e.key === 'Escape') close(); };
+    mask.onclick = (e) => { if (e.target === mask) close(); };
     const linesBox = mask.querySelector('#pbLines');
 
     const itemOptions = items.map((i) => `<option value="${esc(i.id)}">${esc(i.name)}</option>`).join('');
@@ -4300,15 +4684,19 @@ function openPurchaseForm(items, customers, onDone) {
     const addLine = () => {
       const row = document.createElement('div');
       row.className = 'pb-line';
-      row.style.cssText = 'display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:8px;margin-bottom:8px;align-items:end';
       row.innerHTML = `
-        <div><label class="label">الصنف</label>
-          <select class="input" data-item>${itemOptions}</select></div>
-        <div><label class="label">الكمية</label>
-          <input class="input" data-qty type="number" min="0" step="0.001" value="1"></div>
-        <div><label class="label">سعر الوحدة</label>
-          <input class="input" data-cost type="number" min="0" step="0.01" value="0"></div>
-        <div><button type="button" class="btn btn-ghost btn-sm" data-del>حذف</button></div>`;
+        <div class="pb-line-grid">
+          <div class="col-span-2"><label class="label">الصنف</label>
+            <select class="input" data-item>${itemOptions}</select></div>
+          <label class="block"><span class="label">الكمية</span>
+            <input class="input" data-qty type="number" min="0" step="0.001" value="1"></label>
+          <label class="block"><span class="label">سعر الوحدة</span>
+            <input class="input" data-cost type="number" min="0" step="0.01" value="0"></label>
+        </div>
+        <div class="pb-line-foot">
+          <span>إجمالي السطر: <b data-line-total>0.00 ج.م</b></span>
+          <button type="button" class="btn btn-ghost btn-sm" data-del>حذف</button>
+        </div>`;
       row.querySelector('[data-del]').onclick = () => { row.remove(); recalc(); };
       row.querySelectorAll('input').forEach((el) => { el.oninput = recalc; });
       linesBox.appendChild(row);
@@ -4322,9 +4710,16 @@ function openPurchaseForm(items, customers, onDone) {
     })).filter((l) => l.item && l.quantity > 0);
 
     const recalc = () => {
-      const items_ = readLines().reduce((s, l) => s + l.quantity * l.unit_cost, 0);
+      let sum = 0;
+      linesBox.querySelectorAll('.pb-line').forEach((row) => {
+        const qty = Number(row.querySelector('[data-qty]').value || 0);
+        const cost = Number(row.querySelector('[data-cost]').value || 0);
+        const line = qty * cost;
+        sum += line;
+        row.querySelector('[data-line-total]').textContent = money(line);
+      });
       const ship = Number(mask.querySelector('#pbShip').value || 0);
-      mask.querySelector('#pbTotal').textContent = money(items_ + ship);
+      mask.querySelector('#pbTotal').textContent = money(sum + ship);
     };
     mask.querySelector('#pbShip').oninput = recalc;
 
@@ -4372,7 +4767,7 @@ function openPurchaseForm(items, customers, onDone) {
 async function pageSuppliesAdmin() {
   loading();
   const [items, warehouses, moves, accounts] = await Promise.all([
-    table('items'), table('warehouses'), table('inventory_transactions'), view('accounts'),
+    table('items'), table('warehouses'), view('stock_moves'), view('accounts'),
   ]);
   const itemName = (id) => items.find((i) => i.id === id)?.name || '—';
   const whName = (id) => warehouses.find((w) => w.id === id)?.name || '—';
@@ -4521,14 +4916,10 @@ async function pageSuppliesAdmin() {
     if (!qty || qty <= 0) { notify('اكتب كمية صحيحة'); return; }
     if (from === to) { notify('اختار مخزنين مختلفين'); return; }
     try {
-      /* التحويل قيدين متقابلين عشان دفتر المخزن يفضل متوازن. */
+      /* One call moves both sides atomically; v2 writes the two ledger rows itself. */
       await rpc('rpc_move_stock', {
-        p_item: $('#trItem').value, p_warehouse: from,
-        p_quantity: -Math.abs(qty), p_movement: 'transfer_out',
-      });
-      await rpc('rpc_move_stock', {
-        p_item: $('#trItem').value, p_warehouse: to,
-        p_quantity: Math.abs(qty), p_movement: 'transfer_in',
+        p_item: $('#trItem').value, p_from: from, p_to: to,
+        p_quantity: qty, p_date: new Date().toISOString().slice(0, 10),
       });
       pageSuppliesAdmin();
     } catch (e) { notifyErr(humanError(e)); }
@@ -4551,31 +4942,33 @@ async function pageMachines() {
     ${pageHead('الماكينات', '',
       `<button class="btn btn-primary" id="mNew">${btnIcon('plus', 'ماكينة جديدة')}</button>`)}
 
-    <div class="card tight" style="margin-bottom:12px">
-      <input class="input" id="machSearch" type="search" placeholder="دوّر بالاسم أو الكود…"
-             value="${esc(window.__machQ || '')}" autocomplete="off">
-    </div>
-
-    <h2>كل الماكينات</h2>
-    ${list.length ? `<div class="grid g2">${list.map((m) => {
+    <section class="card">
+      <div class="card-head">
+        <h2>كل الماكينات</h2>
+        <input class="input card-search" id="machSearch" type="search"
+               placeholder="دوّر بالاسم أو الكود…"
+               value="${esc(window.__machQ || '')}" autocomplete="off">
+      </div>
+      ${list.length ? `<div class="mach-grid">${list.map((m) => {
       const rows = maintOf(m.id);
       const cost = rows.reduce((s, r) => s + Number(r.cost || 0), 0);
       const last = rows.map((r) => r.done_on).filter(Boolean).sort().pop();
-      return `<div class="card" style="margin-bottom:0">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+      return `<a class="mach-card" href="#machine/${esc(m.id)}">
+        <div class="mach-top">
           <div>
-            <a class="link" href="#machine/${esc(m.id)}" style="font-weight:700">${esc(m.name)}</a>
-            <div class="hint mono" style="margin-top:2px">${esc(m.code)}${m.model ? ' · ' + esc(m.model) : ''}</div>
+            <span class="mach-name">${esc(m.name)}</span>
+            <div class="mach-code">${esc(m.code)}${m.model ? ' · ' + esc(m.model) : ''}</div>
           </div>
           <span class="chip ${m.is_active ? 'chip-done' : 'chip-idle'}">${m.is_active ? 'شغال' : 'موقوف'}</span>
         </div>
-        <div class="grid g3" style="margin-top:10px;gap:8px">
-          <div><div class="hint">عدد الصيانات</div><b>${num(rows.length)}</b></div>
-          <div><div class="hint">تكلفة الصيانة</div><b>${money(cost)}</b></div>
-          <div><div class="hint">آخر صيانة</div><b>${last ? dateAr(last) : '—'}</b></div>
+        <div class="mach-stats">
+          <div><div class="mach-lbl">عدد الصيانات</div><b>${num(rows.length)}</b></div>
+          <div><div class="mach-lbl">تكلفة الصيانة</div><b>${money(cost)}</b></div>
+          <div><div class="mach-lbl">آخر صيانة</div><b>${last ? dateAr(last) : '—'}</b></div>
         </div>
-      </div>`;
-    }).join('')}</div>` : '<div class="empty">مفيش ماكينات</div>'}`;
+      </a>`;
+    }).join('')}</div>` : '<div class="empty">مفيش ماكينات</div>'}
+    </section>`;
 
   const search = $('#machSearch');
   search.oninput = () => {
@@ -4589,9 +4982,10 @@ async function pageMachines() {
 
   $('#mNew').onclick = async () => {
     const v = await formDialog('ماكينة جديدة', [
-      { key: 'name', label: 'الاسم', placeholder: 'أوفرلوك' },
-      { key: 'model', label: 'الموديل' },
-      { key: 'date', label: 'تاريخ الشراء', type: 'date' },
+      { key: 'name', label: 'الاسم', required: true },
+      { key: 'model', label: 'النوع', hint: 'مثلاً: سنجر، أوفر، مكوة' },
+      { key: 'place', label: 'المكان' },
+      { key: 'notes', label: 'ملاحظات' },
     ]);
     if (!v || !v.name) return;
     try {
@@ -4723,9 +5117,9 @@ async function pageAnalytics() {
   const from = window.__anFrom || defFrom;
   const to = window.__anTo || defTo;
 
-  const [assigns, orders, costing, deliveries, deliveryLines, bundles] = await Promise.all([
+  const [assigns, orders, costing, deliveries, receipts, bundles] = await Promise.all([
     table('work_assignments'), view('orders'), view('costing'),
-    table('deliveries'), table('delivery_lines'), view('bundles'),
+    table('deliveries'), table('work_receipts'), view('bundles'),
   ]);
 
   const inPeriod = assigns.filter((a) => a.received_at && inRange(a.received_at, from, to));
@@ -4734,20 +5128,23 @@ async function pageAnalytics() {
   const reworkTotal = inPeriod.reduce((s, a) => s + Number(a.rework_qty || 0), 0);
   const rejPct = acc + rej > 0 ? (rej / (acc + rej) * 100) : 0;
 
-  /* «خلص» = شنط اتسلّمت من الإنتاج في الفترة. «اتسلّم» = بنود أذون التسليم. */
+  /* «خلص» = شنط اتسلّمت من الإنتاج في الفترة. «اتسلّم» = أذون التسليم. */
   const ready = bundles
     .filter((b) => b.status === 'finished' || b.status === 'delivered')
     .filter((b) => inRange(b.updated_at || b.cut_date, from, to))
     .reduce((s, b) => s + Number(b.quantity || 0), 0);
 
+  /* A delivery carries its quantity on the document itself; v2 has no line table. */
   const deliveryByDay = {};
-  deliveries.filter((d) => inRange(d.delivered_on, from, to)).forEach((d) => {
-    const qty = deliveryLines.filter((l) => l.delivery_id === d.id)
-      .reduce((s, l) => s + Number(l.quantity || 0), 0);
-    const day = String(d.delivered_on).slice(0, 10);
-    deliveryByDay[day] = (deliveryByDay[day] || 0) + qty;
+  deliveries.filter((d) => inRange(d.delivery_date, from, to)).forEach((d) => {
+    const day = String(d.delivery_date).slice(0, 10);
+    deliveryByDay[day] = (deliveryByDay[day] || 0) + Number(d.quantity || 0);
   });
   const delivered = Object.values(deliveryByDay).reduce((s, q) => s + q, 0);
+
+  /* Receipts are their own rows, keyed by assignment. */
+  const receiptByAssignment = {};
+  receipts.forEach((r) => { receiptByAssignment[r.assignment_id] = r; });
 
   const closed = orders.filter((o) => o.status === 'completed'
     && inRange(o.closed_at || o.order_date, from, to));
@@ -4760,10 +5157,12 @@ async function pageAnalytics() {
   /* الرسم اليومي: بنملأ كل يوم في الفترة حتى الأيام اللي مافيهاش شغل تبان فاضية. */
   const byDay = {};
   inPeriod.forEach((a) => {
-    const d = String(a.received_at).slice(0, 10);
+    const r = receiptByAssignment[a.id];
+    if (!r) return;
+    const d = String(r.receipt_date || a.assigned_at).slice(0, 10);
     byDay[d] = byDay[d] || { accepted: 0, rejected: 0 };
-    byDay[d].accepted += Number(a.accepted_qty || 0);
-    byDay[d].rejected += Number(a.rejected_qty || 0);
+    byDay[d].accepted += Number(r.accepted || 0);
+    byDay[d].rejected += Number(r.rejected || 0);
   });
   const dayList = [];
   const cursor = new Date(from + 'T00:00:00');
@@ -4829,68 +5228,84 @@ async function pageAnalytics() {
   }
 
   app.innerHTML = `
-    ${pageHead('لوحة المدير', '')}
-    <p class="hint" style="margin-top:-6px">من ${dateAr(from)} لحد ${dateAr(to)}</p>
+    ${pageHead('لوحة المدير', `من ${dateAr(from)} لحد ${dateAr(to)}`)}
 
-    <div class="card" style="padding:12px;margin-bottom:14px">
-      <div class="grid g3">
-        <div><label class="label" for="anPeriod">الفترة</label>
-          <select class="input" id="anPeriod">${ANALYTICS_PERIODS.map(([k, l]) =>
-            `<option value="${k}"${k === period ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
-        <div><label class="label" for="anFrom">من</label>
-          <input class="input" id="anFrom" type="date" value="${esc(from)}"></div>
-        <div><label class="label" for="anTo">إلى</label>
-          <input class="input" id="anTo" type="date" value="${esc(to)}"></div>
+    <section class="card">
+      <div class="period-btns">
+        ${ANALYTICS_PERIODS.map(([k, l]) =>
+    `<button type="button" class="btn ${k === period ? 'btn-primary' : 'btn-ghost'}"
+          data-period="${esc(k)}">${esc(l)}</button>`).join('')}
       </div>
+      ${period === 'custom' ? `<div class="period-dates">
+        <label class="block"><span class="label">من</span>
+          <input class="input" id="anFrom" type="date" value="${esc(from)}"></label>
+        <label class="block"><span class="label">لحد</span>
+          <input class="input" id="anTo" type="date" value="${esc(to)}"></label>
+      </div>` : ''}
+    </section>
+
+    <div class="card kpi-strip">
+      <div class="kpi-cell"><div class="kpi-lbl">مقبول</div>
+        <div class="kpi-val">${num(acc)}</div></div>
+      <div class="kpi-cell"><div class="kpi-lbl">نسبة المرفوض</div>
+        <div class="kpi-val">${rejPct.toFixed(1)}%</div></div>
+      <div class="kpi-cell"><div class="kpi-lbl">خلص</div>
+        <div class="kpi-val">${num(ready)}</div></div>
+      <div class="kpi-cell"><div class="kpi-lbl">اتسلّم</div>
+        <div class="kpi-val">${num(delivered)}</div></div>
+      <div class="kpi-cell"><div class="kpi-lbl">ربح الأوامر المقفولة</div>
+        <div class="kpi-val good">${amount(closedProfit)}</div></div>
     </div>
 
-    <div class="grid g3">
-      <div class="kpi"><div class="lbl">مقبول</div><div class="val">${num(acc)}</div></div>
-      <div class="kpi"><div class="lbl">نسبة المرفوض</div><div class="val">${rejPct.toFixed(1)}%</div></div>
-      <div class="kpi"><div class="lbl">خلص</div><div class="val">${num(ready)}</div></div>
-      <div class="kpi"><div class="lbl">اتسلّم</div><div class="val">${num(delivered)}</div></div>
-      <div class="kpi"><div class="lbl">ربح الأوامر المقفولة</div>
-        <div class="val" style="font-size:1.2rem">${money(closedProfit)}</div></div>
-    </div>
+    <section class="card">
+      <div class="card-head">
+        <h2>الإنتاج اليومي</h2>
+        <div class="legend"><span><i class="dot ok"></i>مقبول</span>
+          <span><i class="dot bad"></i>مرفوض</span></div>
+      </div>
+      <p class="hint chart-note">${activeDays.length
+    ? `${num(activeDays.length)} يوم فيهم استلام من ${num(dayList.length)}. مقبول ${num(acc)}، مرفوض ${num(rej)} (${rejPct.toFixed(1)}%)، إعادة ${num(reworkTotal)}. أعلى يوم ${esc(best.label)}: ${num(best.accepted)} مقبول.`
+    : 'مفيش استلام في الفترة دي'}</p>
+      ${barChart(dayList, 160)}
+    </section>
 
-    <h2>الإنتاج اليومي</h2>
-    <div class="card">
-      <div class="legend"><span><i class="dot ok"></i>مقبول</span><span><i class="dot bad"></i>مرفوض</span></div>
-      ${barChart(dayList)}
-      <p class="hint" style="margin-bottom:0">${activeDays.length
-        ? `${num(activeDays.length)} يوم فيهم استلام من ${num(dayList.length)}. مقبول ${num(acc)}، مرفوض ${num(rej)} (${rejPct.toFixed(1)}%)، إعادة ${num(reworkTotal)}. أعلى يوم ${esc(best.label)}: ${num(best.accepted)} مقبول.`
-        : 'مفيش استلام في الفترة دي'}</p>
-      ${dayList.length ? `<p class="hint">أعلى يوم = ${num(best ? best.accepted : 0)} قطعة</p>` : ''}
-    </div>
-
-    <h2>المراحل الأكتر رفضاً</h2>
-    ${stageList.length ? tbl([
+    <div class="rej-split">
+      <section class="card">
+        <div class="card-head"><h2>المراحل الأكتر رفضاً</h2></div>
+        ${stageList.length ? tbl([
       { label: 'المرحلة', key: 'name' },
       { label: 'المرفوض', num: true, render: (r) => num(r.rej) },
       { label: 'النسبة', num: true, render: (r) => `${r.pct.toFixed(1)}%` },
-    ], stageList) : '<div class="card"><b>مفيش مرحلة فيها مرفوض</b><p class="hint" style="margin-bottom:0">مفيش مرفوض في الفترة دي</p></div>'}
-
-    <h2>أسباب الرفض</h2>
-    ${reasonList.length ? tbl([
+    ], stageList) : '<div class="empty">مفيش مرفوض في الفترة دي</div>'}
+      </section>
+      <section class="card">
+        <div class="card-head"><h2>أسباب الرفض</h2></div>
+        ${reasonList.length ? tbl([
       { label: 'السبب', render: (r) => esc(r.reason), wrap: true },
       { label: 'العدد', num: true, render: (r) => num(r.qty) },
-    ], reasonList) : '<div class="card"><b>مفيش مرفوض</b><p class="hint" style="margin-bottom:0">مفيش مرفوض في الفترة دي</p></div>'}
+    ], reasonList) : '<div class="empty">مفيش مرفوض في الفترة دي</div>'}
+      </section>
+    </div>
 
-    <h2>خلص واتسلّم كل أسبوع</h2>
-    <div class="card">
-      <div class="legend"><span><i class="dot ok"></i>خلص</span><span><i class="dot brand"></i>اتسلّم</span></div>
-      <p class="hint" style="margin-top:0">خلص ${num(ready)} قطعة واتسلّم ${num(delivered)} على ${num(weeks.length)} أسبوع.</p>
+    <section class="card">
+      <div class="card-head">
+        <h2>خلص واتسلّم كل أسبوع</h2>
+        <div class="legend"><span><i class="dot ok"></i>خلص</span>
+          <span><i class="dot brand"></i>اتسلّم</span></div>
+      </div>
+      <p class="hint chart-note">خلص ${num(ready)} قطعة واتسلّم ${num(delivered)} على ${num(weeks.length)} أسبوع.</p>
       <div class="wk-list">
         ${weeks.map((w) => `<div class="wk">
           <div class="wk-head"><b>${num(w.ready)}</b> / <b>${num(w.delivered)}</b></div>
           <div class="wk-lbl">${dateAr(w.s)}–${dateAr(w.e)}</div>
         </div>`).join('')}
       </div>
-    </div>
+    </section>
 
-    <h2>الأوامر اللي خلصت في الفترة</h2>
-    <p class="hint" style="margin-top:-4px">الإيراد = المسلَّم ناقص المرتجع × سعر القطعة. التكلفة = الأجور + الخامات + الشحن + المصروفات المباشرة + نصيبه من المصروفات العامة.</p>
-    ${tbl([
+    <section class="card">
+      <div class="card-head"><h2>الأوامر اللي خلصت في الفترة</h2></div>
+      <p class="hint chart-note">الإيراد = المسلَّم ناقص المرتجع × سعر القطعة. التكلفة = الأجور + الخامات + الشحن + المصروفات المباشرة + نصيبه من المصروفات العامة.</p>
+      ${tbl([
       { label: 'الأمر', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
       { label: 'العميل', key: 'customer_name' },
       { label: 'الكمية', num: true, render: (r) => num(r.quantity) },
@@ -4907,16 +5322,19 @@ async function pageAnalytics() {
         const p = Number(c.actual_revenue || 0) - Number(c.total_cost || 0);
         return `<b style="color:${p >= 0 ? 'var(--good)' : 'var(--bad)'}">${money(p)}</b>`;
       } },
-    ], closed, 'مفيش أمر اتقفل في الفترة دي')}`;
+    ], closed, 'مفيش أمر اتقفل في الفترة دي')}
+    </section>`;
 
-  $('#anPeriod').onchange = (e) => {
-    window.__anPeriod = e.target.value;
-    window.__anFrom = null;
-    window.__anTo = null;
-    pageAnalytics();
-  };
-  $('#anFrom').onchange = (e) => { window.__anFrom = e.target.value; pageAnalytics(); };
-  $('#anTo').onchange = (e) => { window.__anTo = e.target.value; pageAnalytics(); };
+  app.querySelectorAll('[data-period]').forEach((b) => {
+    b.onclick = () => {
+      window.__anPeriod = b.dataset.period;
+      window.__anFrom = null;
+      window.__anTo = null;
+      pageAnalytics();
+    };
+  });
+  if ($('#anFrom')) $('#anFrom').onchange = (e) => { window.__anFrom = e.target.value; pageAnalytics(); };
+  if ($('#anTo')) $('#anTo').onchange = (e) => { window.__anTo = e.target.value; pageAnalytics(); };
 }
 
 /* ============================================================================
@@ -4993,35 +5411,35 @@ async function pageReports() {
       `<button class="btn btn-ghost" id="repXls">${btnIcon('file', 'تصدير Excel')}</button>
        <button class="btn btn-ghost" id="repPrint">${btnIcon('printer', 'طباعة')}</button>`)}
 
-    <div class="card" style="padding:12px;margin-bottom:14px">
-      <div class="hint" style="margin-bottom:8px">اختار التقرير</div>
-      <div class="grid g3">
-        <div><label class="label" for="repSel">التقرير</label>
-          <select class="input" id="repSel">${REPORTS.map(([k, l]) =>
-            `<option value="${k}"${k === sel ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
-          <div class="chips" style="margin-top:8px">${REPORTS.map(([k, l]) =>
-            `<button class="chip ${k === sel ? 'chip-done' : 'chip-open'}" data-rep="${k}">${esc(l)}</button>`).join('')}</div></div>
-        <div><label class="label" for="repPeriod">الفترة</label>
-          <select class="input" id="repPeriod">${PERIODS.map(([k, l]) =>
-            `<option value="${k}"${k === period ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
-          <div class="chips" style="margin-top:8px">${PERIODS.map(([k, l]) =>
-            `<button class="chip ${k === period ? 'chip-done' : 'chip-open'}" data-per="${k}">${esc(l)}</button>`).join('')}</div></div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-          <div><label class="label" for="repFrom">من</label>
-            <input class="input" id="repFrom" type="date" value="${esc(from)}"></div>
-          <div><label class="label" for="repTo">إلى</label>
-            <input class="input" id="repTo" type="date" value="${esc(to)}"></div>
-        </div>
+    <section class="card">
+      <div class="card-head"><h2>اختار التقرير</h2></div>
+
+      <div class="rep-pick">
+        ${REPORTS.map(([k, l]) =>
+    `<button type="button" class="btn ${k === sel ? 'btn-primary' : 'btn-ghost'}"
+          data-rep="${esc(k)}">${esc(l)}</button>`).join('')}
       </div>
-    </div>
+
+      <div class="rep-period">
+        ${PERIODS.map(([k, l]) =>
+    `<button type="button" class="btn btn-sm ${k === period ? 'btn-primary' : 'btn-ghost'}"
+          data-per="${esc(k)}">${esc(l)}</button>`).join('')}
+      </div>
+
+      <div class="rep-dates">
+        <label class="block"><span class="label">من</span>
+          <input class="input" id="repFrom" type="date" value="${esc(from)}"></label>
+        <label class="block"><span class="label">لحد</span>
+          <input class="input" id="repTo" type="date" value="${esc(to)}"></label>
+      </div>
+    </section>
 
     <div id="rBody"><div class="empty">بيحمّل…</div></div>`;
 
-  $('#repSel').onchange = (e) => { window.__report = e.target.value; pageReports(); };
-  document.querySelectorAll('[data-rep]').forEach((b) => {
+  app.querySelectorAll('[data-rep]').forEach((b) => {
     b.onclick = () => { window.__report = b.dataset.rep; pageReports(); };
   });
-  document.querySelectorAll('[data-per]').forEach((b) => {
+  app.querySelectorAll('[data-per]').forEach((b) => {
     b.onclick = () => {
       window.__repPeriod = b.dataset.per;
       window.__repFrom = null;
@@ -5029,12 +5447,6 @@ async function pageReports() {
       pageReports();
     };
   });
-  $('#repPeriod').onchange = (e) => {
-    window.__repPeriod = e.target.value;
-    window.__repFrom = null;
-    window.__repTo = null;
-    pageReports();
-  };
   $('#repFrom').onchange = (e) => { window.__repFrom = e.target.value; pageReports(); };
   $('#repTo').onchange = (e) => { window.__repTo = e.target.value; pageReports(); };
   $('#repPrint').onclick = () => window.print();
@@ -5067,8 +5479,12 @@ async function renderReport(key, from, to) {
   if (!body) return;
   body.innerHTML = '<div class="empty">بيحمّل…</div>';
   const title = (REPORTS.find(([k]) => k === key) || [, key])[1];
-  const head = `<h2>${esc(title)}</h2>
-    <p class="hint">من ${dateAr(from)} لحد ${dateAr(to)}</p>`;
+  const head = `<section class="card">
+    <div class="card-head">
+      <h2>${esc(title)}</h2>
+      <span class="hint">من ${dateAr(from)} لحد ${dateAr(to)}</span>
+    </div>`;
+  const tail = '</section>';
 
   try {
     if (key === 'worker') {
@@ -5143,7 +5559,7 @@ async function renderReport(key, from, to) {
       ], Object.values(agg), 'مفيش عيوب في الفترة دي');
     } else if (key === 'fabric') {
       const [fabric, moves] = await Promise.all([
-        view('fabric'), table('customer_fabric_movements'),
+        view('fabric'), view('fabric_moves'),
       ]);
       const used = {};
       moves.filter((m) => m.movement === 'cut' && inRange(m.txn_date, from, to)).forEach((m) => {
@@ -5185,7 +5601,7 @@ async function renderReport(key, from, to) {
       ], rows, 'مفيش بيانات في الفترة دي');
     } else if (key === 'customer_collect') {
       const [txns, customers] = await Promise.all([
-        table('financial_transactions'), view('customers'),
+        view('cash'), view('customers'),
       ]);
       const rows = txns
         .filter((t) => t.category === 'customer_receipt' && inRange(t.txn_date, from, to))
@@ -5202,7 +5618,7 @@ async function renderReport(key, from, to) {
          الحركات والأوامر نفسها، مفيش رصيد متخزّن. */
       const [customers, orders, costing, cash] = await Promise.all([
         view('customers'), view('orders'), view('costing'),
-        table('financial_transactions'),
+        view('cash'),
       ]);
       const costByOrder = Object.fromEntries(costing.map((c) => [c.order_id, c]));
       const rows = customers.map((c) => {
@@ -5223,7 +5639,7 @@ async function renderReport(key, from, to) {
         { label: 'الرصيد', num: true, render: (r) => money(r.balance) },
       ], rows, 'مفيش أرصدة في الفترة دي', null, [['الإجمالي', '', '', '', money(tot)]]);
     } else if (key === 'expenses') {
-      const rows = (await table('expenses')).filter((e) => inRange(e.expense_date, from, to));
+      const rows = (await view('expenses')).filter((e) => inRange(e.expense_date, from, to));
       const tot = rows.reduce((s, r) => s + Number(r.amount || 0), 0);
       body.innerHTML = head + tbl([
         { label: 'التاريخ', render: (r) => dateAr(r.expense_date) },
@@ -5232,7 +5648,7 @@ async function renderReport(key, from, to) {
         { label: 'المبلغ', num: true, render: (r) => money(r.amount) },
       ], rows, 'مفيش مصروفات في الفترة دي', null, [['الإجمالي', '', '', money(tot)]]);
     } else if (key === 'cash_in') {
-      const rows = (await table('financial_transactions'))
+      const rows = (await view('cash'))
         .filter((t) => Number(t.amount) > 0 && inRange(t.txn_date, from, to));
       const tot = rows.reduce((s, r) => s + Number(r.amount || 0), 0);
       body.innerHTML = head + tbl([
@@ -5242,7 +5658,7 @@ async function renderReport(key, from, to) {
         { label: 'المبلغ', num: true, render: (r) => money(r.amount) },
       ], rows, 'مفيش قبض في الفترة دي', null, [['الإجمالي', '', '', money(tot)]]);
     } else if (key === 'cash') {
-      const rows = (await table('financial_transactions'))
+      const rows = (await view('cash'))
         .filter((t) => inRange(t.txn_date, from, to));
       const inn = rows.filter((r) => Number(r.amount) > 0)
         .reduce((s, r) => s + Number(r.amount), 0);
@@ -5259,6 +5675,7 @@ async function renderReport(key, from, to) {
       ], rows, 'مفيش حركة في الفترة دي', null,
       [['الإجمالي', '', '', money(inn), money(out)]]);
     }
+    body.insertAdjacentHTML('beforeend', tail);
   } catch (e) { body.innerHTML = `<div class="err">${esc(humanError(e))}</div>`; }
 }
 
@@ -5277,34 +5694,27 @@ async function pageUsers() {
   const roleName = Object.fromEntries(roles.map((r) => [r.key, r.name_ar]));
 
   app.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
-      <div><h1 style="margin:0">المستخدمون والصلاحيات</h1></div>
-      <button class="btn btn-primary" id="newUser">+ مستخدم جديد</button>
-    </div>
-    <p class="hint" style="margin-top:10px">
-      الصلاحيات بتيجي من الدور (القالب)، وأي استثناء لشخص معيّن بيتحدد من زر «الصلاحيات».
-      الصنايعي بيشوف شغله وقبضه هو بس — قاعدة enforced في قاعدة البيانات مش في الشاشة.
-    </p>
-    <div style="margin-top:14px">
+    ${pageHead('المستخدمين والصلاحيات',
+      'كل واحد بيدخل باسم مستخدم وكلمة سر، والصلاحيات بتتحدد من الدور وتتظبط لشخص معيّن لو احتجت',
+      `<button class="btn btn-primary" id="newUser">${btnIcon('plus', 'مستخدم جديد')}</button>`)}
+
+    <section class="card">
+      <div class="card-head"><h2>المستخدمين</h2></div>
       ${tbl([
-        { label: 'المستخدم', render: (r) => `<b>${esc(r.username)}</b>
-            <div class="hint" style="margin:0">${esc(r.display_name || '')}</div>` },
-        /* المدير الأعلى مش محتاج صف في user_roles — دوره هو is_superuser. */
-        { label: 'الدور', render: (r) => {
-          if (r.is_superuser) return '<span class="chip chip-done">مدير النظام</span>';
-          return (r.roles || []).map((k) =>
-            `<span class="chip">${esc(roleName[k] || k)}</span>`).join(' ') || '—';
-        } },
-        { label: 'مرتبط بـ', render: (r) => r.employee_name
-            ? `<span class="mono hint">${esc(r.employee_code || '')}</span> ${esc(r.employee_name)}` : '—' },
-        { label: 'الصلاحيات', num: true, render: (r) => num((r.effective_perms || []).length) },
+        { label: 'اسم المستخدم', render: (r) => `<b class="mono">${esc(r.username)}</b>` },
+        { label: 'الاسم', render: (r) => esc(r.display_name || '—') },
+        { label: 'الموظف', render: (r) => (r.employee_name
+          ? `${esc(r.employee_name)} <span class="hint mono">${esc(r.employee_code || '')}</span>` : '—') },
+        { label: 'الأدوار', render: (r) => ((r.roles || []).length
+          ? (r.roles || []).map((k) => `<span class="chip">${esc(roleName[k] || k)}</span>`).join(' ')
+          : '<span class="hint">—</span>') },
         { label: 'الحالة', render: (r) => r.is_active
             ? '<span style="color:var(--good)">شغّال</span>'
             : '<span style="color:var(--bad)">موقوف</span>' },
         { label: '', render: (r) =>
           `<button class="btn btn-sm btn-ghost" data-manage="${esc(r.id)}">إدارة</button>` },
       ], users, 'مفيش مستخدمين')}
-    </div>`;
+    </section>`;
 
   app.querySelectorAll('[data-manage]').forEach((b) => {
     b.onclick = () => manageUser(users.find((u) => u.id === b.dataset.manage), roles);
@@ -5430,8 +5840,8 @@ async function manageUser(u, roles) {
     const reason = form.querySelector('#muReason').value.trim();
     if (!reason) { notifyErr(ERRORS.E_REASON_REQUIRED); return; }
     try {
-      await rpc('rpc_update_profile', {
-        p_id: u.id, p_is_active: !u.is_active, p_reason: reason,
+      await rpc('rpc_set_profile_active', {
+        p_profile: u.id, p_active: !u.is_active, p_reason: reason,
       });
       notify(u.is_active ? 'المستخدم اتوقف' : 'المستخدم اتنشط');
       mask.remove();
@@ -5456,21 +5866,39 @@ async function manageUser(u, roles) {
       if (on !== inherited) diff[code] = on;
     });
 
-    /* كل نداء منفصل: لو واحد فشل، اللي قبله اتحفظ فعلاً، فالرسالة لازم تقول
-       أي خطوة وقفت بدل ما توهم المستخدم إن مفيش حاجة اتغيرت. */
+    /* v2 grants and revokes one role and one permission at a time, so the desired
+       end state is diffed against what is saved and only the difference is sent.
+       Each call is separate: if one fails the earlier ones are already committed,
+       so the message has to name the step that stopped. */
+    const before = new Set(u.roles || []);
+    const overrides = u.overrides || {};
+    const rolesToAdd = [...picked].filter((k) => !before.has(k));
+    const rolesToDrop = [...before].filter((k) => !picked.has(k));
+    const permsToSet = Object.entries(diff)
+      .filter(([code, on]) => (overrides[code] === true) !== on)
+      .map(([code, on]) => [code, on ? 'grant' : 'deny']);
+
     let step = 'الاسم';
     try {
-      await rpc('rpc_update_profile', {
-        p_id: u.id, p_display: display || null, p_reason: reason,
-      });
+      /* rpc_update_profile only edits the signed-in user; another user's display
+         name is not writable, so skip it rather than fail the whole save. */
+      const me = (META.profile || {}).id;
+      if (display && me && u.id === me) {
+        await rpc('rpc_update_profile', { p_patch: { display_name: display } });
+      }
       step = 'الأدوار';
-      await rpc('rpc_set_user_roles', {
-        p_id: u.id, p_roles: [...picked], p_reason: reason,
-      });
+      for (const code of rolesToDrop) {
+        await rpc('rpc_revoke_role', { p_profile: u.id, p_role_code: code, p_reason: reason });
+      }
+      for (const code of rolesToAdd) {
+        await rpc('rpc_assign_role', { p_profile: u.id, p_role_code: code, p_reason: reason });
+      }
       step = 'الصلاحيات';
-      await rpc('rpc_set_user_permissions', {
-        p_id: u.id, p_overrides: diff, p_reason: reason,
-      });
+      for (const [code, effect] of permsToSet) {
+        await rpc('rpc_set_user_permission', {
+          p_profile: u.id, p_key: code, p_effect: effect, p_reason: reason,
+        });
+      }
       if (pass) {
         step = 'كلمة السر';
         await OB.adminSetPassword({ id: u.id, password: pass });
@@ -5491,26 +5919,97 @@ async function manageUser(u, roles) {
 // Roles are the template: ticking one fills the permission grid with what that job
 // normally gets, and the operator adjusts from there.
 async function newUser(roles) {
-  const v = await formDialog('مستخدم جديد', [
-    { key: 'username', label: 'اسم المستخدم (إنجليزي، بدون مسافات)', value: '' },
-    { key: 'display', label: 'الاسم الظاهر', value: '' },
-    { key: 'password', label: 'كلمة السر (٨ حروف على الأقل)', value: '', type: 'password' },
-  ]);
-  if (!v || !v.username) return;
-  if (!v.password || v.password.length < 8) {
-    notify('كلمة السر لازم ٨ حروف على الأقل'); return;
+  const perms = META.permissions || [];
+  const groups = {};
+  perms.forEach((p) => {
+    const g = String(p.code || p).split('.')[0];
+    groups[g] = groups[g] || [];
+    groups[g].push(p);
+  });
+  const groupAr = { account: 'الحسابات', customer: 'العملاء', employee: 'الموظفين',
+    expense: 'المصروفات', inventory: 'المخزن', machine: 'الماكينات',
+    production: 'الإنتاج', reports: 'التقارير', system: 'النظام', audit: 'السجل' };
+
+  const mask = document.createElement('div');
+  mask.className = 'mask';
+  mask.innerHTML = `<form class="modal">
+    <div class="modal-head">
+      <h3>مستخدم جديد</h3>
+      <button type="button" class="modal-x" data-cancel aria-label="إغلاق">✕</button>
+    </div>
+    <div class="field">
+      <label class="label" for="nuUser">اسم المستخدم (إنجليزي)</label>
+      <input class="input" id="nuUser" dir="ltr" autocomplete="off">
+      <div class="hint">حروف صغيرة وأرقام، من 3 لـ30 حرف</div>
+    </div>
+    <div class="field">
+      <label class="label" for="nuName">الاسم اللي يظهر</label>
+      <input class="input" id="nuName">
+    </div>
+    <div class="field">
+      <label class="label" for="nuPass">كلمة السر</label>
+      <input class="input" id="nuPass" type="password" autocomplete="new-password">
+      <div class="hint">10 حروف على الأقل</div>
+    </div>
+    <div class="field">
+      <span class="label">الأدوار</span>
+      <div class="chip-pick">
+        ${roles.map((r) => `<label class="chip chip-pick-item">
+          <input type="checkbox" class="sr-only" value="${esc(r.key)}">
+          <span>${esc(r.name_ar)}</span></label>`).join('')}
+      </div>
+    </div>
+    <div class="field">
+      <span class="label">صلاحيات إضافية (فوق الدور)</span>
+      <div class="perm-box">
+        ${Object.entries(groups).map(([g, list]) => `<div class="perm-group">
+          <div class="perm-group-head">${esc(groupAr[g] || g)}</div>
+          ${list.map((pm) => `<label class="perm-row">
+            <input type="checkbox" value="${esc(pm.code || pm)}">
+            <span>${esc(pm.name_ar || pm.code || pm)}</span></label>`).join('')}
+        </div>`).join('')}
+      </div>
+    </div>
+    <div class="acts">
+      <button type="submit" class="btn btn-primary">حفظ</button>
+      <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
+    </div>
+  </form>`;
+  document.body.appendChild(mask);
+  mask.querySelector('#nuUser').focus();
+
+  const closed = await new Promise((resolve) => {
+    const form = mask.querySelector('form');
+    const close = (val) => { mask.remove(); resolve(val); };
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const pickedRoles = [...form.querySelectorAll('.chip-pick input:checked')]
+        .map((i) => i.value);
+      if (!pickedRoles.length) { notifyErr(ERRORS.E_ROLE_REQUIRED); return; }
+      close({
+        username: form.querySelector('#nuUser').value.trim(),
+        display: form.querySelector('#nuName').value.trim(),
+        password: form.querySelector('#nuPass').value,
+        roles: pickedRoles,
+      });
+    };
+    mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = () => close(null); });
+    mask.onclick = (e) => { if (e.target === mask) close(null); };
+    mask.onkeydown = (e) => { if (e.key === 'Escape') close(null); };
+  });
+  if (!closed) return;
+  if (!closed.username) { notify('اكتب اسم المستخدم'); return; }
+  if (!closed.password || closed.password.length < 10) {
+    notify('كلمة السر لازم 10 حروف على الأقل'); return;
   }
 
-  const picked = await pickRoles(roles, []);
-  if (!picked) return;
-
   try {
-    // The login itself is an auth user, which only the edge function can create
-    // with the service key. It then calls rpc_create_profile with our JWT, so the
-    // permission check still runs in the database.
+    /* تسجيل الدخول نفسه مستخدم auth، وده بس اللي الـ edge function يقدر
+       يعمله بالمفتاح الخاص. بعدها بينادي rpc_create_profile بتوكننا،
+       فحص الصلاحيات بيفضل شغال في قاعدة البيانات. */
     await OB.adminCreateUser({
-      username: v.username, password: v.password,
-      display_name: v.display || v.username, roles: picked,
+      username: closed.username, password: closed.password,
+      display_name: closed.display || closed.username, roles: closed.roles,
     });
     pageUsers();
   } catch (e) { notifyErr(humanError(e)); }
@@ -5637,7 +6136,7 @@ const IMPORT_SECTIONS = [
     sample: 'الخزنة الرئيسية,50000,2026-01-01\nالبنك الأهلي,120000,2026-01-01',
     load: async () => {
       const [accounts, txns] = await Promise.all([
-        view('accounts'), table('financial_transactions'),
+        view('accounts'), view('cash'),
       ]);
       return {
         existing: txns,
@@ -5798,7 +6297,7 @@ async function pageAudit() {
   const st = window.__audit || (window.__audit = {
     from: '', to: '', table: '', actor: '', q: '', shown: perPage,
   });
-  const [logs, users] = await Promise.all([table('audit_log'), view('users')]);
+  const [logs, users] = await Promise.all([table('audit_events'), view('users')]);
 
   const userName = (id) => {
     const u = users.find((x) => x.id === id);
@@ -5837,34 +6336,31 @@ async function pageAudit() {
   app.innerHTML = `
     ${pageHead('سجل التعديلات', 'مين عمل إيه وإمتى — الأسعار والأجور بتبان بس للي معاه صلاحيتها')}
 
-    <div class="card" style="padding:12px;margin-bottom:14px">
-      <div class="hint" style="margin-bottom:8px">فلترة</div>
-      <div class="grid g3">
-        <div class="adates">
-          <div><label class="label" for="aFrom">من</label>
-            <input class="input" id="aFrom" type="date" value="${esc(st.from)}"></div>
-          <div><label class="label" for="aTo">لحد</label>
-            <input class="input" id="aTo" type="date" value="${esc(st.to)}"></div>
-        </div>
-        <div><label class="label" for="aTable">النوع</label>
+    <section class="card">
+      <div class="card-head"><h2>فلترة</h2></div>
+      <div class="audit-filters">
+        <label class="block"><span class="label">من</span>
+          <input class="input" id="aFrom" type="date" value="${esc(st.from)}"></label>
+        <label class="block"><span class="label">لحد</span>
+          <input class="input" id="aTo" type="date" value="${esc(st.to)}"></label>
+        <label class="block"><span class="label">النوع</span>
           <select class="input" id="aTable">
             <option value="">الكل</option>
             ${tables.map((t) => `<option value="${esc(t)}"${t === st.table ? ' selected' : ''}>${esc(tableAr(t))}</option>`).join('')}
-          </select></div>
-        <div><label class="label" for="aActor">المستخدم</label>
+          </select></label>
+        <label class="block"><span class="label">المستخدم</span>
           <select class="input" id="aActor">
             <option value="">الكل</option>
             ${users.map((u) => `<option value="${esc(u.id)}"${u.id === st.actor ? ' selected' : ''}>${esc(u.display_name || u.username)}</option>`).join('')}
-          </select></div>
+          </select></label>
+        <label class="block"><span class="label">بحث</span>
+          <input class="input" id="aQ" placeholder="بحث" value="${esc(st.q)}"></label>
       </div>
-      <div style="display:flex;gap:8px;margin-top:10px">
-        <input class="input" id="aQ" placeholder="بحث" value="${esc(st.q)}" style="flex:1">
-        <button class="btn btn-primary" id="aGo">بحث</button>
-      </div>
-    </div>
+    </section>
 
-    <h2>الحركات</h2>
-    ${page.length ? `<div class="card" style="padding:0">
+    <section class="card">
+      <div class="card-head"><h2>الحركات</h2></div>
+      ${page.length ? `<div>
       ${page.map((l) => `
         <div class="alog">
           <div class="alog-time hint mono">${esc(tsAr(l.created_at))}</div>
@@ -5875,7 +6371,8 @@ async function pageAudit() {
           </div>
           <div class="hint alog-user">${esc(userName(l.actor_id))}</div>
         </div>`).join('')}
-    </div>` : `<div class="empty">مفيش حركات مطابقة</div>`}
+      </div>` : '<div class="empty">مفيش حركات مطابقة</div>'}
+    </section>
     ${filtered.length > page.length
       ? `<div style="text-align:center;margin-top:12px">
            <button class="btn btn-ghost" id="aMore">اعرض أكتر (${filtered.length - page.length})</button>
@@ -5886,8 +6383,7 @@ async function pageAudit() {
   $('#aTo').onchange = (e) => { st.to = e.target.value; apply(); };
   $('#aTable').onchange = (e) => { st.table = e.target.value; st.shown = perPage; apply(); };
   $('#aActor').onchange = (e) => { st.actor = e.target.value; st.shown = perPage; apply(); };
-  $('#aGo').onclick = () => { st.q = $('#aQ').value.trim(); st.shown = perPage; apply(); };
-  $('#aQ').onkeydown = (e) => { if (e.key === 'Enter') $('#aGo').click(); };
+  $('#aQ').oninput = (e) => { st.q = e.target.value.trim(); st.shown = perPage; apply(); };
   if ($('#aMore')) $('#aMore').onclick = () => { st.shown += perPage; apply(); };
 }
 
@@ -5902,8 +6398,9 @@ function pageHelp() {
   app.innerHTML = `
     ${pageHead('المساعدة', 'إزاي تشتغل على السيستم — خطوة خطوة')}
 
-    <h2>نزّل التطبيق على الموبايل</h2>
-    <div class="card">
+    <div class="help-col">
+    <section class="card">
+      <h2>نزّل التطبيق على الموبايل</h2>
       <b>أندرويد (كروم)</b>
       <ol style="list-style:none;padding:0;margin:8px 0 14px">
         ${step(1, 'افتح الموقع على كروم وسجّل دخولك.')}
@@ -5917,10 +6414,10 @@ function pageHelp() {
         ${step(3, 'اختار «إضافة إلى الشاشة الرئيسية» وبعدين «إضافة».')}
       </ol>
       <p class="hint" style="margin-bottom:0">مسح الباركود بالكاميرا شغّال على كروم أندرويد. على الآيفون اكتب رقم الشنطة بإيدك أو استخدم قارئ باركود.</p>
-    </div>
+    </section>
 
-    <h2>رئيس العمال: تسليم واستلام الشغل</h2>
-    <div class="card">
+    <section class="card">
+      <h2>رئيس العمال: تسليم واستلام الشغل</h2>
       <b>تسليم شنطة لصنايعي</b>
       <ol style="list-style:none;padding:0;margin:8px 0 14px">
         ${step(1, 'افتح «تسليم واستلام» واكتب كود الشنطة (زي <b class="mono">NM0001</b>) أو اضغط «امسح بالكاميرا».')}
@@ -5937,10 +6434,10 @@ function pageHelp() {
       <p class="hint"><b>استلام سريع ⚡:</b> لو بتستلم شنط كتير ورا بعض، شغّل «استلام سريع» — بعد كل عملية الخانة بتفضى وتستنى الشنطة اللي بعدها.</p>
       <p class="hint"><b>من غير نت:</b> كمّل عادي — العمليات بتتسجّل على الموبايل وبتتبعت لوحدها أول ما النت يرجع.</p>
       <a class="btn btn-ghost" href="#foreman">افتح تسليم واستلام</a>
-    </div>
+    </section>
 
-    <h2>أمر تشغيل جديد</h2>
-    <div class="card">
+    <section class="card">
+      <h2>أمر تشغيل جديد</h2>
       <ol style="list-style:none;padding:0;margin:0 0 12px">
         ${step(1, '«أوامر التشغيل» ← «أمر جديد»: اختار العميل والموديل وسعر القطعة وعدد القطع.')}
         ${step(2, 'اختار قالب المراحل (قميص، بنطلون…) — تقدر تعدّل الأسعار للأمر ده بس.')}
@@ -5950,22 +6447,23 @@ function pageHelp() {
       <p class="hint"><b>من غير نت:</b> لو صفحة الأمر اتفتحت قبل كده على الجهاز تقدر تقص عادي، والقص بيتبعت لما النت يرجع — أكواد الشنط والليبلات بتطلع بعدها.</p>
       <a class="btn btn-ghost" href="#order-new">أمر جديد</a>
       <a class="btn btn-ghost" href="#templates">قوالب المراحل</a>
-    </div>
+    </section>
 
-    <h2>القبض الأسبوعي</h2>
-    <div class="card">
+    <section class="card">
+      <h2>القبض الأسبوعي</h2>
       <ol style="list-style:none;padding:0;margin:0">
         ${step(1, 'افتح ملف الصنايعي ← «صرف الأجور» واختار الأسبوع (سبت لحد جمعة).')}
         ${step(2, 'راجع الحساب: الشغل والسلف والخصومات والصافي.')}
         ${step(3, 'اختار الخزنة واضغط «تم القبض». لو اتصرف غلط: «إلغاء القبض» من القايمة تحت بسبب.')}
       </ol>
-    </div>
+    </section>
 
-    <h2>لو حاجة مش شغّالة</h2>
-    <div class="card">
+    <section class="card">
+      <h2>لو حاجة مش شغّالة</h2>
       <p class="hint">لو ظهر شريط أحمر «في بيانات ماتحمّلتش» اضغط «إعادة تحميل».</p>
       <p class="hint">لو الدخول بيقول «السيستم مش بيرد» يبقى المشكلة في النت أو السيرفر مش في كلمة السر.</p>
       <p class="hint" style="margin-bottom:0">أي رسالة خطأ بتقول السبب — اقراها قبل ما تعيد. وأي عملية اتعملت غلط ليها زرار «إلغاء» بسبب.</p>
+    </section>
     </div>`;
 }
 
@@ -6199,7 +6697,36 @@ function route() {
   if (key === 'reports' && param) window.__report = param;
 
   if (!run) { app.innerHTML = '<div class="err">الصفحة مش موجودة</div>'; return; }
-  Promise.resolve().then(run).catch(fail);
+  Promise.resolve().then(run).then(foldHeadings).catch(fail);
+}
+
+/* المرجع بيحط عنوان كل قسم جوه الكارت بتاعه، وإحنا كنا بنطلعه برّا.
+   التمريرة دي بتنقل أي <h2> عائم لجوه الكارت اللي بعده عشان الشكل يطابق
+   من غير ما نلمس ٣٥ موضع رسم. */
+function foldHeadings() {
+  [...app.children].forEach((el) => {
+    if (el.tagName !== 'H2' || el.dataset.folded) return;
+    /* العنوان ممكن يفصله عن الكارت سطر توضيحي — بنشيله معاه. */
+    const between = [];
+    let next = el.nextElementSibling;
+    while (next && next.tagName === 'P' && next.classList.contains('hint')) {
+      between.push(next);
+      next = next.nextElementSibling;
+    }
+    if (!next || !(next.classList.contains('card') || next.classList.contains('tbl-wrap'))) return;
+    if (next.querySelector('.card-head')) { el.remove(); return; }
+    const head = document.createElement('div');
+    head.className = 'card-head';
+    el.removeAttribute('style');
+    head.appendChild(el);
+    next.insertBefore(head, next.firstChild);
+    between.forEach((hint) => {
+      hint.removeAttribute('style');
+      hint.classList.add('card-hint');
+      next.insertBefore(hint, head.nextSibling);
+    });
+    if (next.classList.contains('tbl-wrap')) next.classList.add('has-head');
+  });
 }
 
 window.addEventListener('hashchange', route);
