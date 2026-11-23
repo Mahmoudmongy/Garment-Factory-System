@@ -6,7 +6,7 @@
 -- (item, owner) advisory lock existed: 20 parallel issues of 10 against 100 on
 -- hand produced 17 successes and left the balance at -70.
 --
--- Driven by tools/run_race_tests.sh: this file seeds 100 on hand and one
+-- Driven by tools/run_concurrency_local.sh: this file seeds 100 on hand and one
 -- session per parallel attempt runs 006_stock_issue_race.session.sql.
 \set ON_ERROR_STOP on
 

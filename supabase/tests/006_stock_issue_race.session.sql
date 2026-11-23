@@ -1,4 +1,4 @@
--- One parallel attempt, driven by tools/run_race_tests.sh. Prints RESULT OK,
+-- One parallel attempt, driven by tools/run_concurrency_local.sh. Prints RESULT OK,
 -- RESULT BLOCKED, or RESULT STALE (the seeding row is missing).
 \set ON_ERROR_STOP on
 
