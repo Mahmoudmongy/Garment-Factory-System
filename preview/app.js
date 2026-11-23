@@ -7095,7 +7095,7 @@ async function pageErrors() {
   } catch (e) {
     app.innerHTML = pageHead('سجل الأخطاء', '')
       + `<div class="card"><div class="empty">سجل الأخطاء لسه مش متفعّل على السرفر.
-         محتاج ترحيل <b class="mono">0034_app_errors.sql</b> يتطبّق الأول.</div></div>`;
+         محتاج ترحيل <b class="mono">0037_app_errors.sql</b> يتطبّق الأول.</div></div>`;
     return;
   }
 

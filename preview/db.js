@@ -155,7 +155,7 @@
     'purchases', 'purchase_lines', 'worker_payments', 'customers',
     'suppliers', 'supplier_payments',
     'production_orders', 'fabric_movements', 'fabric_movement_lines',
-    'reject_reasons', 'rpc_idempotency',
+    'reject_reasons', 'rpc_idempotency', 'app_errors',
   ]);
 
   const FILTER_COLS = new Set([
