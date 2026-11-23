@@ -166,17 +166,33 @@ def main():
         with conn.cursor() as cur:
             cur.execute(
                 """
-                insert into public.profiles (id, username, display_name, is_superuser, is_active)
-                values (%s, %s, %s, true, true)
+                insert into public.profiles (id, username, display_name, is_active)
+                values (%s, %s, %s, true)
                 on conflict (id) do update
                    set username = excluded.username,
                        display_name = excluded.display_name,
-                       is_superuser = true,
                        is_active = true
                 """,
                 (user_id, username, args.display),
             )
-    print(f"profile ready: username={username} superuser=true")
+            # Superuser is a property of the assigned role, not of the profile.
+            cur.execute(
+                """
+                insert into public.user_roles (profile_id, role_id)
+                select %s, r.id from public.roles r where r.code = 'admin'
+                on conflict (profile_id, role_id) do nothing
+                """,
+                (user_id,),
+            )
+            cur.execute(
+                "select count(*) from public.user_roles ur "
+                "join public.roles r on r.id = ur.role_id "
+                "where ur.profile_id = %s and r.is_superuser",
+                (user_id,),
+            )
+            if not cur.fetchone()[0]:
+                sys.exit("the admin role was not granted — is the seed data loaded?")
+    print(f"profile ready: username={username} role=admin (superuser)")
 
     status, body = sign_in(url, key, email, password)
     if status != 200:
@@ -188,16 +204,16 @@ def main():
     token = body["access_token"]
     status, rows = rest(
         url, key, token,
-        "profiles?select=username,is_superuser,is_active&id=eq." + user_id,
+        "profiles?select=username,is_active&id=eq." + user_id,
     )
     if status != 200:
         sys.exit(f"the new session cannot read its own profile [{status}]: {rows}")
     if not rows:
         sys.exit("the new session reads no profile row — check the RLS policies")
     row = rows[0]
-    if not (row.get("is_superuser") and row.get("is_active")):
-        sys.exit(f"profile is not an active superuser: {row}")
-    print(f"permissions verified: username={row['username']} superuser={row['is_superuser']}")
+    if not row.get("is_active"):
+        sys.exit(f"profile is not active: {row}")
+    print(f"permissions verified: username={row['username']} active={row['is_active']}")
 
     print(f"\nlog in with username '{username}' and the password you set.")
 
