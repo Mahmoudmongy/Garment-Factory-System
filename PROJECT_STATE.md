@@ -23,8 +23,8 @@ Layer rules, table list and relationships: `docs/ARCHITECTURE.md`.
 
 ## 2. Database schema
 
-40 tables, 30 views, 26 migration files in `supabase/migrations/`
-(0001 core → 0026 legacy column aliases). 56 `rpc_*` functions.
+40 tables, 32 views, 27 migration files in `supabase/migrations/`
+(0001 core → 0027 invoicing write path). 60 `rpc_*` functions.
 
 Balances are never stored. `v_account_balances`, `v_stock_balances`,
 `v_customer_fabric_balances`, `v_workers` and `v_order_costing` compute everything
@@ -55,11 +55,10 @@ Each item below has UI but no server side, or no UI at all. The distinction
 matters: a screen whose action is blocked in `db.js` shows an Arabic reason
 instead of failing, so nothing here is silently broken.
 
-- **Customer invoices and payments — the write path.** The screens render, the
-  `invoices` and `credit_notes` tables exist, and `v_ui_invoices` reads them.
-  No `rpc_*` creates an invoice, a credit note, or voids either, so
-  `db.js` blocks those four calls with an Arabic explanation. Customer balance
-  is derived from the ledger, not from invoices.
+- **Invoice line-level editing.** An invoice carries one amount and a
+  description; `invoice_lines` only traces it back to the orders it covers
+  (the amount is split evenly between them). There is no screen to add, remove
+  or reprice individual lines.
 - **Payroll run and salary allocation.** Piece rates are recorded and
   `worker_payments` records what was paid, but no monthly run groups them.
 - **Barcode scanning and label printing.** Bundles carry a barcode; nothing

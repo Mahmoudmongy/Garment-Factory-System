@@ -95,7 +95,7 @@
     users: 'profiles',
     timeline: 'v_order_timeline',
     customer_accounts: 'v_customer_balances',
-    invoice_status: 'v_customer_balances',
+    invoice_status: 'v_ui_invoice_status',
     invoices: 'v_ui_invoices',
     maintenance: 'v_ui_machine_maintenance',
     template_stages: 'v_ui_template_stages',
@@ -341,14 +341,6 @@
   /* شاشات الواجهة فيها أزرار لعمليات النظام المرجعي ما فيهاش. بدل ما النداء
      يروح لـ 404 ويرجع خطأ شبكة مبهم، بيرجع سبب واضح بالعربي. */
   const NOT_IN_SYSTEM = {
-    rpc_create_invoice: 'الفاتورة مش جزء من النظام المرجعي',
-    rpc_create_credit_note: 'إشعار الخصم مش جزء من النظام المرجعي',
-    /* The invoice screen renders void buttons for rows it may show from legacy
-       data. The schema ships the invoices/credit_notes tables and the
-       customer.invoice.void / customer.creditnote.void permissions, but no RPC
-       writes them, so say so instead of letting the call 404. */
-    rpc_void_invoice: 'إلغاء الفاتورة مش متاح — مفيش دالة إلغاء فواتير في القاعدة',
-    rpc_void_credit_note: 'إلغاء إشعار الخصم مش متاح — مفيش دالة إلغاء إشعارات في القاعدة',
     rpc_update_order: 'تعديل أمر التشغيل مش متاح — الأوامر بتتعمل وتتقفل',
     rpc_update_order_stages: 'مراحل الأمر بتتحدد وقت الإنشاء من القالب',
     rpc_update_item: 'تعديل الأصناف مش جزء من النظام المرجعي',
