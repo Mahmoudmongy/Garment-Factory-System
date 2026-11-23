@@ -111,3 +111,22 @@ See `2026-11-23.md` for the measured race numbers and the barrier technique.
   partial splits are the failure mode.
 - `tools/run_concurrency_local.sh` is the race runner. The name
   `run_race_tests.sh` appears in old fixture comments and never existed.
+
+## Client-side allowlists fail silently — check them statically
+- `table(name)` in `preview/db.js` throws `E_UNKNOWN_TABLE` **before any
+  request** when `name` is not in `const TABLES`. A screen then renders its
+  "not set up yet" message for a table that is live and migrated. This is how
+  `#errors` shipped dead after `0037_app_errors` applied: the guard was a
+  client-side Set, and no DB check, contract check, or smoke test could see it.
+- Same class: `lookupBundle` queried `operational_codes`, a table that never
+  existed. Any unknown barcode left the spinner up forever.
+- Guard: `tools/check_table_calls.py` (every `table('x')` must be allowlisted).
+  Wired into `check:all` and into `deploy-cloudflare.yml`.
+- **The source checks were manual-only until 2026-11-23.** CI ran the DB
+  contract/suite checks but never `static_sql_check` / `check_code_maps` /
+  `check_route_perms` / `check_colours` / `check_screens` / `check_dates`, so
+  green CI proved nothing about them. They now run in the deploy workflow as
+  "Check the source against itself".
+- Read-path verification is not write-path verification: a screen that lists
+  rows proves the table is registered, not that `rpc_log_app_error` wrote
+  anything. Check the write separately.
