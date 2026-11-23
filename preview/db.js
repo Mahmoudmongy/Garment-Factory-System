@@ -136,22 +136,104 @@
     return out;
   };
 
+  /* ------------------------------------------------------------------ كاش
+     شاشات كتير بتقرا نفس الـview أكتر من مرة في الرسمة الواحدة (التقارير
+     بتقرا orders تلات مرات). الكاش ده بيمسك القراءة لمدة قصيرة جداً (5 ثواني)
+     عشان التنقل بين الشاشات ما يعملش نفس الطلب تاني، وبيتمسح بالكامل مع أي
+     كتابة — فالبيانات ما تبقاش قديمة.
+
+     مش cache-control: الكاش في الذاكرة بس، وعمره قصير، وبيتمسح عند أي rpc.
+     ------------------------------------------------------------------------- */
+  const CACHE_TTL_MS = 5000;
+  const cache = new Map();
+  let cacheGen = 0;
+
+  /* سقف الصفوف. بنطلب سقف+1 عشان نعرف إن فيه صفوف زيادة، بدل ما الصف الزايد
+     يختفي من غير ما حد يحس. النداء اللي بيحصل مرة واحدة بيرفع علم، والواجهة
+     بتقول للمستخدم إن القايمة مقطوعة.
+
+     2000 مش 500: أوامر التشغيل وصلت 402 في قاعدة تجريبية، ومصنع شغال بيعدّي
+     500 في أول شهرين — وده يخلي الشاشة تقول «مقطوعة» في الاستخدام العادي.
+     السقف موجود عشان الموبايل ما يقعش، مش عشان يحدّ من العمل. */
+  const VIEW_LIMIT = 2000;
+  const TABLE_LIMIT = 2000;
+  let truncated = null;
+
+  const noteTruncation = (kind, name) => {
+    if (!truncated) {
+      truncated = { kind, name };
+      window.dispatchEvent(new CustomEvent('ob:truncated', { detail: truncated }));
+    }
+  };
+
+  const cacheKey = (kind, name, params) =>
+    kind + '|' + name + '|' + JSON.stringify(params || {});
+
+  const cacheGet = (key) => {
+    const hit = cache.get(key);
+    if (!hit) return null;
+    if (hit.gen !== cacheGen || Date.now() > hit.exp) { cache.delete(key); return null; }
+    return hit.value;
+  };
+
+  const cachePut = (key, value) => {
+    /* سقف بسيط: لو الكاش كبر، نفضّيه بدل ما نستهلك ذاكرة الموبايل. */
+    if (cache.size > 60) cache.clear();
+    cache.set(key, { value, exp: Date.now() + CACHE_TTL_MS, gen: cacheGen });
+  };
+
+  /* أي كتابة بتبطل كل القراءات — أضمن من تتبع أي view اتأثر. */
+  const invalidate = () => { cacheGen += 1; cache.clear(); };
+
+  /* الكتابة من تاب أو جهاز تاني مش بتمر من هنا، فالكاش ما بيعرفش عنها.
+     الرجوع للتاب أو إعادة التركيز على النافذة هي اللحظة اللي المستخدم بيتوقع
+     فيها إن اللي قدامه محدّث — بنبطل الكاش عندها بدل ما نوريه رقم قديم. */
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) invalidate();
+    });
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('focus', invalidate);
+  }
+
+  /* بيقصّ النتيجة على السقف ويسجّل إن فيه باقي. */
+  const cap = (rows, limit, kind, name) => {
+    if (rows.length > limit) {
+      noteTruncation(kind, name);
+      return rows.slice(0, limit);
+    }
+    return rows;
+  };
+
   const view = async (name, params) => {
     const tableName = VIEWS[name];
     if (!tableName) throw new Error('E_UNKNOWN_VIEW|' + name);
+    const key = cacheKey('v', name, params);
+    const hit = cacheGet(key);
+    if (hit) return hit;
+
     const allow = new Set(['order_id', 'customer_id', 'bundle_id', 'code', 'stage_code']);
     const parts = buildFilters(params, allow);
-    parts.push('limit=500');
+    parts.push('limit=' + (VIEW_LIMIT + 1));
     const res = await rest(tableName + '?' + parts.join('&'));
-    return (await unwrap(res)) || [];
+    const rows = cap((await unwrap(res)) || [], VIEW_LIMIT, 'view', name);
+    cachePut(key, rows);
+    return rows;
   };
 
   const table = async (name, params) => {
     if (!TABLES.has(name)) throw new Error('E_UNKNOWN_TABLE|' + name);
+    const key = cacheKey('t', name, params);
+    const hit = cacheGet(key);
+    if (hit) return hit;
+
     const parts = buildFilters(params, FILTER_COLS);
-    parts.push('limit=1000');
+    parts.push('limit=' + (TABLE_LIMIT + 1));
     const res = await rest(name + '?' + parts.join('&'));
-    return (await unwrap(res)) || [];
+    const rows = cap((await unwrap(res)) || [], TABLE_LIMIT, 'table', name);
+    cachePut(key, rows);
+    return rows;
   };
 
   /* ---------------------------------------------------------------- كتابة */
@@ -186,19 +268,29 @@
      spot a test can check.
      --------------------------------------------------------------------------- */
   const ARG_FIXUPS = {
-    /* The fabric screen collects one colour and one metre count; the RPC takes
-       the same data as a jsonb line. Sending p_colour/p_quantity straight
-       through would fail with "function ... does not exist". */
+    /* The fabric screen collects a list of colour/type lines; the RPC takes the
+       same data as a jsonb array. Sending p_lines straight through would fail
+       with "function ... does not exist" if a caller passed one colour.
+       A single-line payload (p_colour/p_quantity) still works, so callers that
+       predate multi-line receipts keep posting. */
     rpc_receive_fabric: (a) => ({
       p_customer: a.p_customer,
       p_date: a.p_date || new Date().toISOString().slice(0, 10),
-      p_lines: [{ color: a.p_colour, meters: Number(a.p_quantity) || 0 }],
+      p_lines: a.p_lines || [{
+        color: a.p_colour,
+        fabric_type: a.p_fabric_type || null,
+        meters: Number(a.p_quantity) || 0,
+      }],
       p_notes: a.p_notes || null,
     }),
     rpc_return_fabric: (a) => ({
       p_customer: a.p_customer,
       p_date: a.p_date || new Date().toISOString().slice(0, 10),
-      p_lines: [{ color: a.p_colour, meters: Number(a.p_quantity) || 0 }],
+      p_lines: a.p_lines || [{
+        color: a.p_colour,
+        fabric_type: a.p_fabric_type || null,
+        meters: Number(a.p_quantity) || 0,
+      }],
       p_notes: a.p_notes || null,
     }),
     rpc_submit_work: (a) => ({
@@ -368,7 +460,10 @@
       method: 'POST',
       body: JSON.stringify(body),
     });
-    return unwrap(res);
+    const out = await unwrap(res);
+    /* الدالة نجحت، يعني في كتابة — الكاش بقى قديم. */
+    invalidate();
+    return out;
   };
 
   /* إنشاء حساب دخول: لازم service key، فبيمر عبر Edge Function في Supabase.
