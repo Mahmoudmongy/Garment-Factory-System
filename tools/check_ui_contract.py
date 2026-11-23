@@ -69,16 +69,15 @@ def main():
                                    block(dbjs, "const TABLES", "]);")))
 
     # rpc('x') is resolvable when x is implemented, aliased, or deliberately
-    # marked as not part of the system. Names can arrive through a ternary
-    # (`rpc(isReturn ? 'a' : 'b', ...)`) or a variable, so scan every string
-    # literal inside each rpc(...) call rather than only the literal argument.
+    # marked as not part of the system. The name does not always sit in the
+    # call: `rpc(isReturn ? 'a' : 'b')` and `voidWithReason('rpc_void_x', …)`
+    # both reach a function from a literal elsewhere in the expression, so
+    # take every rpc_* literal in the file rather than trying to parse calls.
     aliases = dict(re.findall(r"(rpc_[a-z_0-9]+):\s*'(rpc_[a-z_0-9]+)'",
                               block(dbjs, "const RPC_ALIASES", "};")))
     not_system = set(re.findall(r"(rpc_[a-z_0-9]+):\s*'",
                                 block(dbjs, "const NOT_IN_SYSTEM", "};")))
-    called = set()
-    for call in re.findall(r"\brpc\((.*?)\)\s*[;,\n]", appjs, re.S):
-        called.update(re.findall(r"'(rpc_[a-z_0-9]+)'", call))
+    called = set(re.findall(r"'(rpc_[a-z_0-9]+)'", appjs))
 
     problems = []
     for name in sorted(view_targets - db_objects):
@@ -89,6 +88,15 @@ def main():
         problems.append(f"alias points at a missing function: {name}")
     for name in sorted(called - db_objects - set(aliases) - not_system):
         problems.append(f"UI calls an RPC that does not exist: {name}")
+
+    # NOT_IN_SYSTEM turns a button into a plain Arabic message instead of a
+    # 404. The excuse only holds while the function is genuinely absent, so a
+    # shipped implementation must not stay blocked, and a block nobody calls
+    # is just stale text.
+    for name in sorted(not_system & db_objects):
+        problems.append(f"RPC is blocked in db.js but exists in the database: {name}")
+    for name in sorted(not_system - called):
+        problems.append(f"db.js blocks an RPC nothing calls: {name}")
 
     if problems:
         print("UI contract broken:")

@@ -23,12 +23,18 @@ Layer rules, table list and relationships: `docs/ARCHITECTURE.md`.
 
 ## 2. Database schema
 
-32 tables (30 business tables + 2 counter tables), 12 views, 14 migration files in `supabase/migrations/`
-(0001 core → 0014 users and view security). 38 `rpc_*` functions.
+40 tables, 30 views, 26 migration files in `supabase/migrations/`
+(0001 core → 0026 legacy column aliases). 56 `rpc_*` functions.
 
 Balances are never stored. `v_account_balances`, `v_stock_balances`,
 `v_customer_fabric_balances`, `v_workers` and `v_order_costing` compute everything
 from ledger rows.
+
+The `v_ui_*` views are the screens' read models. `0026` adds the legacy column
+names the old program used next to the canonical ones, so a screen never has to
+change when a column is renamed. `tools/check_view_columns.py` enforces that
+contract: it resolves what every variable holds at the point it is read and
+fails if a screen asks for a column the view does not expose.
 
 ## 3. Implemented modules
 
@@ -45,10 +51,19 @@ login; one login per employee, enforced by a unique index).
 
 ## 4. Not built yet
 
-- Customer invoices and payments (customer balance is currently derived, not invoiced).
-- Payroll run and salary allocation (piece rates are recorded; the monthly run is not).
-- Barcode scanning and label printing.
-- Offline/PWA install (the manifest is in place; the service worker is not).
+Each item below has UI but no server side, or no UI at all. The distinction
+matters: a screen whose action is blocked in `db.js` shows an Arabic reason
+instead of failing, so nothing here is silently broken.
+
+- **Customer invoices and payments — the write path.** The screens render, the
+  `invoices` and `credit_notes` tables exist, and `v_ui_invoices` reads them.
+  No `rpc_*` creates an invoice, a credit note, or voids either, so
+  `db.js` blocks those four calls with an Arabic explanation. Customer balance
+  is derived from the ledger, not from invoices.
+- **Payroll run and salary allocation.** Piece rates are recorded and
+  `worker_payments` records what was paid, but no monthly run groups them.
+- **Barcode scanning and label printing.** Bundles carry a barcode; nothing
+  scans or prints one.
 - **A real Supabase deployment.** This is the one open blocker: see §7.
 
 ## 4b. Deployment status (verified 2026-11-20)

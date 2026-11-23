@@ -27,3 +27,17 @@
   problem, fails on `main` too). Judge CI by the `deploy` workflow only.
 
 See `2026-11-20.md` for the migration-reset design and the RPC bugs it surfaced.
+
+## Garment Factory (CMT) — `/workspace/project`
+- Arabic RTL PWA, Supabase/Postgres, deploy Cloudflare Pages via
+  `.github/workflows/deploy-cloudflare.yml`. Files: `preview/index.html`,
+  `preview/app.js`, `preview/db.js`; migrations `supabase/migrations/NNNN_*.sql`.
+- **Known failure mode: UI/DB column drift.** Rebuild renamed columns, app.js
+  reads old names, nothing type-checks them → blank cells/dead links at runtime.
+- Guard: `tools/check_view_columns.py` (sequential scope walk; must map VIEWS
+  keys → real view names before querying or it silently reports clean).
+  Also `tools/check_ui_contract.py`. Both now in CI; both accept
+  `--host/--port` for local runs.
+- Local DB build (no Docker): shim → all migrations → pgtap shim → seed_base,
+  then `tools/run_sql_tests.py --dsn ... --skip-seed`. See `2026-11-20.md`.
+- No Docker daemon locally; Postgres on 127.0.0.1:5432, password `postgres`.

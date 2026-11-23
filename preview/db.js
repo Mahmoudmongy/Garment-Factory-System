@@ -360,7 +360,6 @@
     rpc_set_pay_terms: 'شروط الأجر مش جزء من النظام المرجعي',
     rpc_update_fabric_receipt: 'إيصال القماش بيتلغى بالإرجاع، مش بالتعديل',
     rpc_claim_work: 'الصنايعي بيستلم الشغل من رئيس العمال',
-    rpc_claim_bundle: 'رئيس العمال هو اللي بيسلّم الشنطة للصنايعي',
     rpc_save_stage_template: 'استخدم rpc_set_template_stages',
   };
 
