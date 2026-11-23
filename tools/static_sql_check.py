@@ -38,6 +38,9 @@ for fn, where in sorted(called.items()):
 tests = "".join(open(f, encoding="utf8").read() for f in glob.glob(str(root / "supabase/tests/*.test.sql")))
 migrations = "".join(open(f, encoding="utf8").read() for f in files if "migrations" in f)
 codes = set(re.findall(r"fn_raise\('(E_[A-Z_]+)'", migrations))
+# Codes a migration stores rather than raises (the fallback in rpc_log_app_error
+# is one) are just as real to a test, so they count as known too.
+codes |= set(re.findall(r"'(E_[A-Z_]+)'", migrations))
 # A suite may raise a code of its own from a throwaway function it defines inline,
 # to test the error plumbing itself. Those are declared in the suite, not in a
 # migration, so they are excluded from the "must exist in a migration" rule.

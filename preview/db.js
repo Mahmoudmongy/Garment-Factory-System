@@ -54,6 +54,9 @@
     let body = null;
     if (text) { try { body = JSON.parse(text); } catch (e) { body = text; } }
     if (!res.ok) {
+      /* الرسالة الخام بتتسجّل هنا: المستخدم بيشوف عربي، واللي بيصلّح بيشوف
+         نص الخطأ الحقيقي. من غير السطر ده بيبقى مستحيل نعرف إيه اللي حصل. */
+      console.error('[OB]', res.status, text);
       const apiError = body && typeof body.error === 'string' ? body.error : '';
       if (/^E_[A-Z_]+(?:[|\s]|$)/.test(apiError)) {
         const err = new Error(apiError);
@@ -68,6 +71,42 @@
       throw err;
     }
     return body;
+  };
+
+  /* ---------------------------------------------------------- سجل الأخطاء */
+  /* كل خطأ بيتسجّل على السرفر أول ما يحصل، عشان المالك يراجعه كل يوم بدل ما
+     المستخدمين يقولوا «ظهر خطأ» وخلاص. التسجيل نفسه ما بيرميش خطأ أبداً:
+     لو فشل، العملية اللي المستخدم بيعملها تكمّل عادي. */
+  let logQueue = [];
+  let logTimer = null;
+
+  const flushErrors = () => {
+    const batch = logQueue;
+    logQueue = [];
+    logTimer = null;
+    batch.forEach((e) => {
+      fetch(SUPABASE_URL + '/rest/v1/rpc/rpc_log_app_error', {
+        method: 'POST',
+        headers: {
+          apikey: SUPABASE_KEY,
+          Authorization: 'Bearer ' + accessToken(),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(e),
+      }).catch(() => { /* الشبكة قطعت — مش هنعيد المحاولة للأبد */ });
+    });
+  };
+
+  const logError = (code, screen, operation, messageAr) => {
+    if (!SESSION) return;
+    logQueue.push({
+      p_code: String(code || 'E_UNKNOWN'),
+      p_screen: screen ? String(screen) : null,
+      p_operation: operation ? String(operation) : null,
+      p_message_ar: messageAr ? String(messageAr) : null,
+    });
+    /* بنجمّع نص ثانية: الشاشة الواحدة ممكن ترمي نفس الخطأ ٥ مرات في رسمة. */
+    if (!logTimer) logTimer = setTimeout(flushErrors, 1000);
   };
 
   /* ---------------------------------------------------------------- قراءة */
@@ -368,7 +407,16 @@
       method: 'POST',
       body: JSON.stringify(body),
     });
-    return unwrap(res);
+    try {
+      return await unwrap(res);
+    } catch (e) {
+      /* الشاشة اللي طلبت العملية بتتسجّل مع الخطأ، فالسجل بيقول «فين» مش
+         «إيه» بس. location.hash هو الشاشة اللي المستخدم واقف عليها. */
+      logError(e.code || 'E_UNKNOWN',
+        (typeof location !== 'undefined' ? location.hash.slice(1).split('/')[0] : ''),
+        target, '');
+      throw e;
+    }
   };
 
   /* إنشاء حساب دخول: لازم service key، فبيمر عبر Edge Function في Supabase.
@@ -612,6 +660,6 @@
     view, table, rpc, meta, adminCreateUser, adminSetPassword,
     uploadEmployeeDocument, signedDocumentUrl,
     uploadOrderModelImage, signedOrderImageUrl, shrinkImage,
-    signIn, signOut, currentUser, refreshIfNeeded,
+    signIn, signOut, currentUser, refreshIfNeeded, logError,
   };
 })();
