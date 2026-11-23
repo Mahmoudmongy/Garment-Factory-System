@@ -1,56 +1,209 @@
-set client_min_messages = warning;
-set request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+-- =============================================================================
+-- Demo data for local use.
+--
+-- Everything here goes through the same RPCs the app calls, so the demo obeys
+-- every rule the real screens do (permissions, stock checks, idempotency). If a
+-- number looks wrong on a screen it is because the engine computed it, not
+-- because a seed wrote a plausible-looking constant.
+--
+--   docker exec -i gfspg psql -U postgres -d gf3 -v ON_ERROR_STOP=1 -q \
+--     < tools/seed_demo.sql
+--
+-- Runs as the seeded admin. Safe to re-run: it bails out if orders exist.
+-- =============================================================================
 
--- ---------------------------------------------------------------- demo production
--- Built through the RPCs so the demo data obeys exactly the same rules as the app.
+set client_min_messages = warning;
+
 do $$
 declare
-  v_cust uuid; v_order uuid; v_worker uuid; v_worker2 uuid;
-  v_b1 uuid; v_b2 uuid; v_a uuid;
+  v_admin   uuid;
+  v_cust1   uuid;
+  v_cust2   uuid;
+  v_worker1 uuid;
+  v_worker2 uuid;
+  v_worker3 uuid;
+  v_cash    uuid;
+  v_item    uuid;
+  v_order1  uuid;
+  v_order2  uuid;
+  v_tpl     uuid;
+  v_bundle  uuid;
+  v_assign  uuid;
+  v_b2      uuid;
+  v_a2      uuid;
+  v_day     date := current_date;
 begin
-  if exists (select 1 from public.production_orders) then return; end if;
+  if exists (select 1 from public.production_orders) then
+    raise notice 'demo data already present — nothing to do';
+    return;
+  end if;
 
-  v_cust := (public.rpc_create_customer('محمود الجندي', '01011550189', 'M') ->> 'id')::uuid;
-  perform public.rpc_create_customer('عبد الرحمن الجمل', '01000000001', 'AG');
+  select id into v_admin from public.profiles order by created_at limit 1;
+  if v_admin is null then
+    raise exception 'no profile found — create the admin user before seeding';
+  end if;
+  perform set_config('request.jwt.claims',
+                     json_build_object('sub', v_admin, 'role', 'authenticated')::text, true);
 
-  v_worker  := (public.rpc_create_employee('محمد محمود', 'worker', 'تعريش', '01011550189') ->> 'id')::uuid;
-  v_worker2 := (public.rpc_create_employee('سيد الخياط', 'worker', 'خياط', '01000000002') ->> 'id')::uuid;
+  -- ---------------------------------------------------------------- accounts
+  v_cash := (public.rpc_create_financial_account(
+    jsonb_build_object('name', 'الخزنة', 'account_type', 'cash',
+                       'opening_balance', 50000),
+    'demo-acc-1') ->> 'id')::uuid;
 
-  perform public.rpc_set_piece_rate(v_worker, 'collar', 3.00);
-  perform public.rpc_set_piece_rate(v_worker, 'chest', 2.50);
-  perform public.rpc_set_piece_rate(v_worker2, 'assembly', 4.00);
+  perform public.rpc_create_financial_account(
+    jsonb_build_object('name', 'بنك مصر', 'account_type', 'bank',
+                       'opening_balance', 120000),
+    'demo-acc-2');
 
-  v_order := (public.rpc_create_production_order(
-    v_cust, 'جاكيت تومي', 240, 130,
-    'aaaaaaaa-0000-0000-0000-000000000001',
-    public.fn_today() + 10, 'شريط على الكم') ->> 'id')::uuid;
+  -- ---------------------------------------------------------------- customers
+  v_cust1 := (public.rpc_create_customer(
+    jsonb_build_object('name', 'محمود الجندي', 'phone', '01011550189',
+                       'op_letter', 'م'),
+    'demo-cust-1') ->> 'id')::uuid;
 
-  perform public.rpc_receive_fabric(v_cust, 'إسود', 400, v_order);
-  perform public.rpc_receive_fabric(v_cust, 'كحلي', 300, v_order);
+  v_cust2 := (public.rpc_create_customer(
+    jsonb_build_object('name', 'عبد الرحمن الجمل', 'phone', '01000000001',
+                       'op_letter', 'ع'),
+    'demo-cust-2') ->> 'id')::uuid;
 
-  perform public.rpc_execute_cutting(v_order,
-    '[{"colour":"إسود","size":"M","quantity":80},
-      {"colour":"إسود","size":"L","quantity":40},
-      {"colour":"كحلي","size":"L","quantity":40}]'::jsonb, 40);
+  -- ---------------------------------------------------------------- workers
+  v_worker1 := (public.rpc_create_employee(
+    jsonb_build_object('full_name', 'محمد محمود', 'job_title', 'تعريش',
+                       'employment_type', 'piece_rate', 'phone', '01011550189',
+                       'craft_stages', jsonb_build_array('collar', 'chest')),
+    'demo-emp-1') ->> 'id')::uuid;
 
-  -- One bundle goes out to a worker and comes back, so every screen has history.
-  select id into v_b1 from public.bundles
-   where order_id = v_order and size = 'M' order by code limit 1;
-  v_a := (public.rpc_assign_bundle(v_b1, 'collar', v_worker) ->> 'id')::uuid;
-  perform public.rpc_receive_work(v_a, 38, 2, 0, 'خياطة');
+  v_worker2 := (public.rpc_create_employee(
+    jsonb_build_object('full_name', 'سيد الخياط', 'job_title', 'خياط',
+                       'employment_type', 'piece_rate', 'phone', '01000000002',
+                       'craft_stages', jsonb_build_array('assembly')),
+    'demo-emp-2') ->> 'id')::uuid;
 
-  select id into v_b2 from public.bundles
-   where order_id = v_order and size = 'M' order by code offset 1 limit 1;
-  perform public.rpc_assign_bundle(v_b2, 'collar', v_worker2);
+  v_worker3 := (public.rpc_create_employee(
+    jsonb_build_object('full_name', 'أحمد الكوى', 'job_title', 'كوى',
+                       'employment_type', 'piece_rate',
+                       'craft_stages', jsonb_build_array('press')),
+    'demo-emp-3') ->> 'id')::uuid;
 
-  -- A second order still untouched, so the order list shows both states.
-  perform public.rpc_create_production_order(
-    (select id from public.customers where operating_letter = 'AG'),
-    'قميص كلاسيك', 120, 85,
-    'aaaaaaaa-0000-0000-0000-000000000001', public.fn_today() + 20, null);
+  -- ---------------------------------------------------------------- machine
+  perform public.rpc_create_machine(
+    jsonb_build_object('name', 'ماكينة أوفر 1', 'machine_type', 'overlock',
+                       'code', 'OV-01'),
+    'demo-mach-1');
 
-  perform public.rpc_create_expense(
-    'bbbbbbbb-0000-0000-0000-000000000001', 'كهرباء', 'فاتورة كهرباء نوفمبر', 1850);
-  perform public.rpc_create_expense(
-    'bbbbbbbb-0000-0000-0000-000000000001', 'إيجار', 'إيجار المصنع', 12000);
-end $$;
+  -- ---------------------------------------------------------------- supplies
+  v_item := (public.rpc_create_item(
+    jsonb_build_object('name', 'خيط أبيض', 'category', 'thread',
+                       'base_unit', 'بكرة', 'min_quantity', 20),
+    'demo-item-1') ->> 'id')::uuid;
+
+  perform public.rpc_create_item(
+    jsonb_build_object('name', 'أزرار', 'category', 'button',
+                       'base_unit', 'قطعة', 'min_quantity', 100),
+    'demo-item-2');
+
+  -- stock in, paid from the cash box
+  perform public.rpc_purchase_supplies(
+    v_cash, v_day,
+    jsonb_build_array(jsonb_build_object('item_id', v_item, 'quantity', 100,
+                                         'unit_cost', 12)),
+    0, null, null, 'مورد الخيوط', 'شراء خيط',
+    jsonb_build_object('amount', 1200), 'demo-purch-1');
+
+  -- ---------------------------------------------------------------- template
+  v_tpl := (public.rpc_create_workflow_template('بنطلون', null, 'demo-tpl-1') ->> 'id')::uuid;
+  perform public.rpc_set_template_stages(
+    v_tpl,
+    jsonb_build_array(
+      jsonb_build_object('stage_code', 'collar', 'name_ar', 'التعريش', 'rate', 3,
+                         'depends_on', jsonb_build_array()),
+      jsonb_build_object('stage_code', 'assembly', 'name_ar', 'الخياطة', 'rate', 4,
+                         'depends_on', jsonb_build_array('collar')),
+      jsonb_build_object('stage_code', 'press', 'name_ar', 'الكوى', 'rate', 2,
+                         'depends_on', jsonb_build_array('assembly'))),
+    'demo-tpl-stages-1');
+
+  -- ---------------------------------------------------------------- orders
+  v_order1 := (public.rpc_create_production_order(
+    jsonb_build_object(
+      'customer_id', v_cust1, 'model', 'جاكيت تومي',
+      'quantity', 240, 'unit_price', 130,
+      'due_date', v_day + 14,
+      'stages', jsonb_build_array(
+        jsonb_build_object('stage_code', 'collar', 'name_ar', 'التعريش', 'rate', 3,
+                           'depends_on', jsonb_build_array()),
+        jsonb_build_object('stage_code', 'assembly', 'name_ar', 'الخياطة', 'rate', 4,
+                           'depends_on', jsonb_build_array('collar')),
+        jsonb_build_object('stage_code', 'press', 'name_ar', 'الكوى', 'rate', 2,
+                           'depends_on', jsonb_build_array('assembly')))),
+    'demo-order-1') ->> 'id')::uuid;
+
+  v_order2 := (public.rpc_create_production_order(
+    jsonb_build_object(
+      'customer_id', v_cust2, 'model', 'قميص كلاسيك',
+      'quantity', 120, 'unit_price', 95,
+      'due_date', v_day + 21,
+      'stages', jsonb_build_array(
+        jsonb_build_object('stage_code', 'collar', 'name_ar', 'التعريش', 'rate', 3,
+                           'depends_on', jsonb_build_array()),
+        jsonb_build_object('stage_code', 'assembly', 'name_ar', 'الخياطة', 'rate', 4,
+                           'depends_on', jsonb_build_array('collar')))),
+    'demo-order-2') ->> 'id')::uuid;
+
+  -- customer-supplied fabric against order 1, in the shape the warehouse
+  -- screen sends: a colour and a metre count, no item id
+  perform public.rpc_receive_customer_fabric(
+    v_cust1, v_day,
+    jsonb_build_array(
+      jsonb_build_object('color', 'كحلي', 'meters', 300),
+      jsonb_build_object('color', 'أسود', 'meters', 200)),
+    'قماش العميل', 'demo-fabric-in-1');
+
+  -- ---------------------------------------------------------------- cutting
+  perform public.rpc_execute_cutting(
+    v_order1,
+    jsonb_build_array(
+      jsonb_build_object('op_code', 'PO0001-1', 'quantity', 120, 'color', 'كحلي'),
+      jsonb_build_object('op_code', 'PO0001-2', 'quantity', 120, 'color', 'أسود')),
+    v_day, 'demo-cut-1');
+
+  perform public.rpc_execute_cutting(
+    v_order2,
+    jsonb_build_array(jsonb_build_object('op_code', 'PO0002-1', 'quantity', 120)),
+    v_day, 'demo-cut-2');
+
+  -- ---------------------------------------------------------------- work
+  -- assign the first bundle at its first stage, then receive it
+  select b.id into v_bundle from public.bundles b
+   where b.order_id = v_order1 order by b.op_code limit 1;
+
+  v_assign := (public.rpc_assign_bundle('PO0001-1', 'collar', v_worker1,
+                                        'demo-assign-1') ->> 'id')::uuid;
+  perform public.rpc_receive_work(v_assign, 120, 0, 0, v_day,
+                                  '[]'::jsonb, 'demo-recv-1');
+
+  -- second stage for the same bundle
+  v_a2 := (public.rpc_assign_bundle('PO0001-1', 'assembly', v_worker2,
+                                    'demo-assign-2') ->> 'id')::uuid;
+  perform public.rpc_receive_work(v_a2, 118, 2, 0, v_day,
+    jsonb_build_array(jsonb_build_object('reason', 'خياطة غير مستقيمة', 'quantity', 2)),
+    'demo-recv-2');
+
+  -- order 2 started at the first stage
+  select b.id into v_b2 from public.bundles b
+   where b.order_id = v_order2 order by b.op_code limit 1;
+  perform public.rpc_assign_bundle('PO0002-1', 'collar', v_worker1, 'demo-assign-3');
+
+  -- ---------------------------------------------------------------- expenses
+  perform public.rpc_record_expense(
+    jsonb_build_object('category', (select id from public.expense_categories
+                                     where code = 'CAT09'),
+                       'account', v_cash, 'amount', 850, 'date', v_day,
+                       'description', 'فاتورة كهرباء الورشة'),
+    'demo-exp-1');
+
+  raise notice 'demo data seeded: 2 customers, 3 workers, 2 orders, % bundle(s)',
+               (select count(*) from public.bundles);
+end;
+$$;

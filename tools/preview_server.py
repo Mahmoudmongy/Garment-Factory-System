@@ -32,44 +32,50 @@ PREVIEW_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__fil
 ADMIN_ID = "11111111-1111-1111-1111-111111111111"
 PREVIEW_AS = os.environ.get("PREVIEW_AS", ADMIN_ID)
 
-# Read-only views the UI may query by name.
-VIEWS = {
-    "orders": "v_production_orders",
-    "order_stages": "v_order_stages",
-    "bundles": "v_bundles",
-    "bundle_queue": "v_bundle_queue",
-    "workers": "v_workers",
-    "customers": "v_customers",
-    "fabric": "v_customer_fabric_balances",
-    "accounts": "v_account_balances",
-    "costing": "v_order_costing",
-    "timeline": "v_order_timeline",
-    "assignments": "work_assignments",
-    "expenses": "expenses",
-    "cash": "financial_transactions",
-    "stock": "v_stock_balances",
-    "users": "v_users",
-    "customer_accounts": "v_customer_accounts",
-    "invoice_status": "v_invoice_status",
-}
+# The UI asks for tables and views by name, so the bridge must know which names
+# exist. Reading them from the database at startup keeps this list from drifting
+# away from the migrations — the old hardcoded copy went stale silently and every
+# missing name surfaced as E_UNKNOWN_TABLE in the browser.
+_SCHEMA_SQL = """
+select table_name as name, table_type
+  from information_schema.tables
+ where table_schema = 'public'
+"""
 
-# Plain tables the UI may read (whitelisted, never free-form SQL).
-TABLES = {
-    "operational_codes", "work_assignments", "deliveries", "delivery_lines",
-    "customer_returns", "customer_fabric_movements", "cut_lines", "stage_templates",
-    "stage_template_stages", "items", "warehouses", "inventory_transactions",
-    "machines", "machine_maintenance", "audit_log", "expenses",
-    "financial_transactions", "financial_accounts", "employees", "employee_pay_terms",
-    "profiles", "roles", "permissions", "role_permissions", "user_roles",
-    "invoices", "invoice_lines", "payments", "payment_allocations",
-    "credit_notes", "purchase_invoices", "purchase_invoice_lines",
-}
 
-# Columns that may be used to filter a table read.
+def _discover():
+    with psycopg.connect(DB_DSN, autocommit=True) as conn:
+        rows = conn.execute(_SCHEMA_SQL).fetchall()
+    tables = {r[0] for r in rows if r[1] == 'BASE TABLE'}
+    views = {r[0] for r in rows if r[1] == 'VIEW'}
+    return tables, views
+
+
+TABLES, VIEWS_DB = _discover()
+
+# Friendly aliases the UI uses for its read models. A name that is already a real
+# object needs no entry: `view('customers')` resolves to the view of that name.
+VIEWS = {v: v for v in VIEWS_DB}
+VIEWS.update({
+    "orders": "v_ui_orders" if "v_ui_orders" in VIEWS_DB else "v_order_quantities",
+    "order_stages": "v_ui_order_stages" if "v_ui_order_stages" in VIEWS_DB else "v_order_stage_progress",
+    "bundles": "v_ui_bundles" if "v_ui_bundles" in VIEWS_DB else "v_order_stage_progress",
+    "workers": "v_ui_workers" if "v_ui_workers" in VIEWS_DB else "v_worker_balances",
+    "customers": "v_ui_customers" if "v_ui_customers" in VIEWS_DB else "v_customer_balances",
+    "accounts": "v_ui_accounts" if "v_ui_accounts" in VIEWS_DB else "v_account_balances",
+    "stock": "v_ui_stock" if "v_ui_stock" in VIEWS_DB else "v_supply_stock",
+    "fabric": "v_ui_fabric" if "v_ui_fabric" in VIEWS_DB else "v_customer_fabric",
+    "costing": "v_ui_costing" if "v_ui_costing" in VIEWS_DB else "v_order_quantities",
+})
+VIEWS = {k: v for k, v in VIEWS.items() if v in VIEWS_DB}
+
+# Columns that may be used to filter a read. Anything else is ignored rather than
+# interpolated into SQL.
 FILTER_COLS = {"order_id", "customer_id", "bundle_id", "employee_id", "template_id",
                "delivery_id", "machine_id", "item_id", "warehouse_id", "code",
-               "bundle_id", "assignment_id", "production_order_id",
-               "invoice_id", "payment_id", "purchase_invoice_id"}
+               "assignment_id", "production_order_id", "stage_code",
+               "invoice_id", "payment_id", "purchase_invoice_id", "profile_id",
+               "role_id"}
 
 
 def connect(identity=None):
