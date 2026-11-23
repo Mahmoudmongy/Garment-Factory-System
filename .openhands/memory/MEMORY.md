@@ -19,6 +19,24 @@
 - `preview/db.js` maps UI names to real RPCs via `RPC_ALIASES`, reshapes args in
   `ARG_FIXUPS`, and gives Arabic reasons from `NOT_IN_SYSTEM`. A UI call is only
   broken if it resolves to none of the three.
+- **PostgREST `function … does not exist` usually means an argument mismatch**,
+  not a missing function: a parameter with no `default` makes the overload
+  unresolvable when a client omits it. `check_ui_contract.py` checks names only,
+  not signatures, and `test_rpc_contract.py` calls RPCs correctly — so neither
+  catches a screen that calls one wrongly. Call RPCs in tests the way the screen
+  calls them.
+- **RLS tests must `set local role authenticated`.** `psql -U postgres` is
+  superuser and bypasses RLS, so a permission assertion passes falsely.
+- **`ALTER FUNCTION … SET DEFAULT` does not exist in Postgres.** Changing a
+  default means `create or replace` with the whole body (or drop+create); keep
+  the copied body in sync with the original migration.
+- **All user-facing errors are Arabic-only** (`humanError`, app.js). Never
+  surface a raw code or English detail — log the raw text to the console.
+  `app_errors` + `rpc_log_app_error` + `#errors` screen record every failure
+  for daily review; repeats increment a counter instead of adding rows.
+- To check whether a migration reached the live DB, probe the REST API:
+  **404 = object absent, 401 = present but needs a session**. Faster and more
+  reliable than inferring from behaviour.
 - Cloudflare preview alias for `fix/write-layer-rpc-contracts` is
   `fix-write-layer-rpc-contract` — **no trailing s**; the `contracts` URL 404s.
 - DB checks hardcode `docker exec`. Without Docker, shim `docker` on PATH to
