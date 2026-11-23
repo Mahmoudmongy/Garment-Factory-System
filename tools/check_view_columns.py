@@ -217,6 +217,9 @@ def analyse(scope_src, scope_masked):
     token = re.compile(
         r"(?P<destructure>\b(?:const|let|var)\s*\[(?P<dnames>[^\]]*)\]\s*=\s*await\s+"
         r"Promise\.all\(\s*\[(?P<dcalls>[\s\S]*?)\]\s*\))"
+        r"|(?P<declmap>\b(?:const|let|var)\s+(?P<mname>[A-Za-z_$][\w$]*)\s*=\s*"
+        r"Object\.fromEntries\(\s*\(?\s*(?P<mcoll>[A-Za-z_$][\w$]*)\s*(?:\|\|\s*\[\s*\]\s*)?\)?"
+        r"\s*\.\s*map\(\s*\(?\s*(?P<mpname>[A-Za-z_$][\w$]*)\)?)"
         r"|(?P<declview>\b(?:const|let|var)\s+(?P<vname>[A-Za-z_$][\w$]*)\s*=\s*await\s+"
         r"(?:view|table)\(\s*'(?P<vtarget>[a-z_0-9]+)')"
         r"|(?P<param>\b(?P<coll>[A-Za-z_$][\w$]*)\s*\.\s*(?:" + ITERATORS + r")\s*\(\s*"
@@ -224,6 +227,8 @@ def analyse(scope_src, scope_masked):
         r"|(?P<arrow>\(\s*(?P<plist>[A-Za-z_$][\w$]*(?:\s*,[^)]*)?)\)\s*=>)"
         r"|(?P<arrow1>(?<![\w$.])(?P<aname>[A-Za-z_$][\w$]*)\s*=>)"
         r"|(?P<decl>\b(?:const|let|var)\s+(?P<lname>[A-Za-z_$][\w$]*)\s*=(?!=))"
+        r"|(?P<iread>(?<![.\w$])(?P<ivar>[A-Za-z_$][\w$]*)"
+        r"(?:\s*\[[^\]]*\])+\s*(?:\|\|[^)]*)?\)?\s*\.\s*(?P<iprop>[A-Za-z_$][\w$]*))"
         r"|(?P<read>(?<![.\w$])(?P<rvar>[A-Za-z_$][\w$]*)\s*\.\s*(?P<rprop>[A-Za-z_$][\w$]*))"
     )
 
@@ -251,6 +256,15 @@ def analyse(scope_src, scope_masked):
             for name, target in zip(names, calls):
                 if re.fullmatch(r"[A-Za-z_$][\w$]*", name):
                     syms.append([name, {target}, depth])
+        elif m.group("declmap"):
+            # `const byId = Object.fromEntries(rows.map((r) => [r.id, r]))`
+            # makes `byId` a lookup over the same rows, so `byId[k].col` reads
+            # that view's column and `r` in the callback is one of its rows.
+            # Untracked, every column read through the lookup went unchecked.
+            views = lookup(m.group("mcoll"))
+            syms.append([m.group("mname"), views, depth])
+            if views:
+                syms.append([m.group("mpname"), views, depth])
         elif m.group("declview"):
             syms.append([m.group("vname"), {m.group("vtarget")}, depth])
         elif m.group("param"):
@@ -270,7 +284,11 @@ def analyse(scope_src, scope_masked):
             # A name the screen builds by hand is not a row any more.
             syms.append([m.group("lname"), None, depth])
         else:
-            var, prop = m.group("rvar"), m.group("rprop")
+            # `st[r.id].paid_amount` reads a column off the same view rows the
+            # lookup was built from, so an indexed access resolves like a
+            # direct one. Matching only `name.prop` missed these reads.
+            var = m.group("rvar") or m.group("ivar")
+            prop = m.group("rprop") or m.group("iprop")
             at = m.start()
             if prop in BUILTINS or (at < len(scope_masked) and scope_masked[at] == " "):
                 continue
@@ -281,13 +299,63 @@ def analyse(scope_src, scope_masked):
     return hits
 
 
+SELF_TEST_CASES = [
+    # (source, view, column that must be reported)
+    # A lookup built from rows keeps their type, and an indexed read off it is
+    # a column read of the same view.
+    ("""
+async function screen() {
+  const rows = await view('invoice_status');
+  const byId = Object.fromEntries((rows || []).map((r) => [r.id, r]));
+  return draw({ render: (x) => fmt((byId[x.id] || {}).paid_amount) });
+}
+""", "invoice_status", "paid_amount"),
+    # Rows iterated directly still resolve through the callback parameter.
+    ("""
+async function screen() {
+  const rows = await view('customers');
+  return rows.map((c) => c.name_ar);
+}
+""", "customers", "name_ar"),
+]
+
+
+def self_test():
+    """Prove the checker still sees columns, so a silent regression is caught.
+
+    Every pattern here was added because a real read was invisible, and an
+    invisible read is indistinguishable from a clean file: the checker printed
+    "ok" while whole screens were unchecked.
+    """
+    failures = 0
+    for index, (source, view, column) in enumerate(SELF_TEST_CASES, 1):
+        hits = analyse(source, mask_noise(source))
+        found = {(var, prop) for (var, prop), views in hits.items() if view in views}
+        if (None, column) in {(None, prop) for _, prop in found}:
+            print(f"   ok   case {index} sees {view}.{column}")
+        else:
+            print(f"   FAIL case {index} missed {view}.{column} (saw {sorted(found)})")
+            failures += 1
+    return failures
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--db", default="gf3")
     ap.add_argument("--container", default="gfspg")
     ap.add_argument("--host", default=None, help="connect directly instead of via docker exec")
     ap.add_argument("--port", type=int, default=None)
+    ap.add_argument("--self-test", action="store_true",
+                    help="check the checker itself, without a database")
     args = ap.parse_args()
+
+    if args.self_test:
+        failures = self_test()
+        if failures:
+            print(f"\nSELF TEST: {failures} case(s) failed")
+            return 1
+        print("SELF TEST: every known read shape resolves")
+        return 0
 
     dbjs = open(f"{ROOT}/preview/db.js", encoding="utf-8").read()
     appjs = open(f"{ROOT}/preview/app.js", encoding="utf-8").read()

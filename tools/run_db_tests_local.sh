@@ -75,7 +75,6 @@ echo "== SQL test suites =="
 # Each suite opens with `create extension pgtap`, unavailable on stock Postgres; the shim replaces it.
 fails=0
 for t in supabase/tests/*.test.sql; do
-  case "$t" in *002_concurrency*) continue ;; esac   # multi-session, needs its own runner
   out=$(sed '/create extension if not exists pgtap/d' "$t" \
         | docker exec -i "$CONTAINER" psql -U postgres -q -f - 2>&1)
   summary=$(grep -E '^ *# [0-9]+ of [0-9]+ assertions' <<<"$out" | tail -1)
@@ -93,5 +92,14 @@ for t in supabase/tests/*.test.sql; do
   fi
 done
 [ $fails -ne 0 ] && exit 1
+
+# A guard that has gone blind prints the same "ok" as a clean tree, so the
+# analyser is asked to prove it still sees a known read shape.
+echo "== analyser self test =="
+python3 tools/check_view_columns.py --self-test || exit 1
+
+# The races need parallel sessions, which the loop above cannot express.
+echo "== concurrency =="
+tools/run_concurrency_local.sh || exit 1
 
 [ $KEEP -eq 1 ] || { docker rm -f "$CONTAINER" >/dev/null 2>&1; }

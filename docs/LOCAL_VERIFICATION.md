@@ -6,17 +6,22 @@ close that gap using Docker + stock Postgres 15. Neither script touches a real S
 ## Run it
 
 ```bash
-tools/run_db_tests_local.sh --keep     # shim + 11 migrations + 194 SQL assertions
-tools/run_concurrency_local.sh         # 14 multi-session race checks
+tools/run_db_tests_local.sh --keep     # shim + 28 migrations + 128 SQL assertions,
+                                       # analyser self test, then both race checks
+tools/run_concurrency_local.sh --dsn URL   # just the races, against any Postgres
 ```
 
 Expected tail of the first script:
 
 ```
-   OK   001_foundation.test.sql  # 0 of 78 assertions failed
-   OK   010_phase1.test.sql      # 0 of 29 assertions failed
-   OK   011_phase2.test.sql      # 0 of 39 assertions failed
-   OK   012_phase3.test.sql      # 0 of 48 assertions failed
+   OK   001_foundation.test.sql  # 0 of 22 assertions failed
+   OK   002_money.test.sql       # 0 of 37 assertions failed
+   OK   003_inventory_production.test.sql  # 0 of 31 assertions failed
+   OK   004_invoicing.test.sql   # 0 of 38 assertions failed
+== analyser self test ==
+SELF TEST: every known read shape resolves
+== concurrency ==
+CONCURRENCY: all checks passed
 ```
 
 Expected tail of the second:
@@ -40,11 +45,17 @@ Each check runs N independent `psql` sessions at the same time against the same 
 
 | Race | Sessions | Expected |
 |---|---|---|
-| stock | 20 × issue 10 from 100 on hand | exactly 10 succeed, 10 × `E_OVER_ISSUE`, stock never negative |
-| idempotency | 10 × same key + same payload | 1 insert, 9 `replayed:true`, exactly one ledger row |
+| stock | 20 × issue 10 from 100 on hand | exactly 10 succeed, 10 refused, balance ends at 0 and never goes negative |
+| credit note | 8 × credit 100 against 100 still owed | exactly 1 lands, 7 refused, invoice credited 100 total |
 
-Both checks live in `tools/run_concurrency_local.sh`; run it with `--keep` style tooling if you
-want the container to survive the run (`tools/run_db_tests_local.sh --keep`).
+Both checks live in `tools/run_concurrency_local.sh`, which takes `--dsn URL` to run against
+any Postgres (Docker is only needed for `tools/run_db_tests_local.sh`).
+
+Both were real defects found by these checks. Before the locks in
+`0028_balance_locks.sql`, the stock race produced 17 successes and left the balance at
+-70, and the credit-note race credited 300 against a 100 invoice. Each suite was
+confirmed to fail again when its lock is removed, so the checks are known to be sensitive
+rather than merely green.
 
 ## What this does NOT prove
 

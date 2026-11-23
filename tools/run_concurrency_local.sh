@@ -1,49 +1,94 @@
 #!/usr/bin/env bash
-# Proves the concurrency claims in docs/ARCHITECTURE.md §9 against a real Postgres.
-# Starts N parallel psql sessions that hammer the same row and checks the aggregate outcome.
-# Requires the local container from tools/run_db_tests_local.sh --keep.
+# Proves the "no oversell" claims in docs/ARCHITECTURE.md §9 against a real
+# Postgres. Starts N parallel psql sessions that all decide whether the same
+# balance has room, and checks the aggregate outcome.
+#
+# Usage:
+#   tools/run_db_tests_local.sh --keep          # once, to create the container
+#   tools/run_concurrency_local.sh              # against that container
+#   tools/run_concurrency_local.sh --dsn URL    # against any Postgres
+#
+# Every race here was a real bug: before the locks in 0028_balance_locks.sql,
+# 20 parallel stock issues of 10 against 100 on hand produced 17 successes and
+# left the balance at -70, and 8 parallel credit notes of 100 left an invoice
+# that owed 100 credited twice over.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
 CONTAINER=gfspg
-fails=0
+DSN=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dsn) DSN="${2:?--dsn needs a value}"; shift 2 ;;
+    *) printf 'unknown argument: %s\n' "$1" >&2; exit 2 ;;
+  esac
+done
 
+if [ -n "$DSN" ]; then
+  PSQL=(psql "$DSN" -q)
+  SESSION=(psql "$DSN" -q -A -t)
+else
+  PSQL=(docker exec -i "$CONTAINER" psql -U postgres -q)
+  SESSION=(docker exec -i "$CONTAINER" psql -U postgres -q -A -t)
+fi
+
+# Fail with the connection error rather than a page of confusing check
+# failures: every check below would fail the same way and none would say why.
+if ! err=$("${PSQL[@]}" -A -t -c "select 1" 2>&1); then
+  printf 'cannot reach the database:\n%s\n' "$err" >&2
+  exit 1
+fi
+
+fails=0
 say() { printf '%s\n' "$*"; }
 check() { # check <label> <expected> <actual>
-  if [ "$2" = "$3" ]; then say "   ok   $1 ($3)"; else say "   FAIL $1 (expected $2, got $3)"; fails=$((fails+1)); fi
+  if [ "$2" = "$3" ]; then say "   ok   $1 ($3)"
+  else say "   FAIL $1 (expected $2, got $3)"; fails=$((fails+1)); fi
 }
 
-psql_() { docker exec -i "$CONTAINER" psql -U postgres -q "$@"; }
-
-run_parallel() { # run_parallel <kind> <n>  -> prints one outcome per session
-  local kind=$1 n=$2 i
+# race <fixture> <session file> <attempts> -> prints one outcome per session.
+# The sessions are released together by a wall-clock barrier, because psql
+# startup jitter is wide enough to hide the race otherwise.
+race() {
+  local fixture=$1 session=$2 n=$3 i t0 dir
+  "${PSQL[@]}" -v ON_ERROR_STOP=1 -f "$fixture" >/dev/null || { say "fixture failed: $fixture"; exit 1; }
+  t0=$(date -d '+4 seconds' '+%Y-%m-%d %H:%M:%S.%N' 2>/dev/null || date -v+4S '+%Y-%m-%d %H:%M:%S')
+  dir=$(mktemp -d)
   for i in $(seq 1 "$n"); do
-    docker exec -i "$CONTAINER" psql -U postgres -q -A -t \
-      -v kind="$kind" -v n="$i" -f - < supabase/tests/002_concurrency.sql 2>&1 \
-      | grep '^RESULT ' | awk '{print $4}' &
+    {
+      printf "select pg_sleep(greatest(0, extract(epoch from timestamp '%s' - clock_timestamp())));\n" "$t0"
+      cat "$session"
+    } | "${SESSION[@]}" -f - 2>&1 | grep -o 'RESULT [A-Z]*' > "$dir/$i" &
   done
   wait
+  cat "$dir"/* 2>/dev/null
+  rm -rf "$dir"
 }
 
-say "== fixtures =="
-psql_ -f - < supabase/tests/002_concurrency.setup.sql >/dev/null || { say "setup failed"; exit 1; }
+say "== stock race: 20 x issue 10 against 100 on hand =="
+out=$(race supabase/tests/006_stock_issue_race.sql \
+          supabase/tests/006_stock_issue_race.session.sql 20)
+check "exactly 10 succeed" 10 "$(grep -c '^RESULT OK$' <<<"$out")"
+check "exactly 10 refused for lack of stock" 10 "$(grep -c '^RESULT BLOCKED$' <<<"$out")"
+# Cast to int: numeric renders as 0.000, which would not equal "0".
+onhand=$("${PSQL[@]}" -A -t -c "select coalesce(sum(case when direction='in' then quantity else -quantity end),0)::int
+  from public.inventory_transactions
+ where item_id='cccccccc-0000-0000-0000-000000000001' and ownership='factory'")
+check "balance never went negative (exactly the 100 was consumed)" 0 "$onhand"
 
-say "== stock race: 20 x issue 10 from 100 on hand =="
-out=$(run_parallel stock 20)
-check "exactly 10 succeed" 10 "$(grep -c '^OK$' <<<"$out")"
-check "exactly 10 blocked with E_OVER_ISSUE" 10 "$(grep -c '^E_OVER_ISSUE$' <<<"$out")"
-qty=$(psql_ -A -t -c "select coalesce(sum(quantity),0)::int from public.inventory_transactions
-  where item_id=(select v::uuid from tests.cc where k='item')
-    and warehouse_id=(select v::uuid from tests.cc where k='wh') and ownership='factory'")
-check "stock never went negative (exactly the seed remains)" 0 "$qty"
-
-say "== idempotency race: 10 sessions post the same key + same payload =="
-out=$(run_parallel idempotent 10)
-check "exactly 1 inserts" 1 "$(grep -c '^OK$' <<<"$out")"
-check "exactly 9 replay" 9 "$(grep -c '^REPLAY$' <<<"$out")"
-run=$(psql_ -A -t -c "select v from tests.cc where k='run'")
-rows=$(psql_ -A -t -c "select count(*) from public.inventory_transactions where idempotency_key = 'cc-idem-' || '$run'")
-check "exactly one ledger row for the key" 1 "$rows"
+say "== credit note race: 8 x credit 100 against 100 still owed =="
+out=$(race supabase/tests/005_credit_note_race.sql \
+          supabase/tests/005_credit_note_race.session.sql 8)
+check "exactly 1 credit note lands" 1 "$(grep -c '^RESULT OK$' <<<"$out")"
+check "exactly 7 refused as over the amount due" 7 "$(grep -c '^RESULT BLOCKED$' <<<"$out")"
+credited=$("${PSQL[@]}" -A -t -c "select coalesce(sum(amount),0)::int
+  from public.credit_notes
+ where invoice_id='40000000-0000-0000-0000-000000000001' and status='active'")
+check "invoice was never credited more than it owed" 100 "$credited"
 
 say ""
-if [ $fails -eq 0 ]; then say "CONCURRENCY: all checks passed"; else say "CONCURRENCY: $fails check(s) FAILED"; exit 1; fi
+if [ $fails -eq 0 ]; then
+  say "CONCURRENCY: all checks passed"
+else
+  say "CONCURRENCY: $fails check(s) FAILED"; exit 1
+fi

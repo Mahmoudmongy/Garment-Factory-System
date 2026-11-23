@@ -166,14 +166,21 @@ largest remaining gap in the identity module.
 - Posting RPCs accept a client `idempotency_key`. The same key with the same payload
   returns the original row (`replayed: true`). The key is taken with
   `fn_idempotency_lock`, so concurrent duplicates serialise instead of double-posting.
-- Stock issue takes a row lock per (item, warehouse, ownership, customer), so a race
-  can never drive a balance negative; the loser gets `E_OVER_ISSUE`.
+- Stock issue locks the (item, owner) pair with a transaction-scoped advisory lock
+  before reading the balance, so a race can never drive a balance negative; the
+  loser gets `E_INSUFFICIENT_STOCK`. A row lock is not enough here: the balance is a
+  sum over many movement rows, so there is no single row that represents it.
+- Invoicing locks the invoice row `FOR UPDATE` before comparing a credit note or a
+  payment allocation against what is still owed, so concurrent documents cannot
+  credit or allocate the same money twice.
 - Corrections are reversal rows (`reverses_id`, mirrored amount/direction, once only,
   reason mandatory). Originals are never updated or deleted.
 - Transfers write two legs under one deterministic group id inside a single call.
 
-`tools/run_concurrency_local.sh` exercises the stock race and the idempotency race and
-asserts the exact expected split.
+`tools/run_concurrency_local.sh` drives the stock race (20 issues of 10 against 100 on
+hand) and the credit-note race (8 credits of 100 against 100 still owed) and asserts the
+exact expected split. Both were real defects: without the locks the stock ended at -70
+and the invoice at 300 credited.
 
 ## 10. Audit
 
