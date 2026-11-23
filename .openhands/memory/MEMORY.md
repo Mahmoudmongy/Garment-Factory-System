@@ -42,6 +42,17 @@ See `2026-11-20.md` for the migration-reset design and the RPC bugs it surfaced.
   then `tools/run_sql_tests.py --dsn ... --skip-seed`. See `2026-11-20.md`.
 - No Docker daemon locally; Postgres on 127.0.0.1:5432, password `postgres`.
 
+## Dates are dd/mm/yyyy — input layer, not display
+- Display was always right (`dateAr`). The gap was `<input type="date">`, which
+  takes its field order from the **browser locale**, not the page — en-US shows
+  month/day, so 05/03 becomes 3 May. `lang="en-GB"` does not fix it.
+- Postgres compounds it: `'05/03/2026'::date` = **3 May** under `DateStyle=MDY`.
+  Never pass a dd/mm/yyyy string to the DB; the UI converts via `parseDmy` and
+  sends ISO.
+- 21 date fields are text inputs (`date-in`), 12 read sites go through `dateVal`,
+  filters use `onDateFilter` (accepts Enter). Guard: `tools/check_dates.py`
+  counts real fields by placeholder, so a new field cannot slip past the list.
+
 ## Invariants that must not regress
 - **Read-then-write balance checks need a lock.** Stock balance is a `sum()` over
   movement rows, so it cannot be locked by row: `fn_lock_stock(item, owner, customer)`
