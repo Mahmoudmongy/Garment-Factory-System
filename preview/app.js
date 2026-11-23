@@ -1392,6 +1392,16 @@ async function pageOrderNew() {
         <div><label class="label" for="oPrice">سعر التصنيع للقطعة</label>
           <input id="oPrice" class="input" type="number" min="0" step="0.01" value="0"></div>
       </div>
+      <div style="margin-top:12px">
+        <label class="label">صورة الموديل</label>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <label class="btn btn-ghost btn-sm" for="oModelPhoto">
+            ${btnIcon('camera', 'اختار صورة')}</label>
+          <input id="oModelPhoto" type="file" accept="image/*" style="display:none">
+          <span class="hint" id="oModelPhotoHint">مش مطلوبة — بتساعد الصنايعي يشوف الشكل</span>
+        </div>
+        <div id="oModelPhotoPreview" style="margin-top:8px"></div>
+      </div>
       <div class="grid g2" style="margin-top:12px">
         <div><label class="label" for="oQty">عدد القطع</label>
           <input id="oQty" class="input" type="number" min="1" value="0"></div>
@@ -1448,6 +1458,27 @@ async function pageOrderNew() {
   $('#oTemplate').onchange = loadStages;
   loadStages();
 
+  /* الصورة بتتعرض من الملف المحلي قبل الرفع — الرفع نفسه بيحصل بعد إنشاء
+     الأمر، لأن مسار التخزين فيه كود الأمر اللي مش معروف غير بعد الحفظ. */
+  let modelPhoto = null;
+  const photoInput = $('#oModelPhoto');
+  photoInput.onchange = () => {
+    const f = photoInput.files && photoInput.files[0];
+    const box = $('#oModelPhotoPreview');
+    if (!f) { modelPhoto = null; box.innerHTML = ''; return; }
+    if (!f.type.startsWith('image/')) {
+      notifyErr('الملف لازم يكون صورة');
+      photoInput.value = '';
+      box.innerHTML = '';
+      modelPhoto = null;
+      return;
+    }
+    modelPhoto = f;
+    box.innerHTML = `<img alt="صورة الموديل" src="${esc(URL.createObjectURL(f))}"
+      style="max-width:180px;border-radius:8px;border:1px solid var(--paper-line)">`;
+    $('#oModelPhotoHint').textContent = 'هتترفع مع الأمر';
+  };
+
   $('#oSave').onclick = async () => {
     try {
       const cust = $('#oCustomer').value;
@@ -1487,6 +1518,19 @@ async function pageOrderNew() {
         try {
           await rpc('rpc_update_order_stages', { p_order: r.id, p_stages: edits });
         } catch (err) { notifyErr(humanError(err)); }
+      }
+
+      /* الأمر اتعمل خلاص، والصورة خطوة تانية. لو فشلت الرفع بنقول للمستخدم
+         ونوديه لتفاصيل الأمر — مايصحّش نضيّع أمر كامل عشان صورة. */
+      if (modelPhoto) {
+        try {
+          const path = await OB.uploadOrderModelImage(modelPhoto, r.code);
+          await rpc('rpc_set_order_model_image', { p_order: r.id, p_path: path });
+        } catch (err) {
+          notifyErr('الأمر اتعمل بس الصورة ما اترفعتش: ' + humanError(err));
+          go('#order/' + r.id);
+          return;
+        }
       }
       go('#order/' + r.id);
     } catch (e) { notifyErr(humanError(e)); }
@@ -2080,6 +2124,20 @@ async function pageOrder(id, tab) {
     </div>
     ${o.notes ? `<div class="card tight"><span class="hint">ملاحظات: </span>${esc(o.notes)}</div>` : ''}
 
+    <div class="card tight" id="modelPhotoCard" style="margin-top:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+        <div>
+          <b>صورة الموديل</b>
+          <p class="hint" style="margin:2px 0 0" id="modelPhotoHint">
+            ${o.model_image_path ? 'الرابط مؤقت — الصورة مش متاحة لغير المسجلين.' : 'مفيش صورة للموديل ده.'}</p>
+        </div>
+        ${can('production.order.edit') ? `<label class="btn btn-ghost btn-sm" for="oPhotoInput">
+          ${btnIcon('camera', o.model_image_path ? 'استبدل الصورة' : 'ارفع صورة')}</label>
+        <input id="oPhotoInput" type="file" accept="image/*" style="display:none">` : ''}
+      </div>
+      <div id="modelPhotoBox" style="margin-top:10px"></div>
+    </div>
+
     <div class="tabs" role="tablist">
       ${ORDER_TABS.map(([k, label]) => `<a role="tab" class="tab${k === active ? ' on' : ''}"
         aria-selected="${k === active}" href="#order/${esc(id)}/${k}">${esc(label)}${
@@ -2311,6 +2369,37 @@ async function pageOrder(id, tab) {
   };
 
   if ($('#cutInline')) renderCutForm(o, remaining, $('#cutInline'));
+
+  /* الصورة بتتعرض برابط موقّع بيخلص بعد ٥ دقايق، فمفيش رابط دائم يتسرّب. */
+  const showModelPhoto = async () => {
+    const box = $('#modelPhotoBox');
+    if (!box) return;
+    if (!o.model_image_path) { box.innerHTML = ''; return; }
+    try {
+      const url = await OB.signedOrderImageUrl(o.model_image_path);
+      box.innerHTML = url
+        ? `<a href="${esc(url)}" target="_blank" rel="noopener">
+             <img alt="موديل ${esc(o.model_name || o.code)}" src="${esc(url)}"
+               style="max-width:260px;border-radius:8px;border:1px solid var(--paper-line)"></a>`
+        : '';
+    } catch (e) {
+      box.innerHTML = '<div class="hint">مش قادر أعرض الصورة</div>';
+    }
+  };
+  showModelPhoto();
+
+  const photoInput = $('#oPhotoInput');
+  if (photoInput) photoInput.onchange = async () => {
+    const f = photoInput.files && photoInput.files[0];
+    if (!f) return;
+    if (!f.type.startsWith('image/')) { notifyErr('الملف لازم يكون صورة'); return; }
+    try {
+      const path = await OB.uploadOrderModelImage(f, o.code);
+      await rpc('rpc_set_order_model_image', { p_order: o.id, p_path: path });
+      notify('اتحفظت صورة الموديل');
+      pageOrder(id, active);
+    } catch (e) { notifyErr(humanError(e)); }
+  };
 
   const delBtn = $('#deliverBtn');
   if (delBtn) delBtn.onclick = () => renderDeliveryForm(o, bundles);
