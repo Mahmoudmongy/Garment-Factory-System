@@ -99,6 +99,8 @@
     invoices: 'v_ui_invoices',
     maintenance: 'v_ui_machine_maintenance',
     template_stages: 'v_ui_template_stages',
+    suppliers: 'v_ui_suppliers',
+    supplier_balances: 'v_supplier_balances',
   };
 
   /* الجداول المسموح بقراءتها مباشرة. أي كتابة بتمر عبر RPC. */
@@ -112,6 +114,7 @@
     'user_roles', 'user_permissions', 'invoices', 'invoice_lines',
     'credit_notes', 'customer_payments', 'payment_allocations',
     'purchases', 'purchase_lines', 'worker_payments', 'customers',
+    'suppliers', 'supplier_payments',
     'production_orders', 'fabric_movements', 'fabric_movement_lines',
     'reject_reasons', 'rpc_idempotency',
   ]);
@@ -344,7 +347,6 @@
     rpc_update_order: 'تعديل أمر التشغيل مش متاح — الأوامر بتتعمل وتتقفل',
     rpc_update_order_stages: 'مراحل الأمر بتتحدد وقت الإنشاء من القالب',
     rpc_update_item: 'تعديل الأصناف مش جزء من النظام المرجعي',
-    rpc_update_machine: 'تعديل الماكينات مش جزء من النظام المرجعي',
     rpc_update_warehouse: 'المخازن ثابتة (قماش عملاء / مستلزمات / تام)',
     rpc_create_warehouse: 'المخازن ثابتة (قماش عملاء / مستلزمات / تام)',
     rpc_log_maintenance: 'سجل صيانة الماكينات مش جزء من النظام المرجعي',
@@ -504,8 +506,51 @@
     };
   };
 
+  /* ------------------------------------------------------------ التخزين */
+  /* مستندات الموظفين في bucket خاص. الرفع بيروح Storage مباشرة بالـ JWT،
+     والسياسات في القاعدة هي اللي بتقرر مين يرفع. بنرجّع المسار بس — الشاشة
+     بتطلب رابط موقّع مؤقت لما تعرض الصورة. */
+  const uploadEmployeeDocument = async (file, employeeCode) => {
+    const ext = (String(file.name || '').split('.').pop() || 'jpg').toLowerCase();
+    const stamp = Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+    const path = `${employeeCode || 'new'}/${stamp}.${ext}`;
+    const res = await fetch(
+      SUPABASE_URL + '/storage/v1/object/employee-documents/' + encodeURIComponent(path).replace(/%2F/g, '/'),
+      {
+        method: 'POST',
+        headers: {
+          apikey: SUPABASE_KEY,
+          Authorization: 'Bearer ' + accessToken(),
+          'Content-Type': file.type || 'application/octet-stream',
+          'x-upsert': 'false',
+        },
+        body: file,
+      },
+    );
+    await unwrap(res);
+    return path;
+  };
+
+  /* رابط موقّع لعرض الصورة — الـ bucket مش عام. */
+  const signedDocumentUrl = async (path, seconds = 300) => {
+    if (!path) return null;
+    const res = await fetch(SUPABASE_URL + '/storage/v1/object/sign/employee-documents/'
+      + encodeURIComponent(path).replace(/%2F/g, '/'), {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_KEY,
+        Authorization: 'Bearer ' + accessToken(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ expiresIn: seconds }),
+    });
+    const body = await unwrap(res);
+    return body && body.signedURL ? SUPABASE_URL + '/storage/v1' + body.signedURL : null;
+  };
+
   window.OB = {
     view, table, rpc, meta, adminCreateUser, adminSetPassword,
+    uploadEmployeeDocument, signedDocumentUrl,
     signIn, signOut, currentUser, refreshIfNeeded,
   };
 })();

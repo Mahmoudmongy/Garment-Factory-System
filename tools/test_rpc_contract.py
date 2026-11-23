@@ -33,10 +33,10 @@ def sql(query, as_admin=True):
             f"select set_config('request.jwt.claims', '{claims}', true); "
         )
     full = f"begin; {pre} {query}; commit;"
-    p = subprocess.run(
-        ["docker", "exec", "-i", CONTAINER, "psql", "-U", "postgres", "-d", DB,
-         "-v", "ON_ERROR_STOP=1", "-tAc", full],
-        capture_output=True, text=True)
+    # GF_PSQL_HOST lets the same suite run against a local server when Docker is
+    # not available; CI and the docs keep using the container.
+    p = subprocess.run(psql_base(DB) + ["-v", "ON_ERROR_STOP=1", "-tAc", full],
+                       capture_output=True, text=True)
     if p.returncode != 0:
         err = p.stderr.strip()
         detail = ""
@@ -99,23 +99,32 @@ def expect_error(name, fn, code):
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+def psql_base(db=None):
+    """Command prefix: docker exec, or a direct connection when GF_PSQL_HOST is set."""
+    host = os.environ.get("GF_PSQL_HOST")
+    if host:
+        cmd = ["psql", "-h", host, "-p", os.environ.get("GF_PSQL_PORT", "5432"),
+               "-U", "postgres"]
+    else:
+        cmd = ["docker", "exec", "-i", CONTAINER, "psql", "-U", "postgres"]
+    return cmd + (["-d", db] if db else [])
+
+
 def rebuild():
     """Drop and recreate the database, then apply the shim and every migration."""
-    for cmd in (["drop database if exists " + DB], ["create database " + DB]):
-        subprocess.run(["docker", "exec", CONTAINER, "psql", "-U", "postgres",
-                        "-c", cmd[0]], capture_output=True, text=True, check=True)
+    for stmt in ("drop database if exists " + DB, "create database " + DB):
+        subprocess.run(psql_base() + ["-c", stmt],
+                       capture_output=True, text=True, check=True)
 
     shim = os.path.join(ROOT, "tools", "local_supabase_shim.sql")
-    subprocess.run(["docker", "exec", "-i", CONTAINER, "psql", "-U", "postgres",
-                    "-d", DB, "-q", "-v", "ON_ERROR_STOP=1"],
+    subprocess.run(psql_base(DB) + ["-q", "-v", "ON_ERROR_STOP=1"],
                    stdin=open(shim), capture_output=True, text=True, check=True)
 
     mig_dir = os.path.join(ROOT, "supabase", "migrations")
     for name in sorted(os.listdir(mig_dir)):
         if not name.endswith(".sql"):
             continue
-        p = subprocess.run(["docker", "exec", "-i", CONTAINER, "psql", "-U", "postgres",
-                            "-d", DB, "-q", "-v", "ON_ERROR_STOP=1"],
+        p = subprocess.run(psql_base(DB) + ["-q", "-v", "ON_ERROR_STOP=1"],
                            stdin=open(os.path.join(mig_dir, name)),
                            capture_output=True, text=True)
         if p.returncode != 0:
@@ -313,6 +322,63 @@ def main():
                         "p_shipping": 100, "p_shipping_description": "نقل",
                         "p_supplier": "مورد تجريبي",
                         "p_payment": {"method": "cash"}, "p_key": "test-pur-1"}))
+
+    print("\n-- suppliers")
+    sup = check("rpc_create_supplier",
+                lambda: call("rpc_create_supplier",
+                             {"p": {"name": "مورد القماش", "phone": "01000000000"},
+                              "p_key": "test-sup-1"}))
+    sup_id = json.loads(sup)["id"] if sup else None
+
+    check("credit purchase leaves only the paid part on the till",
+          lambda: sql(
+              "select public.rpc_purchase_supplies("
+              f"p_account => '{acct_id}', p_date => '{p_to}', "
+              "p_lines => '[{\"item_id\":\"" + str(item_id) + "\",\"quantity\":10,"
+              "\"unit_cost\":50}]'::jsonb, "
+              f"p_supplier => 'مورد القماش', p_supplier_id => '{sup_id}', "
+              "p_paid_now => 200, p_key => 'test-sup-pur-1') -> 'code'"))
+
+    check("supplier balance = total - paid",
+          lambda: sql(f"select outstanding_balance from public.v_supplier_balances "
+                      f"where supplier_id = '{sup_id}'"))
+    bal = sql(f"select outstanding_balance from public.v_supplier_balances "
+              f"where supplier_id = '{sup_id}'")
+    if float(bal) != 300.0:
+        failed.append(("supplier balance is 300 after 500 purchase with 200 paid",
+                       f"got {bal}"))
+        print(f"  FAIL  supplier balance is 300 after 500 purchase with 200 paid: got {bal}")
+    else:
+        passed.append("supplier balance is 300 after 500 purchase with 200 paid")
+        print("  PASS  supplier balance is 300 after 500 purchase with 200 paid")
+
+    check("rpc_pay_supplier",
+          lambda: call("rpc_pay_supplier",
+                       {"p": {"supplier": sup_id, "account": acct_id, "amount": 300,
+                              "date": p_to, "method": "cash"},
+                        "p_key": "test-sup-pay-1"}))
+
+    check("paying in full clears the balance",
+          lambda: sql(f"select case when outstanding_balance = 0 then 'ok' else "
+                      f"'still ' || outstanding_balance end "
+                      f"from public.v_supplier_balances where supplier_id = '{sup_id}'"))
+    cleared = sql(f"select outstanding_balance from public.v_supplier_balances "
+                  f"where supplier_id = '{sup_id}'")
+    if float(cleared) != 0.0:
+        failed.append(("balance is zero after full payment", f"got {cleared}"))
+        print(f"  FAIL  balance is zero after full payment: got {cleared}")
+    else:
+        passed.append("balance is zero after full payment")
+        print("  PASS  balance is zero after full payment")
+
+    expect_error("paid now above the total is rejected",
+                 lambda: call("rpc_purchase_supplies",
+                              {"p_account": acct_id, "p_date": p_to,
+                               "p_lines": [{"item_id": item_id, "quantity": 1,
+                                            "unit_cost": 10}],
+                               "p_supplier_id": sup_id, "p_paid_now": 9999,
+                               "p_key": "test-sup-pur-bad"}),
+                 "E_INVALID")
 
     print("\n-- production")
     order = check("rpc_create_production_order",

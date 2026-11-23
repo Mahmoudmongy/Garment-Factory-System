@@ -141,6 +141,29 @@ h2{font-size:1.15rem;margin:26px 0 10px;font-weight:700}
 /* بحث في رأس الكارت: بعرض كامل على الموبايل و256px على الشاشة الكبيرة */
 .card-search{width:100%}
 @media (min-width:640px){ .card-search{width:256px;flex:0 0 256px} }
+
+/* ---------- صفوف العملاء ---------- */
+/* زرار الفتح على جنب، والأرصدة على الناحية التانية، وبيانات العميل في النص.
+   الصفوف على الموبايل بتتكدّس فوق بعض بنفس الترتيب. */
+.cust-list{display:flex;flex-direction:column}
+.cust-row{display:grid;grid-template-columns:1fr;gap:10px;padding:14px 0;
+  border-bottom:1px solid var(--paper-line)}
+.cust-row:last-child{border-bottom:0;padding-bottom:0}
+.cust-row:first-child{padding-top:0}
+.cust-who{order:1}
+.cust-money{order:2;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;text-align:center}
+.cust-open{order:3;justify-self:start}
+.cust-name{font-weight:700;font-size:1.02rem}
+.cust-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px;
+  font-size:.85rem;color:var(--ink-faint)}
+.cust-lbl{display:block;font-size:.75rem;color:var(--ink-faint);margin-bottom:2px}
+.cust-due{color:var(--bad)}
+@media (min-width:768px){
+  .cust-row{grid-template-columns:1fr auto auto;align-items:center;gap:16px}
+  .cust-who{order:1}
+  .cust-money{order:2;min-width:20rem}
+  .cust-open{order:3;justify-self:end}
+}
 /* جدول اتنقل جواه عنوان: العنوان جوه نفس صندوق الكارت */
 .tbl-wrap.has-head{padding-top:0}
 .tbl-wrap.has-head>.card-head{padding:16px 16px 0;margin-bottom:12px}
@@ -486,16 +509,22 @@ td.nowrap{white-space:nowrap}
 .empty-ico .ico-svg{width:22px;height:22px}
 
 /* ---------- toasts ---------- */
-.toasts{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom));inset-inline-start:16px;
-  z-index:200;display:flex;flex-direction:column;gap:8px;max-width:min(360px,calc(100vw - 32px))}
+/* إرشادات التشغيل بتظهر في مربع ثابت فوق، مش عائمة على الشاشة: المربع بياخد
+   مكانه في التخطيط فمش بيغطّي أي محتوى، والخط أحمر عشان يتشاف من بعيد. */
+.toasts{position:fixed;top:calc(12px + env(safe-area-inset-top));inset-inline:16px;
+  z-index:200;display:flex;flex-direction:column;gap:8px;align-items:center;
+  pointer-events:none}
 .toast{display:flex;align-items:flex-start;gap:8px;background:#fff;
-  border:1px solid var(--paper-line);border-radius:.6rem;padding:10px 12px;
-  font-size:.875rem;color:var(--ink);box-shadow:0 8px 24px -12px rgba(28,36,48,.35);
-  cursor:pointer;animation:toast-in .2s cubic-bezier(.16,1,.3,1) both}
+  border:1.5px solid #d92d20;border-radius:.6rem;padding:10px 12px;
+  font-size:.875rem;color:#b42318;font-weight:600;
+  width:100%;max-width:min(560px,calc(100vw - 32px));
+  box-shadow:0 8px 24px -12px rgba(28,36,48,.35);
+  cursor:pointer;pointer-events:auto;
+  animation:toast-in .2s cubic-bezier(.16,1,.3,1) both}
 .toast-ico{display:grid;place-items:center;flex:0 0 auto;width:20px;height:20px;
   border-radius:999px;margin-top:1px}
 .toast-ok .toast-ico{background:var(--good-soft);color:var(--good)}
-.toast-err{border-color:#f2c9c4}
+.toast-ok{color:#0f5c50;border-color:#0f5c50}
 .toast-err .toast-ico{background:var(--bad-soft);color:var(--bad)}
 .toast-out{animation:toast-out .2s ease-in both}
 @keyframes toast-in{0%{transform:translateY(10px);opacity:0}}
@@ -506,10 +535,6 @@ td.nowrap{white-space:nowrap}
   border:2px solid currentColor;border-top-color:transparent;border-radius:999px;
   animation:spin .7s linear infinite;vertical-align:-2px}
 @keyframes spin{to{transform:rotate(360deg)}}
-@media (max-width:1023px){
-  /* شريط التبويبات تحت — التنبيه فوقه عشان ما يغطّاش الأزرار. */
-  .toasts{bottom:calc(64px + env(safe-area-inset-bottom))}
-}
 
 .bar{height:7px;background:var(--line-soft);border-radius:999px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--brand);border-radius:999px}
@@ -532,7 +557,12 @@ td.nowrap{white-space:nowrap}
 .tab.on{color:var(--brand);border-bottom-color:var(--brand)}
 
 /* ---------- أرقام وعملة (نفس المرجع) ---------- */
+/* الجدول بيوزّع عرض الأعمدة من الخلايا اللي display بتاعها table-cell. لو
+   حطينا inline-block على td.num الخلية بتخرج من شبكة الجدول، فالهيدر والجسم
+   بيتوزّعوا كل واحد لوحده والأعمدة بتزيح عن بعضها. عشان كده العرض ده بيتطبّق
+   على الأرقام جوه الخلية بس، مش على الخلية نفسها. */
 .num{font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate;display:inline-block}
+@media (min-width:640px){ td.num,th.th-num{display:table-cell} }
 .cur{font-size:.62em;color:var(--ink-soft);margin-inline-start:.2em}
 
 /* ---------- تنبيهات المراحل المتأخرة ---------- */

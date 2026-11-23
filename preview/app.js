@@ -44,17 +44,23 @@ const tsAr = (d) => {
 };
 
 const TABLE_AR = {
-  production_orders: 'أمر تشغيل', order_stages: 'مرحلة أمر', stage_templates: 'قالب مراحل',
-  stage_template_stages: 'مرحلة قالب', cut_lines: 'قص', bundles: 'شنطة', bundle_colors: 'bundle_colors',
-  work_assignments: 'استلام شغل', deliveries: 'إذن تسليم', delivery_lines: 'تسليم شغل',
-  customer_returns: 'مرتجع', customers: 'عميل', customer_fabric_movements: 'قماش',
-  customer_supply_receipts: 'استلام مستلزمات', customer_supply_issues: 'صرف مستلزمات',
+  production_orders: 'أمر تشغيل', production_order_stages: 'مرحلة أمر',
+  workflow_templates: 'قالب مراحل', workflow_template_stages: 'مرحلة قالب',
+  bundles: 'شنطة', work_assignments: 'استلام شغل', work_receipts: 'استلام شغل',
+  work_receipt_rejects: 'رفض شغل', deliveries: 'إذن تسليم',
+  customers: 'عميل', fabric_movements: 'حركة قماش', fabric_movement_lines: 'سطر قماش',
   items: 'صنف', warehouses: 'مخزن', inventory_transactions: 'حركة مخزن',
   machines: 'ماكينة', machine_maintenance: 'صيانة', expenses: 'مصروف',
-  financial_transactions: 'حركة خزنة', employees: 'موظف', employee_pay_terms: 'حساب صنايعي',
-  profiles: 'مستخدم', roles: 'دور', permissions: 'صلاحية', role_permissions: 'صلاحية دور',
-  user_roles: 'دور مستخدم', user_permissions: 'صلاحية مستخدم', company_settings: 'إعدادات',
-  rejection_reasons: 'سبب رفض', operational_codes: 'أكواد تشغيل',
+  expense_categories: 'بند مصروف', financial_transactions: 'حركة خزنة',
+  financial_accounts: 'خزنة', employees: 'موظف', worker_payments: 'قبض صنايعي',
+  profiles: 'مستخدم', roles: 'دور', permissions: 'صلاحية',
+  role_permissions: 'صلاحية دور', user_roles: 'دور مستخدم',
+  user_permissions: 'صلاحية مستخدم',
+  reject_reasons: 'سبب رفض', audit_events: 'سجل التعديلات',
+  invoices: 'فاتورة', invoice_lines: 'سطر فاتورة', credit_notes: 'إشعار دائن',
+  customer_payments: 'دفعة عميل', payment_allocations: 'توزيع دفعة',
+  purchases: 'مشتريات', purchase_lines: 'سطر مشتريات',
+  code_counters: 'عدّاد أكواد', rpc_idempotency: 'منع التكرار',
 };
 const tableAr = (t) => TABLE_AR[t] || t;
 
@@ -152,6 +158,7 @@ const NAV = [
     { key: 'workers', label: 'الصنايعية والحسابات', icon: 'worker', perm: 'employee.view' },
     { key: 'accounts', label: 'الخزنة والبنوك', icon: 'wallet', perm: 'account.view' },
     { key: 'expenses', label: 'المصروفات', icon: 'receipt', perm: 'expense.view' },
+    { key: 'suppliers', label: 'الموردين', icon: 'store', perm: 'supplier.view' },
     { key: 'supplies', label: 'المستلزمات', icon: 'supplies', perm: 'inventory.view' },
   ]},
   { group: 'الإدارة', items: [
@@ -1097,7 +1104,7 @@ async function quickReceive() {
     notify(failed ? `اتسجل ${ok} — فشل ${failed}` : `اتسجل استلام ${ok} شنطة`);
     loadQueue(window.__foremanTab || 'available');
   };
-  mask.querySelector('[data-cancel]').onclick = close;
+  mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = close; });
   mask.onclick = (e) => { if (e.target === mask) close(); };
 }
 
@@ -1217,6 +1224,17 @@ async function lookupBundle(code) {
   else renderAssign(b, available);
 }
 
+/* بعد كل تسليم أو استلام الخانة بتفضى والنتيجة بتتشال، عشان رئيس العمال
+   يمسح الشنطة اللي بعدها على طول بدل ما يمسح الكود القديم بإيده. */
+function resetForNextBag(message) {
+  if (message) notify(message);
+  const code = $('#fCode');
+  if (code) { code.value = ''; code.focus(); }
+  const res = $('#fResult');
+  if (res) res.innerHTML = '<div class="empty">جاهز للشنطة اللي بعدها — امسح الكود أو اكتبه</div>';
+  loadQueue(window.__foremanTab || 'available');
+}
+
 function renderAssign(b, available) {
   const box = $('#fAction');
   const workers = window.__workers || [];
@@ -1246,7 +1264,7 @@ function renderAssign(b, available) {
       await rpc('rpc_assign_bundle', {
         p_code: b.code, p_stage: $('#aStage').value, p_employee: $('#aEmp').value,
       });
-      lookupBundle(b.code);
+      resetForNextBag('اتسلّمت الشنطة');
     } catch (e) { notifyErr(humanError(e)); }
   };
 
@@ -1258,7 +1276,7 @@ function renderAssign(b, available) {
       await rpc('rpc_assign_bundle', {
         p_code: b.code, p_stage: $('#aStage').value, p_employee: PROFILE.employee_id,
       });
-      lookupBundle(b.code);
+      resetForNextBag('الشنطة بقت في إيدك');
     } catch (e) { notifyErr(humanError(e)); }
   };
 }
@@ -1303,7 +1321,7 @@ function renderReceive(b) {
         p_rework: Number($('#rRew').value || 0),
         p_reason: $('#rWhy').value.trim() || null,
       });
-      lookupBundle(b.code);
+      resetForNextBag('اتسجل الاستلام');
     } catch (e) { notifyErr(humanError(e)); }
   };
 }
@@ -1536,8 +1554,17 @@ function renderTemplateEditor(tpl, stages, allTemplates) {
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
           <h2 style="margin:0">${tpl ? 'مراحل «' + esc(tpl.name_ar) + '»' : 'قالب جديد'}</h2>
-          ${tpl ? '<button class="btn btn-ghost btn-sm" id="renameTpl">تغيير الاسم</button>' : ''}
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            ${tpl ? `<button class="btn btn-ghost btn-sm" id="renameTpl">تغيير الاسم</button>` : ''}
+            ${tpl && !tpl.is_default
+              ? `<button class="btn btn-ghost btn-sm" id="defaultTpl">خليها الافتراضي</button>` : ''}
+            ${tpl && tpl.is_active
+              ? `<button class="btn btn-danger btn-sm" id="stopTpl">إيقاف القالب</button>` : ''}
+          </div>
         </div>
+        ${tpl ? `<p class="hint" style="margin:8px 0 0">${tpl.is_default
+          ? 'القالب الافتراضي — هو اللي بيتحمّل تلقائي في أوامر التشغيل الجديدة.'
+          : 'قالب شغّال. تقدر تخليه الافتراضي أو توقفه.'}</p>` : ''}
         <div id="stageList" style="margin-top:14px"></div>
         <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
           <button class="btn btn-ghost" id="addStage">${btnIcon('plus', 'مرحلة')}</button>
@@ -1550,6 +1577,16 @@ function renderTemplateEditor(tpl, stages, allTemplates) {
     $('#addStage').onclick = () => { rows.push(blankStage()); paintStages(); };
     const renameBtn = $('#renameTpl');
     if (renameBtn) renameBtn.onclick = () => renameTemplate(tpl);
+    const defBtn = $('#defaultTpl');
+    if (defBtn) defBtn.onclick = () => withBusy(defBtn, 'بيتعيّن…', async () => {
+      try {
+        await rpc('rpc_set_default_workflow_template', { p_template: tpl.id });
+        notify('«' + tpl.name_ar + '» بقت القالب الافتراضي');
+        pageTemplates();
+      } catch (e) { notifyErr(humanError(e)); }
+    });
+    const stopBtn = $('#stopTpl');
+    if (stopBtn) stopBtn.onclick = () => deactivateTemplate(tpl);
     $('#saveTpl').onclick = () => saveTemplate(tpl, rows, allTemplates);
   };
 
@@ -1684,6 +1721,31 @@ async function renameTemplate(tpl) {
     await rpc('rpc_save_stage_template', {
       p_template: tpl.id, p_name: v.name_ar.trim(), p_stages: stages,
     });
+    pageTemplates();
+  } catch (e) { notifyErr(humanError(e)); }
+}
+
+/* الإيقاف مالوش رجعة من الشاشة، فبياخد سبب وبيتأكد إن مفيش أوامر مفتوحة شغالة عليه. */
+async function deactivateTemplate(tpl) {
+  const open = await view('orders', { template_id: tpl.id }).catch(() => []);
+  const busy = open.filter((o) => o.status === 'open');
+  if (busy.length) {
+    notifyErr(`مش ينفع توقف القالب: فيه ${num(busy.length)} أمر تشغيل مفتوح بيستخدمه`);
+    return;
+  }
+  const v = await formDialog('إيقاف القالب', [
+    {
+      key: 'reason', label: 'سبب الإيقاف', type: 'textarea', required: true,
+      hint: 'هيتسجّل في سجل التعديلات مع اسمك.',
+    },
+  ]);
+  if (!v || !v.reason.trim()) return;
+  try {
+    await rpc('rpc_deactivate_workflow_template', {
+      p_template: tpl.id, p_reason: v.reason.trim(),
+    });
+    notify('اتوقف القالب');
+    location.hash = 'templates';
     pageTemplates();
   } catch (e) { notifyErr(humanError(e)); }
 }
@@ -2968,7 +3030,7 @@ function fabricDialog(kind, customers, fabric, done) {
       done();
     } catch (err) { notifyErr(humanError(err)); }
   };
-  mask.querySelector('[data-cancel]').onclick = close;
+  mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = close; });
   mask.onclick = (e) => { if (e.target === mask) close(); };
   mask.onkeydown = (e) => { if (e.key === 'Escape') close(); };
   colourInput.focus();
@@ -2995,19 +3057,31 @@ async function pageCustomers() {
       `<button class="btn btn-primary" id="newCust">${btnIcon('plus', 'عميل جديد')}</button>`)}
 
     <section class="card">
-      <input class="input" id="custSearch" type="search" placeholder="بالاسم أو الكود أو التليفون"
-             value="${esc(q)}" autocomplete="off" style="margin-bottom:16px">
-      ${tbl([
-      { label: 'الكود', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
-      { label: 'حرف التشغيل', render: (r) => `<span class="chip chip-open mono">${esc(r.operating_letter)}</span>` },
-      { label: 'الاسم', render: (r) => `<a class="link" href="#customer/${r.id}">${esc(r.name)}</a>` },
-      { label: 'التليفون', render: (r) => `<span dir="ltr">${esc(r.phone || '—')}</span>` },
-      { label: 'إجمالي الفواتير', num: true, render: (r) => money(r.invoiced_total || 0) },
-      { label: 'المدفوع', num: true, render: (r) => money(r.paid_total || 0) },
-      { label: 'المتبقي', num: true, render: (r) => money(r.outstanding_total || 0) },
-      { label: 'الحالة', render: (r) => r.is_active
-        ? '<span class="chip chip-done">شغال</span>' : '<span class="chip chip-bad">موقوف</span>' },
-    ], filtered, q ? 'مفيش عميل بالاسم ده' : 'مفيش عملاء لسه')}
+      <div class="card-head">
+        <h2>كل العملاء</h2>
+        <input class="input card-search" id="custSearch" type="search"
+               placeholder="بالاسم أو الكود أو التليفون"
+               value="${esc(q)}" autocomplete="off">
+      </div>
+      ${filtered.length ? `<div class="cust-list">${filtered.map((c) => `
+        <div class="cust-row">
+          <a class="btn btn-ghost btn-sm cust-open" href="#customer/${esc(c.id)}">فتح الحساب</a>
+          <div class="cust-money">
+            <div><span class="cust-lbl">إجمالي الفواتير</span><b>${money(c.invoiced_total || 0)}</b></div>
+            <div><span class="cust-lbl">المدفوع</span><b>${money(c.paid_total || 0)}</b></div>
+            <div><span class="cust-lbl">المتبقي</span>
+              <b class="${Number(c.outstanding_total || 0) > 0 ? 'cust-due' : ''}">${money(c.outstanding_total || 0)}</b></div>
+          </div>
+          <div class="cust-who">
+            <div class="cust-name">${esc(c.name)}</div>
+            <div class="cust-meta">
+              <span class="mono">${esc(c.code)}</span>
+              ${c.operating_letter ? `<span class="chip chip-open mono">${esc(c.operating_letter)}</span>` : ''}
+              ${c.phone ? `<span dir="ltr">${esc(c.phone)}</span>` : ''}
+              ${c.is_active ? '' : '<span class="chip chip-bad">موقوف</span>'}
+            </div>
+          </div>
+        </div>`).join('')}</div>` : `<div class="empty">${q ? 'مفيش عميل بالاسم ده' : 'مفيش عملاء لسه'}</div>`}
     </section>`;
 
   const search = $('#custSearch');
@@ -3022,13 +3096,171 @@ async function pageCustomers() {
 
   $('#newCust').onclick = async () => {
     const v = await formDialog('عميل جديد', [
-      { key: 'name', label: 'اسم العميل' },
+      { key: 'name', label: 'اسم العميل', required: true },
+      { key: 'letter', label: 'حرف التشغيل', maxlength: 2,
+        hint: 'حرف واحد أو اتنين بيبدأ بيهم كود الشنط بتاعة العميل — سيبه فاضي والنظام يختار.' },
       { key: 'phone', label: 'التليفون (اختياري)', type: 'tel' },
+      { key: 'address', label: 'العنوان (اختياري)', type: 'textarea' },
     ]);
-    if (!v || !v.name) return;
-    try { await rpc('rpc_create_customer', { p_name: v.name, p_phone: v.phone || null }); pageCustomers(); }
-    catch (e) { notifyErr(humanError(e)); }
+    if (!v || !v.name.trim()) return;
+    try {
+      await rpc('rpc_create_customer', {
+        p_name: v.name.trim(),
+        p_letter: (v.letter || '').trim().toUpperCase() || null,
+        p_phone: v.phone || null,
+        p_address: v.address || null,
+      });
+      notify('اتضاف العميل');
+      pageCustomers();
+    } catch (e) { notifyErr(humanError(e)); }
   };
+}
+
+/* ============================================================================
+   الموردين — كل مورد له حساب جاري.
+   الشراء ممكن يكون كاش أو بالأجل؛ المتبقي بيتجمع في v_supplier_balances من
+   المستندات نفسها، فمفيش رصيد مخزَّن يتناقض مع الحركات.
+   ========================================================================== */
+async function pageSuppliers() {
+  loading();
+  const suppliers = await view('suppliers');
+  const q = (window.__supQ || '').trim();
+  const filtered = q
+    ? suppliers.filter((x) => `${x.name} ${x.code} ${x.phone || ''}`.includes(q))
+    : suppliers;
+  const owed = suppliers.reduce((sum, x) => sum + Number(x.outstanding_balance || 0), 0);
+
+  app.innerHTML = `
+    ${pageHead('الموردين', `${num(suppliers.length)} مورد`,
+      can('supplier.create')
+        ? `<button class="btn btn-primary" id="newSup">${btnIcon('plus', 'مورد جديد')}</button>` : '')}
+
+    ${owed > 0 ? `<div class="card tight" style="margin-bottom:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+        <b>إجمالي اللي على المصنع للموردين</b>
+        <b style="font-size:1.2rem;color:var(--bad)">${money(owed)}</b>
+      </div>
+    </div>` : ''}
+
+    <section class="card">
+      <div class="card-head">
+        <h2>كل الموردين</h2>
+        <input class="input card-search" id="supSearch" type="search"
+               placeholder="بالاسم أو الكود أو التليفون" value="${esc(q)}" autocomplete="off">
+      </div>
+      ${filtered.length ? `<div class="cust-list">${filtered.map((x) => `
+        <div class="cust-row">
+          <button class="btn btn-ghost btn-sm cust-open" data-pay="${esc(x.id)}"
+            ${Number(x.outstanding_balance || 0) <= 0 || !can('supplier.payment.create') ? 'disabled' : ''}>سداد</button>
+          <div class="cust-money">
+            <div><span class="cust-lbl">المشتريات</span><b>${money(x.purchases_total || 0)}</b></div>
+            <div><span class="cust-lbl">المدفوع</span><b>${money(x.paid_total || 0)}</b></div>
+            <div><span class="cust-lbl">المتبقي</span>
+              <b class="${Number(x.outstanding_balance || 0) > 0 ? 'cust-due' : ''}">${money(x.outstanding_balance || 0)}</b></div>
+          </div>
+          <div class="cust-who">
+            <div class="cust-name">${esc(x.name)}</div>
+            <div class="cust-meta">
+              <span class="mono">${esc(x.code)}</span>
+              ${x.phone ? `<span dir="ltr">${esc(x.phone)}</span>` : ''}
+              ${x.is_active ? '' : '<span class="chip chip-bad">موقوف</span>'}
+            </div>
+          </div>
+        </div>`).join('')}</div>` : `<div class="empty">${q ? 'مفيش مورد بالاسم ده' : 'مفيش موردين لسه'}</div>`}
+    </section>`;
+
+  const search = $('#supSearch');
+  search.oninput = () => {
+    window.__supQ = search.value;
+    const caret = search.value;
+    pageSuppliers().then(() => {
+      const el = $('#supSearch');
+      if (el) { el.focus(); el.setSelectionRange(caret.length, caret.length); }
+    });
+  };
+
+  const newBtn = $('#newSup');
+  if (newBtn) newBtn.onclick = async () => {
+    const v = await formDialog('مورد جديد', [
+      { key: 'name', label: 'اسم المورد', required: true },
+      { key: 'phone', label: 'التليفون', type: 'tel', half: true },
+      { key: 'phone2', label: 'تليفون تاني', type: 'tel', half: true },
+      { key: 'address', label: 'العنوان', type: 'textarea' },
+      { key: 'notes', label: 'ملاحظات' },
+    ]);
+    if (!v || !v.name.trim()) return;
+    try {
+      await rpc('rpc_create_supplier', { p: v });
+      notify('اتضاف المورد');
+      pageSuppliers();
+    } catch (e) { notifyErr(humanError(e)); }
+  };
+
+  app.querySelectorAll('[data-pay]').forEach((b) => {
+    b.onclick = () => openSupplierPayment(suppliers.find((x) => x.id === b.dataset.pay), pageSuppliers);
+  });
+}
+
+/* سداد للمورد: بيخرج من الخزنة وبيقلّل المتبقي في نفس اللحظة. */
+function openSupplierPayment(sup, onDone) {
+  if (!sup) return;
+  table('financial_accounts').then((accounts) => {
+    const mask = document.createElement('div');
+    mask.className = 'mask';
+    mask.innerHTML = `<form class="modal">
+      <div class="modal-head">
+        <h3>سداد للمورد — ${esc(sup.name)}</h3>
+        <button type="button" class="modal-x" data-cancel aria-label="إغلاق">✕</button>
+      </div>
+      <div class="card tight" style="margin-bottom:12px">
+        <div style="display:flex;justify-content:space-between">
+          <span>المتبقي للمورد</span><b style="color:var(--bad)">${money(sup.outstanding_balance || 0)}</b>
+        </div>
+      </div>
+      <label class="block"><span class="label">المبلغ</span>
+        <input class="input" id="spAmt" type="number" min="0" step="0.01"
+               value="${Number(sup.outstanding_balance || 0).toFixed(2)}" required></label>
+      <label class="block"><span class="label">من حساب</span>
+        <select class="input" id="spAcct" required><option value="">اختار…</option>
+          ${(accounts || []).map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}
+        </select></label>
+      <label class="block"><span class="label">التاريخ</span>
+        <input class="input" id="spDate" type="date" value="${todayIso()}"></label>
+      <label class="block"><span class="label">ملاحظات</span>
+        <input class="input" id="spNotes"></label>
+      <div class="acts">
+        <button type="submit" class="btn btn-primary">تسجيل السداد</button>
+        <button type="button" class="btn btn-ghost" data-cancel>رجوع</button>
+      </div>
+    </form>`;
+    document.body.appendChild(mask);
+    mask.tabIndex = -1; mask.focus();
+    const close = () => mask.remove();
+    mask.onkeydown = (e) => { if (e.key === 'Escape') close(); };
+    mask.onclick = (e) => { if (e.target === mask) close(); };
+    mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = close; });
+
+    mask.querySelector('form').onsubmit = async (e) => {
+      e.preventDefault();
+      const amount = Number(mask.querySelector('#spAmt').value || 0);
+      const account = mask.querySelector('#spAcct').value;
+      if (!(amount > 0)) { notify('اكتب مبلغ أكبر من صفر'); return; }
+      if (!account) { notify('اختار الحساب اللي هيدفع'); return; }
+      const btn = mask.querySelector('button[type=submit]');
+      btn.disabled = true;
+      try {
+        await rpc('rpc_pay_supplier', { p: {
+          supplier: sup.id, account, amount,
+          date: mask.querySelector('#spDate').value || null,
+          notes: mask.querySelector('#spNotes').value.trim() || null,
+          method: 'cash',
+        } });
+        notify('اتسجل السداد');
+        close();
+        onDone();
+      } catch (err) { notifyErr(humanError(err)); btn.disabled = false; }
+    };
+  }).catch((e) => notifyErr(humanError(e)));
 }
 
 /* ============================================================================
@@ -3598,7 +3830,7 @@ function openPayroll(workers) {
     pageWorkers();
   };
 
-  mask.querySelector('[data-cancel]').onclick = close;
+  mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = close; });
   mask.onclick = (e) => { if (e.target === mask) close(); };
   mask.onkeydown = (e) => { if (e.key === 'Escape') close(); };
 }
@@ -3647,6 +3879,12 @@ function employeeDialog(onDone) {
       <label class="label" for="emStart">تاريخ التعيين</label>
       <input class="input" type="date" id="emStart" name="start" value="${today}">
     </div>
+    <div class="field">
+      <label class="label" for="emIdPhoto">صورة البطاقة</label>
+      <input class="input" id="emIdPhoto" type="file" accept="image/*" capture="environment">
+      <div class="hint">صوّر البطاقة بالكاميرا أو اختار صورة من الجهاز — بتتحفظ في ملف الموظف ومحدش يشوفها غير اللي معاه صلاحية الموظفين.</div>
+      <div id="emIdPreview" style="margin-top:8px"></div>
+    </div>
     <div class="acts">
       <button type="submit" class="btn btn-primary">إضافة الموظف</button>
       <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
@@ -3665,6 +3903,25 @@ function employeeDialog(onDone) {
     err.style.display = bad ? '' : 'none';
     return !bad;
   };
+  /* معاينة محلية قبل الرفع — الصورة بتترفع بعد ما الموظف يتسجل، عشان
+     المسار يبقى فيه كود الموظف بدل اسم مؤقت. */
+  const photo = mask.querySelector('#emIdPhoto');
+  const preview = mask.querySelector('#emIdPreview');
+  let pickedFile = null;
+  photo.onchange = () => {
+    const f = photo.files && photo.files[0];
+    pickedFile = f || null;
+    if (!f) { preview.innerHTML = ''; return; }
+    if (!f.type.startsWith('image/')) {
+      preview.innerHTML = '<div class="hint" style="color:var(--bad)">الملف لازم يكون صورة</div>';
+      pickedFile = null;
+      return;
+    }
+    const url = URL.createObjectURL(f);
+    preview.innerHTML = `<img alt="معاينة البطاقة" src="${esc(url)}"
+      style="max-width:180px;border-radius:8px;border:1px solid var(--paper-line)">`;
+  };
+
   const p1 = mask.querySelector('#emPhone');
   const p2 = mask.querySelector('#emPhone2');
   const e1 = mask.querySelector('#emPhoneErr');
@@ -3682,7 +3939,7 @@ function employeeDialog(onDone) {
     const btn = form.querySelector('[type=submit]');
     btn.disabled = true;
     try {
-      await rpc('rpc_create_employee', {
+      const created = await rpc('rpc_create_employee', {
         p_full_name: name,
         p_job_title: form.elements.job.value.trim() || null,
         p_craft_stages: craft,
@@ -3690,6 +3947,21 @@ function employeeDialog(onDone) {
         p_phone2: bare(p2.value) || null,
         p_start_date: form.elements.start.value || null,
       });
+
+      /* الصورة بترفع بعد الإنشاء، فلو الرفع فشل الموظف يبقى متسجل ونقول
+         للمستخدم يضيفها من ملفه بدل ما نضيّع بياناته كلها. */
+      if (pickedFile && created && created.id) {
+        try {
+          const path = await OB.uploadEmployeeDocument(pickedFile, created.code);
+          await rpc('rpc_update_employee', { p_id: created.id, p_patch: { id_document_path: path } });
+        } catch (upErr) {
+          notifyErr('اتضاف الموظف بس الصورة مش اترفعت: ' + humanError(upErr));
+          close();
+          if (onDone) onDone();
+          return;
+        }
+      }
+
       close();
       notify('اتضاف ' + name);
       if (onDone) onDone();
@@ -3699,7 +3971,7 @@ function employeeDialog(onDone) {
     }
   };
 
-  mask.querySelector('[data-cancel]').onclick = close;
+  mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = close; });
   mask.onclick = (e) => { if (e.target === mask) close(); };
   mask.onkeydown = (e) => { if (e.key === 'Escape') close(); };
 }
@@ -3847,6 +4119,21 @@ async function pageWorker(id) {
       </div>
     </div>
 
+    <div class="card tight" style="margin-top:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+        <div>
+          <b>صورة البطاقة</b>
+          <p class="hint" style="margin:2px 0 0">
+            ${w.id_document_path ? 'الصورة محفوظة في ملف الموظف — الرابط مؤقت ومحدش يشوفه غير المسجلين.' : 'مفيش صورة بطاقة للموظف ده.'}
+          </p>
+        </div>
+        ${can('employee.edit') ? `<label class="btn btn-ghost btn-sm" for="widPhoto">
+          ${btnIcon('camera', w.id_document_path ? 'استبدل الصورة' : 'ارفع صورة')}</label>
+        <input id="widPhoto" type="file" accept="image/*" capture="environment" style="display:none">` : ''}
+      </div>
+      <div id="widPreview" style="margin-top:10px"></div>
+    </div>
+
     <div class="grid g4" style="margin:16px 0">
       <div class="kpi"><div class="lbl">قطع مقبولة</div><div class="val">${num(w.accepted_total)}</div></div>
       <div class="kpi"><div class="lbl">قطع مرفوضة</div><div class="val">${num(w.rejected_total)}</div></div>
@@ -3901,6 +4188,39 @@ async function pageWorker(id) {
     ], myCash, 'مفيش حركات')}`;
 
   $('#pdfBtn').onclick = () => printWorkerStatement(w, mine, myCash);
+
+  /* الصورة بتتعرض برابط موقّع بيخلص بعد ٥ دقايق، فمفيش رابط دائم يتسرّب. */
+  const showDoc = async () => {
+    const box = $('#widPreview');
+    if (!box) return;
+    if (!w.id_document_path) { box.innerHTML = ''; return; }
+    try {
+      const url = await OB.signedDocumentUrl(w.id_document_path);
+      box.innerHTML = url
+        ? `<a href="${esc(url)}" target="_blank" rel="noopener">
+             <img alt="بطاقة ${esc(w.name)}" src="${esc(url)}"
+               style="max-width:220px;border-radius:8px;border:1px solid var(--paper-line)"></a>`
+        : '';
+    } catch (e) {
+      box.innerHTML = '<div class="hint">مش قادر أعرض الصورة</div>';
+    }
+  };
+  showDoc();
+
+  const docInput = $('#widPhoto');
+  if (docInput) {
+    docInput.onchange = async () => {
+      const f = docInput.files && docInput.files[0];
+      if (!f) return;
+      if (!f.type.startsWith('image/')) { notifyErr('الملف لازم يكون صورة'); return; }
+      try {
+        const path = await OB.uploadEmployeeDocument(f, w.code);
+        await rpc('rpc_update_employee', { p_id: w.id, p_patch: { id_document_path: path } });
+        notify('اتحفظت صورة البطاقة');
+        pageWorker(id);
+      } catch (e) { notifyErr(humanError(e)); }
+    };
+  }
 
   const mk = $('#mkLogin');
   if (mk) {
@@ -4648,7 +4968,7 @@ function openPurchaseForm(items, customers, onDone) {
         <label class="block"><span class="label">التاريخ</span>
           <input class="input" id="pbDate" type="date" value="${todayIso()}"></label>
         <label class="block"><span class="label">المورد</span>
-          <input class="input" id="pbSupplier"></label>
+          <select class="input" id="pbSupplier"><option value="">بدون مورد (كاش)</option></select></label>
         <label class="block"><span class="label">للأمر</span>
           <select class="input" id="pbOrder">
             <option value="">عام (مش لأمر معيّن)</option>
@@ -4668,6 +4988,14 @@ function openPurchaseForm(items, customers, onDone) {
       </div>
 
       <div class="pb-total"><span>الإجمالي</span><b id="pbTotal">0.00 ج.م</b></div>
+
+      <div class="pb-head" id="pbCreditBox" style="display:none">
+        <label class="block"><span class="label">المدفوع دلوقتي</span>
+          <input class="input" id="pbPaidNow" type="number" min="0" step="0.01" value="0">
+          <span class="hint block">الباقي يتسجل على حساب المورد ويظهر في شاشة الموردين.</span></label>
+        <label class="block"><span class="label">المتبقي على المورد</span>
+          <div class="input" id="pbRemain" style="background:var(--bg-soft)">0.00 ج.م</div></label>
+      </div>
 
       <div class="acts">
         <button type="submit" class="btn btn-primary">حفظ المشتريات</button>
@@ -4723,14 +5051,33 @@ function openPurchaseForm(items, customers, onDone) {
         row.querySelector('[data-line-total]').textContent = money(line);
       });
       const ship = Number(mask.querySelector('#pbShip').value || 0);
-      mask.querySelector('#pbTotal').textContent = money(sum + ship);
+      const total = sum + ship;
+      mask.querySelector('#pbTotal').textContent = money(total);
+      const paid = Number(mask.querySelector('#pbPaidNow').value || 0);
+      const remain = mask.querySelector('#pbRemain');
+      if (remain) remain.textContent = money(Math.max(total - paid, 0));
     };
     mask.querySelector('#pbShip').oninput = recalc;
+
+    /* اختيار مورد بيفتح خانة «المدفوع دلوقتي»؛ من غيره الشراء كاش بالكامل. */
+    mask.querySelector('#pbSupplier').onchange = () => {
+      const isCredit = !!mask.querySelector('#pbSupplier').value;
+      mask.querySelector('#pbCreditBox').style.display = isCredit ? '' : 'none';
+      recalc();
+    };
+    mask.querySelector('#pbPaidNow').oninput = recalc;
 
     mask.querySelector('#pbAdd').onclick = addLine;
     addLine();
 
-    /* الخزائن بتتجاب بعد الرسم عشان الفورم يفتح فورًا. */
+    /* الموردين والخزائن بيتجابوا بعد الرسم عشان الفورم يفتح فورًا. */
+    view('suppliers').then((sups) => {
+      const sel = mask.querySelector('#pbSupplier');
+      if (!sel) return;
+      sel.innerHTML = '<option value="">بدون مورد (كاش)</option>'
+        + (sups || []).map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
+    }).catch(() => {});
+
     table('financial_accounts').then((accts) => {
       const sel = mask.querySelector('#pbAcct');
       if (!sel) return;
@@ -4738,7 +5085,7 @@ function openPurchaseForm(items, customers, onDone) {
         + (accts || []).map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');
     }).catch(() => {});
 
-    mask.querySelector('[data-cancel]').onclick = close;
+    mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = close; });
 
     mask.querySelector('form').onsubmit = async (e) => {
       e.preventDefault();
@@ -4750,10 +5097,16 @@ function openPurchaseForm(items, customers, onDone) {
       const btn = mask.querySelector('button[type=submit]');
       btn.disabled = true;
       try {
+        const supplierId = mask.querySelector('#pbSupplier').value || null;
+        const supplierName = supplierId
+          ? (mask.querySelector('#pbSupplier').selectedOptions[0] || {}).textContent
+          : null;
         await rpc('rpc_create_purchase', {
           p_account: acct,
           p_lines: lines,
-          p_supplier: mask.querySelector('#pbSupplier').value.trim() || null,
+          p_supplier: supplierName,
+          p_supplier_id: supplierId,
+          p_paid_now: supplierId ? Number(mask.querySelector('#pbPaidNow').value || 0) : null,
           p_order: mask.querySelector('#pbOrder').value || null,
           p_shipping: Number(mask.querySelector('#pbShip').value || 0),
           p_date: mask.querySelector('#pbDate').value || null,
@@ -5011,9 +5364,9 @@ async function pageMachine(id) {
   const cost = rows.reduce((s, r) => s + Number(r.cost || 0), 0);
 
   app.innerHTML = `
-    <p class="hint" style="margin-bottom:6px"><a class="link" href="#machines">كل الماكينات</a></p>
-    ${pageHead(esc(m.name), `<span class="mono">${esc(m.code)}</span>${m.model ? ' · ' + esc(m.model) : ''}`, `
-      <button class="btn btn-ghost" id="mToggle">${m.is_active ? 'إيقاف الماكينة' : 'تشغيل الماكينة'}</button>
+    <a class="link" href="#machines">${icon('chevron', 14)} كل الماكينات</a>
+    ${pageHead(esc(m.name), `<span class="mono">${esc(m.code)}</span>${m.kind ? ' · ' + esc(m.kind) : ''}${m.location ? ' · ' + esc(m.location) : ''}`, `
+      <button class="btn ${m.is_active ? 'btn-danger' : 'btn-primary'}" id="mToggle">${m.is_active ? 'إيقاف الماكينة' : 'تشغيل الماكينة'}</button>
       <button class="btn btn-ghost" id="mEdit">${btnIcon('edit', 'تعديل')}</button>`)}
 
     <div class="grid g3">
@@ -5054,24 +5407,58 @@ async function pageMachine(id) {
     } catch (e) { notifyErr(humanError(e)); }
   };
 
-  $('#mToggle').onclick = async () => {
-    try {
-      await rpc('rpc_update_machine', { p_id: id, p_is_active: !m.is_active });
-      pageMachine(id);
-    } catch (e) { notifyErr(humanError(e)); }
-  };
+  $('#mToggle').onclick = () => stopOrStartMachine(m, () => pageMachine(id));
 
   $('#mEdit').onclick = async () => {
     const v = await formDialog('تعديل الماكينة', [
-      { key: 'name', label: 'اسم الماكينة', value: m.name },
-      { key: 'model', label: 'الموديل', value: m.model || '' },
+      { key: 'name', label: 'اسم الماكينة', value: m.name, required: true },
+      { key: 'kind', label: 'النوع', value: m.kind || '', hint: 'سنجر، أوفر، مكوة…' },
+      { key: 'location', label: 'المكان', value: m.location || '' },
+      { key: 'notes', label: 'ملاحظات', type: 'textarea', value: m.notes || '' },
     ]);
     if (!v) return;
+    if (!v.name.trim()) { notify('اسم الماكينة مطلوب'); return; }
     try {
-      await rpc('rpc_update_machine', { p_id: id, p_name: v.name, p_model: v.model || null });
+      await rpc('rpc_update_machine', {
+        p_id: id,
+        p_patch: {
+          name: v.name.trim(),
+          kind: v.kind.trim(),
+          location: v.location.trim(),
+          notes: v.notes.trim(),
+        },
+      });
+      notify('اتحفظت بيانات الماكينة');
       pageMachine(id);
     } catch (e) { notifyErr(humanError(e)); }
   };
+}
+
+/* الإيقاف بياخد سبب إجباري؛ التشغيل بيمشي على طول. */
+async function stopOrStartMachine(m, done) {
+  if (m.is_active) {
+    const v = await formDialog('إيقاف «' + m.name + '»', [
+      {
+        key: 'reason', label: 'سبب الإيقاف', type: 'textarea', required: true,
+        hint: 'إجباري — بيتسجّل في سجل التعديلات عشان تعرف بعدين الماكينة وقفت ليه.',
+      },
+    ]);
+    if (!v) return;
+    if (!v.reason.trim()) { notify('سبب الإيقاف إجباري'); return; }
+    try {
+      await rpc('rpc_stop_machine', {
+        p_id: m.id, p_active: false, p_reason: v.reason.trim(),
+      });
+      notify('اتوقفت الماكينة');
+      done();
+    } catch (e) { notifyErr(humanError(e)); }
+    return;
+  }
+  try {
+    await rpc('rpc_stop_machine', { p_id: m.id, p_active: true });
+    notify('الماكينة رجعت شغالة');
+    done();
+  } catch (e) { notifyErr(humanError(e)); }
 }
 
 /* ============================================================================
@@ -5915,7 +6302,7 @@ async function manageUser(u, roles) {
     }
   };
 
-  form.querySelector('[data-cancel]').onclick = () => mask.remove();
+  form.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = () => mask.remove(); });
   mask.onclick = (e) => { if (e.target === mask) mask.remove(); };
   mask.onkeydown = (e) => { if (e.key === 'Escape') mask.remove(); };
 }
@@ -6049,7 +6436,7 @@ function pickRoles(roles, current) {
       if (!picked.length) { notifyErr(ERRORS.E_ROLE_REQUIRED); return; }
       close(picked);
     };
-    mask.querySelector('[data-cancel]').onclick = () => close(null);
+    mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = () => close(null); });
     mask.onclick = (e) => { if (e.target === mask) close(null); };
     mask.onkeydown = (e) => { if (e.key === 'Escape') close(null); };
   });
@@ -6297,9 +6684,9 @@ async function pageImport() {
    ========================================================================== */
 async function pageAudit() {
   loading();
-  const perPage = 50;
+  const PER_PAGE = 50;
   const st = window.__audit || (window.__audit = {
-    from: '', to: '', table: '', actor: '', q: '', shown: perPage,
+    from: '', to: '', table: '', actor: '', q: '', shown: PER_PAGE,
   });
   const [logs, users] = await Promise.all([table('audit_events'), view('users')]);
 
@@ -6311,38 +6698,49 @@ async function pageAudit() {
   const ACTION_AR = {
     insert: 'إضافة', update: 'تعديل', delete: 'مسح',
     reverse: 'عكس', void: 'إلغاء', cut: 'قص', assign: 'تخصيص',
-    receive: 'استلام', return: 'مرتجع', deactivate: 'إيقاف',
+    receive: 'استلام', return: 'مرتجع', deactivate: 'إيقاف', activate: 'تشغيل',
+    stop: 'إيقاف', restart: 'تشغيل',
     set_stages: 'ضبط المراحل', set_permission: 'ضبط صلاحية',
     set_default: 'تعيين افتراضي', assign_role: 'إسناد دور',
     revoke_role: 'سحب دور', post_salaries: 'ترحيل مرتبات',
   };
-  const ACTION_CHIP = { insert: 'chip-done', update: 'chip-open', delete: 'chip-bad' };
+  const ACTION_CHIP = {
+    insert: 'chip-done', update: 'chip-open', delete: 'chip-bad',
+    deactivate: 'chip-bad', stop: 'chip-bad', activate: 'chip-done', restart: 'chip-done',
+  };
 
-  // القائمة من المخطط مش من السجلات: قاعدة فاضية لازم تفضل تعرض نفس الأنواع
-  const tables = [...new Set([...logs.map((l) => l.table_name), ...Object.keys(TABLE_AR)])].sort();
-  const filtered = logs
-    .filter((l) => !st.table || l.table_name === st.table)
-    .filter((l) => !st.actor || l.actor_id === st.actor)
-    .filter((l) => {
-      const d = String(l.created_at).slice(0, 10);
-      return (!st.from || d >= st.from) && (!st.to || d <= st.to);
-    })
-    .filter((l) => !st.q || [l.table_name, tableAr(l.table_name), userName(l.actor_id),
-      l.action, ACTION_AR[l.action]].join(' ').toLowerCase()
-      .includes(st.q.toLowerCase()))
-    .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  /* The log carries entity_type, not table_name, and names the actor by user_id.
+     Reading the columns that are not there left the screen blank. */
+  const entityOf = (l) => l.entity_type || '';
+  const whenOf = (l) => l.occurred_at;
 
-  const page = filtered.slice(0, st.shown);
+  /* The dropdown is built from the schema, so it only ever offers names the log
+     can actually contain. Empty log still shows the full list. */
+  const tables = [...new Set([...logs.map(entityOf), ...Object.keys(TABLE_AR)])]
+    .filter(Boolean).sort();
 
-  /* الـ diff بيرجع {new: {...}} أو {old, new}. بنلخّصه في سطر واحد مقروء. */
-  const diffLine = (l) => {
-    const d = l.diff || {};
-    if (l.action === 'update' && d.new && d.old) {
-      const changed = Object.keys(d.new).filter((k) =>
-        JSON.stringify(d.new[k]) !== JSON.stringify(d.old[k]));
+  const summary = (l) => {
+    if (l.action === 'update' && l.old_values && l.new_values) {
+      const changed = Object.keys(l.new_values).filter((k) =>
+        JSON.stringify(l.new_values[k]) !== JSON.stringify(l.old_values[k]));
       return changed.length ? 'تغيير: ' + changed.slice(0, 4).join('، ') : '';
     }
     return '';
+  };
+
+  const matches = (l) => {
+    if (st.table && entityOf(l) !== st.table) return false;
+    if (st.actor && l.user_id !== st.actor) return false;
+    const d = String(whenOf(l) || '').slice(0, 10);
+    if (st.from && d < st.from) return false;
+    if (st.to && d > st.to) return false;
+    if (st.q) {
+      const hay = [entityOf(l), tableAr(entityOf(l)), userName(l.user_id),
+        l.action, ACTION_AR[l.action], l.reason || '', summary(l)]
+        .join(' ').toLowerCase();
+      if (!hay.includes(st.q.toLowerCase())) return false;
+    }
+    return true;
   };
 
   app.innerHTML = `
@@ -6371,32 +6769,44 @@ async function pageAudit() {
     </section>
 
     <section class="card">
-      <div class="card-head"><h2>الحركات</h2></div>
-      ${page.length ? `<div>
-      ${page.map((l) => `
-        <div class="alog">
-          <div class="alog-time hint mono">${esc(tsAr(l.created_at))}</div>
-          <div><span class="chip ${ACTION_CHIP[l.action] || 'chip-idle'}">${esc(ACTION_AR[l.action] || l.action)}</span></div>
-          <div class="alog-body">
-            <div>${esc(tableAr(l.table_name))}</div>
-            ${diffLine(l) ? `<div class="hint">— ${esc(diffLine(l))}</div>` : ''}
-          </div>
-          <div class="hint alog-user">${esc(userName(l.actor_id))}</div>
-        </div>`).join('')}
-      </div>` : '<div class="empty">مفيش حركات مطابقة</div>'}
+      <div class="card-head"><h2>الحركات <span class="hint" id="aCount"></span></h2></div>
+      <div id="aList"></div>
     </section>
-    ${filtered.length > page.length
-      ? `<div style="text-align:center;margin-top:12px">
-           <button class="btn btn-ghost" id="aMore">اعرض أكتر (${filtered.length - page.length})</button>
-         </div>` : ''}`;
+    <div style="text-align:center;margin-top:12px" id="aMoreBox"></div>`;
 
-  const apply = () => { pageAudit(); };
-  $('#aFrom').onchange = (e) => { st.from = e.target.value; apply(); };
-  $('#aTo').onchange = (e) => { st.to = e.target.value; apply(); };
-  $('#aTable').onchange = (e) => { st.table = e.target.value; st.shown = perPage; apply(); };
-  $('#aActor').onchange = (e) => { st.actor = e.target.value; st.shown = perPage; apply(); };
-  $('#aQ').oninput = (e) => { st.q = e.target.value.trim(); st.shown = perPage; apply(); };
-  if ($('#aMore')) $('#aMore').onclick = () => { st.shown += perPage; apply(); };
+  /* Drawing the list on its own is what stops the search box from being rebuilt
+     under the caret on every keystroke — the filter box keeps focus and typing. */
+  const drawList = () => {
+    const rows = logs.slice().sort((a, b) =>
+      String(whenOf(b)).localeCompare(String(whenOf(a)))).filter(matches);
+    const page = rows.slice(0, st.shown);
+
+    $('#aCount').textContent = rows.length ? `(${num(rows.length)})` : '';
+    $('#aList').innerHTML = page.length ? page.map((l) => `
+      <div class="alog">
+        <div class="alog-time hint mono">${esc(tsAr(whenOf(l)))}</div>
+        <div><span class="chip ${ACTION_CHIP[l.action] || 'chip-idle'}">${esc(ACTION_AR[l.action] || l.action)}</span></div>
+        <div class="alog-body">
+          <div>${esc(tableAr(entityOf(l)))}</div>
+          ${summary(l) ? `<div class="hint">— ${esc(summary(l))}</div>` : ''}
+          ${l.reason ? `<div class="hint">السبب: ${esc(l.reason)}</div>` : ''}
+        </div>
+        <div class="hint alog-user">${esc(userName(l.user_id))}</div>
+      </div>`).join('') : '<div class="empty">مفيش حركات مطابقة</div>';
+
+    const rest = rows.length - page.length;
+    $('#aMoreBox').innerHTML = rest > 0
+      ? `<button class="btn btn-ghost" id="aMore">اعرض أكتر (${num(rest)})</button>` : '';
+    if ($('#aMore')) $('#aMore').onclick = () => { st.shown += PER_PAGE; drawList(); };
+  };
+
+  drawList();
+
+  $('#aFrom').onchange = (e) => { st.from = e.target.value; st.shown = PER_PAGE; drawList(); };
+  $('#aTo').onchange = (e) => { st.to = e.target.value; st.shown = PER_PAGE; drawList(); };
+  $('#aTable').onchange = (e) => { st.table = e.target.value; st.shown = PER_PAGE; drawList(); };
+  $('#aActor').onchange = (e) => { st.actor = e.target.value; st.shown = PER_PAGE; drawList(); };
+  $('#aQ').oninput = (e) => { st.q = e.target.value.trim(); st.shown = PER_PAGE; drawList(); };
 }
 
 /* ============================================================================
@@ -6635,6 +7045,7 @@ const ROUTES = {
   home: pageHome, 'my-work': pageMyWork, foreman: pageForeman,
   orders: pageOrders, 'order-new': pageOrderNew,
   templates: pageTemplates, warehouse: pageWarehouse, customers: pageCustomers,
+  suppliers: pageSuppliers,
   workers: pageWorkers, accounts: pageAccounts, expenses: pageExpenses,
   supplies: pageSupplies, 'supplies-admin': pageSuppliesAdmin,
   machines: pageMachines, machine: pageMachines, analytics: pageAnalytics,
@@ -6660,6 +7071,7 @@ const ROUTE_PERM = {
   'my-work': 'production.self_assign',
   customers: 'customer.view',
   customer: 'customer.view',
+  suppliers: 'supplier.view',
   workers: 'employee.view',
   worker: 'employee.view',
   accounts: 'account.view',
