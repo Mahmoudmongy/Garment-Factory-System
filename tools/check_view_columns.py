@@ -22,9 +22,12 @@ read on it. Two things make it accurate:
 import argparse
 import re
 import subprocess
+import os
 import sys
 
-ROOT = "/workspace/project"
+# Resolved from this file, not hardcoded: CI checks out the repo somewhere
+# else and a fixed path made both guards fail before they read anything.
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # Property reads that are language or library surface, never a column.
 BUILTINS = {

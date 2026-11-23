@@ -41,3 +41,23 @@ See `2026-11-20.md` for the migration-reset design and the RPC bugs it surfaced.
 - Local DB build (no Docker): shim → all migrations → pgtap shim → seed_base,
   then `tools/run_sql_tests.py --dsn ... --skip-seed`. See `2026-11-20.md`.
 - No Docker daemon locally; Postgres on 127.0.0.1:5432, password `postgres`.
+
+## Invariants that must not regress
+- **Read-then-write balance checks need a lock.** Stock balance is a `sum()` over
+  movement rows, so it cannot be locked by row: `fn_lock_stock(item, owner, customer)`
+  takes `pg_advisory_xact_lock`. Invoice amount-due is locked with `for update` on
+  the invoice row (`rpc_create_credit_note`, `rpc_allocate_payment`).
+  All three locks live in `supabase/migrations/0028_balance_locks.sql`.
+- **Never edit an applied migration** — `tools/apply_migrations.py` checksums each
+  file and aborts with CHANGED. Add the next number instead.
+- **A passing guard proves nothing until you have seen it fail.** The repo's
+  checkers are heuristics over source; `check_view_columns.py` silently skipped
+  whole read shapes. `tools/check_view_columns.py --self-test` guards that one.
+
+## Running the checks without Docker (this sandbox has none)
+- `PGPASSWORD=postgres python3 tools/check_view_columns.py --host 127.0.0.1 --port 5432 --db <db>`
+- `tools/run_concurrency_local.sh --dsn postgresql://postgres:postgres@127.0.0.1:5432/<db>`
+- Build a scratch DB: `local_supabase_shim.sql` → all migrations in order →
+  `pgtap_shim.sql` → `seed_base.sql`.
+
+See `2026-11-23.md` for the measured race numbers and the barrier technique.

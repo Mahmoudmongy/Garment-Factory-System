@@ -13,9 +13,12 @@ Exit code 1 lists every name that resolves to nothing.
 import argparse
 import re
 import subprocess
+import os
 import sys
 
-ROOT = "/workspace/project"
+# Resolved from this file, not hardcoded: CI checks out the repo somewhere
+# else and a fixed path made both guards fail before they read anything.
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def psql(container, db, query, host=None, port=None):
