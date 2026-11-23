@@ -615,6 +615,12 @@ function toast(message, kind) {
 const notify = (msg) => toast(msg, 'ok');
 const notifyErr = (msg) => toast(msg, 'err');
 
+/* الطبقة بتحمّل 500 صف كحد أقصى. لو فيه أكتر، بدل ما الصف الزايد يختفي
+   من غير ما حد يحس، بنقول للمستخدم إن القايمة مقطوعة. */
+window.addEventListener('ob:truncated', () => {
+  toast('القايمة كبيرة — الظاهر أول 2000 سطر بس. ضيّق بالفلتر عشان تشوف الباقي.', 'err');
+});
+
 /* الزرار بيقفل نفسه وقت الإرسال عشان الضغط مرتين مايعملش عمليتين. */
 async function withBusy(btn, label, fn) {
   if (!btn) return fn();
