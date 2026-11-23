@@ -56,6 +56,10 @@ jobs:
           fi
 
       - name: Show what is pending
+        # --status exits non-zero when an applied file's content changed, which is
+        # exactly the state --baseline exists to resolve. It is informational here,
+        # so it must not be able to stop the run before Apply is reached.
+        continue-on-error: true
         if: steps.creds.outputs.ready == 'true'
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
