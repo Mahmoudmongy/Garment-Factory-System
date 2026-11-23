@@ -86,7 +86,7 @@
     costing: 'v_ui_costing',
     stock: 'v_ui_stock',
     machines: 'v_machine_summary',
-    assignments: 'work_assignments',
+    assignments: 'v_ui_assignments',
     expenses: 'v_ui_expenses',
     cash: 'v_ui_cash',
     stock_moves: 'v_ui_stock_moves',
@@ -94,8 +94,11 @@
     payments: 'v_ui_payments',
     users: 'profiles',
     timeline: 'v_order_timeline',
-    customer_accounts: 'v_ui_customers',
+    customer_accounts: 'v_customer_balances',
     invoice_status: 'v_customer_balances',
+    invoices: 'v_ui_invoices',
+    maintenance: 'v_ui_machine_maintenance',
+    template_stages: 'v_ui_template_stages',
   };
 
   /* الجداول المسموح بقراءتها مباشرة. أي كتابة بتمر عبر RPC. */

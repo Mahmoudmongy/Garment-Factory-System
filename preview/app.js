@@ -1406,7 +1406,7 @@ async function pageOrderNew() {
   const loadStages = async () => {
     const tpl = $('#oTemplate').value;
     stageRows = tpl
-      ? await table('workflow_template_stages', { template_id: tpl })
+      ? await view('template_stages', { template_id: tpl })
       : (m.stages || []);
     stageRows = [...stageRows].sort((a, b) => Number(a.seq) - Number(b.seq));
 
@@ -1490,7 +1490,7 @@ async function pageTemplates() {
   }
 
   const list = await Promise.all(templates.map(async (t) => ({
-    t, stages: await table('workflow_template_stages', { template_id: t.id }),
+    t, stages: await view('template_stages', { template_id: t.id }),
   })));
 
   const wanted = String(location.hash.split('/')[1] || '');
@@ -1674,7 +1674,7 @@ async function renameTemplate(tpl) {
     { key: 'name_ar', label: 'اسم القالب', value: tpl.name_ar, required: true },
   ]);
   if (!v || !v.name_ar.trim()) return;
-  const current = await table('workflow_template_stages', { template_id: tpl.id });
+  const current = await view('template_stages', { template_id: tpl.id });
   const stages = current.map((s, i) => ({
     seq: i + 1, name_ar: s.name_ar, code: s.code,
     piece_price: s.piece_price, depends_on: s.depends_on || [],
@@ -2612,13 +2612,15 @@ function renderCutForm(order, remaining, container) {
     const per = Math.max(1, Number($('#cBundle').value || 40));
     /* v2 takes explicit bundles rather than a size/colour grid plus a bundle size,
        so the split happens here: each grid cell is cut into ceil(qty/per) bundles.
-       The remainder rides on the last bundle of the cell. */
+       The remainder rides on the last bundle of the cell. The size travels with
+       the bundle — the old program cut by size and colour, and the cutting table
+       on the order screen is built from the bundles. */
     const bundles = [];
     lines.forEach((l) => {
       let left = l.quantity;
       while (left > 0) {
         const take = Math.min(per, left);
-        bundles.push({ quantity: take, color: l.colour || null });
+        bundles.push({ quantity: take, color: l.colour || null, size: l.size || null });
         left -= take;
       }
     });
@@ -3051,7 +3053,7 @@ async function pageCustomer(id, tab) {
   const [customers, orders, fabric, accounts, invStatus, invoices, payments, allocs,
     notes, acctRows] = await Promise.all([
     view('customers'), view('orders'), view('fabric'), view('accounts'),
-    view('invoice_status'), table('invoices', { customer_id: id }),
+    view('invoice_status'), view('invoices', { customer_id: id }),
     view('payments', { customer_id: id }), table('payment_allocations'),
     table('credit_notes', { customer_id: id }), table('financial_accounts'),
   ]);
@@ -3808,7 +3810,7 @@ async function pageWorkers() {
 async function pageWorker(id) {
   loading();
   const [workers, assignments, cash, rates] = await Promise.all([
-    view('workers'), table('work_assignments'), table('financial_transactions', { employee_id: id }),
+    view('workers'), view('assignments'), view('cash', { employee_id: id }),
     table('worker_payments', { employee_id: id }),
   ]);
   const w = workers.find((x) => x.id === id);
@@ -4933,7 +4935,7 @@ async function pageSuppliesAdmin() {
    ========================================================================== */
 async function pageMachines() {
   loading();
-  const [machines, maint] = await Promise.all([table('machines'), table('machine_maintenance')]);
+  const [machines, maint] = await Promise.all([table('machines'), view('maintenance')]);
   const q = (window.__machQ || '').trim().toLowerCase();
   const list = q
     ? machines.filter((m) => `${m.name} ${m.code} ${m.model || ''}`.toLowerCase().includes(q))
@@ -5001,7 +5003,7 @@ async function pageMachines() {
 /* تفاصيل ماكينة: مؤشرات + تسجيل صيانة + السجل. */
 async function pageMachine(id) {
   loading();
-  const [machines, maint] = await Promise.all([table('machines'), table('machine_maintenance')]);
+  const [machines, maint] = await Promise.all([table('machines'), view('maintenance')]);
   const m = machines.find((x) => x.id === id);
   if (!m) { notifyErr('الماكينة مش موجودة'); return pageMachines(); }
   const rows = maint.filter((r) => r.machine_id === id)
@@ -5120,7 +5122,7 @@ async function pageAnalytics() {
   const to = window.__anTo || defTo;
 
   const [assigns, orders, costing, deliveries, receipts, bundles] = await Promise.all([
-    table('work_assignments'), view('orders'), view('costing'),
+    view('assignments'), view('orders'), view('costing'),
     table('deliveries'), table('work_receipts'), view('bundles'),
   ]);
 
@@ -5490,7 +5492,7 @@ async function renderReport(key, from, to) {
 
   try {
     if (key === 'worker') {
-      const [workers, assigns] = await Promise.all([view('workers'), table('work_assignments')]);
+      const [workers, assigns] = await Promise.all([view('workers'), view('assignments')]);
       const agg = {};
       assigns.filter((a) => a.received_at && inRange(a.received_at, from, to)).forEach((a) => {
         const w = workers.find((x) => x.id === a.employee_id);
@@ -5532,7 +5534,7 @@ async function renderReport(key, from, to) {
         { label: 'مرفوض', num: true, render: (r) => num(r.rej) },
       ], list, 'مفيش بيانات في الفترة دي');
     } else if (key === 'stage_reject') {
-      const rows = (await table('work_assignments'))
+      const rows = (await view('assignments'))
         .filter((a) => Number(a.rejected_qty) > 0 && inRange(a.received_at, from, to));
       const agg = {};
       rows.forEach((a) => {
@@ -5545,7 +5547,7 @@ async function renderReport(key, from, to) {
         { label: 'المرفوض', num: true, render: (r) => num(r.rej) },
       ], list, 'مفيش عيوب في الفترة دي');
     } else if (key === 'worker_reject') {
-      const [workers, assigns] = await Promise.all([view('workers'), table('work_assignments')]);
+      const [workers, assigns] = await Promise.all([view('workers'), view('assignments')]);
       const agg = {};
       assigns.filter((a) => Number(a.rejected_qty) > 0 && inRange(a.received_at, from, to))
         .forEach((a) => {

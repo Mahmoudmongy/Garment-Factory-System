@@ -64,6 +64,13 @@ jobs:
       - name: Run the behaviour suites
         run: python3 tools/run_sql_tests.py --container gfspg --db gf3 --rebuild
 
+      # These two read the migrated schema against the screens, so they run
+      # after the database is built and before anything is published.
+      - name: Check the UI against the database
+        run: |
+          python3 tools/check_ui_contract.py --container gfspg --db gf3
+          python3 tools/check_view_columns.py --container gfspg --db gf3
+
       # A fork or a repo without the secrets still gets a green build; only the
       # publishing step is skipped, so the check results stay trustworthy.
       - name: Look for deployment credentials

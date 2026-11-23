@@ -18,10 +18,16 @@ import sys
 ROOT = "/workspace/project"
 
 
-def psql(container, db, query):
-    out = subprocess.run(
-        ["docker", "exec", container, "psql", "-U", "postgres", "-d", db, "-tAc", query],
-        capture_output=True, text=True)
+def psql(container, db, query, host=None, port=None):
+    """Run a query against the throwaway database.
+
+    CI has the server in a container, so it execs psql inside it. A local run
+    has the server on the host, so it calls psql directly instead.
+    """
+    cmd = (["psql", "-h", host, "-p", str(port), "-U", "postgres", "-d", db, "-tAc", query]
+           if host else
+           ["docker", "exec", container, "psql", "-U", "postgres", "-d", db, "-tAc", query])
+    out = subprocess.run(cmd, capture_output=True, text=True)
     if out.returncode != 0:
         raise SystemExit("psql failed: " + out.stderr.strip())
     return set(out.stdout.split())
@@ -39,9 +45,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--db", default="gf3")
     ap.add_argument("--container", default="gfspg")
+    ap.add_argument("--host")
+    ap.add_argument("--port", type=int)
     args = ap.parse_args()
 
-    db_objects = psql(args.container, args.db,
+    db_objects = psql(args.container, args.db, host=args.host, port=args.port, query=
                       "select table_name from information_schema.views "
                       "where table_schema='public' "
                       "union select table_name from information_schema.tables "
