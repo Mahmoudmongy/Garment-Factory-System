@@ -274,3 +274,22 @@ Reference routes are real paths (`/customers`, `/admin/audit`); `/users`,
 Measured: aside 256px, nav links 16px/40px tall/`0 12px`/r6, active link is
 filled `#0f5c50` with white text, main max-width 1152px pad `32px 24px 40px`,
 h1 28px, card pad 16px. Body font is Times New Roman serif on `#f6f4ef`.
+
+## Running it locally (no Docker in this sandbox)
+No Docker socket. Install PostgreSQL 17 via apt, `sudo pg_ctlcluster 17 main start`,
+then apply `tools/local_supabase_shim.sql` → `supabase/migrations/*.sql` →
+`tools/pgtap_shim.sql` → `tools/seed_base.sql` (→ `tools/seed_demo.sql`).
+Serve the UI with `PREVIEW_LOCAL_CONFIG=1 PREVIEW_DSN=postgresql://postgres:postgres@127.0.0.1:5432/gf3 python3 tools/preview_server.py`
+on **port 12001**. `PREVIEW_LOCAL_CONFIG=1` is mandatory — without it the local
+auth route is absent and login hangs, which looks like a broken app.
+
+## Test coverage gap
+`supabase/tests/` is empty. The ten suites in `supabase/legacy/tests_v1/` target
+the pre-rebuild schema (`rpc_create_customer(text,text,text)` vs current
+`(jsonb,text)`) and all fail — expected, not a regression. The current write
+layer has no automated regression coverage.
+
+## CI
+`npm run check:all` is the static gate. Verify in a **fresh clone of the pushed
+branch** — an uncommitted local fix once made it pass locally and fail on push.
+`Workers Builds` fails with a Cloudflare auth error (account issue, not code).
