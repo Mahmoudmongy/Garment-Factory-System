@@ -1306,15 +1306,10 @@ async function lookupBundle(code) {
   const up = code.toUpperCase();
 
   const bundles = await view('bundles');
-  let b = bundles.find((r) => String(r.code).toUpperCase() === up || String(r.barcode || '').toUpperCase() === up);
+  let b = bundles.find((r) => String(r.code).toUpperCase() === up
+    || String(r.barcode || '').toUpperCase() === up
+    || String(r.op_code || '').toUpperCase() === up);
 
-  // ممكن المستخدم يمسح باركود قطعة (كود تشغيل) — نطلّع الشنطة بتاعتها
-  if (!b) {
-    const codes = await table('operational_codes', { code: up });
-    if (codes.length && codes[0].bundle_id) {
-      b = bundles.find((r) => r.id === codes[0].bundle_id);
-    }
-  }
   if (!b) { box.innerHTML = `<div class="err">مفيش شنطة أو قطعة بالكود ${esc(up)}</div>`; return; }
 
   const stages = (await view('order_stages', { order_id: b.order_id })).filter((s) => s.order_id === b.order_id);

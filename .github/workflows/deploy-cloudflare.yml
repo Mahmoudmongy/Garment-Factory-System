@@ -71,6 +71,19 @@ jobs:
           python3 tools/check_ui_contract.py --container gfspg --db gf3
           python3 tools/check_view_columns.py --container gfspg --db gf3
 
+      # These need no database: they read the source. They ran only by hand
+      # before, so a broken allowlist could reach production while the CI was
+      # green — which is exactly how the error log screen shipped dead.
+      - name: Check the source against itself
+        run: |
+          python3 tools/static_sql_check.py
+          python3 tools/check_code_maps.py
+          python3 tools/check_route_perms.py
+          python3 tools/check_colours.py
+          python3 tools/check_screens.py
+          python3 tools/check_table_calls.py
+          python3 tools/check_dates.py
+
       # A fork or a repo without the secrets still gets a green build; only the
       # publishing step is skipped, so the check results stay trustworthy.
       - name: Look for deployment credentials
