@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""سقف الأداء — بيمنع إن التطبيق يتخن من غير ما حد ياخد باله.
+
+المبدأ: مفيش تحسين من غير سقف مثبّت. الأرقام تحت اتقاست فعلًا، والسكربت
+بيقارنها بالسقف ده في كل بناء.
+
+المقاسات:
+  raw    حجم الملف على القرص
+  wire   اللي بيتحمّل فعلًا بعد brotli (ده اللي يهم المستخدم على 4G)
+
+اللي **مش** بيقيسه: زمن أول رسم، وزمن شاشة الأوامر بـ1000 أمر، وتسريب
+الذاكرة — دي محتاجة متصفح وLighthouse، وبتتقاس يدويًا مش في CI.
+"""
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DIST = ROOT / 'dist'
+
+# السقف: (raw KB, wire KB). الأرقام الحالية مضروبة في ~1.15 عشان أي إضافة
+# صغيرة ما تفشّلش البناء، لكن قفزة حقيقية (مكتبة جديدة مثلًا) تفشّل.
+BUDGETS = {
+    'app.js': (420, 105),
+    'db.js': (40, 13),
+    'index.html': (45, 14),
+}
+
+# إجمالي اللي بيتحمّل أول فتح — أهم رقم للمستخدم على موبايل بطيء.
+TOTAL_WIRE_KB = 135
+
+
+def kb(n):
+    return n / 1024
+
+
+def brotli_size(path):
+    """حجم الملف بعد brotli، وNone لو brotli مش متاح."""
+    try:
+        import brotli
+    except ImportError:
+        return None
+    return len(brotli.compress(path.read_bytes(), quality=11))
+
+
+def main():
+    if not DIST.exists():
+        print('PERF CHECK: dist/ مش موجود — شغّل node tools/build-static.js الأول')
+        return 1
+
+    fails = []
+    total_wire = 0.0
+    rows = []
+
+    for name, (raw_budget, wire_budget) in BUDGETS.items():
+        path = DIST / name
+        if not path.exists():
+            fails.append(f'{name}: مش موجود في dist/')
+            continue
+
+        raw = kb(path.stat().st_size)
+        wire_bytes = brotli_size(path)
+        wire = kb(wire_bytes) if wire_bytes is not None else None
+
+        if raw > raw_budget:
+            fails.append(f'{name}: {raw:.0f}KB خام > السقف {raw_budget}KB')
+        if wire is not None:
+            total_wire += wire
+            if wire > wire_budget:
+                fails.append(f'{name}: {wire:.0f}KB على الشبكة > السقف {wire_budget}KB')
+            rows.append(f'  {name:<12} {raw:>6.0f}KB خام  →  {wire:>6.0f}KB على الشبكة'
+                        f'  (سقف {wire_budget}KB)')
+        else:
+            rows.append(f'  {name:<12} {raw:>6.0f}KB خام  (brotli مش متاح — قِس يدويًا)')
+
+    if total_wire > TOTAL_WIRE_KB:
+        fails.append(f'إجمالي أول فتح {total_wire:.0f}KB > السقف {TOTAL_WIRE_KB}KB')
+
+    print('PERF CHECK:')
+    for r in rows:
+        print(r)
+    print(f'  إجمالي أول فتح: {total_wire:.0f}KB على الشبكة (سقف {TOTAL_WIRE_KB}KB)')
+
+    if fails:
+        print('\nPERF CHECK: FAIL')
+        for f in fails:
+            print('  - ' + f)
+        return 1
+
+    print('PERF CHECK: OK — كله جوّه السقف')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
