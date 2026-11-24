@@ -183,3 +183,17 @@ barrier technique), `2026-11-24.md` (error pipeline, no-Docker test run).
   `roles?select=...` must include `id` (omitting it silently gives every role
   zero permissions and breaks `is_superuser`). Nothing gates table columns —
   `check_view_columns.py` covers views only.
+
+## Production data changes
+- Direct DELETE on base tables is refused over REST (`permission denied`, 42501)
+  — there is no DELETE grant/policy. Any prod data change must land as a
+  migration in `supabase/migrations/`; `apply-migrations.yml` applies it on any
+  push touching that path. `tools/seed_demo.sql` is demo-only, never prod.
+- `profiles.id -> auth.users.id` is ON DELETE CASCADE. Delete the auth row, not
+  the profile: a profile-less auth user still logs in and `meta()` returns
+  `E_NO_SESSION`.
+- Employee delete is blocked by `work_assignments` and `worker_payments`
+  (no action); attendance and pay terms cascade. `profiles.employee_id` and
+  `audit_events.employee_id` have NO FK, so check them by reading.
+- `roles` for `admin` holds only 2 `role_permissions` rows in a clean DB too —
+  that is the design (superuser), not missing data.
