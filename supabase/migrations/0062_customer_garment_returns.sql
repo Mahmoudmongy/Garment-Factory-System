@@ -679,11 +679,18 @@ returns table(
   expected_revenue numeric, actual_revenue numeric, expected_profit numeric,
   actual_profit numeric, cost_per_piece numeric, invoiced numeric
 )
-language sql
+language plpgsql
 stable
 security definer
 set search_path = public, pg_temp
 as $function$
+begin
+  if not public.has_permission('account.view')
+     and not public.has_permission('reports.view') then
+    perform public.fn_raise('E_FORBIDDEN', 'costing requires account.view or reports.view');
+  end if;
+
+  return query
   with base as (
     select o.id, o.code, o.status, o.quantity, o.unit_price, o.order_date,
            c.name as customer_name
@@ -691,7 +698,6 @@ as $function$
       join public.customers c on c.id = o.customer_id
      where o.status <> 'cancelled'
        and o.order_date between p_from and p_to
-       and (public.has_permission('account.view') or public.has_permission('reports.view'))
   ),
   fin as (
     select b.id,
@@ -775,8 +781,10 @@ as $function$
     left join ship s on s.order_id = b.id
     left join inv v on v.order_id = b.id
    order by b.code;
+end;
 $function$;
 
-grant execute on function public.fn_order_costs(date, date) to authenticated;
+revoke execute on function public.fn_order_costs(date, date) from public, anon;
+grant execute on function public.fn_order_costs(date, date) to authenticated, service_role;
 
 commit;
