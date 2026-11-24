@@ -1,6 +1,6 @@
 -- End-to-end SQL acceptance for line-level garment delivery and customer returns.
 begin;
-select plan(16);
+select plan(17);
 
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 
@@ -70,6 +70,11 @@ select is(
     where delivery_id = (select id from public.deliveries where order_id='61000000-0000-0000-0000-000000000001')
     limit 1),
   'أزرق/M', 'delivery line preserves colour and size');
+
+select is(
+  (select sum(ready_quantity)::integer from public.v_ui_delivery_ready
+    where order_id='61000000-0000-0000-0000-000000000001'),
+  10, 'delivery-ready view uses accepted final-stage receipts, not a nonexistent finished status');
 
 -- A customer return is tied to that exact delivery line and is idempotent.
 select lives_ok(
