@@ -185,15 +185,15 @@ function sizeMatrix(rows, hasColour) {
 }
 
 /* تفصيل التكلفة: 12 بند زي المرجع، وكل بند بيتحسب من الحركات الحقيقية. */
-function costingRows(o, cost, extra) {
-  const expectedRevenue = Number(o.quantity) * Number(o.piece_price);
+function costingRows(o, cost) {
+  const expectedRevenue = Number(cost.expected_revenue || 0);
   const actualRevenue = Number(cost.actual_revenue || 0);
-  const invoiced = Number(extra.invoiced || 0);
+  const invoiced = Number(cost.invoiced || 0);
   const wages = Number(cost.wages || 0);
-  const materials = Number(extra.materials || 0);
-  const shipping = Number(extra.shipping || 0);
-  const direct = Number(extra.direct != null ? extra.direct : cost.direct_expenses || 0);
-  const totalDirectCost = wages + materials + shipping + direct;
+  const materials = Number(cost.materials || 0);
+  const shipping = Number(cost.shipping || 0);
+  const direct = Number(cost.direct_expenses || 0);
+  const totalDirectCost = Number(cost.total_cost || 0);
   const finished = Number(cost.finished || o.finished_quantity || 0);
   const perPiece = finished > 0 ? totalDirectCost / finished : null;
 
@@ -487,11 +487,7 @@ async function pageOrder(id, tab) {
           : `<b>${esc(r[0])}</b>`) },
         { label: '', num: true, render: (r) => (r[1] == null ? '—' : amount(r[1])) },
         { label: '', render: (r) => `<span class="hint">${esc(r[2])}</span>` },
-      ], costingRows(o, cost, {
-        materials: Number(cost.materials || 0),
-        invoiced: Number(cost.invoiced || 0),
-        shipping, overhead, direct: directExps,
-      }), 'مفيش بيانات تكلفة')}
+      ], costingRows(o, cost), 'مفيش بيانات تكلفة')}
         <p class="hint" style="margin-top:10px">
           دوس على أي بند تكلفة عشان تشوف سطوره بالتواريخ.
           المصروفات العامة غير موزعة على الأوامر حاليًا؛ لذلك لا نعرض ربحًا نهائيًا قبل اعتماد قاعدة توزيع من صاحب المصنع والمحاسب.
