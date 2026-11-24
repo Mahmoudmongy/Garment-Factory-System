@@ -361,7 +361,7 @@ def main():
         return 0
 
     dbjs = open(f"{ROOT}/preview/db.js", encoding="utf-8").read()
-    appjs = open(f"{ROOT}/preview/app.js", encoding="utf-8").read()
+    appjs = app_js_text()
 
     views = dict(re.findall(r"([a-z_][a-z_0-9]*):\s*'(v_[a-z_0-9]+)'",
                             block(dbjs, "const VIEWS", "};")))

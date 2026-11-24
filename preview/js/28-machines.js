@@ -1,0 +1,178 @@
+   الماكينات
+   ========================================================================== */
+async function pageMachines() {
+  loading();
+  const [machines, maint] = await Promise.all([table('machines'), view('maintenance')]);
+  const q = (window.__machQ || '').trim().toLowerCase();
+  const list = q
+    ? machines.filter((m) => `${m.name} ${m.code} ${m.model || ''}`.toLowerCase().includes(q))
+    : machines;
+  const maintOf = (id) => maint.filter((r) => r.machine_id === id);
+
+  app.innerHTML = `
+    ${pageHead('الماكينات', '',
+      `<button class="btn btn-primary" id="mNew">${btnIcon('plus', 'ماكينة جديدة')}</button>`)}
+
+    <section class="card">
+      <div class="card-head">
+        <h2>كل الماكينات</h2>
+        <input class="input card-search" id="machSearch" type="search"
+               placeholder="دوّر بالاسم أو الكود…"
+               value="${esc(window.__machQ || '')}" autocomplete="off">
+      </div>
+      ${list.length ? `<div class="mach-grid">${list.map((m) => {
+      const rows = maintOf(m.id);
+      const cost = rows.reduce((s, r) => s + Number(r.cost || 0), 0);
+      const last = rows.map((r) => r.done_on).filter(Boolean).sort().pop();
+      return `<a class="mach-card" href="#machine/${esc(m.id)}">
+        <div class="mach-top">
+          <div>
+            <span class="mach-name">${esc(m.name)}</span>
+            <div class="mach-code">${esc(m.code)}${m.model ? ' · ' + esc(m.model) : ''}</div>
+          </div>
+          <span class="chip ${m.is_active ? 'chip-done' : 'chip-idle'}">${m.is_active ? 'شغال' : 'موقوف'}</span>
+        </div>
+        <div class="mach-stats">
+          <div><div class="mach-lbl">عدد الصيانات</div><b>${num(rows.length)}</b></div>
+          <div><div class="mach-lbl">تكلفة الصيانة</div><b>${money(cost)}</b></div>
+          <div><div class="mach-lbl">آخر صيانة</div><b>${last ? dateAr(last) : '—'}</b></div>
+        </div>
+      </a>`;
+    }).join('')}</div>` : '<div class="empty">مفيش ماكينات</div>'}
+    </section>`;
+
+  const search = $('#machSearch');
+  search.oninput = () => {
+    window.__machQ = search.value;
+    const caret = search.selectionStart;
+    pageMachines().then(() => {
+      const again = $('#machSearch');
+      if (again) { again.focus(); again.setSelectionRange(caret, caret); }
+    });
+  };
+
+  $('#mNew').onclick = async () => {
+    const v = await formDialog('ماكينة جديدة', [
+      { key: 'name', label: 'الاسم', required: true },
+      { key: 'model', label: 'النوع', hint: 'مثلاً: سنجر، أوفر، مكوة' },
+      { key: 'place', label: 'المكان' },
+      { key: 'notes', label: 'ملاحظات' },
+    ]);
+    if (!v || !v.name) return;
+    try {
+      await rpc('rpc_create_machine', {
+        p_name: v.name, p_model: v.model || null, p_purchased_on: v.date || null });
+      pageMachines();
+    } catch (e) { notifyErr(humanError(e)); }
+  };
+}
+
+/* تفاصيل ماكينة: مؤشرات + تسجيل صيانة + السجل. */
+async function pageMachine(id) {
+  loading();
+  const [machines, maint] = await Promise.all([table('machines'), view('maintenance')]);
+  const m = machines.find((x) => x.id === id);
+  if (!m) { notifyErr('الماكينة مش موجودة'); return pageMachines(); }
+  const rows = maint.filter((r) => r.machine_id === id)
+    .sort((a, b) => String(b.done_on || '').localeCompare(String(a.done_on || '')));
+  const cost = rows.reduce((s, r) => s + Number(r.cost || 0), 0);
+
+  app.innerHTML = `
+    <a class="link" href="#machines">${icon('chevron', 14)} كل الماكينات</a>
+    ${pageHead(esc(m.name), `<span class="mono">${esc(m.code)}</span>${m.kind ? ' · ' + esc(m.kind) : ''}${m.location ? ' · ' + esc(m.location) : ''}`, `
+      <button class="btn ${m.is_active ? 'btn-danger' : 'btn-primary'}" id="mToggle">${m.is_active ? 'إيقاف الماكينة' : 'تشغيل الماكينة'}</button>
+      <button class="btn btn-ghost" id="mEdit">${btnIcon('edit', 'تعديل')}</button>`)}
+
+    <div class="grid g3">
+      <div class="kpi"><div class="lbl">عدد الصيانات</div><div class="val">${num(rows.length)}</div></div>
+      <div class="kpi"><div class="lbl">تكلفة الصيانة</div><div class="val" style="font-size:1.2rem">${money(cost)}</div></div>
+      <div class="kpi"><div class="lbl">آخر صيانة</div>
+        <div class="val" style="font-size:1.1rem">${rows[0]?.done_on ? dateAr(rows[0].done_on) : '—'}</div></div>
+    </div>
+
+    <h2>تسجيل صيانة</h2>
+    <div class="card">
+      <div class="grid g4">
+        <div><label class="label">التاريخ</label><input id="mtDate" class="input date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10"></div>
+        <div><label class="label">البيان</label><input id="mtDesc" class="input" placeholder="تغيير إبرة"></div>
+        <div><label class="label">قطعة الغيار</label><input id="mtPart" class="input"></div>
+        <div><label class="label">التكلفة</label>
+          <input id="mtCost" class="input" type="number" min="0" step="0.01" value="0"></div>
+      </div>
+      <div style="margin-top:12px"><button class="btn btn-primary" id="mtGo">تسجيل الصيانة</button></div>
+    </div>
+
+    <h2>سجل الصيانة</h2>
+    ${tbl([
+      { label: 'التاريخ', render: (r) => dateAr(r.done_on) },
+      { label: 'البيان', key: 'description', wrap: true },
+      { label: 'التكلفة', num: true, render: (r) => money(r.cost) },
+    ], rows, 'مفيش صيانات متسجّلة')}`;
+
+  $('#mtGo').onclick = async () => {
+    const desc = $('#mtDesc').value.trim();
+    if (!desc) { notify('اكتب بيان الصيانة'); return; }
+    try {
+      await rpc('rpc_log_maintenance', {
+        p_machine: id, p_description: desc,
+        p_cost: Number($('#mtCost').value || 0), p_date: dateVal($('#mtDate'), 'التاريخ'),
+      });
+      pageMachine(id);
+    } catch (e) { notifyErr(humanError(e)); }
+  };
+
+  $('#mToggle').onclick = () => stopOrStartMachine(m, () => pageMachine(id));
+
+  $('#mEdit').onclick = async () => {
+    const v = await formDialog('تعديل الماكينة', [
+      { key: 'name', label: 'اسم الماكينة', value: m.name, required: true },
+      { key: 'kind', label: 'النوع', value: m.kind || '', hint: 'سنجر، أوفر، مكوة…' },
+      { key: 'location', label: 'المكان', value: m.location || '' },
+      { key: 'notes', label: 'ملاحظات', type: 'textarea', value: m.notes || '' },
+    ]);
+    if (!v) return;
+    if (!v.name.trim()) { notify('اسم الماكينة مطلوب'); return; }
+    try {
+      await rpc('rpc_update_machine', {
+        p_id: id,
+        p_patch: {
+          name: v.name.trim(),
+          kind: v.kind.trim(),
+          location: v.location.trim(),
+          notes: v.notes.trim(),
+        },
+      });
+      notify('اتحفظت بيانات الماكينة');
+      pageMachine(id);
+    } catch (e) { notifyErr(humanError(e)); }
+  };
+}
+
+/* الإيقاف بياخد سبب إجباري؛ التشغيل بيمشي على طول. */
+async function stopOrStartMachine(m, done) {
+  if (m.is_active) {
+    const v = await formDialog('إيقاف «' + m.name + '»', [
+      {
+        key: 'reason', label: 'سبب الإيقاف', type: 'textarea', required: true,
+        hint: 'إجباري — بيتسجّل في سجل التعديلات عشان تعرف بعدين الماكينة وقفت ليه.',
+      },
+    ]);
+    if (!v) return;
+    if (!v.reason.trim()) { notify('سبب الإيقاف إجباري'); return; }
+    try {
+      await rpc('rpc_stop_machine', {
+        p_id: m.id, p_active: false, p_reason: v.reason.trim(),
+      });
+      notify('اتوقفت الماكينة');
+      done();
+    } catch (e) { notifyErr(humanError(e)); }
+    return;
+  }
+  try {
+    await rpc('rpc_stop_machine', { p_id: m.id, p_active: true });
+    notify('الماكينة رجعت شغالة');
+    done();
+  } catch (e) { notifyErr(humanError(e)); }
+}
+
+/* ============================================================================

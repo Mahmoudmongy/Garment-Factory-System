@@ -123,6 +123,8 @@ class Handler(SimpleHTTPRequestHandler):
         parsed = urlparse(self.path)
         if parsed.path == "/config.js" and os.environ.get("PREVIEW_LOCAL_CONFIG") == "1":
             return self._local_config()
+        if parsed.path == "/app.js":
+            return self._app_js()
         if parsed.path.startswith("/rest/v1/"):
             return self._rest_get(parsed)
         if parsed.path == "/api/view":
@@ -157,6 +159,20 @@ class Handler(SimpleHTTPRequestHandler):
     # honest subset of that protocol — `?col=eq.value` and `limit` — so the real UI
     # can be driven against local Postgres. Not a PostgREST reimplementation.
     READABLE = set(TABLES) | set(VIEWS.values())
+
+    def _app_js(self):
+        """The UI lives in preview/js/ as modules; a browser asking for /app.js
+        still gets one file, exactly as server.js serves it in production."""
+        js_dir = os.path.join(PREVIEW_DIR, "js")
+        names = sorted(n for n in os.listdir(js_dir) if n.endswith(".js"))
+        body = "".join(
+            open(os.path.join(js_dir, n), encoding="utf-8").read() for n in names
+        ).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/javascript; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def _local_config(self):
         """Points the shipped UI at this server instead of Supabase.

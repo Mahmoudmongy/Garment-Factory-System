@@ -17,8 +17,9 @@ import pathlib
 import re
 import sys
 
+from app_source import app_js_text
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-APP = ROOT / "preview/app.js"
 MIGRATIONS = sorted((ROOT / "supabase/migrations").glob("*.sql"))
 
 # Screens every signed-in user may open. Listed rather than inferred, so adding a
@@ -64,7 +65,7 @@ def known_permissions():
 
 
 def main():
-    source = APP.read_text(encoding="utf-8")
+    source = app_js_text()
     problems = []
 
     routes = js_object(source, "ROUTES")

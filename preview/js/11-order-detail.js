@@ -1,0 +1,1215 @@
+/* ------------------------------------------------------------------ الشنط */
+/* Bundles read colour → size when the order has colours, size only otherwise. */
+function bundlesTable(bundles, order) {
+  const live = (bundles || []).filter((b) => b.status !== 'cancelled');
+  if (!live.length) return '<div class="empty">لسه ما اتعملش قص</div>';
+
+  const { hasColour, groups } = groupBundles(sortBundles(live));
+  const head = `<thead><tr>
+      <th>الكود التشغيلي</th><th>الكود</th><th>المقاس</th>
+      ${hasColour ? '<th>اللون</th>' : ''}
+      <th class="th-num">الكمية</th><th>المرحلة</th><th>الحالة</th><th></th>
+    </tr></thead>`;
+
+  const body = groups.map((g) => {
+    // A bundle cut by size alone has no colour, so the title is just its size.
+    const title = g.colour
+      ? `${esc(g.colour_label)} — مقاس ${esc(g.size)}`
+      : `مقاس ${esc(g.size)}`;
+    const rows = g.bundles.map((b) => `<tr>
+        <td><span class="mono hint">${esc(b.first_code || '—')}</span></td>
+        <td><span class="mono">${esc(b.code)}</span></td>
+        <td>${esc(b.size)}</td>
+        ${hasColour ? `<td>${esc(colourAr(b.colour_label))}</td>` : ''}
+        <td class="num">${num(b.quantity)}</td>
+        <td>${esc(b.current_stage_name || (b.current_stage ? stageName(b.current_stage) : '—'))}</td>
+        <td>${chip(b.status)}</td>
+        <td class="actions">
+          <button class="btn btn-ghost btn-sm" data-label="${esc(b.code)}">${btnIcon('tag', 'باركود')}</button>
+          <button class="btn btn-ghost btn-sm" data-split="${esc(b.id)}"
+            data-qty="${esc(b.quantity)}" data-code="${esc(b.code)}">تقسيم</button>
+        </td>
+      </tr>`).join('');
+
+    return `<tr class="grp"><td colspan="${hasColour ? 8 : 7}"
+        style="background:var(--bg-soft);font-weight:700">
+        ${title} · <span class="hint">${num(g.bundles.length)} شنطة · ${num(g.quantity)} قطعة</span>
+      </td></tr>${rows}`;
+  }).join('');
+
+  return `<div class="tbl-wrap"><table class="rtable">${head}<tbody>${body}</tbody></table></div>`;
+}
+
+/* Which buttons a stage row offers: hand over, or receive what came back. */
+function stageAction(s) {
+  const inFlight = Number(s.in_flight_qty) > 0;
+  const done = s.status === 'done';
+  const btns = [];
+  if (inFlight) {
+    btns.push(`<button class="btn btn-primary btn-sm" data-act="receive"
+      data-stage="${esc(s.code)}">استلم</button>`);
+  }
+  if (s.deps_done && !done) {
+    btns.push(`<button class="btn btn-ghost btn-sm" data-act="assign"
+      data-stage="${esc(s.code)}">سلّم</button>`);
+  }
+  return btns.length ? `<div style="display:flex;gap:6px">${btns.join('')}</div>` : '—';
+}
+
+/* ------------------------------------------------------------------ تفاصيل الأمر
+   خمس تبويبات زي المرجع: الإنتاج · الشنط · التسليم والمرتجعات · التكلفة · السجل.
+   التبويب بيتحفظ في الهاش (#order/<id>/<tab>) عشان تحديث الصفحة يرجّعك لنفس المكان. */
+const ORDER_TABS = [
+  ['production', 'الإنتاج'],
+  ['bundles', 'الشنط'],
+  ['delivery', 'التسليم والمرتجعات'],
+  ['costing', 'التكلفة'],
+  ['log', 'السجل'],
+];
+
+/* مصفوفة التسليم: صف لكل (لون/مقاس) وسبع خانات زي المرجع.
+   المطلوب من أمر التشغيل، واتقص من الشنط، وجاهز من الشنط اللي عدّت آخر مرحلة،
+   واتسلّم من أذون التسليم، والمرتجع من مرتجعات العميل. */
+function deliveryMatrix(order, bundles, deliveries, returns, hasColour) {
+  const key = (c, s) => (c || '') + '||' + (s || '');
+  const rows = new Map();
+  const touch = (c, s) => {
+    const k = key(c, s);
+    if (!rows.has(k)) {
+      rows.set(k, { colour: c || '', size: s || '', required: 0, cut: 0,
+        ready: 0, delivered: 0, returned: 0 });
+    }
+    return rows.get(k);
+  };
+
+  bundles.forEach((b) => {
+    const r = touch(b.colour || '', b.size || '');
+    r.cut += Number(b.quantity || 0);
+    if (b.status === 'finished' || b.status === 'delivered') r.ready += Number(b.quantity || 0);
+  });
+
+  deliveries.forEach((d) => {
+    (d.lines || []).forEach((l) => {
+      touch(l.colour || '', l.size || '').delivered += Number(l.quantity || 0);
+    });
+  });
+
+  returns.forEach((r) => {
+    touch(r.colour || '', r.size || '').returned += Number(r.quantity || 0);
+  });
+
+  if (!rows.size) return '<div class="empty">لسه ما اتعملش قص</div>';
+
+  const list = [...rows.values()].sort((a, b) => {
+    if (a.colour !== b.colour) return a.colour.localeCompare(b.colour, 'ar');
+    return sizeCmp(a.size, b.size);
+  });
+
+  /* المتاح = الجاهز − اللي اتسلّم. المرتجع بيتحسب لو رجع للتشغيل،
+     لأن المرتجع اللي اتخزن في المخزن مش بيتسلّم تاني. */
+  const available = (r) => Math.max(0, r.ready - r.delivered);
+  const tot = list.reduce((a, r) => ({
+    required: a.required + r.required, cut: a.cut + r.cut, ready: a.ready + r.ready,
+    delivered: a.delivered + r.delivered, returned: a.returned + r.returned,
+  }), { required: 0, cut: 0, ready: 0, delivered: 0, returned: 0 });
+
+  const head = `<thead><tr>
+    <th>${hasColour ? 'اللون / المقاس' : 'المقاس'}</th>
+    <th class="th-num">المطلوب</th><th class="th-num">اتقص</th><th class="th-num">جاهز</th>
+    <th class="th-num">اتسلّم</th><th class="th-num">مرتجع</th><th class="th-num">متاح للتسليم</th>
+  </tr></thead>`;
+
+  const body = list.map((r) => `<tr>
+    <td><b>${esc(hasColour ? colourAr(r.colour) : r.size)}</b>${
+    hasColour ? ` <span class="hint">/ ${esc(r.size)}</span>` : ''}</td>
+    <td class="num">${num(r.required)}</td>
+    <td class="num">${num(r.cut)}</td>
+    <td class="num">${num(r.ready)}</td>
+    <td class="num">${num(r.delivered)}</td>
+    <td class="num">${r.returned ? num(r.returned) : '<span class="muted">—</span>'}</td>
+    <td class="num"><b>${num(available(r))}</b></td>
+  </tr>`).join('');
+
+  return `<div class="tbl-wrap"><table class="rtable">${head}<tbody>${body}
+    <tr class="grp">
+      <td>الإجمالي</td>
+      <td class="num">${num(tot.required)}</td><td class="num">${num(tot.cut)}</td>
+      <td class="num">${num(tot.ready)}</td><td class="num">${num(tot.delivered)}</td>
+      <td class="num">${num(tot.returned)}</td>
+      <td class="num"><b>${num(tot.ready - tot.delivered)}</b></td>
+    </tr>
+    </tbody></table></div>`;
+}
+
+function sizeMatrix(rows, hasColour) {
+  const sizes = [...new Set(rows.map((r) => r.size))].sort(sizeCmp);
+  if (!sizes.length) return '<div class="empty">لسه ما اتعملش قص</div>';
+
+  const colours = hasColour
+    ? [...new Set(rows.map((r) => r.colour || ''))].sort((a, b) => a.localeCompare(b, 'ar'))
+    : [''];
+  // Split bundles produce several rows for the same colour+size, so the cells
+  // must add up — a plain Map over rows keeps only the last one.
+  const cell = new Map();
+  rows.forEach((r) => {
+    const k = (r.colour || '') + '||' + r.size;
+    cell.set(k, (cell.get(k) || 0) + Number(r.cut_qty));
+  });
+  const total = rows.reduce((s, r) => s + Number(r.cut_qty), 0);
+
+  const head = `<thead><tr><th>${hasColour ? 'اللون' : 'المقاس'}</th>
+    ${sizes.map((s) => `<th class="th-num">${esc(s)}</th>`).join('')}
+    <th class="th-num">الإجمالي</th></tr></thead>`;
+
+  const body = colours.map((c) => {
+    const vals = sizes.map((s) => cell.get(c + '||' + s) || 0);
+    const rowTotal = vals.reduce((a, b) => a + b, 0);
+    return `<tr>
+      <td><b>${esc(hasColour ? colourAr(c) : (c || 'الكل'))}</b></td>
+      ${vals.map((v) => `<td class="num">${v ? num(v) : '<span class="muted">—</span>'}</td>`).join('')}
+      <td class="num"><b>${num(rowTotal)}</b></td>
+    </tr>`;
+  }).join('');
+
+  return `<div class="tbl-wrap"><table class="rtable">${head}<tbody>${body}
+    <tr class="grp"><td colspan="${sizes.length + 2}">
+      الإجمالي <b>${num(total)}</b> قطعة</td></tr>
+    </tbody></table></div>`;
+}
+
+/* تفصيل التكلفة: 12 بند زي المرجع، وكل بند بيتحسب من الحركات الحقيقية. */
+function costingRows(o, cost, extra) {
+  const expectedRevenue = Number(o.quantity) * Number(o.piece_price);
+  const actualRevenue = Number(cost.actual_revenue || 0);
+  const invoiced = Number(extra.invoiced || 0);
+  const wages = Number(cost.wages || 0);
+  const materials = Number(extra.materials || 0);
+  const shipping = Number(extra.shipping || 0);
+  const direct = Number(extra.direct != null ? extra.direct : cost.direct_expenses || 0);
+  const overhead = Number(extra.overhead || 0);
+  const totalCost = wages + materials + shipping + direct + overhead;
+  const delivered = Number(cost.delivered_qty || 0);
+  const perPiece = delivered > 0 ? totalCost / delivered : null;
+
+  return [
+    ['الإيراد المتوقع', expectedRevenue, ''],
+    ['الإيراد الفعلي', actualRevenue, 'المسلَّم ناقص المرتجع × سعر القطعة'],
+    ['المفوتر', invoiced, 'اللي اترصد على العميل من فواتير على الأمر ده'],
+    ['الأجور', wages, 'مجموع أجور المراحل المسلَّمة'],
+    ['الخامات والمستلزمات', materials, 'المستلزمات المصروفة على الأمر'],
+    ['الشحن', shipping, 'مصروفات تصنيفها شحن'],
+    ['مصروفات مباشرة', direct, 'مصروفات مسجّلة على الأمر'],
+    ['نصيب المصروفات العامة والمراتب', overhead, 'بيتوزّع على القطع الجاهزة'],
+    ['إجمالي التكلفة', totalCost, ''],
+    ['تكلفة القطعة', perPiece, 'إجمالي التكلفة ÷ المسلَّم'],
+    ['الربح المتوقع', expectedRevenue - totalCost, ''],
+    ['الربح الفعلي', actualRevenue - totalCost, ''],
+  ];
+}
+
+/* بنود التكلفة اللي ليها سطور بتفتح على تفصيلها بالتواريخ. البنود المجمّعة
+   (الإجمالي، الأرباح) مش بتتفتح لأن مفيش تحتها حركة واحدة تتعرض. */
+const COST_DRILL = new Set(['الأجور', 'الخامات والمستلزمات', 'الشحن',
+  'مصروفات مباشرة', 'نصيب المصروفات العامة والمراتب', 'المفوتر']);
+
+function costLines(label, ctx) {
+  const { o, exps } = ctx;
+  if (label === 'الأجور') {
+    return (ctx.assigns || []).filter((a) => Number(a.wage_amount || 0) > 0).map((a) => ({
+      date: a.received_at, what: a.stage_name || a.stage_code,
+      qty: Number(a.accepted_qty || 0), amount: Number(a.wage_amount || 0),
+      note: a.employee_name || '',
+    }));
+  }
+  if (label === 'الخامات والمستلزمات') {
+    return (ctx.stockMoves || [])
+      .filter((m) => m.production_order_id === o.id && !m.reverses_id)
+      .map((m) => {
+        const qty = Math.abs(Number(m.quantity || 0));
+        return {
+          date: m.txn_date || m.transaction_date || m.created_at,
+          what: m.notes || m.movement || m.txn_type || 'صرف مستلزمات',
+          qty, amount: qty * Number(m.unit_cost || 0), note: '',
+        };
+      });
+  }
+  if (label === 'الشحن') {
+    return (ctx.purchases || []).filter((p) => p.production_order_id === o.id
+      && Number(p.shipping || 0) > 0).map((p) => ({
+      date: p.purchase_date || p.created_at, what: p.supplier_name || p.code || 'شحنة',
+      qty: null, amount: Number(p.shipping || 0), note: p.notes || '',
+    }));
+  }
+  if (label === 'مصروفات مباشرة') {
+    return exps.filter((e) => e.production_order_id === o.id && !e.reverses_id).map((e) => ({
+      date: e.expense_date || e.created_at, what: e.category || e.description || 'مصروف',
+      qty: null, amount: Number(e.amount || 0), note: e.notes || '',
+    }));
+  }
+  if (label === 'نصيب المصروفات العامة والمراتب') {
+    return exps.filter((e) => !e.production_order_id && !e.reverses_id)
+      .map((e) => ({
+        date: e.expense_date || e.created_at,
+        what: e.category || e.description || 'مصروف عام',
+        qty: null, amount: Number(e.amount || 0),
+        note: 'بيتوزّع على القطع الجاهزة',
+      }));
+  }
+  if (label === 'المفوتر') {
+    return (ctx.invoices || []).filter((i) => i.order_id === o.id).map((i) => ({
+      date: i.issued_on || i.invoice_date || i.created_at,
+      what: i.code || 'فاتورة', qty: null, amount: Number(i.subtotal || i.total || 0), note: '',
+    }));
+  }
+  return [];
+}
+
+function costDetailBlock(label, ctx) {
+  const lines = costLines(label, ctx);
+  const total = lines.reduce((s, l) => s + l.amount, 0);
+  if (!lines.length) {
+    return `<div class="card" style="margin-top:12px"><h2 style="margin:0 0 6px">تفاصيل ${esc(label)}</h2>
+      <p class="hint" style="margin:0">مفيش سطور مسجّلة على البند ده لسه.</p></div>`;
+  }
+  return `<div class="card" id="costDetail" style="margin-top:12px">
+    <h2 style="margin:0 0 10px">تفاصيل ${esc(label)}</h2>
+    ${tbl([
+    { label: 'التاريخ', render: (r) => dateAr(r.date) },
+    { label: 'البند', render: (r) => `${esc(r.what)}${r.note ? `<div class="hint" style="margin:2px 0 0">${esc(r.note)}</div>` : ''}` },
+    { label: 'القطع', num: true, render: (r) => (r.qty == null ? '—' : num(r.qty)) },
+    { label: 'المبلغ', num: true, render: (r) => amount(r.amount) },
+  ], lines, 'مفيش سطور', null, [[
+    '<b>الإجمالي</b>', '', '', `<b>${amount(total)}</b>`,
+  ]])}
+  </div>`;
+}
+
+async function pageOrder(id, tab) {
+  loading();
+  const [orders, stages, bundles, costing, timeline, deliveries, returns, exps, assigns, invoices, stockMoves, purchases] =
+    await Promise.all([
+      view('orders'), view('order_stages', { order_id: id }), view('bundles', { order_id: id }),
+      view('costing'), view('timeline', { order_id: id }), table('deliveries', { order_id: id }),
+      view('fabric_moves', { order_id: id }), view('expenses'),
+      view('assignments', { order_id: id }), view('invoices', { order_id: id }),
+      view('stock_moves', { production_order_id: id }),
+      table('purchases'),
+    ]);
+  const o = orders.find((x) => x.id === id);
+  if (!o) { app.innerHTML = '<div class="err">الأمر مش موجود</div>'; return; }
+
+  /* سطور التسليم بتتجاب لكل إذن على حدة: مفيش فلتر على مستوى الأمر في
+     delivery_lines، وسحب الجدول كله مع كل صفحة كان بيهدّي تحميل الصفحة. */
+  const dlvLines = (await Promise.all(
+    deliveries.map((d) => table('deliveries', { order_id: id }))
+  )).flat();
+  deliveries.forEach((d) => {
+    d.lines = dlvLines.filter((l) => l.delivery_id === d.id);
+  });
+
+  const st = stages.filter((s) => s.order_id === id);
+  const tl = timeline.filter((t) => t.order_id === id);
+  const cost = costing.find((c) => c.id === id || c.order_id === id) || {};
+  const remaining = Number(o.quantity) - Number(o.cut_quantity);
+  const active = ORDER_TABS.some(([k]) => k === tab) ? tab : 'production';
+
+  const liveBundles = bundles.filter((b) => b.status !== 'cancelled');
+  const readyQty = Number(o.ready_quantity || 0);
+
+  /* مصفوفة القص بتتبني من الشنط: كل شنطة بتعرف لونها ومقاسها وكميتها،
+     ومجموعها هو اللي اتقص فعلًا. */
+  const cutRows = liveBundles.map((b) => ({
+    colour: b.colour || '', size: b.size || '', cut_qty: Number(b.quantity || 0),
+  }));
+  const hasColour = cutRows.some((r) => r.colour);
+
+  /* الخامات والشحن والمصروفات المباشرة بتيجي جاهزة من v_order_costing.
+     لو حسبناها هنا كمان كنا هنحسب المشتريات مرتين: مرة كمشتريات ومرة
+     كمصروف، وده كان بيضاعف تكلفة الأمر. المصروفات العامة بس هي اللي
+     لسه بتتوزّع في الواجهة لأنها مش مرتبطة بأمر. */
+  const directExps = Number(cost.direct_expenses || 0);
+  const shipping = Number(cost.shipping || 0);
+  const allOverhead = exps.filter((e) => !e.production_order_id && !e.reverses_id)
+    .reduce((s, e) => s + Number(e.amount || 0), 0);
+  const totalReady = orders.reduce((s, x) => s + Number(x.ready_quantity || 0), 0);
+  const overhead = totalReady > 0 ? allOverhead * readyQty / totalReady : 0;
+
+  app.innerHTML = `
+    <div class="phead">
+      <div>
+        <h1>أمر ${esc(o.code)}</h1>
+        <p class="sub" style="margin:4px 0 0">${esc(o.customer_name)} · ${esc(o.model_name)}</p>
+      </div>
+      <div class="phead-acts">
+        <a class="btn btn-ghost" href="#orders">رجوع</a>
+        ${o.status === 'open' && can('production.order.edit')
+      ? `<button class="btn btn-ghost" id="editBtn">تعديل الأمر</button>` : ''}
+        ${o.status === 'open' && can('production.order.close')
+      ? `<button class="btn btn-ghost" id="closeBtn">إقفال الأمر</button>` : ''}
+        ${o.status === 'open' ? `<button class="btn btn-danger" id="cancelBtn">إلغاء الأمر</button>` : ''}
+        <button class="btn btn-ghost" id="printOrder">${btnIcon('printer', 'طباعة')}</button>
+      </div>
+    </div>
+
+    <div class="grid g4" style="margin:14px 0">
+      <div class="kpi"><div class="lbl">الحالة</div>
+        <div class="val" style="font-size:1rem">${chip(o.status)}</div></div>
+      <div class="kpi"><div class="lbl">سعر التصنيع للقطعة</div>
+        <div class="val" style="font-size:1.1rem">${amount(o.piece_price)}</div></div>
+      <div class="kpi"><div class="lbl">تاريخ الأمر</div>
+        <div class="val" style="font-size:1rem">${dateAr(o.order_date)}</div></div>
+      <div class="kpi"><div class="lbl">ميعاد التسليم</div>
+        <div class="val" style="font-size:1rem">${dateAr(o.due_date)}</div></div>
+    </div>
+    ${o.notes ? `<div class="card tight"><span class="hint">ملاحظات: </span>${esc(o.notes)}</div>` : ''}
+
+    <div class="card tight" id="modelPhotoCard" style="margin-top:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+        <div>
+          <b>صورة الموديل</b>
+          <p class="hint" style="margin:2px 0 0" id="modelPhotoHint">
+            ${o.model_image_path ? 'الرابط مؤقت — الصورة مش متاحة لغير المسجلين.' : 'مفيش صورة للموديل ده.'}</p>
+        </div>
+        ${can('production.order.edit') ? `<label class="btn btn-ghost btn-sm" for="oPhotoInput">
+          ${btnIcon('camera', o.model_image_path ? 'استبدل الصورة' : 'ارفع صورة')}</label>
+        <input id="oPhotoInput" type="file" accept="image/*" style="display:none">` : ''}
+      </div>
+      <div id="modelPhotoBox" style="margin-top:10px"></div>
+    </div>
+
+    <div class="tabs" role="tablist">
+      ${ORDER_TABS.map(([k, label]) => `<a role="tab" class="tab${k === active ? ' on' : ''}"
+        aria-selected="${k === active}" href="#order/${esc(id)}/${k}">${esc(label)}${
+      k === 'bundles' && liveBundles.length ? ` (${num(liveBundles.length)})` : ''}</a>`).join('')}
+    </div>
+
+    <div id="tabBody">
+      ${active === 'production' ? `
+        <h2>الكميات</h2>
+        <p class="hint" style="margin:-6px 0 10px">اتقص ${num(o.cut_quantity)} من ${num(o.quantity)}</p>
+        ${sizeMatrix(cutRows, hasColour)}
+
+        <h2>مسار التشغيل</h2>
+        ${tbl([
+      { label: 'المرحلة', render: (r) => `<b>${esc(r.name_ar)}</b>
+            ${Number(r.accepted_qty) < Number(r.cut_quantity) && r.due_date
+          && daysBetween(r.due_date, todayISO()) > 0
+          ? `<div class="chip chip-bad" style="margin-top:4px">متأخر</div>` : ''}` },
+      { label: 'المقبول / المقصوص', num: true,
+        render: (r) => `<span class="num">${num(r.accepted_qty)}</span> / <span class="num">${num(r.cut_quantity)}</span>` },
+      { label: 'المرفوض', num: true, render: (r) => num(r.rejected_qty) },
+      { label: 'تحت التشغيل', num: true, render: (r) => num(r.in_flight_qty) },
+      { label: 'التقدم', render: (r) => {
+        const cut = Number(r.cut_quantity);
+        const pct = cut ? Math.round(Number(r.accepted_qty) / cut * 100) : 0;
+        return `<div style="display:flex;align-items:center;gap:8px">
+              <div class="bar" style="width:64px"><i style="width:${pct}%"></i></div>
+              <span class="num">${pct}%</span></div>`;
+      } },
+      { label: 'الميعاد', render: (r) => dateAr(r.due_date) },
+      { label: '', render: (r) => stageAction(r) },
+    ], st.filter((s) => s.deps_done || Number(s.accepted_qty) > 0
+      || Number(s.in_flight_qty) > 0), 'مفيش مراحل')}
+
+        ${remaining > 0 && o.status === 'open' ? `
+          <div id="cutInline"></div>` : ''}
+      ` : ''}
+
+      ${active === 'bundles' ? `
+        <div class="phead-acts" style="margin-bottom:10px">
+          <h2 style="margin:0">الشنط والأكواد</h2>
+          <span style="flex:1"></span>
+          ${liveBundles.length ? `
+            <button class="btn btn-primary btn-sm" id="printAllLabels">${btnIcon('printer', 'طباعة كل الليبلات')}</button>
+            <button class="btn btn-ghost btn-sm" id="labelSetup">إعداد الطابعة (ورق A4 · 50×30)</button>` : ''}
+        </div>
+        ${bundlesTable(liveBundles, o)}
+      ` : ''}
+
+      ${active === 'delivery' ? `
+        <h2>البضاعة التامة والتسليم</h2>
+        <p class="hint" style="margin:-6px 0 10px">
+          جاهز ${num(readyQty)} · اتسلّم ${num(o.delivered_quantity)} ·
+          متاح ${num(Math.max(0, readyQty - Number(o.delivered_quantity)))}
+        </p>
+        <p class="hint" style="margin:-6px 0 10px">
+          الجاهز = اللي عدّى آخر مرحلة (الجودة النهائية والتعبئة). المتاح للتسليم =
+          الجاهز − اللي اتسلّم + المرتجع اللي رجع للتشغيل أو المخزن.
+        </p>
+        ${deliveryMatrix(o, liveBundles, deliveries, returns, hasColour)}
+
+        <h2>أذونات التسليم</h2>
+        ${tbl([
+        { label: 'الكود', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
+        { label: 'التاريخ', render: (r) => dateAr(r.delivered_on) },
+        { label: 'ملاحظات', render: (r) => esc(r.notes || '—') },
+        { label: '', render: (r) => `<button class="btn btn-ghost btn-sm" data-doc="${esc(r.id)}">${btnIcon('printer', 'إذن')}</button>` },
+      ], deliveries, 'لسه مفيش تسليم')}
+
+        <h2>مرتجع العميل</h2>
+        ${tbl([
+        { label: 'الكود', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
+        { label: 'التاريخ', render: (r) => dateAr(r.returned_on) },
+        { label: 'اللون', render: (r) => esc(colourAr(r.colour)) },
+        { label: 'المقاس', render: (r) => esc(r.size || '—') },
+        { label: 'الكمية', num: true, render: (r) => num(r.quantity) },
+        { label: 'السبب', render: (r) => esc(r.reason || '—') },
+        { label: 'التصرف', render: (r) => esc(returnDispAr(r.disposition)) },
+      ], returns, 'مفيش مرتجعات')}
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">
+          ${readyQty > 0 ? '<button class="btn btn-primary" id="deliverBtn">إنشاء إذن تسليم</button>' : ''}
+          ${Number(o.delivered_quantity) > 0
+        ? `<button class="btn btn-ghost" id="returnBtn">${btnIcon('return', 'مرتجع من العميل')}</button>` : ''}
+        </div>
+      ` : ''}
+
+      ${active === 'costing' ? `
+        <h2>التكلفة والربحية</h2>
+        <p class="hint" style="margin:-6px 0 10px">
+          ${o.status === 'open' ? 'مبدئي' : 'نهائي'} · المطلوب ${num(o.quantity)} ·
+          جاهز ${num(readyQty)} · اتسلّم ${num(o.delivered_quantity)} · مرتجع ${num(cost.returned_qty)}
+        </p>
+        ${tbl([
+        { label: '', render: (r) => (COST_DRILL.has(r[0])
+          ? `<button class="btn btn-ghost btn-sm cost-drill" data-cost="${esc(r[0])}"
+               style="font-weight:700;justify-content:flex-start;text-align:start">${esc(r[0])}</button>`
+          : `<b>${esc(r[0])}</b>`) },
+        { label: '', num: true, render: (r) => (r[1] == null ? '—' : amount(r[1])) },
+        { label: '', render: (r) => `<span class="hint">${esc(r[2])}</span>` },
+      ], costingRows(o, cost, {
+        materials: Number(cost.materials || 0),
+        invoiced: Number(cost.invoiced || 0),
+        shipping, overhead, direct: directExps,
+      }), 'مفيش بيانات تكلفة')}
+        <p class="hint" style="margin-top:10px">
+          دوس على أي بند تكلفة عشان تشوف سطوره بالتواريخ.
+          الأرقام مبدئية لحد ما الأمر يتقفل. نصيب المصروفات العامة بيتوزّع على القطع الجاهزة.
+        </p>
+        <div id="costDetailMount"></div>
+      ` : ''}
+
+      ${active === 'log' ? `
+        <h2>التايم لاين</h2>
+        ${tbl([
+        { label: 'الوقت', render: (r) => esc(tsAr(r.at)) },
+        { label: 'الحدث', key: 'description', wrap: true },
+        { label: 'بواسطة', render: (r) => esc(r.actor || '—') },
+      ], tl, 'مفيش أحداث')}
+      ` : ''}
+    </div>
+
+    <div id="actionBox" style="margin-top:14px"></div>`;
+
+  const printBtn = $('#printOrder');
+  if (printBtn) printBtn.onclick = () => printOrderDoc(o, st, bundles);
+
+  app.querySelectorAll('[data-act]').forEach((b) => {
+    b.onclick = () => {
+      const stage = b.dataset.stage;
+      if (b.dataset.act === 'assign') renderStageAssign(o, stage, bundles);
+      else renderStageReceive(o, stage, st, bundles);
+    };
+  });
+
+  app.querySelectorAll('[data-label]').forEach((b) => {
+    b.onclick = () => printLabels(o, bundles.find((x) => x.code === b.dataset.label));
+  });
+
+  const costCtx = { o, exps, assigns, invoices, stockMoves, purchases };
+  app.querySelectorAll('.cost-drill').forEach((b) => {
+    b.onclick = () => {
+      const mount = $('#costDetailMount');
+      if (!mount) return;
+      const label = b.dataset.cost;
+      mount.innerHTML = costDetailBlock(label, costCtx);
+      const card = $('#costDetail');
+      if (card) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    };
+  });
+
+  const printAll = $('#printAllLabels');
+  if (printAll) printAll.onclick = () => printAllLabels(o, bundles);
+
+  const setup = $('#labelSetup');
+  if (setup) setup.onclick = () => printDoc('إعداد الطابعة', `
+    ${docHeader('إعداد الطابعة', 'ورق A4 · ليبل 50×30 مم')}
+    <p class="hint">اضبط إعدادات الطباعة كده عشان الليبلات تطلع على قد الورق بالظبط:</p>
+    <table>
+      <tbody>
+        <tr><th>حجم الورق</th><td>A4</td></tr>
+        <tr><th>الهوامش</th><td>بدون هوامش (None)</td></tr>
+        <tr><th>المقاس</th><td>100% — مش «ملاءمة الصفحة»</td></tr>
+        <tr><th>عدد الليبلات في الصف</th><td>3 ليبلات × 50×30 مم</td></tr>
+        <tr><th>الاتجاه</th><td>طولي (Portrait)</td></tr>
+      </tbody>
+    </table>
+    <p class="hint">بعد الطباعة الأولى، قيس الليبل بالمسطرة — لو الفرق أكبر من 2 مم غيّر «المقاس» بنسبة بسيطة.</p>`);
+
+  app.querySelectorAll('[data-split]').forEach((b) => {
+    b.onclick = async () => {
+      if (b.dataset.busy) return;
+      const total = Number(b.dataset.qty);
+      const v = await formDialog(`تقسيم الشنطة ${b.dataset.code}`, [
+        { key: 'quantity', label: 'عدد القطع في الشنطة الجديدة', type: 'number', required: true,
+          hint: `الشنطة فيها ${num(total)} قطعة — الباقي هيفضل في ${b.dataset.code}` },
+      ]);
+      if (!v || !v.quantity) return;
+      // One key per confirmation: a retried submit replays instead of splitting twice.
+      const key = `split-${b.dataset.split}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      b.dataset.busy = '1';
+      try {
+        const r = await rpc('rpc_split_bundle', {
+          p_bundle: b.dataset.split, p_quantity: Number(v.quantity), p_key: key,
+        });
+        notify(`اتقسمت — الشنطة الجديدة ${r.bundle} فيها ${num(r.quantity)} قطعة`);
+        pageOrder(id, 'bundles');
+      } catch (e) { notifyErr(humanError(e)); } finally { delete b.dataset.busy; }
+    };
+  });
+  app.querySelectorAll('[data-doc]').forEach((b) => {
+    b.onclick = async () => {
+      const d = deliveries.find((x) => x.id === b.dataset.doc);
+      const lines = await table('deliveries', { order_id: id });
+      printDeliveryDoc(o, d, lines);
+    };
+  });
+
+  const cb = $('#cancelBtn');
+  if (cb) cb.onclick = async () => {
+    const v = await formDialog('إلغاء أمر التشغيل', [
+      { key: 'why', label: 'سبب الإلغاء', required: true,
+        hint: 'السبب بيتسجل في سجل التعديلات — اكتب حاجة تفرّق بيها الأمر بعدين' },
+    ]);
+    if (!v || !v.why) return;
+    try { await rpc('rpc_cancel_production_order', { p_id: o.id, p_reason: v.why }); pageOrder(id); }
+    catch (e) { notifyErr(humanError(e)); }
+  };
+
+  const closeBtn = $('#closeBtn');
+  if (closeBtn) closeBtn.onclick = () => withBusy(closeBtn, 'بيقفل…', async () => {
+    try {
+      await rpc('rpc_close_production_order', { p_id: o.id });
+      notify('الأمر اتقفل');
+      pageOrder(id, 'costing');
+    } catch (e) { notifyErr(humanError(e)); }
+  });
+
+  /* التعديل متاح طول ما الأمر مفتوح، حتى لو الكمية نزلت تحت اللي اتقص:
+     غلطة القصة بتحصل فعلاً والتصحيح لازم يكون ممكن. */
+  const editBtn = $('#editBtn');
+  if (editBtn) editBtn.onclick = async () => {
+    const v = await formDialog('تعديل الأمر — ' + o.code, [
+      { key: 'quantity', label: 'الكمية المطلوبة', value: String(o.quantity), type: 'number',
+        hint: `اتقص ${num(o.cut_quantity)} من ${num(o.quantity)} — تقدر تصحح الكمية حتى لو أقل` },
+      { key: 'piece_price', label: 'سعر التصنيع للقطعة', value: String(o.piece_price), type: 'number' },
+      { key: 'model', label: 'الموديل', value: o.model_name || '' },
+      { key: 'order_date', label: 'تاريخ الأمر', value: (o.order_date || '').slice(0, 10), type: 'dmy' },
+      { key: 'due_date', label: 'ميعاد التسليم', value: (o.due_date || '').slice(0, 10), type: 'dmy' },
+      { key: 'notes', label: 'ملاحظات', value: o.notes || '', type: 'textarea' },
+    ]);
+    if (!v) return;
+    try {
+      await rpc('rpc_update_order', {
+        p_id: o.id,
+        p_quantity: v.quantity === '' ? null : Number(v.quantity),
+        p_piece_price: v.piece_price === '' ? null : Number(v.piece_price),
+        p_model: v.model || null,
+        p_order_date: v.order_date || null,
+        p_due_date: v.due_date || null,
+        p_notes: v.notes || null,
+      });
+      notify('الأمر اتعدل');
+      pageOrder(id);
+    } catch (e) { notifyErr(humanError(e)); }
+  };
+
+  if ($('#cutInline')) renderCutForm(o, remaining, $('#cutInline'));
+
+  /* الصورة بتتعرض برابط موقّع بيخلص بعد ٥ دقايق، فمفيش رابط دائم يتسرّب. */
+  const showModelPhoto = async () => {
+    const box = $('#modelPhotoBox');
+    if (!box) return;
+    if (!o.model_image_path) { box.innerHTML = ''; return; }
+    try {
+      const url = await OB.signedOrderImageUrl(o.model_image_path);
+      box.innerHTML = url
+        ? `<a href="${esc(url)}" target="_blank" rel="noopener">
+             <img alt="موديل ${esc(o.model_name || o.code)}" src="${esc(url)}"
+               style="max-width:260px;border-radius:8px;border:1px solid var(--paper-line)"></a>`
+        : '';
+    } catch (e) {
+      box.innerHTML = '<div class="hint">مش قادر أعرض الصورة</div>';
+    }
+  };
+  showModelPhoto();
+
+  const photoInput = $('#oPhotoInput');
+  if (photoInput) photoInput.onchange = async () => {
+    const f = photoInput.files && photoInput.files[0];
+    if (!f) return;
+    if (!f.type.startsWith('image/')) { notifyErr('الملف لازم يكون صورة'); return; }
+    try {
+      const path = await OB.uploadOrderModelImage(f, o.code);
+      await rpc('rpc_set_order_model_image', { p_order: o.id, p_path: path });
+      notify('اتحفظت صورة الموديل');
+      pageOrder(id, active);
+    } catch (e) { notifyErr(humanError(e)); }
+  };
+
+  const delBtn = $('#deliverBtn');
+  if (delBtn) delBtn.onclick = () => renderDeliveryForm(o, bundles);
+
+  const retBtn = $('#returnBtn');
+  if (retBtn) retBtn.onclick = () => renderReturnForm(o, bundles);
+}
+
+/* Customer returns come back per colour/size, so the form lists the pairs that
+   were actually delivered on this order. */
+function renderReturnForm(order, bundles) {
+  const box = $('#actionBox');
+  const pairs = [];
+  bundles.forEach((b) => {
+    const key = (b.colour || '') + '|' + (b.size || '');
+    if (!pairs.find((p) => p.key === key)) {
+      pairs.push({ key, colour: b.colour || '', size: b.size || '' });
+    }
+  });
+
+  box.innerHTML = `
+    <div class="card">
+      <h2 style="margin-top:0">مرتجع من العميل</h2>
+      <div class="grid g4">
+        <div><label class="label">اللون / المقاس</label>
+          <select id="rtPair">${pairs.map((p, i) =>
+            `<option value="${i}">${esc(colourAr(p.colour))} · مقاس ${esc(p.size || '—')}</option>`).join('')}</select></div>
+        <div><label class="label">الكمية</label>
+          <input id="rtQty" class="input" type="number" min="1" step="1" value="1"></div>
+        <div><label class="label">السبب</label>
+          <input id="rtReason" class="input" placeholder="مقاس غلط"></div>
+        <div><label class="label">التصرف</label>
+          <select id="rtDisp">
+            <option value="rework">يتعاد تشغيله</option>
+            <option value="scrap">يتعدم</option>
+            <option value="stock">يرجع للمخزن</option>
+          </select></div>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:12px">
+        <button class="btn btn-primary" id="rtGo">تسجيل المرتجع</button>
+        <button class="btn btn-ghost" id="rtCancel">إلغاء</button>
+      </div>
+    </div>`;
+
+  $('#rtCancel').onclick = () => { box.innerHTML = ''; };
+  $('#rtGo').onclick = async () => {
+    const qty = Number($('#rtQty').value || 0);
+    if (!qty || qty <= 0) { notify('اكتب كمية صحيحة'); return; }
+    /* The reference app returns finished garments against an order. v2 only models
+       fabric returns from a customer (rpc_return_customer_fabric: customer + metres),
+       so there is no document to write here. Say so instead of posting fabric. */
+    notifyErr(humanError(new Error(
+      'E_NOT_IN_SYSTEM|مرتجع القطع الجاهزة لسه مش مسجّل في قاعدة البيانات — المتاح دلوقتي مرتجع القماش من شاشة المخزن')));
+  };
+}
+
+/* ------------------------------------------------------------------ تسليم/استلام من شاشة الأمر */
+/* A stage is handed over bundle by bundle; the dialog lists only the bundles that
+   can actually start this stage right now. */
+async function renderStageAssign(order, stage, bundles) {
+  const box = $('#actionBox');
+  const workers = (await view('workers')).filter((w) => w.kind === 'worker' && w.is_active);
+  const queue = await view('bundle_queue', { order_id: order.id });
+  // The queue has one row per (bundle, stage); keep one row per bundle here.
+  const ready = queue.filter((q) => q.stage_code === stage && q.deps_done
+    && !q.stage_done && !q.open_assignment)
+    .filter((q, i, all) => all.findIndex((x) => x.bundle_id === q.bundle_id) === i);
+
+  if (!ready.length) {
+    box.innerHTML = `<div class="card"><div class="empty">مفيش شنط جاهزة للمرحلة دي دلوقتي</div></div>`;
+    return;
+  }
+
+  box.innerHTML = `
+    <div class="card">
+      <h2 style="margin-top:0">تسليم ${esc(stageAr(stage))}</h2>
+      <div class="grid g2">
+        <div><label class="label">الشنطة</label>
+          <select id="sBundle">${ready.map((q) => `<option value="${esc(q.bundle_id)}">${
+            esc(bundleLabel(q))}</option>`).join('')}</select></div>
+        <div><label class="label">الصنايعي</label>
+          <select id="sEmp">${workers.map((w) => `<option value="${esc(w.id)}">${
+            esc(w.name + (w.job_title ? ' — ' + w.job_title : ''))}</option>`).join('')}</select></div>
+      </div>
+      <div style="margin-top:12px;display:flex;gap:8px">
+        <button class="btn btn-primary" id="sGo">سلّم</button>
+        <button class="btn btn-ghost" id="sCancel">إلغاء</button>
+      </div>
+    </div>`;
+
+  $('#sCancel').onclick = () => { box.innerHTML = ''; };
+  $('#sGo').onclick = async () => {
+    const picked = ready.find((q) => q.bundle_id === $('#sBundle').value);
+    try {
+      await rpc('rpc_assign_bundle', {
+        p_code: picked ? picked.code : $('#sBundle').value,
+        p_stage: stage, p_employee: $('#sEmp').value,
+      });
+      pageOrder(order.id);
+    } catch (e) { notifyErr(humanError(e)); }
+  };
+}
+
+/* Receiving what came back. Rejected pieces need a reason, so the form asks. */
+async function renderStageReceive(order, stage, stages, bundles) {
+  const box = $('#actionBox');
+  const rows = await view('bundle_queue', { order_id: order.id });
+  const out = rows.filter((q) => q.stage_code === stage && q.open_assignment);
+  if (!out.length) {
+    box.innerHTML = `<div class="card"><div class="empty">مفيش شغل خارج للمرحلة دي</div></div>`;
+    return;
+  }
+
+  box.innerHTML = `
+    <div class="card">
+      <h2 style="margin-top:0">استلام ${esc(stageAr(stage))}</h2>
+      <div class="grid g2">
+        <div><label class="label">الشنطة</label>
+          <select id="rPick">${out.map((q) => `<option value="${esc(q.open_assignment)}">${
+            esc(bundleLabel(q) + ' مع ' + (q.current_holder || '—'))}</option>`).join('')}</select></div>
+        <div><label class="label">الكمية المسلّمة</label>
+          <input id="rQtyShow" class="input" disabled value="${num(out[0].quantity)}"></div>
+      </div>
+      <div class="grid g3" style="margin-top:12px">
+        <div><label class="label">المقبول</label><input id="rAcc" class="input" type="number" min="0"></div>
+        <div><label class="label">المرفوض</label><input id="rRej" class="input" type="number" min="0" value="0"></div>
+        <div><label class="label">الإعادة</label><input id="rRew" class="input" type="number" min="0" value="0"></div>
+      </div>
+      <div style="margin-top:10px"><label class="label">سبب الرفض</label>
+        <input id="rWhy" class="input" placeholder="خياطة، قص، بقعة…"></div>
+      <p class="hint" id="rSum" style="margin:10px 0 0"></p>
+      <div style="margin-top:12px;display:flex;gap:8px">
+        <button class="btn btn-primary" id="rGo">استلام الشغل</button>
+        <button class="btn btn-ghost" id="rCancel">إلغاء</button>
+      </div>
+    </div>`;
+
+  const picked = () => out.find((q) => q.open_assignment === $('#rPick').value) || out[0];
+  const qtyOf = () => Number(picked().quantity);
+
+  const reset = () => {
+    $('#rQtyShow').value = num(qtyOf());
+    $('#rAcc').value = qtyOf();
+    $('#rRej').value = 0; $('#rRew').value = 0; $('#rWhy').value = '';
+    sum();
+  };
+  const sum = () => {
+    const a = Number($('#rAcc').value || 0), r = Number($('#rRej').value || 0), w = Number($('#rRew').value || 0);
+    const t = a + r + w;
+    const el = $('#rSum');
+    el.textContent = `المجموع ${num(t)} من ${num(qtyOf())}` + (t === qtyOf() ? ' ✓' : ' — لازم يساوي الكمية');
+    el.style.color = t === qtyOf() ? 'var(--good)' : 'var(--bad)';
+  };
+
+  ['#rAcc', '#rRej', '#rRew'].forEach((s) => { $(s).oninput = sum; });
+  $('#rPick').onchange = reset;
+  $('#rCancel').onclick = () => { box.innerHTML = ''; };
+  reset();
+
+  $('#rGo').onclick = async () => {
+    try {
+      await rpc('rpc_receive_work', {
+        p_assignment: $('#rPick').value,
+        p_accepted: Number($('#rAcc').value || 0),
+        p_rejected: Number($('#rRej').value || 0),
+        p_rework: Number($('#rRew').value || 0),
+        p_reason: $('#rWhy').value.trim() || null,
+      });
+      pageOrder(order.id);
+    } catch (e) { notifyErr(humanError(e)); }
+  };
+}
+
+/* ------------------------------------------------------------------ القص */
+/* Two ways to cut: by size alone, or by colour × size. The operator writes the
+   count once per colour (عدد اللون) or once per size (عدد المقاس), and the grid
+   shows exactly which bundles will come out before anything is saved. */
+function renderCutForm(order, remaining, container) {
+  const box = container || $('#actionBox');
+  let mode = 'size';            // 'size' = بالمقاسات فقط، 'colour' = مقاسات وألوان
+  let sizes = [];
+  let colours = [];
+  const qty = {};               // "colour||size" → number
+
+  box.innerHTML = `
+    <div class="card">
+      <h2 style="margin-top:0">قص وعمل شنط</h2>
+      <p class="hint">الباقي من الأمر <b>${num(remaining)}</b> قطعة · اكتب المقاسات والألوان واضغط تطبيق</p>
+
+      <div style="display:flex;gap:6px;margin:12px 0">
+        <button class="btn btn-sm" id="mSize">بالمقاسات فقط</button>
+        <button class="btn btn-sm" id="mColour">بالمقاسات والألوان</button>
+      </div>
+
+      <div class="grid g2">
+        <div>
+          <label class="label">المقاسات</label>
+          <div style="display:flex;gap:6px">
+            <input id="cSizes" class="input" placeholder="M, L, XL">
+            <button class="btn btn-ghost" id="cApplySizes">تطبيق</button>
+          </div>
+          <p class="hint" style="margin:4px 0 0">مثلاً: M, L, XL أو 38, 40, 42</p>
+        </div>
+        <div id="cColourWrap">
+          <label class="label">الألوان</label>
+          <div style="display:flex;gap:6px">
+            <input id="cColours" class="input" placeholder="أبيض، كحلي">
+            <button class="btn btn-ghost" id="cApplyColours">تطبيق</button>
+          </div>
+          <p class="hint" style="margin:4px 0 0">مثلاً: أبيض، أزرق فاتح، كحلي</p>
+        </div>
+      </div>
+
+      <div class="grid g3" style="margin-top:12px">
+        <div><label class="label">عدد اللون</label>
+          <input id="cPerColour" class="input" type="number" min="0" value="0">
+          <p class="hint" style="margin:4px 0 0">عدد القطع لكل لون</p></div>
+        <div><label class="label">عدد المقاس</label>
+          <input id="cPerSize" class="input" type="number" min="0" value="0">
+          <p class="hint" style="margin:4px 0 0">عدد القطع لكل مقاس</p></div>
+        <div><label class="label">قطع في الشنطة</label>
+          <input id="cBundle" class="input" type="number" min="1" value="40"></div>
+      </div>
+
+      <div id="cGrid" style="margin-top:14px"></div>
+
+      <div style="margin-top:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <button class="btn btn-primary" id="cGo">قص وعمل الشنط</button>
+        <span class="hint" id="cSum"></span>
+      </div>
+    </div>`;
+
+  const perColour = () => Number($('#cPerColour').value || 0);
+  const perSize = () => Number($('#cPerSize').value || 0);
+
+  const paintMode = () => {
+    const byColour = mode === 'colour';
+    $('#mSize').className = 'btn btn-sm ' + (byColour ? 'btn-ghost' : 'btn-primary');
+    $('#mColour').className = 'btn btn-sm ' + (byColour ? 'btn-primary' : 'btn-ghost');
+    $('#cColourWrap').style.display = byColour ? '' : 'none';
+    $('#cPerColour').disabled = !byColour;
+    $('#cPerSize').disabled = byColour;
+    $('#cPerColour').style.opacity = byColour ? 1 : .45;
+    $('#cPerSize').style.opacity = byColour ? .45 : 1;
+    if (!byColour) colours = [''];
+    draw();
+  };
+
+  /* Fill writes values into the existing inputs instead of re-rendering, so the
+     box the operator is typing in keeps focus and the caret. */
+  const fill = () => {
+    const v = mode === 'colour' ? perColour() : perSize();
+    if (v) {
+      if (mode === 'colour') {
+        colours.forEach((c) => sizes.forEach((s) => { qty[c + '||' + s] = v; }));
+      } else {
+        sizes.forEach((s) => { qty['||' + s] = v; });
+      }
+    }
+    sync();
+  };
+
+  const sync = () => {
+    box.querySelectorAll('.qCell').forEach((inp) => {
+      const k = inp.dataset.c + '||' + inp.dataset.s;
+      inp.value = qty[k] || 0;
+    });
+    if (mode === 'colour') {
+      box.querySelectorAll('tr[data-row]').forEach((tr) => {
+        const c = tr.dataset.row;
+        const t = sizes.reduce((u, s) => u + Number(qty[c + '||' + s] || 0), 0);
+        tr.querySelector('.rowTotal').textContent = num(t);
+      });
+    }
+    updateSum();
+  };
+
+  function draw() {
+    if (!sizes.length) {
+      $('#cGrid').innerHTML = '<div class="empty">اكتب المقاسات واضغط تطبيق</div>';
+      $('#cSum').textContent = '';
+      return;
+    }
+
+    if (mode === 'size') {
+      // One row per size: the operator reads a size and writes its count.
+      const body = sizes.map((s) => `<tr>
+          <td><b>${esc(s)}</b></td>
+          <td class="num"><input class="input qCell" data-c="" data-s="${esc(s)}" type="number"
+            min="0" value="${qty['||' + s] || 0}" style="width:96px;text-align:center"></td>
+        </tr>`).join('');
+      $('#cGrid').innerHTML = `<div class="tbl-wrap"><table class="rtable">
+        <thead><tr><th>المقاس</th><th class="th-num">عدد المقاس</th></tr></thead>
+        <tbody>${body}</tbody></table></div>`;
+    } else {
+      const head = `<thead><tr><th>اللون</th>
+          ${sizes.map((s) => `<th class="th-num">${esc(s)}</th>`).join('')}
+          <th class="th-num">الإجمالي</th></tr></thead>`;
+      const body = colours.map((c) => {
+        const cells = sizes.map((s) => `<td class="num">
+            <input class="input qCell" data-c="${esc(c)}" data-s="${esc(s)}" type="number"
+              min="0" value="${qty[c + '||' + s] || 0}" style="width:82px;text-align:center">
+          </td>`).join('');
+        const total = sizes.reduce((t, s) => t + Number(qty[c + '||' + s] || 0), 0);
+        return `<tr data-row="${esc(c)}"><td>${esc(c)}</td>${cells}
+          <td class="num"><b class="rowTotal">${num(total)}</b></td></tr>`;
+      }).join('');
+      $('#cGrid').innerHTML = `<div class="tbl-wrap"><table class="rtable">${head}<tbody>${body}</tbody></table></div>`;
+    }
+
+    box.querySelectorAll('.qCell').forEach((inp) => {
+      inp.oninput = () => {
+        qty[inp.dataset.c + '||' + inp.dataset.s] = Number(inp.value || 0);
+        sync();
+      };
+    });
+    sync();
+  }
+
+  function updateSum() {
+    const rows = mode === 'colour' ? colours : [''];
+    const total = rows.reduce((t, c) => t + sizes.reduce((u, s) => u + Number(qty[c + '||' + s] || 0), 0), 0);
+    const per = Number($('#cBundle').value || 40);
+    const bundles = total ? Math.ceil(total / per) : 0;
+    const over = total > remaining;
+    $('#cSum').innerHTML = total
+      ? `الإجمالي <b>${num(total)}</b> قطعة · حوالي <b>${num(bundles)}</b> شنطة`
+        + (over ? ` — <span style="color:var(--bad)">أكبر من الباقي (${num(remaining)})</span>` : '')
+      : '';
+  }
+
+  const parseList = (v) => v.split(/[,،\n]/).map((x) => x.trim()).filter(Boolean);
+
+  $('#mSize').onclick = () => { mode = 'size'; paintMode(); };
+  $('#mColour').onclick = () => { mode = 'colour'; paintMode(); };
+  $('#cApplySizes').onclick = () => {
+    sizes = parseList($('#cSizes').value);
+    if (!sizes.length) { notify('اكتب المقاسات'); return; }
+    Object.keys(qty).forEach((k) => { if (!sizes.includes(k.split('||')[1])) delete qty[k]; });
+    fill();
+  };
+  $('#cApplyColours').onclick = () => {
+    colours = parseList($('#cColours').value);
+    if (!colours.length) { notify('اكتب الألوان'); return; }
+    fill();
+  };
+  /* Redraw on `change`, not on every keystroke: the redraw replaces the input
+     the operator is typing in. */
+  $('#cPerColour').onchange = () => { if (mode === 'colour') fill(); };
+  $('#cPerSize').onchange = () => { if (mode === 'size') fill(); };
+  $('#cBundle').oninput = updateSum;
+
+  $('#cGo').onclick = async () => {
+    const rows = mode === 'colour' ? colours : [''];
+    const lines = [];
+    rows.forEach((c) => sizes.forEach((s) => {
+      const q = Number(qty[c + '||' + s] || 0);
+      if (q > 0) lines.push({ colour: c, size: s, quantity: q });
+    }));
+    if (!lines.length) { notify('اكتب الكميات في الجدول'); return; }
+    const per = Math.max(1, Number($('#cBundle').value || 40));
+    /* v2 takes explicit bundles rather than a size/colour grid plus a bundle size,
+       so the split happens here: each grid cell is cut into ceil(qty/per) bundles.
+       The remainder rides on the last bundle of the cell. The size travels with
+       the bundle — the old program cut by size and colour, and the cutting table
+       on the order screen is built from the bundles. */
+    const bundles = [];
+    lines.forEach((l) => {
+      let left = l.quantity;
+      while (left > 0) {
+        const take = Math.min(per, left);
+        bundles.push({ quantity: take, color: l.colour || null, size: l.size || null });
+        left -= take;
+      }
+    });
+    try {
+      const r = await rpc('rpc_execute_cutting', {
+        p_order: order.id, p_bundles: bundles,
+      });
+      notify(`اتعمل ${r.bundles} شنطة و ${num(r.pieces)} قطعة`);
+      pageOrder(order.id);
+    } catch (e) { notifyErr(humanError(e)); }
+  };
+
+  paintMode();
+}
+
+function renderDeliveryForm(order, bundles) {
+  const box = $('#actionBox');
+  const byGroup = {};
+  // Only bundles that cleared the order's final stage are ready to ship.
+  bundles.forEach((b) => {
+    if (b.status !== 'finished') return;
+    const k = (b.colour || '') + '|' + b.size;
+    byGroup[k] = byGroup[k] || { colour: b.colour || '', size: b.size, qty: 0,
+      label: colourAr(b.colour_label) };
+    byGroup[k].qty += Number(b.quantity);
+  });
+  const groups = Object.values(byGroup)
+    .sort((a, b) => (a.colour || '').localeCompare(b.colour || '', 'ar') || sizeCmp(a.size, b.size));
+  box.innerHTML = `
+    <div class="card">
+      <h2 style="margin-top:0">إذن تسليم جديد</h2>
+      <p class="hint">الجاهز للتسليم: <b>${num(order.ready_quantity)}</b> قطعة</p>
+      ${groups.length ? `<div class="tbl-wrap" style="margin-top:10px"><table class="rtable">
+        <thead><tr><th>اللون</th><th>المقاس</th><th class="th-num">المتاح</th><th class="th-num">الكمية</th></tr></thead>
+        <tbody>${groups.map((g, i) => `<tr>
+          <td>${esc(g.label)}</td><td>${esc(g.size)}</td><td class="num">${num(g.qty)}</td>
+          <td class="num"><input class="input d-qty" data-i="${i}" type="number" min="0" value="0" style="max-width:110px"></td>
+        </tr>`).join('')}</tbody></table></div>` : '<div class="empty">مفيش شنط جاهزة</div>'}
+      <div style="margin-top:12px"><label class="label">ملاحظات</label><input id="dNotes" class="input"></div>
+      <div style="margin-top:12px;display:flex;gap:8px">
+        <button class="btn btn-primary" id="dGo">إنشاء الإذن</button>
+        <button class="btn btn-ghost" id="dCancel">إلغاء</button>
+      </div>
+    </div>`;
+
+  $('#dCancel').onclick = () => { box.innerHTML = ''; };
+  $('#dGo').onclick = async () => {
+    const lines = [];
+    box.querySelectorAll('.d-qty').forEach((inp) => {
+      const q = Number(inp.value || 0);
+      if (q > 0) {
+        const g = groups[Number(inp.dataset.i)];
+        lines.push({ colour: g.colour, size: g.size, quantity: q });
+      }
+    });
+    if (!lines.length) { notify('اكتب كمية واحدة على الأقل'); return; }
+    /* A v2 delivery is one document with one total quantity; the colour/size grid
+       is presentation. Sum it and hand the total over. */
+    const total = lines.reduce((s, l) => s + Number(l.quantity || 0), 0);
+    try {
+      const r = await rpc('rpc_create_delivery', {
+        p_order: order.id, p_quantity: total, p_notes: $('#dNotes').value.trim() || null,
+      });
+      notify('اتعمل الإذن ' + (r.code || ''));
+      printDeliveryDoc({ ...order }, r, []);
+      pageOrder(order.id);
+    } catch (e) { notifyErr(humanError(e)); }
+  };
+}
+
+/* ---------------------------------------------------------------- مستندات */
+function printOrderDoc(o, stages, bundles) {
+  printDoc(`أمر تشغيل ${o.code}`, `
+    ${docHeader('أمر تشغيل', o.code)}
+    <div class="party">
+      <div><b>العميل</b>${esc(o.customer_name)}</div>
+      <div><b>الموديل</b>${esc(o.model_name)}</div>
+      <div><b>الكمية</b>${num(o.quantity)} قطعة</div>
+      <div><b>سعر القطعة</b>${money(o.piece_price)}</div>
+      <div><b>ميعاد التسليم</b>${dateAr(o.due_date)}</div>
+      <div><b>الحالة</b>${esc(statusAr(o.status))}</div>
+    </div>
+    <table>
+      <thead><tr><th>المرحلة</th><th>بتبدأ بعد</th><th class="th-num">سعر القطعة</th><th class="th-num">مقبول</th><th class="th-num">مرفوض</th></tr></thead>
+      <tbody>${stages.map((s) => `<tr>
+        <td>${esc(s.name_ar)}</td>
+        <td>${esc(depListIn(s.depends_on, stages))}</td>
+        <td class="num">${money(s.piece_price)}</td>
+        <td class="num">${num(s.accepted_qty)}</td>
+        <td class="num">${num(s.rejected_qty)}</td></tr>`).join('')}</tbody>
+    </table>
+    <h1 class="doc-title" style="margin-top:18px;font-size:14px">الشنط</h1>
+    <table>
+      <thead><tr><th>الكود</th><th>المقاس</th><th>اللون</th><th class="th-num">العدد</th><th>أكواد التشغيل</th></tr></thead>
+      <tbody>${bundles.map((b) => `<tr>
+        <td>${esc(b.code)}</td><td>${esc(b.size)}</td><td>${esc(colourAr(b.colour_label))}</td>
+        <td class="num">${num(b.quantity)}</td>
+        <td>${esc(b.first_code || '—')} → ${esc(b.last_code || '—')}</td></tr>`).join('')}</tbody>
+    </table>
+    <div class="sign"><div>توقيع رئيس العمال</div><div>توقيع الإدارة</div></div>
+    <div class="foot">نظام المصنع — ${dateAr(new Date().toISOString())}</div>`);
+}
+
+function printLabels(order, bundle) {
+  if (!bundle) return;
+  printLabelSheet(order, [bundle]);
+}
+
+/* طباعة كل الليبلات: شنطة ورا شنطة على نفس الورقة، بنفس تنسيق الليبل الواحد. */
+function printAllLabels(order, bundles) {
+  const live = (bundles || []).filter((b) => b.status !== 'cancelled');
+  if (!live.length) return;
+  printLabelSheet(order, live);
+}
+
+function bundleCodes(bundle) {
+  const n = Math.min(Number(bundle.quantity), 60);
+  const codes = [];
+  const first = String(bundle.first_code || '');
+  const m = first.match(/^([A-Za-z]+)(\d+)$/);
+  if (m) {
+    const prefix = m[1], start = Number(m[2]);
+    for (let i = 0; i < n; i++) codes.push(prefix + String(start + i).padStart(m[2].length, '0'));
+  } else {
+    for (let i = 0; i < n; i++) codes.push(bundle.code + '-' + (i + 1));
+  }
+  return codes;
+}
+
+function printLabelSheet(order, bundles) {
+  const cells = [];
+  bundles.forEach((bundle) => {
+    bundleCodes(bundle).forEach((c) => {
+      cells.push(`
+    <div class="lbl-cell">
+      <div class="lbl-top">${esc(order.model_name)} · ${esc(order.customer_name)}</div>
+      <div class="lbl-mid">مقاس ${esc(bundle.size)} · ${esc(colourAr(bundle.colour_label))}</div>
+      <div class="lbl-bar">${barcodeSVG(c, { height: 38, unit: 1.5, quiet: 6 })}</div>
+      <div class="lbl-code mono">${esc(c)}</div>
+      <div class="lbl-ord">${esc(order.code)} · ${esc(bundle.code)}</div>
+    </div>`);
+    });
+  });
+
+  const title = bundles.length === 1 ? `ليبلات ${bundles[0].code}` : 'ليبلات كل الشنط';
+  printDoc(title, `
+    ${docHeader('ليبلات قطع', bundles.length === 1 ? bundles[0].code : order.code)}
+    <p class="hint">${num(cells.length)} ليبل من ${num(bundles.reduce((s, b) => s + Number(b.quantity), 0))} قطعة</p>
+    <div class="labels">${cells.join('')}</div>
+    <style>
+      .labels{display:grid;grid-template-columns:repeat(3,1fr);gap:5mm;margin-top:6mm}
+      .lbl-cell{border:1px dashed var(--dash);border-radius:4px;padding:3mm;text-align:center;
+        page-break-inside:avoid;break-inside:avoid}
+      .lbl-top{font-size:8px;color:var(--ink-soft)}
+      .lbl-mid{font-size:10px;font-weight:700;margin:1mm 0}
+      .lbl-bar svg{max-width:100%}
+      .lbl-code{font-size:11px;font-weight:700;letter-spacing:.1em}
+      .lbl-ord{font-size:7px;color:var(--ink-faint)}
+      @media print{ .labels{grid-template-columns:repeat(3,1fr)} }
+    </style>`);
+}
+
+function printDeliveryDoc(order, delivery, lines) {
+  const total = lines.reduce((s, l) => s + Number(l.quantity), 0);
+  printDoc(`إذن تسليم ${delivery.code}`, `
+    ${docHeader('إذن تسليم', delivery.code)}
+    <div class="party">
+      <div><b>العميل</b>${esc(order.customer_name)}</div>
+      <div><b>الأمر</b>${esc(order.code)} · ${esc(order.model_name)}</div>
+      <div><b>التاريخ</b>${dateAr(delivery.delivered_on)}</div>
+      <div><b>إجمالي القطع</b>${num(total)}</div>
+    </div>
+    <table>
+      <thead><tr><th>اللون</th><th>المقاس</th><th class="th-num">الكمية</th></tr></thead>
+      <tbody>${lines.map((l) => `<tr><td>${esc(l.colour)}</td><td>${esc(l.size)}</td>
+        <td class="num">${num(l.quantity)}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td colspan="2">الإجمالي</td><td class="num">${num(total)}</td></tr></tfoot>
+    </table>
+    ${delivery.notes ? `<p class="hint">ملاحظات: ${esc(delivery.notes)}</p>` : ''}
+    <div class="bar-area">${barcodeSVG(delivery.code, { height: 48, unit: 1.8 })}</div>
+    <div class="sign"><div>توقيع المستلم</div><div>توقيع المصنع</div></div>
+    <div class="foot">نظام المصنع — ${dateAr(new Date().toISOString())}</div>`);
+}
+
+/* ============================================================================

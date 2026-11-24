@@ -62,7 +62,7 @@ def main():
                       "where n.nspname='public'")
 
     dbjs = open(f"{ROOT}/preview/db.js", encoding="utf-8").read()
-    appjs = open(f"{ROOT}/preview/app.js", encoding="utf-8").read()
+    appjs = app_js_text()
 
     # view('x') / table('x') go through these two maps, so the targets are what
     # must exist — not the friendly keys the screens use.

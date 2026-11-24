@@ -1,0 +1,831 @@
+'use strict';
+
+/* ============================================================================
+   نظام المصنع — تطبيق الواجهة
+   كل شاشة تقرأ من عرض (view) في قاعدة البيانات وتكتب عن طريق دوال rpc_*،
+   فالواجهة ما بتقررش أي قاعدة عمل بنفسها.
+   ========================================================================== */
+
+const $ = (s) => document.querySelector(s);
+const app = $('#app');
+
+/* ---------------------------------------------------------------- تنسيق */
+/* null يعني «مش مسموح تشوفه» (الـ view بيرجّعه فاضي)، مش صفر. */
+const money = (v) => (v === null || v === undefined ? '—'
+  : Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + 'ج.م');
+/* نفس تنسيق المرجع: الرقم LTR ثابت العرض، والعملة أصغر منه (0.62em). */
+const amount = (v) => (v === null || v === undefined ? '<span class="muted">—</span>'
+  : `<span class="num">${Number(v || 0).toLocaleString('en-US',
+    { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span><span class="cur">ج.م</span>`);
+const num = (v) => Number(v || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/* كل تاريخ في البرنامج يُعرض dd/mm/yyyy بعدّادات إنجليزية. */
+const dateAr = (d) => {
+  if (!d) return '—';
+  const x = new Date(String(d).length <= 10 ? d + 'T00:00:00' : d);
+  if (isNaN(x)) return '—';
+  return `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')}/${x.getFullYear()}`;
+};
+
+/* بدون السنة: بيستخدمه عنوان الأسبوع في لوحة المدير لأن الطرفين في نفس السنة. */
+const dateShort = (d) => {
+  if (!d) return '—';
+  const x = new Date(String(d).length <= 10 ? d + 'T00:00:00' : d);
+  if (isNaN(x)) return '—';
+  return `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')}`;
+};
+
+/* حقل التاريخ نصّي بصيغة ثابتة: <input type="date"> بيرسم الشكل بلغة الجهاز،
+   فبيطلع شهر/يوم/سنة على أجهزة en-US ويلخبط اللي بيكتب 05/03. */
+const formatDmy = (iso) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+};
+
+/* بترجّع YYYY-MM-DD أو null. بتقبل 5/3 و05/03/2026 و05032026. */
+const parseDmy = (text) => {
+  const s = String(text || '').trim().replace(/[\s-]/g, '/');
+  if (!s) return null;
+  let d; let m; let y;
+  let r = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
+  if (r) [, d, m, y] = r;
+  else if ((r = /^(\d{1,2})\/(\d{1,2})$/.exec(s))) {
+    [, d, m] = r;
+    y = String(new Date().getFullYear());
+  } else if ((r = /^(\d{1,2})(\d{1,2})(\d{4})$/.exec(s))) [, d, m, y] = r;
+  else return null;
+  const day = Number(d); const mon = Number(m); const year = Number(y);
+  if (mon < 1 || mon > 12 || day < 1 || year < 1900 || year > 2200) return null;
+  const probe = new Date(Date.UTC(year, mon - 1, day));
+  if (probe.getUTCMonth() !== mon - 1 || probe.getUTCDate() !== day) return null;
+  const p = (n) => String(n).padStart(2, '0');
+  return `${year}-${p(mon)}-${p(day)}`;
+};
+
+/* قيمة حقل تاريخ جاهزة للـRPC، وبتنبّه لو الصيغة غلط بدل ما تبعتها فاضية. */
+const dateVal = (el, label) => {
+  if (!el) return null;
+  const raw = el.value;
+  if (!String(raw).trim()) return null;
+  const iso = parseDmy(raw);
+  if (!iso) throw new Error(`${label || 'التاريخ'} غير صحيح — اكتبه يوم/شهر/سنة، مثال 05/03/2026`);
+  return iso;
+};
+
+/* حقل تاريخ بيبعت ISO لأي فلتر. Enter بيشتغل زي الخروج من الحقل عشان
+   اللي بيكتب بالكيبورد ما يحتاجش يدوس بره. */
+const onDateFilter = (sel, apply) => {
+  const el = $(sel);
+  if (!el) return;
+  const run = () => {
+    const iso = parseDmy(el.value);
+    if (el.value.trim() && !iso) {
+      notifyErr('التاريخ غير صحيح — اكتبه يوم/شهر/سنة، مثال 05/03/2026');
+      el.focus();
+      return;
+    }
+    apply(iso || '');
+  };
+  el.onchange = run;
+  el.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); run(); } };
+};
+
+/* تاريخ اليوم ISO بالتوقيت المحلي، مش UTC — عشان الحدود الزمنية تتحسب صح. */
+const todayIso = () => {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+};
+
+/* وقت واسم جدول بالعربي — سجل التعديلات بيعرضهم للمستخدم مش للمطوّر. */
+const tsAr = (d) => {
+  if (!d) return '—';
+  const x = new Date(String(d));
+  if (isNaN(x)) return '—';
+  const p = (n) => String(n).padStart(2, '0');
+  return `${dateAr(d)}, ${p(x.getHours())}:${p(x.getMinutes())}`;
+};
+
+const TABLE_AR = {
+  production_orders: 'أمر تشغيل', production_order_stages: 'مرحلة أمر',
+  workflow_templates: 'قالب مراحل', workflow_template_stages: 'مرحلة قالب',
+  bundles: 'شنطة', work_assignments: 'استلام شغل', work_receipts: 'استلام شغل',
+  work_receipt_rejects: 'رفض شغل', deliveries: 'إذن تسليم',
+  customers: 'عميل', fabric_movements: 'حركة قماش', fabric_movement_lines: 'سطر قماش',
+  items: 'صنف', warehouses: 'مخزن', inventory_transactions: 'حركة مخزن',
+  machines: 'ماكينة', machine_maintenance: 'صيانة', expenses: 'مصروف',
+  expense_categories: 'بند مصروف', financial_transactions: 'حركة خزنة',
+  financial_accounts: 'خزنة', employees: 'موظف', worker_payments: 'قبض صنايعي',
+  profiles: 'مستخدم', roles: 'دور', permissions: 'صلاحية',
+  role_permissions: 'صلاحية دور', user_roles: 'دور مستخدم',
+  user_permissions: 'صلاحية مستخدم',
+  reject_reasons: 'سبب رفض', audit_events: 'سجل التعديلات',
+  invoices: 'فاتورة', invoice_lines: 'سطر فاتورة', credit_notes: 'إشعار دائن',
+  customer_payments: 'دفعة عميل', payment_allocations: 'توزيع دفعة',
+  purchases: 'مشتريات', purchase_lines: 'سطر مشتريات',
+  code_counters: 'عدّاد أكواد', rpc_idempotency: 'منع التكرار',
+};
+const tableAr = (t) => TABLE_AR[t] || t;
+
+/* ---------------------------------------------------------------- API */
+/* التنفيذ في db.js — بيضرب Supabase مباشرة بجلسة المستخدم. */
+const view = (name, params) => OB.view(name, params);
+const table = (name, params) => OB.table(name, params);
+const rpc = (fn, args) => OB.rpc(fn, args);
+const meta = () => OB.meta();
+
+/* أكواد الأخطاء الثابتة اللي بترفعها قاعدة البيانات. */
+const ERRORS = {
+  E_PERM: 'مالكش صلاحية للعملية دي',
+  E_NAME_REQUIRED: 'اكتب الاسم', E_LETTER_TAKEN: 'حرف التشغيل ده مستخدم قبل كده',
+  E_LETTERS_EXHAUSTED: 'خلصت الحروف المتاحة', E_NOT_FOUND: 'مش موجود',
+  E_QTY_POSITIVE: 'الكمية لازم تكون أكبر من صفر', E_AMOUNT_POSITIVE: 'المبلغ لازم يكون أكبر من صفر',
+  E_WHOLE_PIECES: 'القطع لازم تكون أعداد صحيحة', E_COLOUR_REQUIRED: 'اكتب اللون',
+  E_COLOUR_SIZE_REQUIRED: 'اللون والمقاس مطلوبين', E_NOTHING_TO_CUT: 'مفيش كميات للقص',
+  E_OVER_CUT: 'الكمية أكبر من الباقي في الأمر', E_ORDER_NOT_OPEN: 'الأمر مش مفتوح',
+  E_ORDER_NOT_FINISHED: 'لسه فيه قطع ما خلصتش — اقفل الأمر بعد ما كل الشنط تخلص',
+  E_FABRIC_SHORT: 'الرصيد مش كفاية — راجع أمتار العميل للون ده',
+  E_STAGE_LOCKED: 'المرحلة دي بدأت خلاص — سعرها مش بيتعدّل بعد ما الشغل اتسجّل عليها',
+  E_PRICE_NEGATIVE: 'سعر القطعة مش ممكن يكون بالسالب',
+  E_NOT_A_RECEIPT: 'الحركة دي مش استلام قماش فمش بتتعدل من هنا',
+  E_USERNAME_REQUIRED: 'اكتب اسم المستخدم', E_USERNAME_TAKEN: 'اسم المستخدم ده محجوز',
+  E_USERNAME_INVALID: 'اسم المستخدم لازم ٣ حروف على الأقل، حروف إنجليزي صغيرة وأرقام و . _ - بس',
+  E_EMPLOYEE_HAS_LOGIN: 'الصنايعي ده ليه حساب دخول بالفعل',
+  E_EMPLOYEE_INACTIVE: 'الصنايعي موقوف، مش ممكن نعمل له حساب',
+  E_ROLE_REQUIRED: 'لازم دور واحد على الأقل',
+  E_CANNOT_DISABLE_SELF: 'مش ممكن توقف حسابك انت',
+  E_CANNOT_EDIT_OWN_PERMS: 'مش ممكن تعدّل صلاحياتك انت — ده بيسمح بالترقية الذاتية',
+  E_CANNOT_EDIT_OWN_ROLES: 'مش ممكن تعدّل أدوارك انت — ده بيسمح بالترقية الذاتية',
+  E_BUNDLE_NOT_FOUND: 'الشنطة مش موجودة', E_BUNDLE_CANCELLED: 'الشنطة ملغية',
+  E_BUNDLE_IN_FLIGHT: 'الشنطة مع صنايعي دلوقتي — استلمها الأول قبل التقسيم',
+  E_BUNDLE_DELIVERED: 'الشنطة اتسلّمت للعميل، مش ممكن تتقسم',
+  E_SPLIT_QUANTITY: 'عدد القطع في الشنطة الجديدة لازم يكون أقل من الإجمالي وأكبر من صفر',
+  E_SPLIT_CODES: 'أكواد التشغيل مش متطابقة مع الكمية المطلوب تقسيمها',
+  E_STAGE_UNKNOWN: 'المرحلة مش موجودة في الأمر', E_STAGE_NOT_READY: 'المراحل السابقة لسه ما خلصتش',
+  E_STAGE_CODE_DUP: 'في كود مرحلة مكرر — كل مرحلة ليها كود مختلف',
+  E_STAGE_CODE_REQUIRED: 'كل مرحلة محتاجة كود إنجليزي',
+  E_STAGE_NAME_REQUIRED: 'كل مرحلة محتاجة اسم',
+  E_STAGE_DEP_UNKNOWN: 'مرحلة معتمدة على كود مش موجود في القالب',
+  E_STAGE_DEP_CYCLE: 'المراحل معتمدة على بعض في دايرة — مفيش مرحلة هتقدر تبدأ',
+  E_STAGE_MULTI_FINAL: 'مرحلة نهائية واحدة بس مسموحة في القالب',
+  E_STAGES_REQUIRED: 'ضيف مرحلة واحدة على الأقل', E_NAME_REQUIRED: 'اكتب الاسم',
+  E_ASSIGNMENT_OPEN_NOT_FOUND: 'مفيش تسليم مفتوح للشنطة دي',
+  E_QTY_MISMATCH: 'المقبول والمرفوض والإعادة لازم يساووا الكمية',
+  E_REJECT_REASON_REQUIRED: 'اكتب سبب الرفض', E_REASON_REQUIRED: 'اكتب السبب',
+  E_NO_EMPLOYEE_LINKED: 'الحساب ده مش مربوط بصنايعي — كلّم مسؤول النظام يربطه',
+  E_STAGE_NOT_YOUR_CRAFT: 'المرحلة دي مش من شغلك — شوف مراحلك في بياناتك',
+  E_BUNDLE_ALREADY_TAKEN: 'الشنطة دي اتاخدت خلاص — حد تاني شغال عليها',
+  E_NOT_YOUR_WORK: 'الشغل ده مش بتاعك',
+  E_ALREADY_SUBMITTED: 'انت سلّمت الشغل ده خلاص — مستني استلام رئيس العمال',
+  E_CODE_REQUIRED: 'امسح باركود أو اكتب الكود',
+  E_PAY_BASIS_INVALID: 'نوع الأجر لازم يكون بالقطعة أو شهري أو أسبوعي',
+  E_SALARY_HAS_NO_STAGE: 'المرتب بيتحدد للصنايعي كله، مش لمرحلة واحدة',
+  E_AMOUNT_NEGATIVE: 'المبلغ مش ممكن يكون بالسالب',
+  E_DESCRIPTION_REQUIRED: 'اكتب الوصف', E_ALREADY_REVERSED: 'العملية دي اتعملها عكس قبل كده',
+  E_ALREADY_REVERSAL: 'دي عملية عكس ومينفعش تتعكس', E_CUSTOMER_NOT_FOUND: 'العميل مش موجود',
+  E_OVER_DELIVERY: 'الكمية أكبر من الجاهز للتسليم', E_ORDER_REQUIRED: 'اختار الأمر',
+  E_OVER_ISSUE: 'الكمية أكبر من المتاح في المخزن',
+  E_CUSTOMER_EXISTS: 'العميل ده متسجّل قبل كده — نفس الاسم أو نفس التليفون',
+  E_FUNCTION_UNREACHABLE: 'خدمة إنشاء الحسابات مش متاحة على السرفر — إضافة المستخدمين متوقفة مؤقتاً، كلّم مسؤول النظام',
+  E_PASSWORD_SHORT: 'كلمة السر لازم ٨ حروف على الأقل',
+  E_USER_CREATE_FAILED: 'مش قادرين نعمل الحساب دلوقتي — حاول تاني، ولو المشكلة فضلت كلّم مسؤول النظام',
+  E_METHOD_NOT_ALLOWED: 'طلب غير مدعوم',
+  E_NOT_IN_SYSTEM: 'العملية دي مش موجودة في النظام',
+  E_UNKNOWN_TABLE: 'الجدول مش موجود في قاعدة البيانات',
+  E_UNKNOWN_VIEW: 'الشاشة دي مش مربوطة ببيانات',
+
+  /* الأكواد اللي القاعدة بترميها ومالهاش ترجمة كانت بتظهر إنجليزي للمستخدم
+     (this category already exists، the account balance is not enough …). */
+  E_DUPLICATE: 'ده متسجّل قبل كده — غيّر الاسم وحاول تاني',
+  E_REQUIRED: 'فيه خانة مطلوبة فاضية — كمّلها وحاول تاني',
+  E_INVALID: 'البيانات اللي دخلتها مش مقبولة — راجعها وحاول تاني',
+  E_FORBIDDEN: 'مالكش صلاحية للعملية دي',
+  E_INSUFFICIENT_FUNDS: 'الرصيد في الحساب مش كفاية للعملية دي',
+  E_INSUFFICIENT_STOCK: 'الكمية في المخزن مش كفاية',
+  E_QUANTITY_MISMATCH: 'الكميات مش متطابقة — راجع الأرقام وحاول تاني',
+  E_ALREADY_ASSIGNED: 'الشغل ده متسلّم لحد تاني خلاص',
+  E_ALREADY_VOID: 'العملية دي ملغية قبل كده',
+  E_HAS_OPEN_WORK: 'فيه شغل مفتوح على السجل ده — اقفله الأول',
+  E_IDEMPOTENCY_CONFLICT: 'الطلب ده اتنفّذ قبل كده ببيانات مختلفة — حدّث الشاشة وحاول تاني',
+  E_INVOICE_HAS_PAYMENTS: 'الفاتورة دي عليها دفعات — لازم تتشال الأول',
+  E_PERIOD_TOO_LONG: 'الفترة طويلة أوي — اختار فترة أقصر',
+  E_STAGE_INCOMPLETE: 'لسه فيه مراحل ما خلصتش',
+};
+/* المستخدم في المصنع مش لازم يشوف إنجليزي ولا أسماء جداول ولا أكواد.
+   القاعدة بترمي رسايل إنجليزي (this category already exists) وأخطاء PostgREST
+   بترمي أسماء أعمدة وعلاقات — كل دي بتتترجم لكلام مفهوم، والتفاصيل الخام
+   بتفضل في الكونسول لمين بيصلّح. */
+const humanError = (e) => {
+  /* fetch بيرمي TypeError من غير أي كود لما الشبكة تقطع. الرسالة الخام
+     "Failed to fetch" مش مفهومة لمستخدم في المصنع. */
+  if (e instanceof TypeError && !e.status) {
+    return navigator.onLine === false
+      ? 'مفيش نت على الجهاز. البيانات بتيجي من السرفر، فوصّل الواي فاي أو الداتا وحاول تاني'
+      : 'السرفر مش راد. النت شغال بس مش بنوصل للسرفر — استنى شوية وحاول تاني';
+  }
+
+  const raw = String((e && e.message) || '');
+  const [code, detail] = raw.split('|');
+  /* التفاصيل اللي جوه detail جاية من القاعدة بالإنجليزي (this category already
+     exists). بتتسجّل في الكونسول بس — مش بتتعرض جنب الرسالة العربية. */
+  if (ERRORS[code]) return ERRORS[code];
+
+  /* الخطأ ممكن يوصل بصيغ مختلفة حسب الطبقة اللي رمته. */
+  const probe = (code || '') + ' ' + (detail || '');
+  if (/^E_/.test(code || '')) {
+    /* كود معروف الشكل بس مش مترجم — منسيبش الكود يظهر للمستخدم. */
+    return 'حصل خطأ ومقدرناش نكمّل. جرّب تاني، ولو فضلت المشكلة كلّم مسؤول النظام';
+  }
+  if (/does not exist|schema cache|Could not find the/i.test(probe)) {
+    return 'الشاشة دي محتاجة تحديث في السرفر — كلّم مسؤول النظام';
+  }
+  if (/duplicate key|already exists/i.test(probe)) {
+    return 'البيانات دي متسجّلة قبل كده';
+  }
+  if (/permission denied|row-level security|insufficient privilege/i.test(probe)) {
+    return 'مالكش صلاحية للعملية دي';
+  }
+  if (/violates foreign key|still referenced/i.test(probe)) {
+    return 'مش ممكن تتم العملية — فيه بيانات تانية مربوطة بالسجل ده';
+  }
+  if (/violates not-null|null value/i.test(probe)) {
+    return 'فيه خانة مطلوبة فاضية — كمّلها وحاول تاني';
+  }
+  if (/invalid input syntax|out of range/i.test(probe)) {
+    return 'القيمة اللي دخلتها مش مقبولة في الخانة دي';
+  }
+  if (/network|failed to fetch|load failed/i.test(probe)) {
+    return 'الاتصال بالسرفر اتقطع — حاول تاني';
+  }
+  /* أي حاجة تانية: رسالة عامة بدل ما نرمي إنجليزي على المستخدم. */
+  return 'حصل خطأ ومقدرناش نكمّل. جرّب تاني، ولو فضلت المشكلة كلّم مسؤول النظام';
+};
+
+/* ---------------------------------------------------------------- القائمة */
+const NAV = [
+  { group: 'الشغل اليومي', items: [
+    { key: 'home', label: 'الرئيسية', icon: 'home' },
+    { key: 'my-work', label: 'شغلي', icon: 'worker', perm: 'production.self_assign', hideFor: 'production.order.view' },
+    { key: 'foreman', label: 'رئيس العمال', icon: 'package', perm: 'production.assignment.create' },
+    { key: 'orders', label: 'أوامر التشغيل', icon: 'scissors', perm: 'production.order.view' },
+    { key: 'warehouse', label: 'المخزن', icon: 'store', perm: 'inventory.view' },
+    { key: 'help', label: 'المساعدة', icon: 'help' },
+  ]},
+  { group: 'الحسابات', items: [
+    { key: 'customers', label: 'العملاء', icon: 'users', perm: 'customer.view' },
+    { key: 'workers', label: 'الصنايعية والحسابات', icon: 'worker', perm: 'employee.view' },
+    { key: 'accounts', label: 'الخزنة والبنوك', icon: 'wallet', perm: 'account.view' },
+    { key: 'expenses', label: 'المصروفات', icon: 'receipt', perm: 'expense.view' },
+    { key: 'suppliers', label: 'الموردين', icon: 'store', perm: 'supplier.view' },
+    { key: 'supplies', label: 'المستلزمات', icon: 'supplies', perm: 'inventory.view' },
+  ]},
+  { group: 'الإدارة', items: [
+    { key: 'machines', label: 'الماكينات', icon: 'cog', perm: 'machine.view' },
+    { key: 'analytics', label: 'لوحة المدير', icon: 'chart', perm: 'reports.view' },
+    { key: 'reports', label: 'التقارير', icon: 'file', perm: 'reports.view' },
+    { key: 'users', label: 'المستخدمين والصلاحيات', icon: 'lock', perm: 'system.user.manage' },
+    { key: 'import', label: 'استيراد البيانات', icon: 'upload', perm: 'system.user.manage' },
+    { key: 'audit', label: 'سجل التعديلات', icon: 'history', perm: 'audit.view' },
+    { key: 'errors', label: 'سجل الأخطاء', icon: 'alert', perm: 'audit.view' },
+  ]},
+];
+const TABS = [
+  ['home', 'الرئيسية', 'home'], ['foreman', 'التسليم', 'package'],
+  ['orders', 'الأوامر', 'scissors'], ['customers', 'العملاء', 'users'], ['more', 'المزيد', 'menu'],
+];
+
+let PROFILE = null;
+let META = { stages: [], accounts: [], permissions: [], roles: [] };
+
+// The database is the authority; this only decides what the screen offers.
+function can(code) {
+  if (PROFILE?.is_superuser) return true;
+  return (META.granted || []).includes(code);
+}
+
+function renderShell(activeKey) {
+  const initial = (PROFILE?.display_name || 'م').trim().charAt(0);
+  $('#sidebar').innerHTML = `
+    <div class="sb-brand">
+      <div class="sb-logo">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle>
+          <path d="M8.1 8.1 20 20M8.1 15.9 20 4"></path>
+        </svg>
+      </div>
+      <div>
+        <div class="sb-title">نظام المصنع</div>
+      </div>
+    </div>
+    <div class="sb-nav">
+    ${NAV.map((g) => {
+      const items = g.items.filter((i) => (!i.perm || can(i.perm))
+        && !(i.hideFor && can(i.hideFor)));
+      if (!items.length) return '';
+      return `<div class="sb-group">${esc(g.group)}</div>
+      ${items.map((i) => `
+        <a class="sb-link${i.key === activeKey ? ' active' : ''}" href="#${i.key}">
+          ${icon(i.icon)}${esc(i.label)}
+        </a>`).join('')}`;
+    }).join('')}
+    </div>
+    <div class="sb-foot">
+      <div class="sb-avatar">${esc(initial)}</div>
+      <div>
+        <div class="sb-user">${esc(PROFILE?.display_name || 'المدير')}</div>
+        <div class="sb-role">${esc(PROFILE?.is_superuser ? 'مدير النظام' : 'مستخدم')}</div>
+      </div>
+      <button class="sb-out" id="sbOut" title="خروج">${icon('logout', 15)}</button>
+    </div>`;
+
+  $('#tabbar').innerHTML = TABS.map(([k, label, ic]) =>
+    `<button data-go="${k}" class="${k === activeKey ? 'active' : ''}">
+       ${icon(ic, 20)}${label}</button>`).join('');
+
+  const out = $('#sbOut');
+  if (out) out.onclick = signOut;
+}
+
+async function signOut() {
+  try { await OB.signOut(); } catch (e) { /* الخروج المحلي كفاية */ }
+  try { sessionStorage.clear(); } catch (e) { /* التخزين ممكن يكون مقفول */ }
+  location.reload();
+}
+
+/* ---------------------------------------------------------------- الدخول */
+/* أول حاجة بتظهر. مفيش بيانات بتيجي من القاعدة قبل نجاح الدخول. */
+function renderLogin() {
+  const root = $('#app');
+  $('#sidebar').innerHTML = '';
+  const tabbar = $('#tabbar');
+  if (tabbar) tabbar.innerHTML = '';
+  document.body.classList.add('auth-locked');
+
+  root.innerHTML = `
+    <div class="login-wrap">
+      <form class="login-card" id="loginForm" autocomplete="on">
+        <div class="login-brand">
+          <div class="login-logo">${icon('scissors', 28)}</div>
+          <h1>نظام المصنع</h1>
+          <p>سجّل دخولك عشان تكمّل</p>
+        </div>
+        <label for="lgUser">اسم المستخدم</label>
+        <input id="lgUser" name="username" autocapitalize="none" autocorrect="off"
+               spellcheck="false" dir="ltr" required>
+        <label for="lgPass">كلمة السر</label>
+        <input id="lgPass" name="password" type="password" dir="ltr" required>
+        <div class="login-err" id="lgErr" role="alert"></div>
+        <button class="login-btn" id="lgBtn" type="submit">دخول</button>
+        <p class="login-foot">لو مش عندك حساب، كلّم مدير النظام.</p>
+      </form>
+    </div>`;
+
+  const form = $('#loginForm');
+  const err = $('#lgErr');
+  const btn = $('#lgBtn');
+
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    err.textContent = '';
+    const username = $('#lgUser').value.trim();
+    const password = $('#lgPass').value;
+    if (!username || !password) { err.textContent = 'اكتب اسم المستخدم وكلمة السر'; return; }
+    btn.disabled = true;
+    const label = btn.textContent;
+    btn.textContent = 'جاري الدخول...';
+    try {
+      await OB.signIn(username, password);
+      location.reload();
+    } catch (ex) {
+      const m = String(ex.message || '');
+      err.textContent = /invalid|credentials|400/i.test(m)
+        ? 'اسم المستخدم أو كلمة السر غلط'
+        : 'تعذر الدخول: ' + m;
+      btn.disabled = false;
+      btn.textContent = label;
+    }
+  };
+
+  $('#lgUser').focus();
+}
+
+/* ---------------------------------------------------------------- عناصر */
+function tbl(cols, rows, emptyText, emptyIcon, foot) {
+  if (!rows || !rows.length) {
+    return `<div class="tbl-wrap">${emptyIcon
+      ? emptyState(emptyIcon, emptyText || 'مفيش بيانات')
+      : `<div class="empty">${esc(emptyText || 'مفيش بيانات')}</div>`}</div>`;
+  }
+  return `<div class="tbl-wrap"><table class="rtable">
+    <thead><tr>${cols.map((c) => `<th class="${c.num ? 'th-num' : ''}">${esc(c.label)}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map((r) => `<tr>${cols.map((c) => {
+      const v = c.render ? c.render(r) : esc(r[c.key] == null ? '—' : r[c.key]);
+      return `<td data-label="${esc(c.label)}" class="${c.num ? 'num' : ''}${c.wrap ? ' wrap' : ''}">${v}</td>`;
+    }).join('')}</tr>`).join('')}</tbody>
+    ${foot && foot.length ? `<tfoot>${foot.map((cells) => `<tr>${cells.map((v, i) =>
+      `<td class="${cols[i] && cols[i].num ? 'num' : ''}">${v}</td>`).join('')}</tr>`).join('')}</tfoot>` : ''}
+  </table></div>`;
+}
+
+/* Stage codes live in the DB; the UI always speaks Arabic. */
+let STAGE_NAMES = {};
+const stageAr = (code) => (code ? (STAGE_NAMES[code] || code) : '—');
+/* أسماء المراحل اللي في نفس صفوف القالب، لأن كود المرحلة ممكن يكون اسم بديل
+   (stage1) مش موجود في خريطة المراحل العامة. */
+const depListIn = (deps, rows) => {
+  const byCode = new Map(rows.map((r) => [r.stage_code, r.name_ar]));
+  const list = Array.isArray(deps) ? deps : [];
+  return list.length
+    ? list.map((c) => byCode.get(c) || stageAr(c)).join('، ')
+    : 'من البداية';
+};
+
+/* One bundle as one line of text: code, size, colour (only when there is one), pieces. */
+const bundleLabel = (q) => `${q.bundle_code} — ${q.size}`
+  + (q.colour ? ' · ' + colourAr(q.colour_label || q.colour) : '')
+  + ` (${num(q.quantity)})`;
+
+/* An order cut by size alone has no colour; never show an empty cell. */
+const colourAr = (v) => (v == null || String(v).trim() === '' ? '—' : String(v));
+
+/* XS → S → M → L → XL … so bundles read in a familiar order. */
+const SIZE_ORDER = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '2XL', '3XL', '4XL', '5XL', '6XL'];
+const sizeRank = (s) => {
+  const i = SIZE_ORDER.indexOf(String(s || '').trim().toUpperCase());
+  if (i >= 0) return i;
+  return /^\d+$/.test(String(s || '').trim()) ? 100 + Number(s) : 90;
+};
+const sizeCmp = (a, b) => sizeRank(a) - sizeRank(b) || String(a).localeCompare(String(b));
+
+/* Bundle order: colours first (when the order has any), then sizes within each. */
+function sortBundles(rows) {
+  return rows.slice().sort((a, b) => {
+    const ca = a.colour || '', cb = b.colour || '';
+    if (ca !== cb) return ca.localeCompare(cb, 'ar');
+    return sizeCmp(a.size, b.size) || String(a.code).localeCompare(String(b.code));
+  });
+}
+
+/* Group bundles for display: by colour then size when colours exist, else by size. */
+function groupBundles(rows) {
+  const hasColour = rows.some((b) => b.colour);
+  const groups = new Map();
+  rows.forEach((b) => {
+    const key = hasColour ? `${b.colour}||${b.size}` : b.size;
+    if (!groups.has(key)) {
+      groups.set(key, {
+        colour: hasColour ? (b.colour || null) : null, size: b.size,
+        colour_label: hasColour ? (b.colour_label || b.colour || null) : null,
+        bundles: [], quantity: 0, first_code: b.first_code, last_code: b.last_code,
+      });
+    }
+    const g = groups.get(key);
+    g.bundles.push(b);
+    g.quantity += Number(b.quantity);
+    if (b.first_code && (!g.first_code || b.first_code < g.first_code)) g.first_code = b.first_code;
+    if (b.last_code && (!g.last_code || b.last_code > g.last_code)) g.last_code = b.last_code;
+  });
+  const list = [...groups.values()];
+  list.sort((a, b) => (a.colour || '').localeCompare(b.colour || '', 'ar') || sizeCmp(a.size, b.size));
+  return { hasColour, groups: list };
+}
+
+const STATUS = {
+  open: ['chip-open', 'مفتوح'], completed: ['chip-done', 'مكتمل'], cancelled: ['chip-bad', 'ملغي'],
+  pending: ['chip-idle', 'لسه'], in_progress: ['chip-warn', 'شغال'], done: ['chip-done', 'خلص'],
+  finished: ['chip-done', 'جاهز'], delivered: ['chip-done', 'اتسلّم'],
+  held: ['chip-warn', 'موقوفة'],
+};
+
+/* Movement / warehouse kinds are stored as English codes. */
+const MOVES = {
+  receive: 'استلام قماش', cut: 'قص', issue: 'صرف', return: 'مرتجع للعميل',
+  in: 'دخول', out: 'خروج', adjust: 'تسوية', transfer: 'تحويل',
+  purchase: 'شراء', customer_receipt: 'استلام من عميل',
+  transfer_in: 'تحويل وارد', transfer_out: 'تحويل صادر', adjustment: 'تسوية جرد',
+  receipt: 'استلام', consumption: 'صرف', opening: 'رصيد افتتاحي',
+};
+const moveAr = (m) => (m ? (MOVES[m] || m) : '—');
+const WAREHOUSE_KINDS = {
+  main: 'رئيسي', customer: 'عميل', factory: 'مصنع', scrap: 'هالك',
+  customer_fabric: 'قماش العملاء', factory_consumables: 'مستلزمات المصنع',
+  finished_goods: 'التام', raw_materials: 'خامات',
+  customer_supplies: 'مستلزمات العملاء', returns: 'مرتجعات',
+};
+const warehouseKindAr = (k) => (k ? (WAREHOUSE_KINDS[k] || k) : '—');
+
+const RETURN_DISP = { rework: 'يتعاد تشغيله', scrap: 'يتعدم', stock: 'يرجع للمخزن' };
+const returnDispAr = (d) => (d ? (RETURN_DISP[d] || d) : '—');
+
+/* Must match items_category_check exactly — anything outside this set is
+   rejected by the database with 23514. */
+const ITEM_CATEGORIES = {
+  fabric: 'قماش', thread: 'خيوط', button: 'أزرار', zipper: 'سحابات',
+  lining: 'بطانة', packaging: 'تغليف', spare_part: 'قطعة غيار', other: 'أخرى',
+};
+const itemCategoryAr = (c) => (c ? (ITEM_CATEGORIES[c] || c) : '—');
+
+/* Must match financial_transactions_category_check exactly — anything outside
+   this set is rejected by the database with 23514. */
+const TXN_CATEGORIES = {
+  expense: 'مصروف',
+  purchase: 'شراء مستلزمات',
+  customer_payment: 'تحصيل من عميل',
+  worker_payment: 'صرف أجر صنايعي',
+  transfer: 'تحويل',
+  manual: 'حركة يدوية',
+  opening: 'رصيد افتتاحي',
+  reversal: 'عكس حركة',
+  salary: 'مرتبات',
+};
+const txnCategoryAr = (c) => (c ? (TXN_CATEGORIES[c] || c) : '—');
+/* بنود مصروفات المصنع زي المرجع — بتتستخدم كاقتراحات في الفلتر والفورم.
+   الواجهة عربية بالكامل، فمفيش أكواد إنجليزية بتتعرض جنب اسم البند. */
+const EXPENSE_CATS = [
+  'كهربا', 'مياه', 'إيجار', 'صيانة', 'نقل وشحن',
+  'مرتبات إدارية', 'بوفيه ونظافة', 'أخرى',
+];
+const EXPENSE_NAMES = EXPENSE_CATS;
+/* نفس البند بيتكتب بأشكال مختلفة (كهربا/كهرباء) — التطبيع بيمنع
+   ما يظهرش البند مرتين في الفلتر أو في عدّ البنود. */
+const normCat = (c) => String(c || '').trim()
+  .replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي')
+  .replace(/ة$/, 'ه').replace(/[ء]$/, '').replace(/\s+/g, ' ');
+const catLabel = (c) => {
+  const hit = EXPENSE_CATS.find((x) => normCat(x) === normCat(c));
+  return hit || c;
+};
+/* البنود اللي بتتحسب شحن في تاب التكلفة. الفورم بيكتب «نقل وشحن» و«شحن»
+   الاتنين، فلازم الاتنين يتطابقوا بدل ما الشحن يفضل صفر. */
+const SHIPPING_CATS = ['شحن', 'نقل وشحن'];
+const categoryOptions = (selected) => Object.entries(TXN_CATEGORIES).map(([k, v]) =>
+  `<option value="${k}"${k === selected ? ' selected' : ''}>${v}</option>`).join('');
+/* ---------------------------------------------------------------- أيقونات */
+/* مسارات بنفس نمط المرجع (خطوط 24×24، سماكة 1.75، أطراف مدوّرة).
+   الإيموجي بتختلف من جهاز لجهاز وبتطلع ملوّنة وسط واجهة هادية — الخطوط
+   بتاخد اللون من النص، فبتشتغل مع الحالات (نشط/موقوف) من غير كود زيادة. */
+const ICONS = {
+  home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/><path d="M9.5 20v-5.5h5V20"/>',
+  package: '<path d="M12 2.8 20.5 7v10L12 21.2 3.5 17V7z"/><path d="M3.5 7 12 11.2 20.5 7"/><path d="M12 11.2v10"/>',
+  scissors: '<circle cx="6" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><path d="M8.1 8.1 20 20M8.1 15.9 20 4"/>',
+  store: '<path d="M3.5 9.5V20h17V9.5"/><path d="M2 9.5 4.5 4h15L22 9.5a3 3 0 0 1-5 1 3 3 0 0 1-5 0 3 3 0 0 1-5 0 3 3 0 0 1-5-1z"/><path d="M9.5 20v-6h5v6"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.6 2.6 0 1 1 3.4 2.5c-.6.2-.9.8-.9 1.4v.4"/><path d="M12 17.2h.01"/>',
+  users: '<circle cx="9" cy="8" r="3.2"/><path d="M2.8 20c0-3.4 2.8-5.6 6.2-5.6s6.2 2.2 6.2 5.6"/><path d="M16.5 5.2a3.2 3.2 0 0 1 0 6.1"/><path d="M17.8 14.6c2.1.5 3.4 2.1 3.4 4.4"/>',
+  worker: '<path d="M4 13a8 8 0 0 1 16 0"/><path d="M2.8 13h18.4"/><path d="M9.5 13v3.5a2.5 2.5 0 0 0 5 0V13"/><path d="M12 5V3.2"/>',
+  wallet: '<path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h11.5A2.5 2.5 0 0 1 20 7.5v9A2.5 2.5 0 0 1 17.5 19H6a2.5 2.5 0 0 1-2.5-2.5z"/><path d="M3.5 9.5h17"/><circle cx="16.5" cy="14" r="1.1"/>',
+  receipt: '<path d="M5.5 3h13v18l-2.2-1.6-2.2 1.6-2.1-1.6-2.2 1.6-2.1-1.6L5.5 21z"/><path d="M9 8h6M9 12h6M9 16h3.5"/>',
+  supplies: '<path d="M8.5 3.5h7v3h-7z"/><path d="M6 6.5h12v14H6z"/><path d="M10 11.5h4M12 9.5v4"/>',
+  cog: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.4M12 18.8v2.4M4.6 7.2l2 1.2M17.4 15.6l2 1.2M4.6 16.8l2-1.2M17.4 8.4l2-1.2"/>',
+  chart: '<path d="M4 20V4"/><path d="M4 20h16"/><path d="M8.5 20v-6.5M13 20V8.5M17.5 20v-9.5"/>',
+  file: '<path d="M6 3h7.5L19 8.5V21H6z"/><path d="M13.5 3v5.5H19"/><path d="M9.5 13h7M9.5 16.5h4.5"/>',
+  lock: '<rect x="4.5" y="10.5" width="15" height="10.5" rx="2"/><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7"/><path d="M12 15v2.2"/>',
+  upload: '<path d="M12 16.5V4.5"/><path d="M7.5 9 12 4.5 16.5 9"/><path d="M4.5 15v4.5h15V15"/>',
+  history: '<path d="M3.8 12a8.2 8.2 0 1 0 2.5-5.9"/><path d="M3.5 4v4.2h4.2"/><path d="M12 8v4.4l3.2 1.9"/>',
+  camera: '<path d="M3.5 8.5h3l1.6-2.4h7.8L17.5 8.5h3v11h-17z"/><circle cx="12" cy="14" r="3.4"/>',
+  printer: '<path d="M7 8.5V3.5h10v5"/><rect x="3.5" y="8.5" width="17" height="7.5" rx="2"/><path d="M7 16h10v4.5H7z"/>',
+  tag: '<path d="M12.6 3.2H21v8.4l-9.2 9.2-8.4-8.4z"/><circle cx="16.8" cy="7.2" r="1.3"/>',
+  pencil: '<path d="M4 20h4L20 8l-4-4L4 16z"/><path d="M14.5 5.5 18.5 9.5"/>',
+  return: '<path d="M9 5.5 4.5 10 9 14.5"/><path d="M4.5 10h9.5a5 5 0 0 1 0 10H11"/>',
+  check: '<path d="M4.5 12.5 9.5 17.5 19.5 6.5"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.4 15.4 20.5 20.5"/>',
+  close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  alert: '<path d="M12 3.5 21.5 20.5h-19z"/><path d="M12 9.5v4.6"/><path d="M12 17.4h.01"/>',
+  truck: '<path d="M2.5 6.5h10.5v10H2.5z"/><path d="M13 10h4l3 3v3.5h-7z"/><circle cx="6.5" cy="18.5" r="1.8"/><circle cx="16.5" cy="18.5" r="1.8"/>',
+  chevron: '<path d="M14.5 6 8.5 12l6 6"/>',
+  arrow: '<path d="M20 12H4.5"/><path d="M10 5.5 4 12l6 6.5"/>',
+  logout: '<path d="M9.5 4.5H5v15h4.5"/><path d="M14 8l4 4-4 4"/><path d="M18 12H9.5"/>',
+  barcode: '<path d="M3.5 5.5v13M6.5 5.5v13M10 5.5v13M13.5 5.5v13M16.5 5.5v13M20.5 5.5v13"/>',
+  box: '<path d="M4 7.5 12 3.5l8 4v9l-8 4-8-4z"/><path d="M4 7.5 12 11.5l8-4"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 1.8"/>',
+};
+
+/* أيقونة داخل النص: بترث الحجم من حجم الخط لو مفيش مقاس. */
+const icon = (name, size) => {
+  const d = ICONS[name] || ICONS.box;
+  return `<svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"
+    ${size ? `style="width:${size}px;height:${size}px"` : ''} aria-hidden="true">${d}</svg>`;
+};
+
+/* زر بأيقونة في الأول. الأيقونة لوحدها مش مفهومة، والنص لوحده مش سريع —
+   الاتنين مع بعض. */
+const btnIcon = (name, label, cls) => `<span class="ico-svg-wrap">${icon(name, 18)}</span>${esc(label)}`;
+
+/* رأس صفحة موحّد: العنوان والشروح على اليمين، الأزرار على الشمال. */
+const pageHead = (title, sub, actions) => `
+  <div class="phead">
+    <div><h1>${esc(title)}</h1>${sub ? `<p class="sub">${esc(sub)}</p>` : ''}</div>
+    ${actions ? `<div class="phead-acts">${actions}</div>` : ''}
+  </div>`;
+
+/* حالة الفراغ بتيقول للمستخدم يعمل إيه، مش بس إن مفيش بيانات. */
+const emptyState = (iconName, title, hint) => `
+  <div class="empty">
+    <div class="empty-ico">${icon(iconName, 22)}</div>
+    <div><b>${esc(title)}</b></div>
+    ${hint ? `<div class="hint" style="margin-top:4px">${esc(hint)}</div>` : ''}
+  </div>`;
+
+/* فلتر مقسّم زي المرجع: خيار واحد ظاهر كنشط. */
+const segFilter = (name, options, active) => `
+  <div class="seg" role="group">
+    ${options.map(([k, label]) => `<button data-seg="${esc(name)}" data-val="${esc(k)}"
+      aria-pressed="${k === active}">${esc(label)}</button>`).join('')}
+  </div>`;
+
+/* بيربط كل أزرار الفلتر اللي في الصفحة الحالية بمستدعى واحد. */
+const bindSeg = (name, onChange) => {
+  app.querySelectorAll(`[data-seg="${name}"]`).forEach((b) => {
+    b.onclick = () => onChange(b.dataset.val);
+  });
+};
+
+/* هيكل عظمي بشكل الصفحة اللي جاية، عشان ما يحصلش قفزة في التخطيط. */
+const skeleton = (kind) => {
+  if (kind === 'cards') {
+    return `<div class="grid g4">${'<div class="skel" style="height:78px;border-radius:.75rem"></div>'.repeat(4)}</div>`;
+  }
+  const rows = '<div class="skel skel-line"></div>'.repeat(6);
+  return `<div class="card"><div class="skel skel-line" style="width:35%;height:16px"></div>
+    <div style="margin-top:14px">${rows}</div></div>`;
+};
+
+/* ---------------------------------------------------------------- تنبيهات */
+/* alert() بيقفل الواجهة كلها ويبان إنه بتاع المتصفح مش بتاع التطبيق.
+   التنبيه الجانبي بيمشي مع باقي الواجهة، وبيختفي لوحده. */
+function toast(message, kind) {
+  let box = $('#toasts');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'toasts';
+    box.className = 'toasts';
+    box.setAttribute('role', 'status');
+    box.setAttribute('aria-live', 'polite');
+    document.body.appendChild(box);
+  }
+  const t = document.createElement('div');
+  t.className = `toast toast-${kind || 'ok'}`;
+  t.innerHTML = `<span class="toast-ico">${icon(kind === 'err' ? 'alert' : 'check', 16)}</span>
+    <span>${esc(message)}</span>`;
+  box.appendChild(t);
+
+  const close = () => {
+    t.classList.add('toast-out');
+    setTimeout(() => t.remove(), 200);
+  };
+  t.onclick = close;
+  setTimeout(close, kind === 'err' ? 6500 : 3800);
+}
+
+/* نفس توقيع alert عشان الاستبدال يبقى ميكانيكي وآمن. */
+const notify = (msg) => toast(msg, 'ok');
+const notifyErr = (msg) => toast(msg, 'err');
+
+/* الطبقة بتحمّل 500 صف كحد أقصى. لو فيه أكتر، بدل ما الصف الزايد يختفي
+   من غير ما حد يحس، بنقول للمستخدم إن القايمة مقطوعة. */
+window.addEventListener('ob:truncated', () => {
+  toast('القايمة كبيرة — الظاهر أول 2000 سطر بس. ضيّق بالفلتر عشان تشوف الباقي.', 'err');
+});
+
+/* الزرار بيقفل نفسه وقت الإرسال عشان الضغط مرتين مايعملش عمليتين. */
+async function withBusy(btn, label, fn) {
+  if (!btn) return fn();
+  const original = btn.innerHTML;
+  btn.disabled = true;
+  btn.setAttribute('aria-busy', 'true');
+  if (label) btn.innerHTML = `<span class="spin"></span>${esc(label)}`;
+  try {
+    return await fn();
+  } finally {
+    btn.disabled = false;
+    btn.removeAttribute('aria-busy');
+    btn.innerHTML = original;
+  }
+}
+
+const statusAr = (s) => (s ? (STATUS[s] || [null, s])[1] : '—');
+
+const chip = (s) => {
+  const [cls, label] = STATUS[s] || ['chip-idle', s || '—'];
+  return `<span class="chip ${cls}">${esc(label)}</span>`;
+};
+
+function loading() { app.innerHTML = '<div class="empty">بيحمّل…</div>'; }
+function fail(e) {
+  /* أي خطأ بيوقف شاشة بيتسجّل، مش بس اللي جوه rpc. ده اللي بيخلي السجل
+     اليومي شامل: المستخدم شاف «ظهر خطأ»، والسجل عنده السبب. */
+  try { OB.logError((e && e.code) || 'E_UNKNOWN', (location.hash || '').slice(1).split('/')[0], 'render', humanError(e)); } catch (_) { /* التسجيل ما بيعطّلش الشاشة */ }
+  app.innerHTML = `<div class="err">${esc(humanError(e))}</div>
+    <button class="btn btn-ghost" onclick="location.reload()">إعادة تحميل</button>`;
+}
+const go = (h) => { location.hash = h; };
+
+/* نموذج تعديل بسيط: بيرجّع قيم الحقول أو null لو المستخدم قفل.
+   الحقول: {key, label, value, type?} */
+/* الحقول اللي عليها required لازم تتكتب. التحقق في المتصفح بيرفض الإرسال
+   ويوريك رسالة عربية بدل ما تبعت قيمة فاضية للسرفر وترجع بخطأ مش مفهوم. */
+function formDialog(title, fields) {
+  return new Promise((resolve) => {
+    const mask = document.createElement('div');
+    mask.className = 'mask';
+    const field = (f) => {
+      const dateInput = `<input class="input date-in" id="fd-${esc(f.key)}" name="${esc(f.key)}"
+          type="text" inputmode="numeric" autocomplete="off" dir="ltr" maxlength="10"
+          placeholder="يوم/شهر/سنة" value="${esc(formatDmy(f.value))}" ${f.required ? 'required' : ''}>`;
+      return `<div class="field">
+        <label class="label" for="fd-${esc(f.key)}">${esc(f.label)}</label>
+        ${f.type === 'dmy' ? dateInput : f.options ? `<select class="input" id="fd-${esc(f.key)}" name="${esc(f.key)}">
+          ${f.options.map((o) => `<option value="${esc(o.value)}"
+            ${String(o.value) === String(f.value ?? '') ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
+        </select>` : f.type === 'textarea' ? `<textarea class="input" id="fd-${esc(f.key)}" name="${esc(f.key)}"
+          rows="3" ${f.required ? 'required' : ''}>${esc(f.value ?? '')}</textarea>` : `<input class="input" id="fd-${esc(f.key)}" name="${esc(f.key)}"
+          type="${esc(f.type || 'text')}" value="${esc(f.value ?? '')}"
+          ${f.dir ? `dir="${esc(f.dir)}"` : ''}
+          ${f.min !== undefined ? `min="${esc(String(f.min))}"` : ''}
+          ${f.step !== undefined ? `step="${esc(String(f.step))}"` : ''}
+          ${f.placeholder ? `placeholder="${esc(f.placeholder)}"` : ''}
+          ${f.required ? 'required' : ''}>`}
+        ${f.hint ? `<div class="hint">${esc(f.hint)}</div>` : ''}
+      </div>`;
+    };
+
+    /* الحقول المتجاورة اللي عليها half بتتجوّز اتنين اتنين في صف واحد،
+       زي نوافذ المرجع؛ الباقي بعرض النافذة. */
+    let body = '';
+    for (let i = 0; i < fields.length; i += 1) {
+      const f = fields[i];
+      const next = fields[i + 1];
+      if (f.half && next && next.half) {
+        body += `<div class="modal-grid two">${field(f)}${field(next)}</div>`;
+        i += 1;
+      } else body += field(f);
+    }
+
+    mask.innerHTML = `<form class="modal">
+      <div class="modal-head">
+        <h3>${esc(title)}</h3>
+        <button type="button" class="modal-x" data-cancel aria-label="إغلاق">✕</button>
+      </div>
+      ${body}
+      <div class="acts">
+        <button type="submit" class="btn btn-primary">حفظ</button>
+        <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
+      </div>
+    </form>`;
+    document.body.appendChild(mask);
+
+    const form = mask.querySelector('form');
+    const close = (val) => { mask.remove(); resolve(val); };
+
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const out = {};
+      for (const f of fields) {
+        const raw = form.elements[f.key].value.trim();
+        if (f.type !== 'dmy') { out[f.key] = raw; continue; }
+        if (!raw) { out[f.key] = ''; continue; }
+        const iso = parseDmy(raw);
+        if (!iso) {
+          notifyErr(`${f.label}: اكتب التاريخ يوم/شهر/سنة — مثال 05/03/2026`);
+          form.elements[f.key].focus();
+          return;
+        }
+        out[f.key] = iso;
+      }
+      close(out);
+    };
+    mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = () => close(null); });
+    mask.onclick = (e) => { if (e.target === mask) close(null); };
+    mask.onkeydown = (e) => { if (e.key === 'Escape') close(null); };
+    form.elements[fields[0].key].focus();
+  });
+}
+
+/* Escape على مستوى المستند: التركيز جوه <select> بيبلع المفتاح قبل ما
+   يوصل للماسك، فبنقفل آخر نافذة مفتوحة من هنا. */
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const masks = document.querySelectorAll('.mask');
+  if (!masks.length) return;
+  const top = masks[masks.length - 1];
+  top.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: false }));
+});
+
+/* رسالة المتصفح الافتراضية إنجليزي ("Please fill out this field").
+   بقت عربية عشان الشاشة كلها عربي. */
+document.addEventListener('invalid', (e) => {
+  const el = e.target;
+  if (!el || !el.validity) return;
+  if (el.validity.valueMissing) el.setCustomValidity('اكتب القيمة هنا');
+  else if (el.validity.rangeUnderflow) el.setCustomValidity(`أقل قيمة مسموحة ${el.min}`);
+  else if (el.validity.badInput) el.setCustomValidity('اكتب رقم صحيح');
+  else el.setCustomValidity('');
+}, true);
+
+document.addEventListener('input', (e) => {
+  if (e.target && e.target.setCustomValidity) e.target.setCustomValidity('');
+}, true);
+
