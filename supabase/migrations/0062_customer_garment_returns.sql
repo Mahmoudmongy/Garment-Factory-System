@@ -270,7 +270,7 @@ revoke execute on function public.rpc_create_delivery(uuid, integer, date, text,
 revoke execute on function public.rpc_create_delivery_lines(uuid, jsonb, date, text, text)
   from public, anon;
 grant execute on function public.rpc_create_delivery_lines(uuid, jsonb, date, text, text)
-  to authenticated;
+  to authenticated, service_role;
 
 -- ---------------------------------------------------------------- customer return RPC
 create or replace function public.rpc_create_customer_return(
@@ -491,9 +491,9 @@ revoke execute on function public.rpc_create_customer_return(uuid, jsonb, date, 
 revoke execute on function public.rpc_void_customer_return(uuid, text, text)
   from public, anon;
 grant execute on function public.rpc_create_customer_return(uuid, jsonb, date, text, text)
-  to authenticated;
+  to authenticated, service_role;
 grant execute on function public.rpc_void_customer_return(uuid, text, text)
-  to authenticated;
+  to authenticated, service_role;
 
 -- ---------------------------------------------------------------- read models
 create or replace view public.v_ui_customer_returns
