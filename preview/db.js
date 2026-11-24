@@ -134,6 +134,7 @@
     cash: 'v_ui_cash',
     stock_moves: 'v_ui_stock_moves',
     fabric_moves: 'v_ui_fabric_moves',
+    returns: 'v_ui_customer_returns',
     payments: 'v_ui_payments',
     users: 'v_ui_users',
     timeline: 'v_order_timeline',
@@ -149,7 +150,7 @@
 
   /* الجداول المسموح بقراءتها مباشرة. أي كتابة بتمر عبر RPC. */
   const TABLES = new Set([
-    'work_assignments', 'work_receipts', 'work_receipt_rejects', 'deliveries',
+    'work_assignments', 'work_receipts', 'work_receipt_rejects', 'deliveries', 'delivery_lines',
     'bundles', 'production_order_stages', 'workflow_templates',
     'workflow_template_stages', 'items', 'warehouses', 'inventory_transactions',
     'machines', 'machine_maintenance', 'audit_events', 'expenses',
