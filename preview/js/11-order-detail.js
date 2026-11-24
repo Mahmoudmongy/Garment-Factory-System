@@ -6,7 +6,7 @@ function bundlesTable(bundles, order) {
 
   const { hasColour, groups } = groupBundles(sortBundles(live));
   const head = `<thead><tr>
-      <th>الكود التشغيلي</th><th>الكود</th><th>المقاس</th>
+      <th style="width:28px"></th><th>الكود التشغيلي</th><th>الكود</th><th>المقاس</th>
       ${hasColour ? '<th>اللون</th>' : ''}
       <th class="th-num">الكمية</th><th>المرحلة</th><th>الحالة</th><th></th>
     </tr></thead>`;
@@ -17,6 +17,8 @@ function bundlesTable(bundles, order) {
       ? `${esc(g.colour_label)} — مقاس ${esc(g.size)}`
       : `مقاس ${esc(g.size)}`;
     const rows = g.bundles.map((b) => `<tr>
+        <td><input type="checkbox" class="bnd-pick" value="${esc(b.id)}"
+          data-code="${esc(b.code)}" aria-label="اختر ${esc(b.code)}"></td>
         <td><span class="mono hint">${esc(b.first_code || '—')}</span></td>
         <td><span class="mono">${esc(b.code)}</span></td>
         <td>${esc(b.size)}</td>
@@ -31,7 +33,7 @@ function bundlesTable(bundles, order) {
         </td>
       </tr>`).join('');
 
-    return `<tr class="grp"><td colspan="${hasColour ? 8 : 7}"
+    return `<tr class="grp"><td colspan="${hasColour ? 9 : 8}"
         style="background:var(--bg-soft);font-weight:700">
         ${title} · <span class="hint">${num(g.bundles.length)} شنطة · ${num(g.quantity)} قطعة</span>
       </td></tr>${rows}`;
@@ -420,9 +422,15 @@ async function pageOrder(id, tab) {
           <h2 style="margin:0">الشنط والأكواد</h2>
           <span style="flex:1"></span>
           ${liveBundles.length ? `
+            <button class="btn btn-primary btn-sm" id="mergeBundles" hidden>
+              دمج المحدد (<span id="mergeCount">0</span>)
+            </button>
             <button class="btn btn-primary btn-sm" id="printAllLabels">${btnIcon('printer', 'طباعة كل الليبلات')}</button>
             <button class="btn btn-ghost btn-sm" id="labelSetup">إعداد الطابعة (ورق A4 · 50×30)</button>` : ''}
         </div>
+        ${liveBundles.length ? `<p class="hint" style="margin:-4px 0 10px" id="mergeHint" hidden>
+          الدمج لشنطتين أو أكتر من نفس اللون والمقاس، ومالهمش شغل.
+        </p>` : ''}
         ${bundlesTable(liveBundles, o)}
       ` : ''}
 
@@ -567,6 +575,46 @@ async function pageOrder(id, tab) {
       } catch (e) { notifyErr(humanError(e)); } finally { delete b.dataset.busy; }
     };
   });
+
+  /* Selecting bundles reveals «دمج المحدد». The count is the only feedback the
+     user needs: it tells them the tick landed and how many rows will collapse
+     into one. */
+  const mergeBtn = $('#mergeBundles');
+  if (mergeBtn) {
+    const pickers = [...app.querySelectorAll('.bnd-pick')];
+    const syncMerge = () => {
+      const picked = pickers.filter((c) => c.checked);
+      const count = picked.length;
+      $('#mergeCount').textContent = count;
+      mergeBtn.hidden = count < 2;
+      const hint = $('#mergeHint');
+      if (hint) hint.hidden = count < 2;
+    };
+    pickers.forEach((c) => { c.onchange = syncMerge; });
+
+    mergeBtn.onclick = async () => {
+      const picked = pickers.filter((c) => c.checked);
+      if (picked.length < 2) return;
+      const codes = picked.map((c) => c.dataset.code).join('، ');
+      const ok = await confirmDialog({
+        title: 'دمج الشنط',
+        body: `هتتدمج ${num(picked.length)} شنطة (${esc(codes)}) في شنطة واحدة،
+               والأكواد القديمة تتقفل. لازم يكونوا نفس اللون والمقاس ومالهمش شغل.`,
+        danger: false,
+      });
+      if (!ok) return;
+      mergeBtn.disabled = true;
+      try {
+        const r = await rpc('rpc_merge_bundles', { p_bundles: picked.map((c) => c.value) });
+        notify(`اتدمجوا في ${r.bundle} — ${num(r.quantity)} قطعة`);
+        pageOrder(id, 'bundles');
+      } catch (e) {
+        notifyErr(humanError(e));
+        mergeBtn.disabled = false;
+      }
+    };
+  }
+
   app.querySelectorAll('[data-doc]').forEach((b) => {
     b.onclick = async () => {
       const d = deliveries.find((x) => x.id === b.dataset.doc);
@@ -1121,61 +1169,70 @@ function printOrderDoc(o, stages, bundles) {
     </table>
     <h1 class="doc-title" style="margin-top:18px;font-size:14px">الشنط</h1>
     <table>
-      <thead><tr><th>الكود</th><th>المقاس</th><th>اللون</th><th class="th-num">العدد</th><th>أكواد التشغيل</th></tr></thead>
+      <thead><tr><th>الكود</th><th>المقاس</th><th>اللون</th><th class="th-num">العدد</th><th>المرحلة</th></tr></thead>
       <tbody>${bundles.map((b) => `<tr>
         <td>${esc(b.code)}</td><td>${esc(b.size)}</td><td>${esc(colourAr(b.colour_label))}</td>
         <td class="num">${num(b.quantity)}</td>
-        <td>${esc(b.first_code || '—')} → ${esc(b.last_code || '—')}</td></tr>`).join('')}</tbody>
+        <td>${esc(b.current_stage_name || (b.current_stage ? stageName(b.current_stage) : '—'))}</td></tr>`).join('')}</tbody>
     </table>
     <div class="sign"><div>توقيع رئيس العمال</div><div>توقيع الإدارة</div></div>
     <div class="foot">نظام المصنع — ${dateAr(new Date().toISOString())}</div>`);
 }
 
-function printLabels(order, bundle) {
+/* Single label = the bundle's own code, printed as many times as asked. */
+async function printLabels(order, bundle) {
   if (!bundle) return;
-  printLabelSheet(order, [bundle]);
+  const r = await copiesDialog(`ليبل ${bundle.code}`, bundle).catch(() => null);
+  if (!r) return;
+  printLabelSheet(order, [bundle], Number(r.copies || 1));
 }
 
-/* طباعة كل الليبلات: شنطة ورا شنطة على نفس الورقة، بنفس تنسيق الليبل الواحد. */
+/* Print every live bundle: one code each, one label per bundle by default. */
 function printAllLabels(order, bundles) {
   const live = (bundles || []).filter((b) => b.status !== 'cancelled');
   if (!live.length) return;
-  printLabelSheet(order, live);
+  printLabelSheet(order, live, 1);
 }
 
-function bundleCodes(bundle) {
-  const n = Math.min(Number(bundle.quantity), 60);
-  const codes = [];
-  const first = String(bundle.first_code || '');
-  const m = first.match(/^([A-Za-z]+)(\d+)$/);
-  if (m) {
-    const prefix = m[1], start = Number(m[2]);
-    for (let i = 0; i < n; i++) codes.push(prefix + String(start + i).padStart(m[2].length, '0'));
-  } else {
-    for (let i = 0; i < n; i++) codes.push(bundle.code + '-' + (i + 1));
-  }
-  return codes;
+/* ------------------------------------------------------------------ الليبلات
+   ليبل واحد للشنطة، والكود اللي عليه هو كود الشنطة نفسه. الطبع بيتكرر بنفس
+   الكود عدد المرات اللي تتطلبها — يعني الشنطة الواحدة ممكن تاخد ليبل على
+   الضهر وليبل على الجنب، والاتنين بنفس الرقم. مفيش كود لكل قطعة: الكود
+   بيعرّف الشنطة، والعدد بيتكتب عليها.
+   مفيش حد أقصى للنسخ، بس فيه سقف للورق في الصفحة الواحدة عشان الطباعة
+   ما تتعلقش لو حد كتب 500 نسخة بالغلط. */
+function copiesDialog(title, bundle) {
+  return formDialog(title, [
+    { key: 'copies', label: 'عدد الليبلات', type: 'number', min: 1, value: 1, required: true,
+      hint: `كلهم بنفس الكود ${bundle.code} — الكود بيعرّف الشنطة، والعدد مكتوب عليها` },
+  ]);
 }
 
-function printLabelSheet(order, bundles) {
-  const cells = [];
-  bundles.forEach((bundle) => {
-    bundleCodes(bundle).forEach((c) => {
-      cells.push(`
+/* The label body is shared by the single-bundle preview and the sheet, so the
+   preview cannot drift from what actually prints. */
+function labelCell(order, bundle, code) {
+  return `
     <div class="lbl-cell">
       <div class="lbl-top">${esc(order.model_name)} · ${esc(order.customer_name)}</div>
       <div class="lbl-mid">مقاس ${esc(bundle.size)} · ${esc(colourAr(bundle.colour_label))}</div>
-      <div class="lbl-bar">${barcodeSVG(c, { height: 38, unit: 1.5, quiet: 6 })}</div>
-      <div class="lbl-code mono">${esc(c)}</div>
-      <div class="lbl-ord">${esc(order.code)} · ${esc(bundle.code)}</div>
-    </div>`);
-    });
+      <div class="lbl-bar">${barcodeSVG(code, { height: 38, unit: 1.5, quiet: 6 })}</div>
+      <div class="lbl-code mono">${esc(code)}</div>
+      <div class="lbl-qty">${num(bundle.quantity)} قطعة</div>
+      <div class="lbl-ord">${esc(order.code)}</div>
+    </div>`;
+}
+
+function printLabelSheet(order, bundles, copies) {
+  const per = Math.max(1, Number(copies || 1));
+  const cells = [];
+  bundles.forEach((bundle) => {
+    for (let i = 0; i < per; i += 1) cells.push(labelCell(order, bundle, bundle.code));
   });
 
   const title = bundles.length === 1 ? `ليبلات ${bundles[0].code}` : 'ليبلات كل الشنط';
   printDoc(title, `
-    ${docHeader('ليبلات قطع', bundles.length === 1 ? bundles[0].code : order.code)}
-    <p class="hint">${num(cells.length)} ليبل من ${num(bundles.reduce((s, b) => s + Number(b.quantity), 0))} قطعة</p>
+    ${docHeader('ليبلات شنط', bundles.length === 1 ? bundles[0].code : order.code)}
+    <p class="hint">${num(cells.length)} ليبل · ${num(bundles.length)} شنطة · ${num(bundles.reduce((s, b) => s + Number(b.quantity), 0))} قطعة</p>
     <div class="labels">${cells.join('')}</div>
     <style>
       .labels{display:grid;grid-template-columns:repeat(3,1fr);gap:5mm;margin-top:6mm}
@@ -1184,7 +1241,8 @@ function printLabelSheet(order, bundles) {
       .lbl-top{font-size:8px;color:var(--ink-soft)}
       .lbl-mid{font-size:10px;font-weight:700;margin:1mm 0}
       .lbl-bar svg{max-width:100%}
-      .lbl-code{font-size:11px;font-weight:700;letter-spacing:.1em}
+      .lbl-code{font-size:12px;font-weight:700;letter-spacing:.1em}
+      .lbl-qty{font-size:9px;color:var(--ink-soft)}
       .lbl-ord{font-size:7px;color:var(--ink-faint)}
       @media print{ .labels{grid-template-columns:repeat(3,1fr)} }
     </style>`);
