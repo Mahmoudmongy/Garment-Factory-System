@@ -292,7 +292,7 @@ async function pageOrder(id, tab) {
     await Promise.all([
       view('orders'), view('order_stages', { order_id: id }), view('bundles', { order_id: id }),
       view('costing'), view('timeline', { order_id: id }), table('deliveries', { order_id: id }),
-      view('fabric_moves', { order_id: id }), view('expenses'),
+      view('returns', { order_id: id }), view('expenses'),
       view('assignments', { order_id: id }), view('invoices', { order_id: id }),
       view('stock_moves', { production_order_id: id }),
       table('purchases'),
@@ -303,7 +303,7 @@ async function pageOrder(id, tab) {
   /* سطور التسليم بتتجاب لكل إذن على حدة: مفيش فلتر على مستوى الأمر في
      delivery_lines، وسحب الجدول كله مع كل صفحة كان بيهدّي تحميل الصفحة. */
   const dlvLines = (await Promise.all(
-    deliveries.map((d) => table('deliveries', { order_id: id }))
+    deliveries.map((d) => table('delivery_lines', { delivery_id: d.id }))
   )).flat();
   deliveries.forEach((d) => {
     d.lines = dlvLines.filter((l) => l.delivery_id === d.id);
@@ -711,10 +711,10 @@ async function pageOrder(id, tab) {
   };
 
   const delBtn = $('#deliverBtn');
-  if (delBtn) delBtn.onclick = () => renderDeliveryForm(o, bundles);
+  if (delBtn) delBtn.onclick = () => renderDeliveryForm(o, bundles, dlvLines, returns);
 
   const retBtn = $('#returnBtn');
-  if (retBtn) retBtn.onclick = () => renderReturnForm(o, bundles);
+  if (retBtn) retBtn.onclick = () => renderReturnForm(o, bundles, deliveries, dlvLines, returns);
 }
 
 /* Customer returns come back per colour/size, so the form lists the pairs that
@@ -741,7 +741,7 @@ function renderReturnForm(order, bundles, deliveries = [], deliveryLines = [], r
       <div class="grid g4">
         <div><label class="label">اللون / المقاس</label>
           <select id="rtPair">${pairs.map((p, i) =>
-            `<option value="${i}">${esc(colourAr(p.colour))} · مقاس ${esc(p.size || '—')}</option>`).join('')}</select></div>
+            `<option value="${i}">${esc(p.delivery_code || 'إذن')} · ${esc(colourAr(p.colour))} · مقاس ${esc(p.size || '—')} · متبقي ${num(p.available)}</option>`).join('')}</select></div>
         <div><label class="label">الكمية</label>
           <input id="rtQty" class="input" type="number" min="1" step="1" value="1"></div>
         <div><label class="label">السبب</label>
