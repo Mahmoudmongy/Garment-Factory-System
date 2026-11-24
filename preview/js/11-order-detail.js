@@ -742,9 +742,14 @@ async function pageOrder(id, tab) {
       await withBusy($('#oPhotoLabel'), 'بيرفع…', async () => {
         const oldPath = o.model_image_path;
         const path = await OB.uploadOrderModelImage(f, o.code);
-        await rpc('rpc_set_order_model_image', {
-          p_order: o.id, p_path: path, p_key: 'model-upload-' + o.id + '-' + Date.now(),
-        });
+        try {
+          await rpc('rpc_set_order_model_image', {
+            p_order: o.id, p_path: path, p_key: 'model-upload-' + o.id + '-' + Date.now(),
+          });
+        } catch (saveError) {
+          try { await OB.removeOrderModelImage(path); } catch (cleanupError) {}
+          throw saveError;
+        }
         if (oldPath && oldPath !== path) {
           try { await OB.removeOrderModelImage(oldPath); }
           catch (cleanupError) { notifyErr('تم حفظ الصورة الجديدة، لكن تعذر حذف النسخة القديمة من التخزين.'); }
