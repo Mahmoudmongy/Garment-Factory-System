@@ -147,3 +147,29 @@ See `2026-11-23.md` for the measured race numbers and the barrier technique.
   a note that this was **code + deployed-bundle** verification, NOT a visual
   side-by-side against the reference app. Production login is not available in
   this sandbox, so pixel/layout parity is still unconfirmed.
+
+## Still open after phases 1–7 (as of 2026-11-23)
+- **11ج (perf) never measured.** The plan in `docs/PARITY.md` names
+  `tools/perf_check.py` and a CI step; neither exists. Established today by
+  hand: `dist/` is 468 KB raw / **~100 KB over the wire** (brotli from
+  Cloudflare: app.js 367 KB → 90 KB, db.js 32 KB → 10 KB). View cache is
+  5 s TTL with full invalidate on rpc; `VIEW/TABLE_LIMIT` = 2000 with
+  truncation note. What is still unmeasured: Lighthouse on throttled 4G and
+  the 1000-order screen timing.
+- **Production login is unavailable** (`admin/Aseel-2014` was rejected —
+  preview DB has no such user). So no visual side-by-side with the reference
+  app has ever been done. Layout/pixel parity remains unverified while
+  behaviour parity is code-confirmed.
+- `docs/PARITY.md` items 8 (رئيس العمال) and 9 (إنشاء أمر) also read `[ ]`
+  though both are implemented (camera `BarcodeDetector`, quick/available
+  tabs; 6-field form + template + 8 shirt stages). Only 11ج is truly open.
+
+## Timezone trap: raw timestamptz slicing
+- PostgREST returns `2026-11-23T21:41:00+00:00`. Slicing it
+  (`String(at).slice(0,16)`) silently drops the offset and shows UTC —
+  two hours behind Cairo — and drifts with DST.
+- **Always render times through `tsAr()`** (app.js ~line 94); it does
+  `new Date()` then local `getHours/getMinutes`. `dateAr()` is date-only and
+  correctly appends `T00:00:00` for bare `YYYY-MM-DD`.
+- Fixed on 2026-11-23 in the order log tab (`596f73e`); it was the only
+  remaining raw slice after a grep for `slice(0, 16)`.
