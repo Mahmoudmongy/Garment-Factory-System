@@ -70,8 +70,8 @@ select throws_ok('select public.rpc_create_customer_return(null, ''[]''::jsonb)'
                  'customer return RPC rejects a user without return permission');
 select throws_ok('select public.rpc_void_customer_return(null, ''سبب'', ''no-permission'')', 'P0001', null,
                  'return reversal RPC rejects a user without return permission');
-select is((select count(*)::integer from public.fn_order_costs(date '1900-01-01', date '2999-12-31')),
-          0, 'costing function returns no rows without finance/report permission');
+select throws_ok('select * from public.fn_order_costs(date ''1900-01-01'', date ''2999-12-31'')',
+                 'P0001', null, 'costing function explicitly denies users without finance/report permission');
 
 reset role;
 select n, label, detail from tap.results where not ok;
