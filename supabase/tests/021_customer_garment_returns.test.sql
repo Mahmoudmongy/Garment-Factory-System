@@ -96,7 +96,7 @@ select is(
 select is(
   (select actual_revenue from public.v_ui_costing
     where order_id='61000000-0000-0000-0000-000000000001'),
-  800::numeric, 'actual revenue is net delivered quantity times unit price');
+  800.00::numeric, 'actual revenue is net delivered quantity times unit price');
 
 select is(
   (select ready_quantity from public.v_ui_orders
@@ -155,7 +155,7 @@ select lives_ok(
 select is(
   (select actual_revenue from public.v_ui_costing
     where order_id='61000000-0000-0000-0000-000000000001'),
-  1000::numeric, 'redelivery restores net delivered revenue');
+  1000.00::numeric, 'redelivery restores net delivered revenue');
 
 select throws_ok(
   $$ select public.rpc_void_customer_return(
