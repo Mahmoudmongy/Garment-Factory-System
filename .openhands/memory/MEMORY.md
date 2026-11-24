@@ -130,3 +130,20 @@ See `2026-11-23.md` for the measured race numbers and the barrier technique.
 - Read-path verification is not write-path verification: a screen that lists
   rows proves the table is registered, not that `rpc_log_app_error` wrote
   anything. Check the write separately.
+
+## `docs/PARITY.md` checkboxes lag the code — verify before building
+- Phases 1–7 all read `[ ]` while the features were already shipped: five
+  order tabs, the 12-line costing breakdown, dashboard charts + period
+  filters, the payroll button, the late-stage alert with delay days, the
+  `dd/mm/yyyy` inputs. The doc was written as a plan and never updated.
+- **Don't take a `[ ]` as work to do.** Grep the function first
+  (`ORDER_TABS`, `costingRows`, `barChart`, `PERIODS`, `pageHead('أوامر التشغيل'`).
+  Building any of these again would duplicate working code.
+- Cheap truth check for "is it really deployed": fetch the live bundle and
+  grep for the identifier —
+  `curl -s https://garment-factory.pages.dev/app.js | grep -c ORDER_TABS`.
+  Beats trusting either the local file or the doc.
+- Marked 1–7 `[x]` on 2026-11-23 with the function/line as evidence, and added
+  a note that this was **code + deployed-bundle** verification, NOT a visual
+  side-by-side against the reference app. Production login is not available in
+  this sandbox, so pixel/layout parity is still unconfirmed.
