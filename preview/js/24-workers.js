@@ -137,6 +137,14 @@ function employeeDialog(onDone) {
       <div class="hint">صوّر البطاقة بالكاميرا أو اختار صورة من الجهاز — بتتحفظ في ملف الموظف ومحدش يشوفها غير اللي معاه صلاحية الموظفين.</div>
       <div id="emIdPreview" style="margin-top:8px"></div>
     </div>
+    ${can('system.user.manage') ? `<div class="field">
+      <span class="label">حساب دخول</span>
+      <div id="emLoginBox">
+        <button type="button" class="btn btn-ghost" id="emMakeLogin">إنشاء حساب دخول للموظف</button>
+        <div class="hint">يفتح شاشة المستخدم الجديد؛ الحساب بيتعمل لما تحفظ الموظف.</div>
+      </div>
+    </div>` : ''}
+    <div class="form-err" id="emErr" role="alert"></div>
     <div class="acts">
       <button type="submit" class="btn btn-primary">إضافة الموظف</button>
       <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
@@ -145,6 +153,11 @@ function employeeDialog(onDone) {
   document.body.appendChild(mask);
 
   const form = mask.querySelector('form');
+  const errBox = mask.querySelector('#emErr');
+  const fail = (msg) => {
+    errBox.textContent = msg;
+    errBox.scrollIntoView({ block: 'nearest' });
+  };
   const close = () => mask.remove();
   const PHONE = /^\+?[0-9]{8,15}$/;
   const bare = (v) => String(v || '').replace(/\s/g, '');
@@ -181,11 +194,41 @@ function employeeDialog(onDone) {
   p1.oninput = () => checkPhone(p1, e1);
   p2.oninput = () => checkPhone(p2, e2);
 
+  /* الحساب بيتعمل في آخر الحفظ، لأن البروفايل محتاج كود الموظف اللي لسه
+     مااتولدش. الشاشة بتتفتح دلوقتي وتفضل محفوظة في الذاكرة لحد الحفظ. */
+  let pendingLogin = null;
+  const makeLoginAgain = () => {
+    const again = mask.querySelector('#emMakeLogin');
+    if (again) again.onclick = makeLogin.onclick;
+  };
+  const makeLogin = mask.querySelector('#emMakeLogin');
+  if (makeLogin) {
+    makeLogin.onclick = () => {
+      const typed = form.elements.name.value.trim();
+      newUser(META.roles || [], {
+        employee: { id: null, full_name: typed || 'الموظف الجديد' },
+        onPick: (payload) => {
+          pendingLogin = payload;
+          mask.querySelector('#emLoginBox').innerHTML =
+            `<div class="ok">هيتعمل حساب <b dir="ltr">${esc(payload.username)}</b> لما تحفظ الموظف.</div>
+             <button type="button" class="btn btn-ghost btn-sm" id="emDropLogin">إلغاء الحساب</button>`;
+          mask.querySelector('#emDropLogin').onclick = () => {
+            pendingLogin = null;
+            mask.querySelector('#emLoginBox').innerHTML =
+              '<button type="button" class="btn btn-ghost" id="emMakeLogin">إنشاء حساب دخول للموظف</button>';
+            makeLoginAgain();
+          };
+        },
+      });
+    };
+  }
+
   form.onsubmit = async (e) => {
     e.preventDefault();
+    errBox.textContent = '';
     const name = form.elements.name.value.trim();
-    if (!name) { notify('اكتب اسم الموظف'); return; }
-    if (!checkPhone(p1, e1) || !checkPhone(p2, e2)) return;
+    if (!name) { fail('اكتب اسم الموظف'); return; }
+    if (!checkPhone(p1, e1) || !checkPhone(p2, e2)) { fail('راجع أرقام التليفون'); return; }
 
     const craft = [...mask.querySelectorAll('#emStages input:checked')].map((i) => i.value);
     const btn = form.querySelector('[type=submit]');
@@ -200,6 +243,16 @@ function employeeDialog(onDone) {
         p_start_date: dateVal(form.elements.start, 'تاريخ التعيين'),
       });
 
+      /* الحساب بعد الموظف: البروفايل بيشاور على employee_id اللي لسه اتولد
+         دلوقتي. لو الحساب فشل، الموظف يبقى متسجل — نقول كده بوضوح بدل ما
+         نرجّع المستخدم يعيد كل حاجة. */
+      let accountErr = null;
+      if (pendingLogin && created && created.id) {
+        try {
+          await createUserAccount({ ...pendingLogin, employee_id: created.id });
+        } catch (accErr) { accountErr = humanError(accErr); }
+      }
+
       /* الصورة بترفع بعد الإنشاء، فلو الرفع فشل الموظف يبقى متسجل ونقول
          للمستخدم يضيفها من ملفه بدل ما نضيّع بياناته كلها. */
       if (pickedFile && created && created.id) {
@@ -207,19 +260,25 @@ function employeeDialog(onDone) {
           const path = await OB.uploadEmployeeDocument(pickedFile, created.code);
           await rpc('rpc_update_employee', { p_id: created.id, p_patch: { id_document_path: path } });
         } catch (upErr) {
-          notifyErr('اتضاف الموظف بس الصورة مش اترفعت: ' + humanError(upErr));
           close();
+          notifyErr('اتضاف الموظف بس الصورة مش اترفعت: ' + humanError(upErr));
           if (onDone) onDone();
           return;
         }
       }
 
       close();
-      notify('اتضاف ' + name);
+      if (accountErr) {
+        notifyErr('اتضاف ' + name + '، بس الحساب مش اتعمل: ' + accountErr);
+      } else if (pendingLogin) {
+        notify('اتضاف ' + name + ' واتعمل حساب ' + pendingLogin.username);
+      } else {
+        notify('اتضاف ' + name);
+      }
       if (onDone) onDone();
     } catch (err) {
       btn.disabled = false;
-      notifyErr(humanError(err));
+      fail(humanError(err));
     }
   };
 

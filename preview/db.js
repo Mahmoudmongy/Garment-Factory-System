@@ -766,6 +766,6 @@
     view, table, rpc, meta, adminCreateUser, adminSetPassword,
     uploadEmployeeDocument, signedDocumentUrl,
     uploadOrderModelImage, signedOrderImageUrl, shrinkImage,
-    signIn, signOut, currentUser, refreshIfNeeded, logError,
+    signIn, signOut, currentUser, refreshIfNeeded, logError, invalidate,
   };
 })();

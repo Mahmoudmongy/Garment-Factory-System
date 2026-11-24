@@ -543,6 +543,25 @@ td.nowrap{white-space:nowrap}
 
 .bar{height:7px;background:var(--line-soft);border-radius:999px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--brand);border-radius:999px}
+
+/* شريط قوة كلمة السر — رقيق جدًا، تحت الحقل مباشرة.
+   بيمسك نفس ارتفاعه في كل الحالات عشان الفورم ما يتحركش وانت بتكتب. */
+.pw-meter{min-height:0;display:flex;align-items:center;gap:8px;margin-top:6px;
+  font-size:.7rem;line-height:1.2;color:var(--ink-faint);transition:min-height .12s}
+.pw-meter:not(:empty){min-height:16px}
+.pw-meter .bar{flex:0 0 64px;height:3px}
+.pw-meter span{font-weight:700;white-space:nowrap}
+.pw-meter em{font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pw-meter.is-weak .bar i{background:var(--bad)}
+.pw-meter.is-mid .bar i{background:var(--warn)}
+.pw-meter.is-good .bar i{background:var(--brand)}
+.pw-meter.is-best .bar i{background:var(--good)}
+
+/* خطأ جوه الفورم نفسه — بيفضل مكانه والزرار شغال.
+   التحقق اللي بيقفل الشاشة وبعدها يقول «غلط» بيضيّع الشغل اللي اتكتب. */
+.form-err{min-height:0;font-size:.85rem;line-height:1.5;color:var(--bad);
+  font-weight:700;margin-top:10px}
+.form-err:not(:empty){min-height:20px}
 .empty{text-align:center;color:var(--ink-faint);font-size:.9rem;padding:30px 12px}
 .err{background:var(--bad-soft);color:var(--bad);border-radius:.5rem;
   padding:10px 14px;font-size:.9rem;margin-bottom:14px;border:1px solid #f5c6c0}
@@ -665,7 +684,7 @@ body.auth-locked .topbar,body.auth-locked .tabbar{display:none}
 <nav class="tabbar" id="tabbar"></nav>
 <script src="/config.js?v=57"></script>
 <script src="/db.js?v=57"></script>
-<script src="/app.js?v=58"></script>
+<script src="/app.js?v=59"></script>
 <script>
   // التسجيل بعد load عشان مايتنافسش مع تحميل الواجهة.
   if ('serviceWorker' in navigator) {

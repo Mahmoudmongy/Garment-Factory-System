@@ -86,6 +86,7 @@ async function manageUser(u, roles) {
       <label class="label" for="muPass">كلمة سر جديدة</label>
       <input class="input" id="muPass" type="password" autocomplete="new-password"
         placeholder="سيبها فاضية لو مش عايز تغيّرها">
+      <div class="pw-meter" id="muPassMeter" aria-live="polite"></div>
     </div>
 
     <h2 style="font-size:13px;margin:16px 0 6px">صلاحيات خاصة (فوق الدور)</h2>
@@ -111,6 +112,7 @@ async function manageUser(u, roles) {
         </div>`).join('')}
     </div>
 
+    <div class="form-err" id="muErr" role="alert"></div>
     <div class="acts">
       <button type="submit" class="btn btn-primary">حفظ</button>
       <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
@@ -124,6 +126,12 @@ async function manageUser(u, roles) {
 
   const form = mask.querySelector('form');
   const picked = new Set(u.roles || []);
+  bindPassword(form.querySelector('#muPass'), form.querySelector('#muPassMeter'));
+  const fail = (msg) => {
+    const box = form.querySelector('#muErr');
+    box.textContent = msg;
+    box.scrollIntoView({ block: 'nearest' });
+  };
 
   form.querySelectorAll('[data-role]').forEach((b) => {
     b.onclick = () => {
@@ -156,7 +164,7 @@ async function manageUser(u, roles) {
 
   form.querySelector('[data-toggle-active]').onclick = async () => {
     const reason = form.querySelector('#muReason').value.trim();
-    if (!reason) { notifyErr(ERRORS.E_REASON_REQUIRED); return; }
+    if (!reason) { fail(ERRORS.E_REASON_REQUIRED); return; }
     try {
       await rpc('rpc_set_profile_active', {
         p_profile: u.id, p_active: !u.is_active, p_reason: reason,
@@ -170,7 +178,7 @@ async function manageUser(u, roles) {
   form.onsubmit = async (e) => {
     e.preventDefault();
     const reason = form.querySelector('#muReason').value.trim();
-    if (!reason) { notifyErr(ERRORS.E_REASON_REQUIRED); return; }
+    if (!reason) { fail(ERRORS.E_REASON_REQUIRED); return; }
     const display = form.querySelector('#muDisplay').value.trim();
     const pass = form.querySelector('#muPass').value;
     if (!picked.size) { notifyErr(ERRORS.E_ROLE_REQUIRED); return; }
@@ -236,7 +244,12 @@ async function manageUser(u, roles) {
 
 // Roles are the template: ticking one fills the permission grid with what that job
 // normally gets, and the operator adjusts from there.
-async function newUser(roles) {
+//
+// opts.employee   {id, full_name} — the account is attached to this employee and
+//                 the caller is told when it is made, instead of saving it here.
+// opts.onCreated  called with the created account; the modal closes first.
+async function newUser(roles, opts) {
+  const options = opts || {};
   const perms = META.permissions || [];
   const groups = {};
   perms.forEach((p) => {
@@ -250,14 +263,17 @@ async function newUser(roles) {
 
   const mask = document.createElement('div');
   mask.className = 'mask';
-  mask.innerHTML = `<form class="modal">
+  mask.innerHTML = `<form class="modal" novalidate>
     <div class="modal-head">
       <h3>مستخدم جديد</h3>
       <button type="button" class="modal-x" data-cancel aria-label="إغلاق">✕</button>
     </div>
+    ${options.employee ? `<div class="hint" style="margin:-4px 0 12px">
+      الحساب هيتعلّق بـ ${esc(options.employee.full_name || 'الموظف ده')} — بيتعمل لما تحفظ الموظف.
+    </div>` : ''}
     <div class="field">
       <label class="label" for="nuUser">اسم المستخدم (إنجليزي)</label>
-      <input class="input" id="nuUser" dir="ltr" autocomplete="off">
+      <input class="input" id="nuUser" dir="ltr" autocomplete="off" spellcheck="false">
       <div class="hint">حروف صغيرة وأرقام، من 3 لـ30 حرف</div>
     </div>
     <div class="field">
@@ -267,15 +283,16 @@ async function newUser(roles) {
     <div class="field">
       <label class="label" for="nuPass">كلمة السر</label>
       <input class="input" id="nuPass" type="password" autocomplete="new-password">
-      <div class="hint">10 حروف على الأقل</div>
+      <div class="pw-meter" id="nuPassMeter" aria-live="polite"></div>
     </div>
     <div class="field">
       <span class="label">الأدوار</span>
       <div class="chip-pick">
-        ${roles.map((r) => `<label class="chip chip-pick-item">
+        ${roles.map((r) => `<label class="chip chip-pick-item" data-role-wrap="${esc(r.key)}">
           <input type="checkbox" class="sr-only" value="${esc(r.key)}">
           <span>${esc(r.name_ar)}</span></label>`).join('')}
       </div>
+      <div class="hint">اختيار الدور بيعمل علامة على صلاحياته الافتراضية تحت، وتقدر تعدّل بعدها.</div>
     </div>
     <div class="field">
       <span class="label">صلاحيات إضافية (فوق الدور)</span>
@@ -283,32 +300,78 @@ async function newUser(roles) {
         ${Object.entries(groups).map(([g, list]) => `<div class="perm-group">
           <div class="perm-group-head">${esc(groupAr[g] || g)}</div>
           ${list.map((pm) => `<label class="perm-row">
-            <input type="checkbox" value="${esc(pm.code || pm)}">
+            <input type="checkbox" value="${esc(pm.code || pm)}" data-perm>
             <span>${esc(pm.name_ar || pm.code || pm)}</span></label>`).join('')}
         </div>`).join('')}
       </div>
     </div>
+    <div class="form-err" id="nuErr" role="alert"></div>
     <div class="acts">
       <button type="submit" class="btn btn-primary">حفظ</button>
       <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
     </div>
   </form>`;
   document.body.appendChild(mask);
-  mask.querySelector('#nuUser').focus();
+
+  const form = mask.querySelector('form');
+  const errBox = mask.querySelector('#nuErr');
+  const passInput = mask.querySelector('#nuPass');
+  const close = (val) => { mask.remove(); resolveClosed(val); };
+  let resolveClosed = () => {};
+
+  bindPassword(passInput, mask.querySelector('#nuPassMeter'));
+
+  /* Ticking a role ticks the permissions that role grants. Unticking removes
+     only what that role brought — a box the operator ticked by hand stays, so
+     adding a second role never wipes manual work. */
+  const boxes = [...form.querySelectorAll('[data-perm]')];
+  const permsOf = (key) => new Set((roles.find((r) => r.key === key) || {}).perms || []);
+  form.querySelectorAll('.chip-pick input').forEach((cb) => {
+    cb.onchange = () => {
+      const list = permsOf(cb.value);
+      boxes.forEach((b) => {
+        if (!list.has(b.value)) return;
+        b.checked = cb.checked;
+      });
+    };
+  });
+
+  const fail = (msg) => {
+    errBox.textContent = msg;
+    errBox.scrollIntoView({ block: 'nearest' });
+  };
 
   const closed = await new Promise((resolve) => {
-    const form = mask.querySelector('form');
-    const close = (val) => { mask.remove(); resolve(val); };
+    resolveClosed = resolve;
     form.onsubmit = (e) => {
       e.preventDefault();
+      errBox.textContent = '';
+
+      const username = form.querySelector('#nuUser').value.trim();
+      const display = form.querySelector('#nuName').value.trim();
+      const password = passInput.value;
       const pickedRoles = [...form.querySelectorAll('.chip-pick input:checked')]
         .map((i) => i.value);
-      if (!pickedRoles.length) { notifyErr(ERRORS.E_ROLE_REQUIRED); return; }
+
+      /* Validated here, while the modal is open. The previous version closed the
+         modal first and validated the returned object afterwards, so every
+         error threw the operator out of a form they had just filled in. */
+      if (!/^[a-z0-9._-]{3,30}$/.test(username)) {
+        fail(ERRORS.E_USERNAME_INVALID);
+        return;
+      }
+      if (password.length < 10) {
+        fail('كلمة السر لازم ١٠ حروف على الأقل');
+        return;
+      }
+      if (!pickedRoles.length) {
+        fail(ERRORS.E_ROLE_REQUIRED);
+        return;
+      }
+
       close({
-        username: form.querySelector('#nuUser').value.trim(),
-        display: form.querySelector('#nuName').value.trim(),
-        password: form.querySelector('#nuPass').value,
-        roles: pickedRoles,
+        username, display: display || username, password, roles: pickedRoles,
+        employee_id: options.employee ? options.employee.id : null,
       });
     };
     mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = () => close(null); });
@@ -316,21 +379,34 @@ async function newUser(roles) {
     mask.onkeydown = (e) => { if (e.key === 'Escape') close(null); };
   });
   if (!closed) return;
-  if (!closed.username) { notify('اكتب اسم المستخدم'); return; }
-  if (!closed.password || closed.password.length < 10) {
-    notify('كلمة السر لازم 10 حروف على الأقل'); return;
-  }
 
+  /* The employee screen validates its own form after this one closes, so it asks
+     for the details only and creates the account once the employee row exists —
+     the profile has to point at a real employee id. */
+  if (options.onPick) { options.onPick(closed); return; }
+
+  /* From here the modal is gone, so a server error has to be reported somewhere
+     that survives it. */
   try {
     /* تسجيل الدخول نفسه مستخدم auth، وده بس اللي الـ edge function يقدر
        يعمله بالمفتاح الخاص. بعدها بينادي rpc_create_profile بتوكننا،
        فحص الصلاحيات بيفضل شغال في قاعدة البيانات. */
-    await OB.adminCreateUser({
-      username: closed.username, password: closed.password,
-      display_name: closed.display || closed.username, roles: closed.roles,
-    });
-    pageUsers();
+    await createUserAccount(closed);
+    if (options.onCreated) options.onCreated(closed);
+    else { notify('اتعمل حساب ' + closed.username); pageUsers(); }
   } catch (e) { notifyErr(humanError(e)); }
+}
+
+/* The one place an account is created, so the users screen and the employee
+   screen cannot drift apart in what they send. */
+async function createUserAccount(details) {
+  const made = await OB.adminCreateUser({
+    username: details.username, password: details.password,
+    display_name: details.display, roles: details.roles,
+    employee_id: details.employee_id || null,
+  });
+  OB.invalidate();
+  return made;
 }
 
 // A checkbox per role; the caller gets the chosen keys or null when cancelled.

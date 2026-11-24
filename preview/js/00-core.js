@@ -411,6 +411,41 @@ function renderLogin() {
 }
 
 /* ---------------------------------------------------------------- عناصر */
+/* شريط قوة كلمة السر اللي تحت الحقل. بيدي إحساس بالفورمة مش حكم على السر:
+   الطول أهم حاجة، بعدين التنوّع — عشان كده النقاط على مراحل مش مجموع. */
+function passwordStrength(pw) {
+  const s = String(pw || '');
+  if (!s) return null;
+  const kinds = [/[a-z]/, /[A-Z]/, /\d/, /[^\w\s]/].filter((r) => r.test(s)).length;
+  let score;
+  if (s.length < 8) score = 1;
+  else if (s.length < 10) score = kinds > 1 ? 2 : 1;
+  else if (s.length < 12) score = kinds >= 3 ? 4 : kinds >= 2 ? 3 : 2;
+  else score = kinds >= 3 ? 4 : 3;
+  const label = ['ضعيفة', 'ضعيفة', 'متوسطة', 'قوية', 'قوية جدًا'][score];
+  const cls = score <= 1 ? 'is-weak' : score === 2 ? 'is-mid' : score === 3 ? 'is-good' : 'is-best';
+  const missing = [];
+  if (s.length < 10) missing.push('١٠ حروف');
+  else if (s.length < 12) missing.push('١٢ حرف يخليها أقوى');
+  if (!/[A-Z]/.test(s)) missing.push('حرف كبير');
+  if (!/\d/.test(s)) missing.push('رقم');
+  if (!/[^\w\s]/.test(s)) missing.push('رمز');
+  return { score, label, cls, hint: missing.length ? 'ينفع تزوّد: ' + missing.join(' · ') : 'تمام كده' };
+}
+
+/* بيربط حقل كلمة السر بشريط وبيخفي الشريط لما الحقل يبقى فاضي. */
+function bindPassword(input, mount) {
+  const paint = () => {
+    const st = passwordStrength(input.value);
+    if (!st) { mount.innerHTML = ''; mount.className = 'pw-meter'; return; }
+    mount.className = 'pw-meter ' + st.cls;
+    mount.innerHTML = `<div class="bar"><i style="width:${st.score * 25}%"></i></div>
+      <span>${esc(st.label)}</span><em>${esc(st.hint)}</em>`;
+  };
+  input.addEventListener('input', paint);
+  paint();
+}
+
 function tbl(cols, rows, emptyText, emptyIcon, foot) {
   if (!rows || !rows.length) {
     return `<div class="tbl-wrap">${emptyIcon
