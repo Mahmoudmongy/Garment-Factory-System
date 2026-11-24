@@ -72,7 +72,7 @@ const ORDER_TABS = [
 /* مصفوفة التسليم: صف لكل (لون/مقاس) وسبع خانات زي المرجع.
    المطلوب من أمر التشغيل، واتقص من الشنط، وجاهز من الشنط اللي عدّت آخر مرحلة،
    واتسلّم من أذون التسليم، والمرتجع من مرتجعات العميل. */
-function deliveryMatrix(order, bundles, deliveries, returns, hasColour) {
+function deliveryMatrix(order, bundles, deliveryReady, deliveries, returns, hasColour) {
   const key = (c, s) => (c || '') + '||' + (s || '');
   const rows = new Map();
   const touch = (c, s) => {
@@ -87,7 +87,10 @@ function deliveryMatrix(order, bundles, deliveries, returns, hasColour) {
   bundles.forEach((b) => {
     const r = touch(b.colour || '', b.size || '');
     r.cut += Number(b.quantity || 0);
-    if (b.status === 'finished' || b.status === 'delivered') r.ready += Number(b.quantity || 0);
+  });
+
+  deliveryReady.forEach((r) => {
+    touch(r.colour || r.color || '', r.size || '').ready += Number(r.ready_quantity || 0);
   });
 
   deliveries.forEach((d) => {
@@ -288,10 +291,10 @@ function costDetailBlock(label, ctx) {
 
 async function pageOrder(id, tab) {
   loading();
-  const [orders, stages, bundles, costing, timeline, deliveries, returns, exps, assigns, invoices, stockMoves, purchases] =
+  const [orders, stages, bundles, deliveryReady, costing, timeline, deliveries, returns, exps, assigns, invoices, stockMoves, purchases] =
     await Promise.all([
       view('orders'), view('order_stages', { order_id: id }), view('bundles', { order_id: id }),
-      view('costing'), view('timeline', { order_id: id }), table('deliveries', { order_id: id }),
+      view('delivery_ready', { order_id: id }), view('costing'), view('timeline', { order_id: id }), table('deliveries', { order_id: id }),
       view('returns', { order_id: id }), view('expenses'),
       view('assignments', { order_id: id }), view('invoices', { order_id: id }),
       view('stock_moves', { production_order_id: id }),
@@ -440,7 +443,7 @@ async function pageOrder(id, tab) {
           الجاهز = اللي عدّى آخر مرحلة (الجودة النهائية والتعبئة). المتاح للتسليم =
           الجاهز − اللي اتسلّم + المرتجع اللي رجع للتشغيل أو المخزن.
         </p>
-        ${deliveryMatrix(o, liveBundles, deliveries, returns, hasColour)}
+        ${deliveryMatrix(o, liveBundles, deliveryReady, deliveries, returns, hasColour)}
 
         <h2>أذونات التسليم</h2>
         ${tbl([
@@ -732,7 +735,7 @@ async function pageOrder(id, tab) {
   };
 
   const delBtn = $('#deliverBtn');
-  if (delBtn) delBtn.onclick = () => renderDeliveryForm(o, bundles, dlvLines, returns);
+  if (delBtn) delBtn.onclick = () => renderDeliveryForm(o, deliveryReady, dlvLines, returns);
 
   const retBtn = $('#returnBtn');
   if (retBtn) retBtn.onclick = () => renderReturnForm(o, bundles, deliveries, dlvLines, returns);
@@ -1139,16 +1142,15 @@ function renderCutForm(order, remaining, container) {
   paintMode();
 }
 
-function renderDeliveryForm(order, bundles, deliveryLines = [], returns = []) {
+function renderDeliveryForm(order, deliveryReady, deliveryLines = [], returns = []) {
   const box = $('#actionBox');
   const byGroup = {};
-  // Only bundles that cleared the order's final stage are ready to ship.
-  bundles.forEach((b) => {
-    if (b.status !== 'finished') return;
-    const k = (b.colour || '') + '|' + b.size;
-    byGroup[k] = byGroup[k] || { colour: b.colour || '', size: b.size, qty: 0,
-      label: colourAr(b.colour_label) };
-    byGroup[k].qty += Number(b.quantity);
+  // Read accepted pieces from the final-stage receipt view; bundle status is only open/in_progress/done.
+  deliveryReady.forEach((b) => {
+    const colour = b.colour || b.color || '';
+    const k = colour + '|' + b.size;
+    byGroup[k] = byGroup[k] || { colour, size: b.size, qty: 0, label: colourAr(colour) };
+    byGroup[k].qty += Number(b.ready_quantity || 0);
   });
   const groups = Object.values(byGroup).map((g) => {
     const delivered = deliveryLines.filter((l) => !l.legacy_unallocated
