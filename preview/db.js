@@ -135,6 +135,7 @@
     stock_moves: 'v_ui_stock_moves',
     fabric_moves: 'v_ui_fabric_moves',
     returns: 'v_ui_customer_returns',
+    delivery_ready: 'v_ui_delivery_ready',
     payments: 'v_ui_payments',
     users: 'v_ui_users',
     timeline: 'v_order_timeline',
