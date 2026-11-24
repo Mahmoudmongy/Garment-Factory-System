@@ -21,6 +21,16 @@ def main() -> int:
     js = app_js_text()
     problems: list[str] = []
 
+    # Static font contract: the body is Noto Naskh Arabic and interactive
+    # controls inherit it. Runtime font loading still requires a real browser.
+    index_path = Path(__file__).resolve().parents[1] / "preview" / "index.html"
+    html = index_path.read_text(encoding="utf-8")
+    if "Noto+Naskh+Arabic" not in html or 'font-family:"Noto Naskh Arabic"' not in html:
+        problems.append("الخط الأساسي Noto Naskh Arabic غير مربوط فعليًا في الصفحة")
+    if "button,input,select,textarea{font-family:inherit}" not in html:
+        problems.append("الأزرار والحقول لا ترث خط الواجهة الأساسي")
+
+
     routes = re.search(r'const ROUTES = \{(.*?)\};', js, re.S)
     if not routes:
         print('COMPLETENESS CHECK: مفيش ROUTES')
