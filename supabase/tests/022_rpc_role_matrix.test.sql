@@ -1,6 +1,6 @@
 -- Role matrix regression: exercise direct RPCs as independent JWT identities.
 begin;
-select plan(28);
+select plan(30);
 
 -- ---------------------------------------------------------------- fixtures
 insert into auth.users (id, email) values
@@ -78,6 +78,9 @@ select throws_ok('select public.rpc_create_delivery_lines(null, ''[]''::jsonb)',
                  'P0001', null, 'accountant viewer cannot create delivery');
 select throws_ok('select public.rpc_create_customer_return(null, ''[]''::jsonb)',
                  'P0001', null, 'accountant viewer cannot create customer return');
+select throws_ok('select * from public.rpc_order_cost_overhead_lines(null)',
+                 'P0001', 'production order not found',
+                 'accountant viewer can call overhead detail after passing finance permission');
 
 -- Storekeeper: can read inventory and delivery records, but cannot see the
 -- assignment queue or worker balances. A missing document must reach NOT_FOUND,
@@ -115,6 +118,9 @@ select throws_ok('select * from public.rpc_customer_supply_stock()', 'P0001', nu
                  'foreman cannot read customer supply balances');
 select throws_ok('select * from public.fn_order_costs(date ''1900-01-01'', date ''2999-12-31'')',
                  'P0001', null, 'foreman cannot read costing');
+select throws_ok('select * from public.rpc_order_cost_overhead_lines(null)',
+                 'P0001', 'costing requires account.view or reports.view',
+                 'foreman cannot call overhead detail RPC');
 
 -- Worker: self-service endpoints use the linked employee only; broad queue,
 -- inventory and costing endpoints are denied.
