@@ -51,7 +51,13 @@ translated, no duplicate keys. Duplicate keys in `ERRORS` shadow silently.
   are source heuristics; `check_view_columns.py` silently skipped whole read
   shapes until `--self-test` was added. Do this for every new check.
 - **RLS tests must `set local role authenticated`** — `psql -U postgres` is
-  superuser and bypasses RLS, so the assertion passes falsely.
+  superuser and bypasses RLS, so the assertion passes falsely. The mirror image:
+  a *permission-gated* read asserted as a low-privilege user must `reset role`
+  first, or it returns 0 rows and the assertion passes for the wrong reason.
+- **Don't put print geometry behind a business permission.** `label_settings`
+  was readable only with `dashboard.view`, so a foreman's label sheet silently
+  printed at the default 50×30 while the settings screen showed 60×40. Read =
+  any authenticated session; write = `system.settings.manage`.
 - **`ALTER FUNCTION … SET DEFAULT` does not exist.** Changing a default means
   `create or replace` with the whole body, kept in sync with its migration.
 
@@ -108,7 +114,8 @@ Docker, so replicate it:
 `supabase/migrations/*.sql` in order; 4. `tools/pgtap_shim.sql`;
 5. `tools/seed_base.sql`; 6. each suite with
 `sed '/create extension if not exists pgtap/d' f | psql -q -f -`.
-Measured 2026-11-24: 12 suites, 217 assertions, all green.
+Measured 2026-11-20: 13 suites, 246 assertions, all green
+(`--rebuild` is required; suites assume a freshly migrated DB).
 - `tools/run_concurrency_local.sh --dsn postgresql://postgres:postgres@127.0.0.1:5432/<db>`
 - `python3 tools/check_ui_contract.py --db <db> --host 127.0.0.1 --port 5432`
 - `PGPASSWORD=postgres python3 tools/check_view_columns.py --host 127.0.0.1 --port 5432 --db <db>`
