@@ -45,6 +45,7 @@ python3 tools/static_sql_check.py  # فحص SQL بدون قاعدة بيانات
 - [`docs/OPEN_BUSINESS_DECISIONS.md`](docs/OPEN_BUSINESS_DECISIONS.md) — القرارات التي تحتاج اعتماد صاحب المصنع والمحاسب
 - [`docs/MIGRATIONS.md`](docs/MIGRATIONS.md) — سجل الترحيلات ومصدر الحقيقة
 - [`docs/SECURITY_HARDENING.md`](docs/SECURITY_HARDENING.md) — تدقيق صلاحيات RPC ومخاطر الدالة المؤقتة
+- [`tools/rpc_acl_audit.sql`](tools/rpc_acl_audit.sql) — استعلام قراءة فقط لجرد صلاحيات الدوال
 
 ## الأسرار
 
