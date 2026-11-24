@@ -1,7 +1,7 @@
 -- Direct RPC access must be permission-checked, and internal helpers must not
 -- be callable from the exposed public schema.
 begin;
-select plan(25);
+select plan(26);
 
 select ok(not has_function_privilege('anon', 'public.rpc_create_customer(jsonb,text)', 'EXECUTE'),
           'anon cannot execute application RPCs');
@@ -72,6 +72,8 @@ select throws_ok('select public.rpc_void_customer_return(null, ''سبب'', ''no-
                  'return reversal RPC rejects a user without return permission');
 select throws_ok('select * from public.fn_order_costs(date ''1900-01-01'', date ''2999-12-31'')',
                  'P0001', null, 'costing function explicitly denies users without finance/report permission');
+select throws_ok('select * from public.v_ui_costing',
+                 'P0001', null, 'costing view cannot be used to bypass the function permission guard');
 
 reset role;
 select n, label, detail from tap.results where not ok;
