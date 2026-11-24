@@ -300,6 +300,10 @@ declare
 begin
   perform public.fn_require('production.delivery.return');
 
+  if nullif(btrim(p_key), '') is null then
+    perform public.fn_raise('E_REQUIRED', 'an idempotency key is required for a customer return');
+  end if;
+
   if jsonb_typeof(p_lines) <> 'array' or jsonb_array_length(p_lines) = 0 then
     perform public.fn_raise('E_REQUIRED', 'enter at least one return line');
   end if;
@@ -411,6 +415,7 @@ declare
   v_order_id uuid;
   v_hash text := public.fn_request_hash(jsonb_build_object('id', p_id, 'reason', p_reason));
   v_prev jsonb;
+  v_variant record;
   v_finished integer;
   v_delivered integer;
   v_other_stock_returns integer;
@@ -443,36 +448,58 @@ begin
     perform public.fn_raise('E_ALREADY_VOID', 'return document is already voided');
   end if;
 
-  select coalesce(sum(wr.accepted), 0)::integer
-    into v_finished
-    from public.work_receipts wr
-    join public.work_assignments wa on wa.id = wr.assignment_id
-    join public.bundles b on b.id = wa.bundle_id
-    join public.production_order_stages st
-      on st.order_id = b.order_id and st.stage_code = wa.stage_code
-   where b.order_id = v_row.order_id
-     and st.seq = (
-       select max(seq) from public.production_order_stages where order_id = v_row.order_id
-     );
+  -- A stock return creates redelivery capacity only for its own colour/size.
+  -- Do not compare order-wide totals: a returned Navy size M item must not be
+  -- voidable merely because a different White size L return is still unused.
+  -- Rework/scrap returns do not create stock capacity and therefore need no
+  -- redelivery guard when they are reversed.
+  for v_variant in
+    select distinct rl.color, rl.size
+      from public.customer_return_lines rl
+     where rl.return_id = v_row.id
+       and rl.disposition = 'stock'
+  loop
+    select coalesce(sum(wr.accepted), 0)::integer
+      into v_finished
+      from public.work_receipts wr
+      join public.work_assignments wa on wa.id = wr.assignment_id
+      join public.bundles b on b.id = wa.bundle_id
+      join public.production_order_stages st
+        on st.order_id = b.order_id and st.stage_code = wa.stage_code
+     where b.order_id = v_row.order_id
+       and coalesce(b.color, '') = coalesce(v_variant.color, '')
+       and coalesce(b.size, '') = coalesce(v_variant.size, '')
+       and st.seq = (
+         select max(seq) from public.production_order_stages where order_id = v_row.order_id
+       );
 
-  select coalesce(sum(d.quantity), 0)::integer
-    into v_delivered
-    from public.deliveries d
-   where d.order_id = v_row.order_id;
+    select coalesce(sum(dl.quantity), 0)::integer
+      into v_delivered
+      from public.delivery_lines dl
+      join public.deliveries d on d.id = dl.delivery_id
+     where d.order_id = v_row.order_id
+       and not dl.legacy_unallocated
+       and dl.color = v_variant.color
+       and dl.size = v_variant.size;
 
-  select coalesce(sum(rl.quantity), 0)::integer
-    into v_other_stock_returns
-    from public.customer_returns cr
-    join public.customer_return_lines rl on rl.return_id = cr.id
-   where cr.order_id = v_row.order_id
-     and cr.status = 'active'
-     and cr.id <> v_row.id
-     and rl.disposition = 'stock';
+    select coalesce(sum(rl.quantity), 0)::integer
+      into v_other_stock_returns
+      from public.customer_returns cr
+      join public.customer_return_lines rl on rl.return_id = cr.id
+     where cr.order_id = v_row.order_id
+       and cr.status = 'active'
+       and cr.id <> v_row.id
+       and rl.disposition = 'stock'
+       and rl.color = v_variant.color
+       and rl.size = v_variant.size;
 
-  if v_delivered > v_finished + v_other_stock_returns then
-    perform public.fn_raise('E_RETURN_ALREADY_USED',
-      'cannot void this return because its stock allowance has been used by a later delivery');
-  end if;
+    if v_delivered > v_finished + v_other_stock_returns then
+      perform public.fn_raise('E_RETURN_ALREADY_USED',
+        'cannot void this return because its stock allowance for ' ||
+        v_variant.color || '/' || v_variant.size ||
+        ' has been used by a later delivery');
+    end if;
+  end loop;
 
   update public.customer_returns
      set status = 'voided', void_reason = btrim(p_reason),

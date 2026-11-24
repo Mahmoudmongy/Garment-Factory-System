@@ -64,6 +64,9 @@ jobs:
       - name: Run the behaviour suites
         run: python3 tools/run_sql_tests.py --container gfspg --db gf3 --rebuild
 
+      - name: Test concurrent customer returns
+        run: python3 tools/test_concurrent_returns.py --container gfspg --db gf3
+
       # These two read the migrated schema against the screens, so they run
       # after the database is built and before anything is published.
       - name: Check the UI against the database
@@ -90,6 +93,7 @@ jobs:
           python3 tools/check_view_filters.py
           python3 tools/check_js_syntax.py
           python3 tools/check_dates.py
+          node tools/test_realtime.js
 
       # The perf budget compares dist/ against fixed ceilings, so a new library
       # or a careless copy-paste shows up as a failed build instead of a slow
@@ -188,20 +192,17 @@ jobs:
           echo "Create a token with Account -> Cloudflare Pages -> Edit and replace the secret."
           exit 1
 
-      - name: Ensure the Pages project exists
+      - name: Verify the Pages project exists
         if: steps.access.outputs.can_deploy == 'true'
-        continue-on-error: true
         env:
           TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           ACCOUNT: ${{ steps.creds.outputs.account }}
           PROJECT: ${{ env.PAGES_PROJECT }}
         run: |
-          curl -sS -X POST \
-            "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT/pages/projects" \
+          curl -fsS \
+            "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT/pages/projects/$PROJECT" \
             -H "Authorization: Bearer $TOKEN" \
-            -H "Content-Type: application/json" \
-            --data "{\"name\":\"$PROJECT\",\"production_branch\":\"main\"}" \
-            | python3 -c 'import json,sys; d=json.load(sys.stdin); print("project:", "created" if d.get("success") else [e.get("message") for e in d.get("errors",[])])'
+            | python3 -c 'import json,os,sys; d=json.load(sys.stdin); assert d.get("success") and d.get("result",{}).get("name") == os.environ["PROJECT"]; print("Pages project exists:", d["result"]["name"])'
 
       - name: Deploy
         id: deploy

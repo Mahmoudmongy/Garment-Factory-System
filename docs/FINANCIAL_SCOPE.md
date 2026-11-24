@@ -35,7 +35,8 @@ Other costing rules:
 - **Stock**: the returned quantity is recorded against the original delivery line and becomes available for a later delivery. It is not posted to the supplies inventory ledger because that ledger has no finished-garment SKU/valuation model.
 - **Rework**: recorded as pending rework. It does not automatically reset production stages, create new worker assignments, or change worker wages.
 - **Scrap**: recorded as scrap. It does not automatically post a write-off, expense, credit note, or customer refund.
-- A return can be voided with a reason only if doing so would not make total delivered quantity exceed final accepted production plus the remaining active stock returns.
+- Return creation requires a non-empty idempotency key, locks the parent order used by delivery creation, and validates the remaining quantity on the original delivery line. The UI keeps the same key for retries and disables the submit button while the request is in flight.
+- A stock return can be voided with a reason only if, for each affected colour/size, delivered quantity would not exceed final accepted production plus the remaining active stock returns for that same variant. An unused return of a different colour/size cannot cover a consumed return. Rework/scrap returns do not create redelivery capacity and do not need this stock-capacity check when reversed.
 - These are operational safeguards, not a substitute for an owner-approved finished-goods valuation or financial-return policy.
 
 ## Decisions required from the owner/accountant

@@ -1,7 +1,7 @@
 -- Direct RPC access must be permission-checked, and internal helpers must not
 -- be callable from the exposed public schema.
 begin;
-select plan(29);
+select plan(33);
 
 select ok(not has_function_privilege('anon', 'public.rpc_create_customer(jsonb,text)', 'EXECUTE'),
           'anon cannot execute application RPCs');
@@ -15,6 +15,32 @@ select is(
   0, 'anon cannot execute any SECURITY DEFINER function in public');
 select ok(not has_function_privilege('anon', 'public.has_permission(text)', 'EXECUTE'),
           'anon cannot execute the permission-check helper');
+select is(
+  (select count(*)::integer
+     from pg_proc p
+    where p.pronamespace='public'::regnamespace
+      and p.prokind='f'
+      and left(p.proname, 4) = 'rpc_'
+      and lower(p.prosrc) not like '%fn_require%'
+      and lower(p.prosrc) not like '%has_permission%'
+      and lower(p.prosrc) not like '%auth.uid%'),
+  0, 'every public RPC has an explicit permission guard or a self-scoped identity predicate');
+select is(
+  (select count(*)::integer
+     from pg_proc p
+    where p.pronamespace='public'::regnamespace
+      and p.prokind='f' and p.prosecdef
+      and coalesce(array_to_string(p.proconfig, ','), '') not ilike '%search_path=%'),
+  0, 'every SECURITY DEFINER function pins its search_path');
+select ok(not has_schema_privilege('authenticated', 'public', 'CREATE'),
+          'authenticated users cannot create shadow objects in the trusted public schema');
+select is(
+  (select count(*)::integer
+     from pg_proc p
+    where p.pronamespace='public'::regnamespace
+      and p.prokind='f' and p.prosecdef
+      and not has_function_privilege('service_role', p.oid, 'EXECUTE')),
+  0, 'trusted service_role retains execution of all SECURITY DEFINER functions');
 select is(
   (select count(*)::integer
      from pg_proc p join pg_namespace n on n.oid=p.pronamespace

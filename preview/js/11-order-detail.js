@@ -827,7 +827,14 @@ function renderReturnForm(order, bundles, deliveries = [], deliveryLines = [], r
     </div>`;
 
   $('#rtCancel').onclick = () => { box.innerHTML = ''; };
+  // Keep one key for this form instance. If the server commits but the response
+  // is lost, retrying the same payload replays the saved result instead of
+  // creating a second return document.
+  const returnRequestKey = 'ret-' + order.id + '-'
+    + (crypto.randomUUID ? crypto.randomUUID() : Date.now());
   $('#rtGo').onclick = async () => {
+    const submit = $('#rtGo');
+    if (!submit || submit.disabled) return;
     const qty = Number($('#rtQty').value || 0);
     if (!qty || qty <= 0) { notify('اكتب كمية صحيحة'); return; }
     const picked = pairs[Number($('#rtPair').value)];
@@ -836,6 +843,9 @@ function renderReturnForm(order, bundles, deliveries = [], deliveryLines = [], r
       notify('الكمية لازم تكون رقم صحيح ولا تتجاوز المتبقي من إذن التسليم'); return;
     }
     if (reason.length < 2) { notify('اكتب سبب المرتجع'); return; }
+
+    submit.disabled = true;
+    submit.textContent = 'جارٍ التسجيل...';
     try {
       await rpc('rpc_create_customer_return', {
         p_delivery: picked.delivery_id,
@@ -845,11 +855,17 @@ function renderReturnForm(order, bundles, deliveries = [], deliveryLines = [], r
         }],
         p_date: new Date().toISOString().slice(0, 10),
         p_notes: null,
-        p_key: 'ret-' + picked.delivery_line_id + '-' + (crypto.randomUUID ? crypto.randomUUID() : Date.now()),
+        p_key: returnRequestKey,
       });
       notify('تم تسجيل المرتجع');
       pageOrder(order.id, 'delivery');
-    } catch (e) { notifyErr(humanError(e)); }
+    } catch (e) {
+      if (submit.isConnected) {
+        submit.disabled = false;
+        submit.textContent = 'تسجيل المرتجع';
+      }
+      notifyErr(humanError(e));
+    }
   };
 }
 

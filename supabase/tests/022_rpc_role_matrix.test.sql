@@ -1,6 +1,6 @@
 -- Role matrix regression: exercise direct RPCs as independent JWT identities.
 begin;
-select plan(32);
+select plan(40);
 
 -- ---------------------------------------------------------------- fixtures
 insert into auth.users (id, email) values
@@ -10,7 +10,9 @@ insert into auth.users (id, email) values
  ('55555555-5555-5555-5555-555555555555', 'tst_role_foreman@local'),
  ('66666666-6666-6666-6666-666666666666', 'tst_role_worker@local'),
  ('77777777-7777-7777-7777-777777777777', 'tst_role_viewer@local'),
- ('88888888-8888-8888-8888-888888888888', 'tst_role_none@local')
+ ('88888888-8888-8888-8888-888888888888', 'tst_role_none@local'),
+ ('99999999-9999-9999-9999-999999999999', 'tst_role_factory_manager@local'),
+ ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'tst_role_production_manager@local')
 on conflict (id) do nothing;
 
 insert into public.employees (id, code, full_name, craft_stages, status)
@@ -26,7 +28,9 @@ values
  ('55555555-5555-5555-5555-555555555555', 'tst_role_foreman', 'رئيس عمال اختبار', null),
  ('66666666-6666-6666-6666-666666666666', 'tst_role_worker', 'عامل اختبار', 'e3000000-0000-0000-0000-000000000001'),
  ('77777777-7777-7777-7777-777777777777', 'tst_role_viewer', 'مشاهدة اختبار', null),
- ('88888888-8888-8888-8888-888888888888', 'tst_role_none', 'بدون دور', null)
+ ('88888888-8888-8888-8888-888888888888', 'tst_role_none', 'بدون دور', null),
+ ('99999999-9999-9999-9999-999999999999', 'tst_role_factory_manager', 'مدير مصنع اختبار', null),
+ ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'tst_role_production_manager', 'مدير إنتاج اختبار', null)
 on conflict (id) do update set employee_id = excluded.employee_id;
 
 delete from public.user_roles
@@ -37,7 +41,9 @@ delete from public.user_roles
  '55555555-5555-5555-5555-555555555555',
  '66666666-6666-6666-6666-666666666666',
  '77777777-7777-7777-7777-777777777777',
- '88888888-8888-8888-8888-888888888888'
+ '88888888-8888-8888-8888-888888888888',
+ '99999999-9999-9999-9999-999999999999',
+ 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
 );
 insert into public.user_roles (profile_id, role_id)
 select x.profile_id, r.id
@@ -47,7 +53,9 @@ select x.profile_id, r.id
    ('44444444-4444-4444-4444-444444444444'::uuid, 'storekeeper'),
    ('55555555-5555-5555-5555-555555555555'::uuid, 'foreman'),
    ('66666666-6666-6666-6666-666666666666'::uuid, 'worker'),
-   ('77777777-7777-7777-7777-777777777777'::uuid, 'viewer')
+   ('77777777-7777-7777-7777-777777777777'::uuid, 'viewer'),
+   ('99999999-9999-9999-9999-999999999999'::uuid, 'factory_manager'),
+   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'::uuid, 'production_manager')
   ) as x(profile_id, role_code)
   join public.roles r on r.code = x.role_code
 on conflict do nothing;
@@ -57,6 +65,32 @@ values ('e3000000-0000-0000-0000-000000000001', 'piece', 7, current_date - 1)
 on conflict do nothing;
 
 set local role authenticated;
+
+-- Factory manager: broad production, inventory and reporting access is granted
+-- by the factory_manager role, not by the UI hiding or showing navigation items.
+select set_config('request.jwt.claims',
+  '{"sub":"99999999-9999-9999-9999-999999999999","role":"authenticated"}', true);
+select lives_ok('select * from public.rpc_open_work()',
+                'factory manager can read the production assignment queue');
+select lives_ok('select * from public.rpc_customer_supply_stock()',
+                'factory manager can read customer-owned supply balances');
+select lives_ok('select public.rpc_alerts()',
+                'factory manager can read the protected dashboard alerts');
+select is((select count(*)::integer from public.fn_order_costs(date '1900-01-01', date '2999-12-31')),
+          0, 'factory manager can read guarded order costing');
+
+-- Production manager has production, inventory and report scope, but the
+-- tests use direct RPC calls so UI visibility cannot conceal a missing guard.
+select set_config('request.jwt.claims',
+  '{"sub":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","role":"authenticated"}', true);
+select lives_ok('select * from public.rpc_open_work()',
+                'production manager can read the production assignment queue');
+select lives_ok('select * from public.rpc_customer_supply_stock()',
+                'production manager can read customer-owned supply balances');
+select lives_ok('select public.rpc_alerts()',
+                'production manager can read the protected dashboard alerts');
+select is((select count(*)::integer from public.fn_order_costs(date '1900-01-01', date '2999-12-31')),
+          0, 'production manager can read guarded order costing');
 
 -- Accountant: can read costing, but cannot run production assignment actions.
 select set_config('request.jwt.claims',

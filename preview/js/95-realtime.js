@@ -28,6 +28,8 @@
   let socket = null;
   let ref = 0;
   let heartbeat = null;
+  let reconnectTimer = null;
+  let joinRef = null;
   let retryMs = 1000;
   let stopped = false;
   let joined = false;
@@ -50,15 +52,17 @@
   };
 
   const send = (event, payload, topicName) => {
-    if (!socket || socket.readyState !== 1) return;
+    if (!socket || socket.readyState !== 1) return null;
     ref += 1;
+    const sentRef = String(ref);
     socket.send(JSON.stringify({
       topic: topicName || topic,
       event,
       payload: payload || {},
-      ref: String(ref),
-      join_ref: '1',
+      ref: sentRef,
+      join_ref: joinRef || '1',
     }));
+    return sentRef;
   };
 
   const url = () => {
@@ -87,7 +91,7 @@
 
   const join = () => {
     joined = false;
-    send('phx_join', {
+    joinRef = send('phx_join', {
       config: {
         broadcast: { self: false },
         presence: { key: '' },
@@ -97,63 +101,97 @@
     });
   };
 
+  const scheduleReconnect = () => {
+    if (stopped || reconnectTimer) return;
+    const delay = retryMs;
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      connect();
+    }, delay);
+    retryMs = Math.min(retryMs * 2, 30000);
+  };
+
   const connect = () => {
     if (stopped || !OB.supabaseUrl || !OB.supabaseKey) return;
     if (typeof WebSocket === 'undefined') return;
+    if (socket && (socket.readyState === 0 || socket.readyState === 1)) return;
 
+    let current;
     try {
-      socket = new WebSocket(url());
+      current = new WebSocket(url());
     } catch (e) {
+      OB.logError && OB.logError('E_REALTIME_SOCKET', 'realtime', topic, String(e.message || e));
+      scheduleReconnect();
       return;
     }
+    socket = current;
 
-    socket.onopen = () => {
-      retryMs = 1000;
+    current.onopen = () => {
+      if (socket !== current || stopped) { try { current.close(); } catch (e) {} return; }
       join();
       startHeartbeat();
     };
 
-    socket.onmessage = (m) => {
+    current.onmessage = (m) => {
+      if (socket !== current || stopped) return;
       let msg;
       try { msg = JSON.parse(String(m.data)); } catch (e) { return; }
 
       if (msg.event === 'phx_reply') {
-        if (msg.payload && msg.payload.status === 'ok') {
+        const status = msg.payload && msg.payload.status;
+        if (status === 'ok' && String(msg.ref) === String(joinRef)) {
           joined = true;
+          retryMs = 1000;
           /* أول ما ننضم، الشاشة ممكن تكون فاتتها أحداث وهي مش متصلة. */
           scheduleFlush('resync');
+        } else if (status === 'error') {
+          joined = false;
+          OB.logError && OB.logError('E_REALTIME_JOIN', 'realtime', topic,
+            String((msg.payload && (msg.payload.response || msg.payload.message)) || 'subscription reply failed'));
+          try { current.close(); } catch (e) {}
         }
         return;
       }
 
       if (msg.event === 'postgres_changes') {
+        if (!joined) return;
         const rec = msg.payload && msg.payload.data;
         if (!rec || !rec.table) return;
         scheduleFlush(rec.table);
         return;
       }
 
-      /* Supabase بيبلّغ عن مشكلة في الاشتراك كـsystem event. بنسجّلها بدل ما
-         نتجاهلها: «الجدول مش في الـpublication» كانت هتبان كسكوت تام. */
-      if (msg.event === 'system' && msg.payload && msg.payload.status === 'error') {
-        OB.logError && OB.logError('E_REALTIME', 'realtime', topic, String(msg.payload.message || ''));
+      /* A publication/RLS/join failure must not leave an open but dead socket
+         that looks healthy. Close it so the bounded backoff can retry. */
+      if ((msg.event === 'system' && msg.payload && msg.payload.status === 'error')
+          || msg.event === 'phx_error' || msg.event === 'phx_close') {
+        joined = false;
+        OB.logError && OB.logError('E_REALTIME', 'realtime', topic,
+          String((msg.payload && (msg.payload.message || msg.payload.response)) || msg.event));
+        try { current.close(); } catch (e) {}
       }
     };
 
-    socket.onclose = () => {
+    current.onclose = () => {
+      if (socket !== current) return;
+      socket = null;
       joined = false;
+      joinRef = null;
       stopHeartbeat();
       if (stopped) return;
-      /* إعادة اتصال بتراجع أسّي لحد ٣٠ ثانية. الواجهة بتفضل شغالة على آخر
-         بيانات معروفة، و«تحديث» اليدوي بيفضل متاح. */
-      setTimeout(connect, retryMs);
-      retryMs = Math.min(retryMs * 2, 30000);
+      /* Retry grows to 30s and resets only after the channel really joins. */
+      scheduleReconnect();
     };
 
-    socket.onerror = () => { /* onclose بيتبعها دايمًا وبيعمل إعادة الاتصال */ };
+    current.onerror = () => {
+      if (socket !== current) return;
+      OB.logError && OB.logError('E_REALTIME_SOCKET', 'realtime', topic, 'websocket error');
+      try { current.close(); } catch (e) {}
+    };
   };
 
   const start = () => {
+    if (socket && (socket.readyState === 0 || socket.readyState === 1)) return;
     stopped = false;
     connect();
   };
@@ -161,9 +199,14 @@
   const stop = () => {
     stopped = true;
     joined = false;
+    joinRef = null;
+    if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
     stopHeartbeat();
-    if (socket) { try { socket.close(); } catch (e) { /* already gone */ } }
+    if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
+    pending.clear();
+    const current = socket;
     socket = null;
+    if (current) { try { current.close(); } catch (e) { /* already gone */ } }
   };
 
   const isConnected = () => joined && !!socket && socket.readyState === 1;
