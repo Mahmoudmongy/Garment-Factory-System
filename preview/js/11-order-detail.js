@@ -453,17 +453,21 @@ async function pageOrder(id, tab) {
         <h2>مرتجع العميل</h2>
         ${tbl([
         { label: 'الكود', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
+        { label: 'إذن التسليم', render: (r) => esc(r.delivery_code || '—') },
         { label: 'التاريخ', render: (r) => dateAr(r.returned_on) },
         { label: 'اللون', render: (r) => esc(colourAr(r.colour)) },
         { label: 'المقاس', render: (r) => esc(r.size || '—') },
         { label: 'الكمية', num: true, render: (r) => num(r.quantity) },
         { label: 'السبب', render: (r) => esc(r.reason || '—') },
         { label: 'التصرف', render: (r) => esc(returnDispAr(r.disposition)) },
+        { label: 'الحالة', render: (r) => r.status === 'active' ? 'ساري' : 'ملغي' },
+        { label: '', render: (r) => r.status === 'active' && can('production.delivery.return')
+          ? `<button class="btn btn-danger btn-sm" data-void-return="${esc(r.return_id)}">عكس المرتجع</button>` : '—' },
       ], returns, 'مفيش مرتجعات')}
 
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">
-          ${readyQty > 0 ? '<button class="btn btn-primary" id="deliverBtn">إنشاء إذن تسليم</button>' : ''}
-          ${Number(o.delivered_quantity) > 0
+          ${readyQty > 0 && can('production.delivery.create') ? '<button class="btn btn-primary" id="deliverBtn">إنشاء إذن تسليم</button>' : ''}
+          ${Number(o.delivered_quantity) > 0 && can('production.delivery.return')
         ? `<button class="btn btn-ghost" id="returnBtn">${btnIcon('return', 'مرتجع من العميل')}</button>` : ''}
         </div>
       ` : ''}
@@ -611,6 +615,24 @@ async function pageOrder(id, tab) {
     };
   }
 
+  app.querySelectorAll('[data-void-return]').forEach((b) => {
+    b.onclick = async () => {
+      const reason = window.prompt('اكتب سبب عكس المرتجع');
+      if (!reason || reason.trim().length < 3) return;
+      b.disabled = true;
+      try {
+        await rpc('rpc_void_customer_return', {
+          p_id: b.dataset.voidReturn, p_reason: reason.trim(),
+          p_key: 'void-' + b.dataset.voidReturn + '-' + Date.now(),
+        });
+        notify('تم عكس المرتجع');
+        pageOrder(id, 'delivery');
+      } catch (e) {
+        b.disabled = false;
+        notifyErr(humanError(e));
+      }
+    };
+  });
   app.querySelectorAll('[data-doc]').forEach((b) => {
     b.onclick = async () => {
       const d = deliveries.find((x) => x.id === b.dataset.doc);
