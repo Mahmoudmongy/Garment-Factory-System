@@ -10,6 +10,16 @@
 - Work happens on GitHub branches + PRs so it reaches Cloudflare Pages.
 
 ### Things that bite
+- **`view()` in `preview/db.js` silently DROPS filter keys** outside its allow
+  list (`buildFilters` skips them). It returns unfiltered rows instead of
+  throwing, so a screen "works" while showing another customer's/all
+  templates' data. Filters are now per view (`VIEW_FILTER_COLS`). Do NOT name
+  a new map `FILTER_COLS` — that Set already exists for `table()`, and a
+  duplicate `const` breaks parsing while build and check:all both pass
+  (`tools/check_js_syntax.py` now catches it).
+- **Deploying a fix is two steps**: push to main (Cloudflare deploy) *and* a
+  migration under `supabase/migrations/**.sql` on main (workflow fires only
+  there). A branch push deploys nothing.
 - **Live DB was on the OLD schema** while the branch rebuilds it. Prove schema
   version with TABLES (`payments` 401 vs `workflow_templates` 404), never by
   calling an RPC with `{}` — parameterised functions 404 too.

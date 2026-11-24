@@ -82,6 +82,8 @@ jobs:
           python3 tools/check_colours.py
           python3 tools/check_screens.py
           python3 tools/check_table_calls.py
+          python3 tools/check_view_filters.py
+          python3 tools/check_js_syntax.py
           python3 tools/check_dates.py
 
       # The perf budget compares dist/ against fixed ceilings, so a new library
