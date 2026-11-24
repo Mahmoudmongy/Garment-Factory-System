@@ -826,4 +826,63 @@ $function$;
 revoke execute on function public.fn_order_costs(date, date) from public, anon;
 grant execute on function public.fn_order_costs(date, date) to authenticated, service_role;
 
+create or replace function public.rpc_order_cost_overhead_lines(p_order uuid)
+returns table(
+  expense_id uuid, expense_code text, expense_date date, description text,
+  expense_month date, expense_amount numeric, order_finished integer,
+  total_finished integer, allocated_amount numeric
+)
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $function$
+begin
+  if not public.has_permission('account.view')
+     and not public.has_permission('reports.view') then
+    perform public.fn_raise('E_FORBIDDEN', 'costing requires account.view or reports.view');
+  end if;
+  if not exists (select 1 from public.production_orders where id = p_order) then
+    perform public.fn_raise('E_NOT_FOUND', 'production order not found');
+  end if;
+
+  return query
+  with finished_by_month as (
+    select bu.order_id, date_trunc('month', wr.receipt_date)::date as month,
+           sum(wr.accepted)::numeric as finished
+      from public.work_receipts wr
+      join public.work_assignments wa on wa.id = wr.assignment_id
+      join public.bundles bu on bu.id = wa.bundle_id
+      join public.production_order_stages st
+        on st.order_id = bu.order_id and st.stage_code = wa.stage_code
+     where wr.accepted > 0
+       and st.seq = (select max(st2.seq) from public.production_order_stages st2
+                      where st2.order_id = bu.order_id)
+     group by bu.order_id, date_trunc('month', wr.receipt_date)::date
+  ),
+  factory_finished_by_month as (
+    select month, sum(finished)::integer as total_finished
+      from finished_by_month
+     group by month
+  )
+  select e.id, e.code, e.expense_date, e.description,
+         date_trunc('month', e.expense_date)::date as expense_month,
+         e.amount, fm.finished::integer, ff.total_finished,
+         (e.amount * fm.finished / nullif(ff.total_finished, 0))::numeric as allocated_amount
+    from finished_by_month fm
+    join factory_finished_by_month ff on ff.month = fm.month
+    join public.expenses e
+      on date_trunc('month', e.expense_date)::date = fm.month
+    join public.expense_categories ec on ec.id = e.category_id
+   where fm.order_id = p_order
+     and e.production_order_id is null
+     and e.status = 'active'
+     and ec.is_overhead is true
+   order by e.expense_date, e.code;
+end;
+$function$;
+
+revoke execute on function public.rpc_order_cost_overhead_lines(uuid) from public, anon;
+grant execute on function public.rpc_order_cost_overhead_lines(uuid) to authenticated, service_role;
+
 commit;
