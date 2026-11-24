@@ -79,7 +79,7 @@ function deliveryMatrix(order, bundles, deliveries, returns, hasColour) {
     const k = key(c, s);
     if (!rows.has(k)) {
       rows.set(k, { colour: c || '', size: s || '', required: 0, cut: 0,
-        ready: 0, delivered: 0, returned: 0 });
+        ready: 0, delivered: 0, returned: 0, returnedStock: 0 });
     }
     return rows.get(k);
   };
@@ -92,12 +92,14 @@ function deliveryMatrix(order, bundles, deliveries, returns, hasColour) {
 
   deliveries.forEach((d) => {
     (d.lines || []).forEach((l) => {
-      touch(l.colour || '', l.size || '').delivered += Number(l.quantity || 0);
+      touch(l.colour || l.color || '', l.size || '').delivered += Number(l.quantity || 0);
     });
   });
 
-  returns.forEach((r) => {
-    touch(r.colour || '', r.size || '').returned += Number(r.quantity || 0);
+  returns.filter((r) => r.status === 'active').forEach((r) => {
+    const row = touch(r.colour || '', r.size || '');
+    row.returned += Number(r.quantity || 0);
+    if (r.disposition === 'stock') row.returnedStock += Number(r.quantity || 0);
   });
 
   if (!rows.size) return '<div class="empty">لسه ما اتعملش قص</div>';
@@ -107,13 +109,13 @@ function deliveryMatrix(order, bundles, deliveries, returns, hasColour) {
     return sizeCmp(a.size, b.size);
   });
 
-  /* المتاح = الجاهز − اللي اتسلّم. المرتجع بيتحسب لو رجع للتشغيل،
-     لأن المرتجع اللي اتخزن في المخزن مش بيتسلّم تاني. */
-  const available = (r) => Math.max(0, r.ready - r.delivered);
+  /* المتاح = الجاهز − المسلّم + المرتجع المصنف مخزونًا. إعادة التشغيل لا تعود للجاهز قبل إتمامها. */
+  const available = (r) => Math.max(0, r.ready - r.delivered + r.returnedStock);
   const tot = list.reduce((a, r) => ({
     required: a.required + r.required, cut: a.cut + r.cut, ready: a.ready + r.ready,
     delivered: a.delivered + r.delivered, returned: a.returned + r.returned,
-  }), { required: 0, cut: 0, ready: 0, delivered: 0, returned: 0 });
+    returnedStock: a.returnedStock + r.returnedStock,
+  }), { required: 0, cut: 0, ready: 0, delivered: 0, returned: 0, returnedStock: 0 });
 
   const head = `<thead><tr>
     <th>${hasColour ? 'اللون / المقاس' : 'المقاس'}</th>
@@ -138,7 +140,7 @@ function deliveryMatrix(order, bundles, deliveries, returns, hasColour) {
       <td class="num">${num(tot.required)}</td><td class="num">${num(tot.cut)}</td>
       <td class="num">${num(tot.ready)}</td><td class="num">${num(tot.delivered)}</td>
       <td class="num">${num(tot.returned)}</td>
-      <td class="num"><b>${num(tot.ready - tot.delivered)}</b></td>
+      <td class="num"><b>${num(tot.ready - tot.delivered + tot.returnedStock)}</b></td>
     </tr>
     </tbody></table></div>`;
 }
