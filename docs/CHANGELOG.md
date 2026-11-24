@@ -269,6 +269,6 @@ A phase is only closed after its tests pass. Every deferred item is stated, ever
   ويب فيو القديمة على تليفونات الصنايعية ما بتدعمهاش، فالشريحة كانت تبان
   من غير تحديد.
 
-**التحقق** — ٥٦ هجرة على Postgres محلي، ١٢/١٢ مجموعة SQL (٢١٧ تأكيد)،
+**التحقق** — ٥٦ هجرة على Postgres محلي، ١٣/١٣ مجموعة SQL (٢٤٦ تأكيد)،
 `check_ui_contract` (٢٧ view · ٤٣ جدول · ٦٢ RPC)، `check_view_columns`
 (٢٩ كائن)، و`npm run check:all` (١٢ فحص).

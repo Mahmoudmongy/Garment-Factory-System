@@ -164,8 +164,13 @@ alter table public.label_settings enable row level security;
 grant select on public.label_settings to authenticated;
 
 drop policy if exists read_label_settings on public.label_settings;
+/* Anyone signed in may read the paper sizes: they are print geometry, not
+   business data, and every screen that prints a label needs them. Gating the
+   read on dashboard.view made printLabelSheet fall back to the defaults for a
+   foreman, so the sheet printed at 50×30 while the settings screen said 60×40
+   and nothing looked wrong. */
 create policy read_label_settings on public.label_settings
-  for select to authenticated using (public.has_permission('dashboard.view'));
+  for select to authenticated using (true);
 
 drop policy if exists write_label_settings on public.label_settings;
 create policy write_label_settings on public.label_settings
