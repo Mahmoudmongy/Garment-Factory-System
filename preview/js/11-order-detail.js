@@ -212,7 +212,7 @@ function costingRows(o, cost, extra) {
 /* بنود التكلفة اللي ليها سطور بتفتح على تفصيلها بالتواريخ. البنود المجمّعة
    (الإجمالي، الأرباح) مش بتتفتح لأن مفيش تحتها حركة واحدة تتعرض. */
 const COST_DRILL = new Set(['الأجور', 'الخامات والمستلزمات', 'الشحن',
-  'مصروفات مباشرة', 'نصيب المصروفات العامة والمراتب', 'المفوتر']);
+  'مصروفات مباشرة', 'مصروفات عامة غير موزعة', 'المفوتر']);
 
 function costLines(label, ctx) {
   const { o, exps } = ctx;
@@ -248,13 +248,13 @@ function costLines(label, ctx) {
       qty: null, amount: Number(e.amount || 0), note: e.notes || '',
     }));
   }
-  if (label === 'نصيب المصروفات العامة والمراتب') {
+  if (label === 'مصروفات عامة غير موزعة') {
     return exps.filter((e) => !e.production_order_id && !e.reverses_id)
       .map((e) => ({
         date: e.expense_date || e.created_at,
         what: e.category || e.description || 'مصروف عام',
         qty: null, amount: Number(e.amount || 0),
-        note: 'بيتوزّع على القطع الجاهزة',
+        note: 'مصروف عام غير محمّل على أمر تشغيل',
       }));
   }
   if (label === 'المفوتر') {
