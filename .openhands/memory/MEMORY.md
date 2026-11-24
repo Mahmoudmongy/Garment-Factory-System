@@ -114,7 +114,7 @@ Docker, so replicate it:
 `supabase/migrations/*.sql` in order; 4. `tools/pgtap_shim.sql`;
 5. `tools/seed_base.sql`; 6. each suite with
 `sed '/create extension if not exists pgtap/d' f | psql -q -f -`.
-Measured 2026-11-20: 13 suites, 246 assertions, all green
+Measured 2026-11-20: 13 suites, 250 assertions, all green
 (`--rebuild` is required; suites assume a freshly migrated DB).
 - `tools/run_concurrency_local.sh --dsn postgresql://postgres:postgres@127.0.0.1:5432/<db>`
 - `python3 tools/check_ui_contract.py --db <db> --host 127.0.0.1 --port 5432`
@@ -136,7 +136,9 @@ Measured 2026-11-20: 13 suites, 246 assertions, all green
 - All PARITY items closed. Migrations 0041–0044 and 0054/0055 applied to prod.
 - Bundle budget enforced: `tools/perf_check.py` in `check:all` and CI (per-file
   raw + brotli, plus first-load total). ~87KB on the wire vs 135KB budget.
-- **Production login `admin@factory.internal` / `Aseel-2014`** (the reference app
+- **The login form wants the username, not the email** (`emailFor()` appends
+  `@factory.internal`; typing the full address doubles the domain and reads as
+  "wrong password"). **Production login `admin` / `Aseel-2014`** (the reference app
   uses `admin` / `Aseel-2014` — same password, different user; don't confuse
   them). The browser here does reach the live site and lands logged in. Local
   preview is `PREVIEW_LOCAL_CONFIG=1` + the same pair on port 12001.
