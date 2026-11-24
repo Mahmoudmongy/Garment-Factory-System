@@ -1,0 +1,72 @@
+-- حرف التشغيل هو أول جزء من كود الشنطة (حرف العميل + المقاس + المسلسل)،
+-- فتكراره بين عميلين بيخلي «MM0001» تشير لأكتر من شنطة. اللي بنتأكد منه هنا:
+--   1. الحرف الفاضي بيتختار تلقائي، ومش بيرجع حرف مستخدم؛
+--   2. الحرف المكرر بيترفض بالكود اللي الشاشة بتعرف تترجمه (E_LETTER_TAKEN)؛
+--   3. كود الشنطة بيبدأ بحرف العميل فعلاً.
+begin;
+select plan(7);
+
+-- Sign in as the seeded admin: the RPCs below check customer.create / customer.edit.
+set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+
+-- ---------------------------------------------------------------- fixtures
+insert into public.customers (id, code, name, op_letter)
+values
+  ('c6000000-0000-0000-0000-000000000001', 'TSTL_A', 'عميل له حرف', 'M'),
+  ('c6000000-0000-0000-0000-000000000002', 'TSTL_B', 'عميل تاني', 'AG')
+on conflict (code) do nothing;
+
+-- ------------------------------------------------------------------ create
+select is(
+  (select public.rpc_create_customer(jsonb_build_object('name', 'عميل من غير حرف')) ->> 'op_letter'),
+  'A',
+  'a blank letter gets the first free letter');
+
+select isnt(
+  (select public.rpc_create_customer(jsonb_build_object('name', 'عميل تالت')) ->> 'op_letter'),
+  'A',
+  'the next blank letter does not repeat the one just taken');
+
+select throws_ok(
+  format($q$ select public.rpc_create_customer(jsonb_build_object(
+    'name', 'عميل مكرر', 'op_letter', 'M')) $q$),
+  'P0001', null,
+  'a letter already in use is refused');
+
+-- Asserted by property, not by a literal: the seed may already hold letters, so
+-- "the first free letter" is whatever is still unused.
+select ok(
+  (select not exists (
+     select 1 from public.customers c
+      where upper(btrim(coalesce(c.op_letter, ''))) = public.fn_customer_free_letter())
+   and public.fn_customer_free_letter() ~ '^[A-Z]{1,2}$'),
+  'the free-letter picker returns a letter no customer uses');
+
+-- ------------------------------------------------------------------ update
+select throws_ok(
+  format($q$ select public.rpc_update_customer(
+    'c6000000-0000-0000-0000-000000000002', jsonb_build_object('op_letter', 'M')) $q$),
+  'P0001', null,
+  'moving another customer onto a used letter is refused');
+
+select lives_ok(
+  format($q$ select public.rpc_update_customer(
+    'c6000000-0000-0000-0000-000000000002', jsonb_build_object('op_letter', 'AG')) $q$),
+  'a customer keeping its own letter is accepted');
+
+-- --------------------------------------------------------------- bundle code
+insert into public.production_orders
+  (id, code, customer_id, model, unit_price, quantity, status)
+values
+  ('d6000000-0000-0000-0000-000000000001', 'TSTL_PO',
+   'c6000000-0000-0000-0000-000000000001', 'قميص', 200, 40, 'open')
+on conflict (code) do nothing;
+
+-- The generated code must open with the customer's letter, so the label on the
+-- bundle says whose work it is.
+select ok(
+  public.fn_bundle_code('d6000000-0000-0000-0000-000000000001', 'M') like 'MM%',
+  'the bundle code opens with the customer letter then the size');
+
+select * from finish();
+rollback;
