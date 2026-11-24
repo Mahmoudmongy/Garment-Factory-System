@@ -1,6 +1,6 @@
 -- End-to-end SQL acceptance for line-level garment delivery and customer returns.
 begin;
-select plan(17);
+select plan(22);
 
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 
@@ -50,6 +50,59 @@ values
   ('91000000-0000-0000-0000-000000000001',
    '81000000-0000-0000-0000-000000000001', 10, 0, 0, 50, current_date,
    '11111111-1111-1111-1111-111111111111')
+on conflict (id) do nothing;
+
+-- Known cost-source fixtures: customer-owned material must not enter factory
+-- material cost; factory material, accepted wages, order shipping and directly
+-- linked expense must enter exactly once. General overhead remains unallocated.
+insert into public.items (id, code, name)
+values ('a1000000-0000-0000-0000-000000000001', 'RET_ITEM', 'خامة اختبار')
+on conflict (id) do nothing;
+insert into public.warehouses (id, code, name)
+values ('a2000000-0000-0000-0000-000000000001', 'RET_WH', 'مخزن اختبار')
+on conflict (id) do nothing;
+insert into public.financial_accounts (id, code, name)
+values ('a3000000-0000-0000-0000-000000000001', 'RET_CASH', 'خزنة اختبار')
+on conflict (id) do nothing;
+insert into public.expense_categories (id, code, name_ar, is_overhead)
+values
+ ('a4000000-0000-0000-0000-000000000001', 'RET_DIRECT', 'مصروف مباشر اختبار', false),
+ ('a4000000-0000-0000-0000-000000000002', 'RET_OVERHEAD', 'مصروف عام اختبار', true)
+on conflict (id) do nothing;
+insert into public.inventory_transactions
+ (id, txn_type, direction, item_id, warehouse_id, quantity, unit, unit_cost,
+  ownership, customer_id, production_order_id, source_type, created_by)
+values
+ ('a5000000-0000-0000-0000-000000000001', 'consumption', 'out',
+  'a1000000-0000-0000-0000-000000000001', 'a2000000-0000-0000-0000-000000000001',
+  2, 'متر', 10, 'factory', null,
+  '61000000-0000-0000-0000-000000000001', 'production',
+  '11111111-1111-1111-1111-111111111111'),
+ ('a5000000-0000-0000-0000-000000000002', 'consumption', 'out',
+  'a1000000-0000-0000-0000-000000000001', 'a2000000-0000-0000-0000-000000000001',
+  3, 'متر', 100, 'customer', '41000000-0000-0000-0000-000000000001',
+  '61000000-0000-0000-0000-000000000001', 'production',
+  '11111111-1111-1111-1111-111111111111')
+on conflict (id) do nothing;
+insert into public.expenses
+ (id, code, category_id, account_id, amount, description, production_order_id, status, created_by)
+values
+ ('a6000000-0000-0000-0000-000000000001', 'RET_EXP_DIRECT',
+  'a4000000-0000-0000-0000-000000000001', 'a3000000-0000-0000-0000-000000000001',
+  30, 'مصروف مباشر للأمر', '61000000-0000-0000-0000-000000000001', 'active',
+  '11111111-1111-1111-1111-111111111111'),
+ ('a6000000-0000-0000-0000-000000000002', 'RET_EXP_OVERHEAD',
+  'a4000000-0000-0000-0000-000000000002', 'a3000000-0000-0000-0000-000000000001',
+  100, 'مصروف عام غير موزع', null, 'active',
+  '11111111-1111-1111-1111-111111111111')
+on conflict (id) do nothing;
+insert into public.purchases
+ (id, code, account_id, items_total, shipping, production_order_id, status, created_by)
+values
+ ('a7000000-0000-0000-0000-000000000001', 'RET_PUR_1',
+  'a3000000-0000-0000-0000-000000000001', 0, 5,
+  '61000000-0000-0000-0000-000000000001', 'active',
+  '11111111-1111-1111-1111-111111111111')
 on conflict (id) do nothing;
 
 -- A delivery must persist the actual variant lines, not only the document total.
@@ -102,6 +155,21 @@ select is(
   (select actual_revenue from public.v_ui_costing
     where order_id='61000000-0000-0000-0000-000000000001'),
   800.00::numeric, 'actual revenue is net delivered quantity times unit price');
+select is((select materials from public.v_ui_costing
+            where order_id='61000000-0000-0000-0000-000000000001'),
+          20.00::numeric, 'factory-owned materials are included and customer-owned material is excluded');
+select is((select wages from public.v_ui_costing
+            where order_id='61000000-0000-0000-0000-000000000001'),
+          50.00::numeric, 'accepted stage wages are included once');
+select is((select shipping from public.v_ui_costing
+            where order_id='61000000-0000-0000-0000-000000000001'),
+          5.00::numeric, 'shipping on an order-linked purchase is included');
+select is((select direct_expenses from public.v_ui_costing
+            where order_id='61000000-0000-0000-0000-000000000001'),
+          30.00::numeric, 'order-linked direct expense is included');
+select is((select total_cost from public.v_ui_costing
+            where order_id='61000000-0000-0000-0000-000000000001'),
+          105.00::numeric, 'total direct cost excludes the unallocated general overhead expense');
 
 select is(
   (select ready_quantity from public.v_ui_orders
