@@ -1,0 +1,256 @@
+   المصروفات
+   ========================================================================== */
+async function pageExpenses() {
+  loading();
+  const [expenses, orders, catRows, machines] = await Promise.all([
+    view('expenses'), view('orders'),
+    table('expense_categories').catch(() => []), view('machines').catch(() => []),
+  ]);
+  const f = window.__expFilter || { from: '', to: '', cat: '', order: '' };
+
+  /* البنود بتيجي من الجدول، وأي بند قديم متسجل على مصروف ومالوش صف
+     بيتضاف للقائمة عشان الفلتر يفضل شامل. */
+  const used = expenses.map((e) => e.category).filter(Boolean).map(catLabel);
+  const cats = [...new Set([
+    ...(catRows || []).filter((c) => c.is_active !== false).map((c) => c.name_ar),
+    ...EXPENSE_NAMES, ...used,
+  ])];
+
+  const inRange = (d) => {
+    const day = String(d || '').slice(0, 10);
+    if (f.from && day < f.from) return false;
+    if (f.to && day > f.to) return false;
+    return true;
+  };
+  const rows = expenses.filter((e) => inRange(e.expense_date)
+    && (!f.cat || normCat(catLabel(e.category)) === normCat(f.cat))
+    && (!f.order || e.order_id === f.order));
+  const total = rows.reduce((s, e) => s + Number(e.amount || 0), 0);
+
+  app.innerHTML = `
+    ${pageHead('المصروفات', '',
+      `<button class="btn btn-primary" id="xNew">${btnIcon('plus', 'مصروف جديد')}</button>`)}
+
+    <div class="filters-grid">
+        <div><label class="label" for="xfFrom">من</label>
+          <input id="xfFrom" class="input date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(f.from))}"></div>
+        <div><label class="label" for="xfTo">إلى</label>
+          <input id="xfTo" class="input date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(f.to))}"></div>
+        <div><label class="label" for="xfCat">البند</label>
+          <select id="xfCat" class="input">
+            <option value="">كل البنود</option>
+            ${cats.map((c) => `<option value="${esc(c)}" ${normCat(f.cat) === normCat(c) ? 'selected' : ''}>${esc(catLabel(c))}</option>`).join('')}
+          </select></div>
+        <div><label class="label" for="xfOrder">أمر الإنتاج</label>
+          <select id="xfOrder" class="input">
+            <option value="">كل الأوامر</option>
+            ${orders.map((o) => `<option value="${esc(o.id)}" ${f.order === o.id ? 'selected' : ''}>${esc(o.code)} — ${esc(o.customer_name)}${o.model_name ? ' — ' + esc(o.model_name) : ''}</option>`).join('')}
+          </select></div>
+      <div class="card filter-total-card">
+        <div class="ftc-lbl">إجمالي المصروفات</div>
+        <div class="ftc-val"><span class="nowrap">${amount(total)}</span></div>
+      </div>
+    </div>
+
+    <section class="card">
+      <div class="card-head"><h2>المصروفات</h2></div>
+      ${tbl([
+      { label: 'التاريخ', render: (r) => dateAr(r.expense_date) },
+      { label: 'البند', render: (r) => esc(catLabel(r.category)) },
+      { label: 'الوصف', render: (r) => esc(r.description || '—') },
+      { label: 'الأمر', render: (r) => {
+        const o = orders.find((x) => x.id === r.order_id);
+        return o ? `<a class="link mono" href="#order/${esc(o.id)}">${esc(o.code)}</a>` : '<span class="hint">—</span>';
+      } },
+      { label: 'الماكينة', render: (r) => {
+        const m = (machines || []).find((x) => x.id === r.machine_id);
+        return m ? esc(m.name) : '<span class="hint">—</span>';
+      } },
+      { label: 'المبلغ', num: true, render: (r) => money(r.amount) },
+    ], rows, 'مفيش مصروفات في الفترة دي')}
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>بنود المصروفات</h2></div>
+      <div class="cat-chips">
+        ${cats.map((c) => `<span class="chip chip-idle">${esc(catLabel(c))}</span>`).join('')}
+      </div>
+    </section>`;
+
+  const applyFilter = () => {
+    window.__expFilter = {
+      from: parseDmy($('#xfFrom').value) || '', to: parseDmy($('#xfTo').value) || '',
+      cat: $('#xfCat').value, order: $('#xfOrder').value,
+    };
+    pageExpenses();
+  };
+  ['#xfFrom', '#xfTo', '#xfCat', '#xfOrder'].forEach((sel) => {
+    $(sel).onchange = applyFilter;
+  });
+
+  $('#xNew').onclick = () => openExpenseForm({
+    cats, orders, accounts: META.accounts || [], machines: machines || [],
+    presetCat: f.cat, onDone: () => pageExpenses(),
+  });
+}
+
+/* نافذة نص صغيرة — بتستخدم بدل prompt() عشان تفضل بنفس شكل التطبيق. */
+function askText(title, label, hint) {
+  return new Promise((resolve) => {
+    const mask = document.createElement('div');
+    mask.className = 'mask';
+    mask.innerHTML = `<form class="modal modal-sm">
+      <div class="modal-head">
+        <h3>${esc(title)}</h3>
+        <button type="button" class="modal-x" data-cancel aria-label="إغلاق">✕</button>
+      </div>
+      <div class="field">
+        <label class="label" for="atVal">${esc(label)}</label>
+        <input class="input" id="atVal" autocomplete="off">
+        ${hint ? `<div class="hint">${esc(hint)}</div>` : ''}
+      </div>
+      <div class="acts">
+        <button type="submit" class="btn btn-primary">حفظ</button>
+        <button type="button" class="btn btn-ghost" data-cancel>رجوع</button>
+      </div>
+    </form>`;
+    document.body.appendChild(mask);
+    const form = mask.querySelector('form');
+    const close = (v) => { mask.remove(); resolve(v); };
+    mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = () => close(null); });
+    mask.onclick = (e) => { if (e.target === mask) close(null); };
+    mask.onkeydown = (e) => { if (e.key === 'Escape') close(null); };
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const v = form.querySelector('#atVal').value.trim();
+      if (!v) return;
+      close(v);
+    };
+    form.querySelector('#atVal').focus();
+  });
+}
+
+/* نافذة المصروف: البند جنبه زرار «+ بند جديد»، والماكينة اختيارية —
+   الاتنين زي المرجع بالظبط. */
+function openExpenseForm({ cats, orders, accounts, machines, presetCat, onDone }) {
+  const mask = document.createElement('div');
+  mask.className = 'mask';
+  mask.innerHTML = `<form class="modal">
+    <div class="modal-head">
+      <h3>مصروف جديد</h3>
+      <button type="button" class="modal-x" data-cancel aria-label="إغلاق">✕</button>
+    </div>
+
+    <div class="field">
+      <label class="label" for="xeCat">البند</label>
+      <div class="row-gap">
+        <select class="input" id="xeCat" required>
+          <option value="">اختار…</option>
+          ${cats.map((c) => `<option value="${esc(c)}"${c === presetCat ? ' selected' : ''}>${esc(c)}</option>`).join('')}
+        </select>
+        <button type="button" class="btn btn-ghost nowrap" id="xeNewCat">+ بند جديد</button>
+      </div>
+    </div>
+
+    <div class="modal-grid two">
+      <div class="field">
+        <label class="label" for="xeAcct">الحساب اللي هيدفع</label>
+        <select class="input" id="xeAcct" required>
+          <option value="">اختار…</option>
+          ${accounts.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field">
+        <label class="label" for="xeAmt">المبلغ</label>
+        <input class="input" id="xeAmt" type="number" min="0" step="0.01" required>
+      </div>
+    </div>
+
+    <div class="field">
+      <label class="label" for="xeDate">التاريخ</label>
+      <input class="input date-in" id="xeDate" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(todayISO()))}">
+    </div>
+
+    <div class="field">
+      <label class="label" for="xeDesc">بيان المصروف</label>
+      <input class="input" id="xeDesc">
+    </div>
+
+    <div class="modal-grid two">
+      <div class="field">
+        <label class="label" for="xeOrder">للأمر (اختياري)</label>
+        <select class="input" id="xeOrder">
+          <option value="">—</option>
+          ${orders.map((o) => `<option value="${esc(o.id)}">${esc(o.code)} — ${esc(o.customer_name)}${o.model_name ? ' — ' + esc(o.model_name) : ''}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field">
+        <label class="label" for="xeMachine">للماكينة (اختياري)</label>
+        <select class="input" id="xeMachine">
+          <option value="">—</option>
+          ${machines.map((m) => `<option value="${esc(m.id)}">${esc(m.code || '')}${m.code ? ' — ' : ''}${esc(m.name)}</option>`).join('')}
+        </select>
+      </div>
+    </div>
+
+    <div class="acts">
+      <button type="submit" class="btn btn-primary">حفظ المصروف</button>
+      <button type="button" class="btn btn-ghost" data-cancel>رجوع</button>
+    </div>
+  </form>`;
+  document.body.appendChild(mask);
+  mask.tabIndex = -1;
+  mask.focus();
+
+  const form = mask.querySelector('form');
+  const close = () => mask.remove();
+  mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = close; });
+  mask.onclick = (e) => { if (e.target === mask) close(); };
+  mask.onkeydown = (e) => { if (e.key === 'Escape') close(); };
+
+  /* بند جديد بيتسجل في الجدول على طول وبيتحدد في الـselect،
+     فالفلتر والشاشة بيشوفوه بعد كده. */
+  mask.querySelector('#xeNewCat').onclick = async () => {
+    const name = await askText('بند جديد', 'اسم البند', 'زي: كهربا، إيجار، صيانة');
+    if (!name) return;
+    try {
+      await rpc('rpc_create_expense_category', { p_name: name });
+      const sel = mask.querySelector('#xeCat');
+      const opt = document.createElement('option');
+      opt.value = name;
+      opt.textContent = name;
+      sel.appendChild(opt);
+      sel.value = name;
+      notify('اتضاف البند');
+    } catch (e) { notifyErr(humanError(e)); }
+  };
+
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const cat = form.querySelector('#xeCat').value;
+    const acct = form.querySelector('#xeAcct').value;
+    const amt = Number(form.querySelector('#xeAmt').value || 0);
+    if (!cat) { notify('اختار البند'); return; }
+    if (!acct) { notify('اختار الحساب اللي هيدفع'); return; }
+    if (!(amt > 0)) { notify('المبلغ لازم يكون أكبر من صفر'); return; }
+
+    const btn = form.querySelector('button[type=submit]');
+    btn.disabled = true;
+    try {
+      await rpc('rpc_create_expense', {
+        p_account: acct,
+        p_category: cat,
+        p_description: form.querySelector('#xeDesc').value.trim() || cat,
+        p_amount: amt,
+        p_date: dateVal(form.querySelector('#xeDate'), 'التاريخ'),
+        p_order: form.querySelector('#xeOrder').value || null,
+        p_machine: form.querySelector('#xeMachine').value || null,
+      });
+      notify('اتسجل المصروف');
+      close();
+      onDone();
+    } catch (err) { notifyErr(humanError(err)); btn.disabled = false; }
+  };
+}
+
+/* ============================================================================

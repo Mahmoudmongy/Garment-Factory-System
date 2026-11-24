@@ -8,7 +8,20 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.join(__dirname, 'preview');
+const JS_DIR = path.join(ROOT, 'js');
 const PORT = Number(process.env.PORT || 3000);
+
+/* الواجهة مقسّمة موديولات في preview/js/ عشان الملف الواحد ما يوصلش 8 آلاف
+   سطر، وبتتلزق هنا ملف واحد وقت الطلب. السبب إن اللفة على 4G في مصر بتخسر
+   أكتر من 200ms لكل طلب زيادة، و23 موديول = 23 طلب. المتصفح والكاش
+   وservice worker لسه بيشوفوا `/app.js` واحد زي الأول. */
+const appJs = () => {
+  const files = fs.readdirSync(JS_DIR)
+    .filter((f) => f.endsWith('.js'))
+    .sort();
+  if (!files.length) return null;
+  return files.map((f) => fs.readFileSync(path.join(JS_DIR, f), 'utf8')).join('');
+};
 
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
 const SUPABASE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || '';
@@ -52,6 +65,12 @@ const server = http.createServer((req, res) => {
 
   if (pathname === '/healthz') {
     return send(res, 200, 'ok', 'text/plain; charset=utf-8');
+  }
+
+  if (pathname === '/app.js') {
+    const body = appJs();
+    if (!body) return send(res, 500, 'app modules missing', 'text/plain; charset=utf-8');
+    return send(res, 200, body, TYPES['.js'], { 'Cache-Control': 'no-cache' });
   }
 
   if (pathname === '/') pathname = '/index.html';

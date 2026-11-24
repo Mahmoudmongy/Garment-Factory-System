@@ -18,9 +18,10 @@ import os
 import re
 import sys
 
+from app_source import app_js_text
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB = os.path.join(ROOT, "preview", "db.js")
-APP = os.path.join(ROOT, "preview", "app.js")
 
 
 def read(path):
@@ -41,7 +42,7 @@ def called_tables(src):
 
 def main():
     allowed = allowlisted_tables(read(DB))
-    called = called_tables(read(DB)) | called_tables(read(APP))
+    called = called_tables(read(DB)) | called_tables(app_js_text())
     missing = sorted(called - allowed)
     if missing:
         print("FAIL: table() called with names missing from the TABLES allowlist:")

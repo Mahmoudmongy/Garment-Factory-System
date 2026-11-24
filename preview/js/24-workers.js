@@ -1,0 +1,627 @@
+   الصنايعية + كشف حساب PDF
+   ========================================================================== */
+/* تسجيل مرتبات الشهر: كل الصنايعية اللي ليهم مستحقات في جدول واحد،
+   والمبلغ الافتراضي هو المستحق. اللي يتصفّر ما بيتصرفش له. */
+function openPayroll(workers) {
+  const due = workers.filter((w) => Number(w.remaining_due) > 0);
+  if (!due.length) { notify('مفيش مستحقات على حد الشهر ده'); return; }
+
+  const total = due.reduce((s, w) => s + Number(w.remaining_due), 0);
+  const mask = document.createElement('div');
+  mask.className = 'mask';
+  mask.innerHTML = `<form class="modal modal-wide">
+    <h3>تسجيل مرتبات الشهر</h3>
+    <p class="hint">المبلغ الافتراضي هو المستحق بالكامل. عدّل اللي تحبه، وسيبه صفر لو مش هتصرفه دلوقتي.</p>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <thead><tr><th>الكود</th><th>الاسم</th><th>الوظيفة</th><th>المستحق</th><th>المبلغ</th></tr></thead>
+        <tbody>
+          ${due.map((w) => `<tr>
+            <td><span class="mono">${esc(w.code)}</span></td>
+            <td>${esc(w.name)}</td>
+            <td>${esc(w.job_title || '—')}</td>
+            <td class="num">${amount(w.remaining_due)}</td>
+            <td><input class="input input-sm" type="number" min="0" step="0.01"
+              name="pay-${esc(w.id)}" value="${Number(w.remaining_due)}" data-due="${Number(w.remaining_due)}"></td>
+          </tr>`).join('')}
+        </tbody>
+        <tfoot><tr>
+          <td colspan="3"><b>الإجمالي</b></td>
+          <td class="num"><b>${amount(total)}</b></td>
+          <td class="num"><b id="paySum">${amount(total)}</b></td>
+        </tr></tfoot>
+      </table>
+    </div>
+    <div class="acts">
+      <button type="submit" class="btn btn-primary">صرف المبالغ</button>
+      <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
+    </div>
+  </form>`;
+  document.body.appendChild(mask);
+
+  const form = mask.querySelector('form');
+  const close = () => mask.remove();
+
+  form.querySelectorAll('input[type=number]').forEach((inp) => {
+    inp.oninput = () => {
+      let sum = 0;
+      form.querySelectorAll('input[type=number]').forEach((i) => {
+        const v = Math.min(Number(i.value) || 0, Number(i.dataset.due));
+        sum += Math.max(0, v);
+      });
+      mask.querySelector('#paySum').innerHTML = amount(sum);
+    };
+  });
+
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const cash = (META.accounts || [])[0];
+    if (!cash) { notifyErr('مفيش خزنة معرّفة'); return; }
+
+    const rows = [];
+    form.querySelectorAll('input[type=number]').forEach((inp) => {
+      const w = due.find((x) => inp.name === `pay-${x.id}`);
+      const amt = Math.min(Number(inp.value) || 0, Number(inp.dataset.due));
+      if (w && amt > 0) rows.push({ w, amt });
+    });
+    if (!rows.length) { notify('مفيش مبالغ محددة'); return; }
+
+    close();
+    let ok = 0, failed = 0;
+    for (const { w, amt } of rows) {
+      try {
+        await rpc('rpc_post_cash', {
+          p_account: cash.id, p_amount: -Math.abs(amt),
+          p_category: 'worker_payment', p_description: 'مرتب شهر — ' + w.name,
+          p_employee: w.id,
+        });
+        ok += 1;
+      } catch (err) { failed += 1; }
+    }
+    notify(failed ? `اتصرف ${ok} — فشل ${failed}` : `اتصرف مرتب ${ok} صنايعي`);
+    pageWorkers();
+  };
+
+  mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = close; });
+  mask.onclick = (e) => { if (e.target === mask) close(); };
+  mask.onkeydown = (e) => { if (e.key === 'Escape') close(); };
+}
+
+/* ============================================================================
+   إضافة موظف — نفس حقول المرجع: الاسم، الوظيفة، الصنعة، تليفونين، تاريخ التعيين
+   ========================================================================== */
+/* الصنعة بتحدد المراحل اللي الصنايعي بيشوف شغلها. فاضية = كل المراحل،
+   وده سلوك المرجع بالظبط، عشان كده مفيش مفتاح تاني بيقول «الكل». */
+function employeeDialog(onDone) {
+  const stageOpts = (META.stages || []);
+  const today = new Date().toISOString().slice(0, 10);
+  const mask = document.createElement('div');
+  mask.className = 'mask';
+  mask.innerHTML = `<form class="modal">
+    <h3>إضافة موظف جديد</h3>
+    <div class="field">
+      <label class="label" for="emName">الاسم</label>
+      <input class="input" id="emName" name="name" autofocus>
+    </div>
+    <div class="field">
+      <label class="label" for="emJob">الوظيفة</label>
+      <input class="input" id="emJob" name="job" placeholder="خياط، قصاص، أوفر…">
+    </div>
+    ${stageOpts.length ? `<div class="field">
+      <label class="label">الصنعة (المراحل اللي بيشتغلها)</label>
+      <div class="chips" id="emStages">
+        ${stageOpts.map((s) => `<label class="chip">
+          <input type="checkbox" value="${esc(s.code)}"> ${esc(s.name_ar)}</label>`).join('')}
+      </div>
+      <div class="hint">لو مااخترتش حاجة هيشوف شغل كل المراحل</div>
+    </div>` : ''}
+    <div class="grid g2">
+      <div class="field">
+        <label class="label" for="emPhone">تليفون أساسي</label>
+        <input class="input" id="emPhone" name="phone" dir="ltr" inputmode="tel">
+        <div class="hint" id="emPhoneErr" style="display:none;color:var(--bad)">رقم غير صحيح</div>
+      </div>
+      <div class="field">
+        <label class="label" for="emPhone2">تليفون تاني</label>
+        <input class="input" id="emPhone2" name="phone2" dir="ltr" inputmode="tel">
+        <div class="hint" id="emPhone2Err" style="display:none;color:var(--bad)">رقم غير صحيح</div>
+      </div>
+    </div>
+    <div class="field">
+      <label class="label" for="emStart">تاريخ التعيين</label>
+      <input class="input date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" id="emStart" name="start" value="${esc(formatDmy(today))}">
+    </div>
+    <div class="field">
+      <label class="label" for="emIdPhoto">صورة البطاقة</label>
+      <input class="input" id="emIdPhoto" type="file" accept="image/*" capture="environment">
+      <div class="hint">صوّر البطاقة بالكاميرا أو اختار صورة من الجهاز — بتتحفظ في ملف الموظف ومحدش يشوفها غير اللي معاه صلاحية الموظفين.</div>
+      <div id="emIdPreview" style="margin-top:8px"></div>
+    </div>
+    ${can('system.user.manage') ? `<div class="field">
+      <span class="label">حساب دخول</span>
+      <div id="emLoginBox">
+        <button type="button" class="btn btn-ghost" id="emMakeLogin">إنشاء حساب دخول للموظف</button>
+        <div class="hint">يفتح شاشة المستخدم الجديد؛ الحساب بيتعمل لما تحفظ الموظف.</div>
+      </div>
+    </div>` : ''}
+    <div class="form-err" id="emErr" role="alert"></div>
+    <div class="acts">
+      <button type="submit" class="btn btn-primary">إضافة الموظف</button>
+      <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
+    </div>
+  </form>`;
+  document.body.appendChild(mask);
+
+  const form = mask.querySelector('form');
+  const errBox = mask.querySelector('#emErr');
+  const fail = (msg) => {
+    errBox.textContent = msg;
+    errBox.scrollIntoView({ block: 'nearest' });
+  };
+  const close = () => mask.remove();
+  const PHONE = /^\+?[0-9]{8,15}$/;
+  const bare = (v) => String(v || '').replace(/\s/g, '');
+
+  const checkPhone = (input, err) => {
+    const v = bare(input.value);
+    const bad = v !== '' && !PHONE.test(v);
+    err.style.display = bad ? '' : 'none';
+    return !bad;
+  };
+  /* معاينة محلية قبل الرفع — الصورة بتترفع بعد ما الموظف يتسجل، عشان
+     المسار يبقى فيه كود الموظف بدل اسم مؤقت. */
+  const photo = mask.querySelector('#emIdPhoto');
+  const preview = mask.querySelector('#emIdPreview');
+  let pickedFile = null;
+  photo.onchange = () => {
+    const f = photo.files && photo.files[0];
+    pickedFile = f || null;
+    if (!f) { preview.innerHTML = ''; return; }
+    if (!f.type.startsWith('image/')) {
+      preview.innerHTML = '<div class="hint" style="color:var(--bad)">الملف لازم يكون صورة</div>';
+      pickedFile = null;
+      return;
+    }
+    const url = URL.createObjectURL(f);
+    preview.innerHTML = `<img alt="معاينة البطاقة" src="${esc(url)}"
+      style="max-width:180px;border-radius:8px;border:1px solid var(--paper-line)">`;
+  };
+
+  const p1 = mask.querySelector('#emPhone');
+  const p2 = mask.querySelector('#emPhone2');
+  const e1 = mask.querySelector('#emPhoneErr');
+  const e2 = mask.querySelector('#emPhone2Err');
+  p1.oninput = () => checkPhone(p1, e1);
+  p2.oninput = () => checkPhone(p2, e2);
+
+  /* الحساب بيتعمل في آخر الحفظ، لأن البروفايل محتاج كود الموظف اللي لسه
+     مااتولدش. الشاشة بتتفتح دلوقتي وتفضل محفوظة في الذاكرة لحد الحفظ. */
+  let pendingLogin = null;
+  const makeLoginAgain = () => {
+    const again = mask.querySelector('#emMakeLogin');
+    if (again) again.onclick = makeLogin.onclick;
+  };
+  const makeLogin = mask.querySelector('#emMakeLogin');
+  if (makeLogin) {
+    makeLogin.onclick = () => {
+      const typed = form.elements.name.value.trim();
+      newUser(META.roles || [], {
+        employee: { id: null, full_name: typed || 'الموظف الجديد' },
+        onPick: (payload) => {
+          pendingLogin = payload;
+          mask.querySelector('#emLoginBox').innerHTML =
+            `<div class="ok">هيتعمل حساب <b dir="ltr">${esc(payload.username)}</b> لما تحفظ الموظف.</div>
+             <button type="button" class="btn btn-ghost btn-sm" id="emDropLogin">إلغاء الحساب</button>`;
+          mask.querySelector('#emDropLogin').onclick = () => {
+            pendingLogin = null;
+            mask.querySelector('#emLoginBox').innerHTML =
+              '<button type="button" class="btn btn-ghost" id="emMakeLogin">إنشاء حساب دخول للموظف</button>';
+            makeLoginAgain();
+          };
+        },
+      });
+    };
+  }
+
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    errBox.textContent = '';
+    const name = form.elements.name.value.trim();
+    if (!name) { fail('اكتب اسم الموظف'); return; }
+    if (!checkPhone(p1, e1) || !checkPhone(p2, e2)) { fail('راجع أرقام التليفون'); return; }
+
+    const craft = [...mask.querySelectorAll('#emStages input:checked')].map((i) => i.value);
+    const btn = form.querySelector('[type=submit]');
+    btn.disabled = true;
+    try {
+      const created = await rpc('rpc_create_employee', {
+        p_full_name: name,
+        p_job_title: form.elements.job.value.trim() || null,
+        p_craft_stages: craft,
+        p_phone: bare(p1.value) || null,
+        p_phone2: bare(p2.value) || null,
+        p_start_date: dateVal(form.elements.start, 'تاريخ التعيين'),
+      });
+
+      /* الحساب بعد الموظف: البروفايل بيشاور على employee_id اللي لسه اتولد
+         دلوقتي. لو الحساب فشل، الموظف يبقى متسجل — نقول كده بوضوح بدل ما
+         نرجّع المستخدم يعيد كل حاجة. */
+      let accountErr = null;
+      if (pendingLogin && created && created.id) {
+        try {
+          await createUserAccount({ ...pendingLogin, employee_id: created.id });
+        } catch (accErr) { accountErr = humanError(accErr); }
+      }
+
+      /* الصورة بترفع بعد الإنشاء، فلو الرفع فشل الموظف يبقى متسجل ونقول
+         للمستخدم يضيفها من ملفه بدل ما نضيّع بياناته كلها. */
+      if (pickedFile && created && created.id) {
+        try {
+          const path = await OB.uploadEmployeeDocument(pickedFile, created.code);
+          await rpc('rpc_update_employee', { p_id: created.id, p_patch: { id_document_path: path } });
+        } catch (upErr) {
+          close();
+          notifyErr('اتضاف الموظف بس الصورة مش اترفعت: ' + humanError(upErr));
+          if (onDone) onDone();
+          return;
+        }
+      }
+
+      close();
+      if (accountErr) {
+        notifyErr('اتضاف ' + name + '، بس الحساب مش اتعمل: ' + accountErr);
+      } else if (pendingLogin) {
+        notify('اتضاف ' + name + ' واتعمل حساب ' + pendingLogin.username);
+      } else {
+        notify('اتضاف ' + name);
+      }
+      if (onDone) onDone();
+    } catch (err) {
+      btn.disabled = false;
+      fail(humanError(err));
+    }
+  };
+
+  mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = close; });
+  mask.onclick = (e) => { if (e.target === mask) close(); };
+  mask.onkeydown = (e) => { if (e.key === 'Escape') close(); };
+}
+
+async function pageWorkers() {
+  loading();
+  const workers = await view('workers');
+  const seePay = can('worker.financial.view');
+  const q = String(window.__workerQ || '').trim().toLowerCase();
+  const digits = q.replace(/\s/g, '');
+  const rows = q
+    ? workers.filter((w) => String(w.code || '').toLowerCase().includes(q)
+        || String(w.name || '').toLowerCase().includes(q)
+        || (digits && String(w.phone || '').includes(digits)))
+    : workers;
+
+  app.innerHTML = `
+    ${pageHead('الصنايعية والحسابات', '',
+      `${seePay ? `<button class="btn btn-ghost" id="payrollBtn">${btnIcon('wallet', 'تسجيل مرتبات الشهر')}</button>` : ''}
+       ${can('employee.create') ? `<button class="btn btn-primary" id="newEmp">${btnIcon('plus', 'إضافة موظف جديد')}</button>` : ''}`)}
+    <div class="card tight" style="margin-bottom:12px">
+      <input id="wSearch" class="input" placeholder="دوّر بالكود أو الاسم أو التليفون"
+        value="${esc(window.__workerQ || '')}">
+    </div>
+    <section class="card" style="padding:8px 16px">
+      ${tbl([
+        { label: 'الكود', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
+        { label: 'الاسم', render: (r) => `<a class="link" href="#worker/${r.id}">${esc(r.name)}</a>` },
+        { label: 'الوظيفة', render: (r) => esc(r.job_title || '—') },
+        { label: 'التليفون', render: (r) => `<span class="mono" dir="ltr">${esc(r.phone || '—')}</span>` },
+        { label: 'الحالة', render: (r) => (r.is_active ? '<span class="chip chip-done">شغال</span>'
+      : '<span class="chip">موقوف</span>') },
+        ...(seePay ? [{ label: 'المتبقي له', num: true,
+          render: (r) => `<b>${amount(r.remaining_due)}</b>` }] : []),
+        { label: '', render: (r) => `
+          ${seePay && Number(r.remaining_due) > 0 ? `<button class="btn btn-sm btn-ghost" data-pay="${esc(r.id)}"
+            data-name="${esc(r.name)}" data-due="${esc(r.remaining_due)}">صرف</button>` : ''}
+          ${can('employee.edit') ? `<button class="btn btn-sm btn-ghost" data-emp="${esc(r.id)}"
+            data-job="${esc(r.job_title || '')}">تعديل</button>` : ''}` },
+      ], rows, q ? 'مفيش نتايج للبحث ده' : 'مفيش صنايعية لسه')}
+    </section>`;
+
+  const search = $('#wSearch');
+  search.oninput = () => {
+    window.__workerQ = search.value;
+    /* إعادة الرسم بتفقد التركيز، فبنرجّعه لآخر مكان كان فيه المؤشر. */
+    const caret = search.selectionStart;
+    pageWorkers().then(() => {
+      const again = $('#wSearch');
+      if (again) { again.focus(); again.setSelectionRange(caret, caret); }
+    });
+  };
+
+  app.querySelectorAll('[data-emp]').forEach((b) => {
+    b.onclick = async () => {
+      const w = workers.find((x) => x.id === b.dataset.emp);
+      const v = await formDialog('تعديل الصنايعي', [
+        { key: 'name', label: 'اسم الصنايعي', value: w.name },
+        { key: 'job', label: 'الوظيفة', value: w.job_title || '' },
+        { key: 'phone', label: 'تليفون أساسي', value: w.phone || '', dir: 'ltr' },
+        { key: 'phone2', label: 'تليفون تاني', value: w.phone2 || '', dir: 'ltr' },
+      ]);
+      if (!v) return;
+      try {
+        await rpc('rpc_update_employee', {
+          p_id: w.id,
+          p_name: v.name,
+          p_job_title: v.job || null,
+          p_phone: v.phone || null,
+          p_patch: { phone2: v.phone2 || null },
+        });
+        pageWorkers();
+      } catch (e) { notifyErr(humanError(e)); }
+    };
+  });
+
+  const newEmp = $('#newEmp');
+  if (newEmp) newEmp.onclick = () => employeeDialog(() => pageWorkers());
+
+  const payrollBtn = $('#payrollBtn');
+  if (payrollBtn) payrollBtn.onclick = () => openPayroll(workers);
+
+  app.querySelectorAll('[data-pay]').forEach((btn) => {
+    btn.onclick = async () => {
+      const due = Number(btn.dataset.due);
+      if (due <= 0) { notify('مفيش مستحقات'); return; }
+      const v = await formDialog(`صرف أجر — ${btn.dataset.name}`, [
+        { key: 'amt', label: 'المبلغ (ج.م)', type: 'number', value: String(due),
+          min: '0.01', step: '0.01', required: true,
+          hint: `المستحق ${money(due)} — تقدر تصرف أقل، والمتبقي بيفضل على الحساب` },
+      ]);
+      if (!v) return;
+      const amt = Number(v.amt);
+      if (!Number.isFinite(amt) || amt <= 0) { notify('اكتب مبلغ أكبر من صفر'); return; }
+      try {
+        const cash = (META.accounts || [])[0];
+        await rpc('rpc_post_cash', {
+          p_account: cash.id, p_amount: -Math.abs(amt),
+          p_category: 'worker_payment', p_description: 'صرف أجر ' + btn.dataset.name,
+          p_employee: btn.dataset.pay,
+        });
+        pageWorkers();
+      } catch (e) { notifyErr(humanError(e)); }
+    };
+  });
+}
+
+async function pageWorker(id) {
+  loading();
+  const [workers, assignments, cash, rates] = await Promise.all([
+    view('workers'), view('assignments'), view('cash', { employee_id: id }),
+    table('worker_payments', { employee_id: id }),
+  ]);
+  const w = workers.find((x) => x.id === id);
+  if (!w) { app.innerHTML = '<div class="err">الصنايعي مش موجود</div>'; return; }
+  const mine = assignments.filter((a) => a.employee_id === id);
+  const myCash = cash.filter((t) => t.employee_id === id);
+
+  app.innerHTML = `
+    <a class="link" href="#workers">${icon('chevron', 14)} الصنايعية</a>
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-top:8px">
+      <div>
+        <h1 style="margin:0">${esc(w.name)}</h1>
+        <p class="sub" style="margin:4px 0 0">
+          <span class="mono">${esc(w.code)}</span>${w.job_title ? ' · ' + esc(w.job_title) : ''}
+          ${w.phone ? ' · <span dir="ltr">' + esc(w.phone) + '</span>' : ''}
+        </p>
+      </div>
+      <button class="btn btn-primary" id="pdfBtn">${btnIcon('printer', 'كشف حساب PDF')}</button>
+    </div>
+
+    <div class="card tight" style="margin-top:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+        <div>
+          <b>حساب الدخول</b>
+          <p class="hint" style="margin:2px 0 0">
+            ${w.has_login
+              ? `عنده حساب باسم <code class="mono">${esc(w.login_username || '')}</code> — يشوف شغله وقبضه هو بس.`
+              : 'مفيش حساب دخول للصنايعي ده. اعمل له حساب عشان يشوف شغله وقبضه من الموبايل.'}
+          </p>
+        </div>
+        ${w.has_login
+          ? `<a class="btn btn-ghost btn-sm" href="#users">إدارة الحسابات</a>`
+          : `<button class="btn btn-primary btn-sm" id="mkLogin">+ إنشاء حساب دخول</button>`}
+      </div>
+    </div>
+
+    <div class="card tight" style="margin-top:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+        <div>
+          <b>صورة البطاقة</b>
+          <p class="hint" style="margin:2px 0 0">
+            ${w.id_document_path ? 'الصورة محفوظة في ملف الموظف — الرابط مؤقت ومحدش يشوفه غير المسجلين.' : 'مفيش صورة بطاقة للموظف ده.'}
+          </p>
+        </div>
+        ${can('employee.edit') ? `<label class="btn btn-ghost btn-sm" for="widPhoto">
+          ${btnIcon('camera', w.id_document_path ? 'استبدل الصورة' : 'ارفع صورة')}</label>
+        <input id="widPhoto" type="file" accept="image/*" capture="environment" style="display:none">` : ''}
+      </div>
+      <div id="widPreview" style="margin-top:10px"></div>
+    </div>
+
+    <div class="grid g4" style="margin:16px 0">
+      <div class="kpi"><div class="lbl">قطع مقبولة</div><div class="val">${num(w.accepted_total)}</div></div>
+      <div class="kpi"><div class="lbl">قطع مرفوضة</div><div class="val">${num(w.rejected_total)}</div></div>
+      <div class="kpi"><div class="lbl">إجمالي الأجر</div><div class="val" style="font-size:1.1rem">${money(w.earned_total)}</div></div>
+      <div class="kpi"><div class="lbl">اتصرف</div><div class="val" style="font-size:1.1rem">${money(w.paid_total)}</div></div>
+      <div class="kpi"><div class="lbl">المتبقي له</div><div class="val" style="font-size:1.1rem">${money(w.remaining_due)}</div></div>
+    </div>
+
+    <h2>الشغل المستلم</h2>
+    ${tbl([
+      { label: 'التاريخ', render: (r) => dateAr(r.received_at || r.assigned_at) },
+      { label: 'المرحلة', render: (r) => esc(stageAr(r.stage_code)) },
+      { label: 'مسلّم', num: true, render: (r) => num(r.quantity) },
+      { label: 'مقبول', num: true, render: (r) => num(r.accepted_qty) },
+      { label: 'مرفوض', num: true, render: (r) => num(r.rejected_qty) },
+      { label: 'إعادة', num: true, render: (r) => num(r.rework_qty) },
+      { label: 'الأجر', num: true, render: (r) => money(r.wage_amount) },
+      { label: 'السبب', render: (r) => esc(r.reject_reason || '—') },
+    ], mine, 'مفيش شغل مسجل')}
+
+    <h2>الأجر</h2>
+    <div class="card tight">
+      <div class="grid g3">
+        <div><label class="label">طريقة الأجر</label>
+          <select id="pbBasis">
+            <option value="piece">بالقطعة</option>
+            <option value="monthly">شهري</option>
+            <option value="weekly">أسبوعي</option>
+          </select></div>
+        <div><label class="label">المبلغ</label>
+          <input id="pbAmount" class="input" type="number" min="0" step="0.01" value="0"></div>
+        <div id="pbStageBox"><label class="label">المرحلة</label><select id="pbStage"></select></div>
+      </div>
+      <p class="hint" id="pbHint" style="margin:8px 0 0"></p>
+      <button class="btn btn-primary" id="pbGo" style="margin-top:10px">تحديث الأجر</button>
+    </div>
+    ${tbl([
+      { label: 'الطريقة', render: (r) => esc({ piece: 'بالقطعة', monthly: 'شهري', weekly: 'أسبوعي' }[r.pay_basis] || r.pay_basis) },
+      { label: 'المرحلة', render: (r) => esc(r.stage_key ? stageAr(r.stage_key) : 'كل المراحل') },
+      { label: 'المبلغ', num: true, render: (r) =>
+        money(r.pay_basis === 'monthly' ? r.monthly_salary
+          : r.pay_basis === 'weekly' ? r.weekly_salary : r.piece_rate) },
+      { label: 'من تاريخ', render: (r) => dateAr(r.effective_from) },
+    ], rates, 'مفيش أجور مسجلة')}
+
+    <h2>الحركات المالية</h2>
+    ${tbl([
+      { label: 'التاريخ', render: (r) => dateAr(r.txn_date) },
+      { label: 'البيان', key: 'description' },
+      { label: 'المبلغ', num: true, render: (r) =>
+        `<span style="color:${Number(r.amount) < 0 ? 'var(--bad)' : 'var(--good)'}">${money(r.amount)}</span>` },
+    ], myCash, 'مفيش حركات')}`;
+
+  $('#pdfBtn').onclick = () => printWorkerStatement(w, mine, myCash);
+
+  /* الصورة بتتعرض برابط موقّع بيخلص بعد ٥ دقايق، فمفيش رابط دائم يتسرّب. */
+  const showDoc = async () => {
+    const box = $('#widPreview');
+    if (!box) return;
+    if (!w.id_document_path) { box.innerHTML = ''; return; }
+    try {
+      const url = await OB.signedDocumentUrl(w.id_document_path);
+      box.innerHTML = url
+        ? `<a href="${esc(url)}" target="_blank" rel="noopener">
+             <img alt="بطاقة ${esc(w.name)}" src="${esc(url)}"
+               style="max-width:220px;border-radius:8px;border:1px solid var(--paper-line)"></a>`
+        : '';
+    } catch (e) {
+      box.innerHTML = '<div class="hint">مش قادر أعرض الصورة</div>';
+    }
+  };
+  showDoc();
+
+  const docInput = $('#widPhoto');
+  if (docInput) {
+    docInput.onchange = async () => {
+      const f = docInput.files && docInput.files[0];
+      if (!f) return;
+      if (!f.type.startsWith('image/')) { notifyErr('الملف لازم يكون صورة'); return; }
+      try {
+        const path = await OB.uploadEmployeeDocument(f, w.code);
+        await rpc('rpc_update_employee', { p_id: w.id, p_patch: { id_document_path: path } });
+        notify('اتحفظت صورة البطاقة');
+        pageWorker(id);
+      } catch (e) { notifyErr(humanError(e)); }
+    };
+  }
+
+  const mk = $('#mkLogin');
+  if (mk) {
+    mk.onclick = async () => {
+      const suggested = 'w' + String(w.code || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const v = await formDialog('إنشاء حساب دخول لـ ' + w.name, [
+        { key: 'username', label: 'اسم المستخدم (إنجليزي)', value: suggested },
+        { key: 'password', label: 'كلمة السر (٨ حروف على الأقل)', value: '', type: 'password' },
+      ]);
+      if (!v || !v.username) return;
+      if (!v.password || v.password.length < 8) {
+        notify('كلمة السر لازم ٨ حروف على الأقل'); return;
+      }
+      try {
+        await OB.adminCreateUser({
+          username: v.username, password: v.password,
+          display_name: w.name, employee_id: w.id, roles: ['worker'],
+        });
+        pageWorker(id);
+      } catch (e) { notifyErr(humanError(e)); }
+    };
+  }
+
+  $('#pbStage').innerHTML = (META.stages || []).map((s) =>
+    `<option value="${esc(s.code)}">${esc(s.name_ar)}</option>`).join('');
+
+  // A salary belongs to the person, a piece rate to one stage, so the stage picker
+  // appears and disappears with the basis instead of being silently ignored.
+  const syncBasis = () => {
+    const basis = $('#pbBasis').value;
+    const isPiece = basis === 'piece';
+    $('#pbStageBox').style.display = isPiece ? '' : 'none';
+    $('#pbHint').textContent = isPiece
+      ? 'السعر بيتحدد لكل مرحلة على حدة. بيسري من تاريخ النهارده، والشغل القديم بيفضل بسعره.'
+      : 'المرتب بيتحدد للصنايعي كله. لو كان له سعر قطع قديم بيتوقف، عشان مايتقبضش مرتين.';
+  };
+  $('#pbBasis').onchange = syncBasis;
+  syncBasis();
+
+  $('#pbGo').onclick = async () => {
+    const basis = $('#pbBasis').value;
+    const amount = Number($('#pbAmount').value || 0);
+    if (amount < 0) { notify('المبلغ مش ممكن يكون سالب'); return; }
+    try {
+      await rpc('rpc_set_pay_terms', {
+        p_employee: id, p_basis: basis, p_amount: amount,
+        p_stage: basis === 'piece' ? $('#pbStage').value : null,
+      });
+      pageWorker(id);
+    } catch (e) { notifyErr(humanError(e)); }
+  };
+}
+
+function printWorkerStatement(w, assignments, cash) {
+  const received = assignments.filter((a) => a.received_at);
+  const rows = received.map((a) => ({
+    date: a.received_at, stage: a.stage_code, qty: Number(a.quantity),
+    accepted: Number(a.accepted_qty || 0), rejected: Number(a.rejected_qty || 0),
+    wage: Number(a.wage_amount || 0),
+  }));
+  const totalWage = rows.reduce((s, r) => s + r.wage, 0);
+  const totalPaid = cash.filter((t) => Number(t.amount) < 0)
+    .reduce((s, t) => s + Math.abs(Number(t.amount)), 0);
+
+  printDoc(`كشف حساب ${w.name}`, `
+    ${docHeader('كشف حساب صنايعي', w.code)}
+    <div class="party">
+      <div><b>الاسم</b>${esc(w.name)}</div>
+      <div><b>التعريش</b>${esc(w.job_title || '—')}</div>
+      <div><b>التليفون</b><span dir="ltr">${esc(w.phone || '—')}</span></div>
+    </div>
+
+    <h1 class="doc-title" style="font-size:13px">الشغل المستلم</h1>
+    <table>
+      <thead><tr><th>التاريخ</th><th>المرحلة</th><th class="th-num">مسلّم</th>
+        <th class="th-num">مقبول</th><th class="th-num">مرفوض</th><th class="th-num">الأجر</th></tr></thead>
+      <tbody>${rows.map((r) => `<tr>
+        <td>${dateAr(r.date)}</td><td>${esc(stageAr(r.stage))}</td>
+        <td class="num">${num(r.qty)}</td><td class="num">${num(r.accepted)}</td>
+        <td class="num">${num(r.rejected)}</td><td class="num">${money(r.wage)}</td></tr>`).join('')}</tbody>
+    </table>
+
+    <table class="totals">
+      <tr><td>إجمالي الأجر المستحق</td><td>${money(totalWage)}</td></tr>
+      <tr><td>إجمالي المصروف</td><td>${money(totalPaid)}</td></tr>
+      <tr class="grand"><td>المتبقي له</td><td>${money(totalWage - totalPaid)}</td></tr>
+    </table>
+
+    <div class="sign"><div>توقيع الصنايعي</div><div>توقيع الإدارة</div></div>
+    <div class="foot">نظام المصنع — ${dateAr(new Date().toISOString())}</div>`);
+}
+
+/* ============================================================================

@@ -7,11 +7,11 @@
 import re
 import sys
 from pathlib import Path
+from app_source import app_js_text
 
-APP = Path(__file__).resolve().parent.parent / 'preview' / 'app.js'
 fails = []
 
-src = APP.read_text(encoding='utf-8')
+src = app_js_text()
 
 # 1. مفيش <input type="date"> ولا type: 'date' في formDialog.
 for i, line in enumerate(src.splitlines(), 1):

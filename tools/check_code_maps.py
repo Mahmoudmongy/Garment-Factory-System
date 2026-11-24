@@ -15,9 +15,10 @@ import pathlib
 import re
 import sys
 
+from app_source import app_js_text
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MIGRATIONS = sorted((ROOT / "supabase/migrations").glob("*.sql"))
-APP = ROOT / "preview/app.js"
 
 
 def strip_sql_comments(sql):
@@ -63,7 +64,7 @@ CHECKS = [
 
 
 def main():
-    source = APP.read_text(encoding="utf-8")
+    source = app_js_text()
     sql = "\n".join(f.read_text(encoding="utf-8") for f in MIGRATIONS)
     problems = []
 

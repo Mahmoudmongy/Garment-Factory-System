@@ -13,12 +13,12 @@ from __future__ import annotations
 import re
 import sys
 from pathlib import Path
+from app_source import app_js_text
 
-JS = Path(__file__).resolve().parent.parent / 'preview' / 'app.js'
 
 
 def main() -> int:
-    js = JS.read_text(encoding='utf-8')
+    js = app_js_text()
     problems: list[str] = []
 
     routes = re.search(r'const ROUTES = \{(.*?)\};', js, re.S)

@@ -9,10 +9,12 @@ before anything is published.
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
+from app_source import app_js_text
+
 ROOT = Path(__file__).resolve().parent.parent
-TARGETS = [ROOT / "preview" / "app.js", ROOT / "preview" / "db.js"]
 
 
 def main():
@@ -21,13 +23,20 @@ def main():
         print("SYNTAX CHECK: node not found — install Node.js to run this check")
         sys.exit(1)
 
+    # الواجهة موديولات بتتلزق في ملف واحد، فأي `const` متكرر بين موديولين
+    # بيبان بس في الناتج الملزوق — فحص كل موديول لوحده كان هيفوّته.
+    bundle = app_js_text()
     failures = []
-    for path in TARGETS:
-        res = subprocess.run(
-            [node, "--check", str(path)], capture_output=True, text=True
-        )
-        if res.returncode != 0:
-            failures.append((path.relative_to(ROOT), res.stderr.strip()))
+    with tempfile.TemporaryDirectory() as tmp:
+        bundled = Path(tmp) / "app.js"
+        bundled.write_text(bundle, encoding="utf-8")
+        for path in [bundled, ROOT / "preview" / "db.js"]:
+            res = subprocess.run(
+                [node, "--check", str(path)], capture_output=True, text=True
+            )
+            if res.returncode != 0:
+                name = "app.js (bundled)" if path == bundled else "db.js"
+                failures.append((name, res.stderr.strip()))
 
     if failures:
         print("SYNTAX CHECK: JavaScript does not parse")
@@ -37,7 +46,7 @@ def main():
                 print("    " + line)
         sys.exit(1)
 
-    print(f"SYNTAX CHECK: {len(TARGETS)} JavaScript files parse")
+    print("SYNTAX CHECK: app.js (bundled from preview/js/) and db.js parse")
 
 
 if __name__ == "__main__":

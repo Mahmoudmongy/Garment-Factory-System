@@ -33,6 +33,24 @@ for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
   count += 1;
 }
 
+/* الواجهة مقسّمة موديولات في preview/js/. النشر بياخد ملف واحد ملزوق،
+   فـ Cloudflare وservice worker بيفضلوا يشوفوا /app.js زي الأول بدل 23 طلب.
+   الترتيب أبجدي، وهو نفسه اللي server.js بيلزق بيه. */
+const jsDir = path.join(out, 'js');
+if (!fs.existsSync(jsDir)) {
+  console.error('preview/js/ مش موجود — الواجهة مفيهاش موديولات');
+  process.exit(1);
+}
+const modules = fs.readdirSync(jsDir).filter((f) => f.endsWith('.js')).sort();
+if (!modules.length) {
+  console.error('preview/js/ فاضي');
+  process.exit(1);
+}
+fs.writeFileSync(
+  path.join(out, 'app.js'),
+  modules.map((f) => fs.readFileSync(path.join(jsDir, f), 'utf8')).join(''),
+);
+
 /* VERSION في sw.js لازم يتغيّر مع كل نشر، وإلا الـ service worker بيفضل
    يقدّم النسخة القديمة من app.js/db.js للمستخدمين للأبد. حد كان لازم يفتكر
    يرفعه يدوياً، وده بيتنسى. بنحسبه من محتوى الملفات نفسها. */

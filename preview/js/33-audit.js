@@ -1,0 +1,249 @@
+   سجل التعديلات
+   ========================================================================== */
+async function pageAudit() {
+  loading();
+  const PER_PAGE = 50;
+  const st = window.__audit || (window.__audit = {
+    from: '', to: '', table: '', actor: '', q: '', shown: PER_PAGE,
+  });
+  const [logs, users] = await Promise.all([table('audit_events'), view('users')]);
+
+  const userName = (id) => {
+    const u = users.find((x) => x.id === id);
+    return u ? (u.display_name || u.username) : 'النظام';
+  };
+
+  const ACTION_AR = {
+    insert: 'إضافة', update: 'تعديل', delete: 'مسح',
+    reverse: 'عكس', void: 'إلغاء', cut: 'قص', assign: 'تخصيص',
+    receive: 'استلام', return: 'مرتجع', deactivate: 'إيقاف', activate: 'تشغيل',
+    stop: 'إيقاف', restart: 'تشغيل',
+    set_stages: 'ضبط المراحل', set_permission: 'ضبط صلاحية',
+    set_default: 'تعيين افتراضي', assign_role: 'إسناد دور',
+    revoke_role: 'سحب دور', post_salaries: 'ترحيل مرتبات',
+  };
+  const ACTION_CHIP = {
+    insert: 'chip-done', update: 'chip-open', delete: 'chip-bad',
+    deactivate: 'chip-bad', stop: 'chip-bad', activate: 'chip-done', restart: 'chip-done',
+  };
+
+  /* The log carries entity_type, not table_name, and names the actor by user_id.
+     Reading the columns that are not there left the screen blank. */
+  const entityOf = (l) => l.entity_type || '';
+  const whenOf = (l) => l.occurred_at;
+
+  /* The dropdown is built from the schema, so it only ever offers names the log
+     can actually contain. Empty log still shows the full list. */
+  const tables = [...new Set([...logs.map(entityOf), ...Object.keys(TABLE_AR)])]
+    .filter(Boolean).sort();
+
+  const summary = (l) => {
+    if (l.action === 'update' && l.old_values && l.new_values) {
+      const changed = Object.keys(l.new_values).filter((k) =>
+        JSON.stringify(l.new_values[k]) !== JSON.stringify(l.old_values[k]));
+      return changed.length ? 'تغيير: ' + changed.slice(0, 4).join('، ') : '';
+    }
+    return '';
+  };
+
+  const matches = (l) => {
+    if (st.table && entityOf(l) !== st.table) return false;
+    if (st.actor && l.user_id !== st.actor) return false;
+    const d = String(whenOf(l) || '').slice(0, 10);
+    if (st.from && d < st.from) return false;
+    if (st.to && d > st.to) return false;
+    if (st.q) {
+      const hay = [entityOf(l), tableAr(entityOf(l)), userName(l.user_id),
+        l.action, ACTION_AR[l.action], l.reason || '', summary(l)]
+        .join(' ').toLowerCase();
+      if (!hay.includes(st.q.toLowerCase())) return false;
+    }
+    return true;
+  };
+
+  app.innerHTML = `
+    ${pageHead('سجل التعديلات', 'مين عمل إيه وإمتى — الأسعار والأجور بتبان بس للي معاه صلاحيتها')}
+
+    <section class="card">
+      <div class="card-head"><h2>فلترة</h2></div>
+      <div class="audit-filters">
+        <label class="block"><span class="label">من</span>
+          <input class="input date-in" id="aFrom" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(st.from))}"></label>
+        <label class="block"><span class="label">إلى</span>
+          <input class="input date-in" id="aTo" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(st.to))}"></label>
+        <label class="block"><span class="label">النوع</span>
+          <select class="input" id="aTable">
+            <option value="">الكل</option>
+            ${tables.map((t) => `<option value="${esc(t)}"${t === st.table ? ' selected' : ''}>${esc(tableAr(t))}</option>`).join('')}
+          </select></label>
+        <label class="block"><span class="label">المستخدم</span>
+          <select class="input" id="aActor">
+            <option value="">الكل</option>
+            ${users.map((u) => `<option value="${esc(u.id)}"${u.id === st.actor ? ' selected' : ''}>${esc(u.display_name || u.username)}</option>`).join('')}
+          </select></label>
+        <label class="block"><span class="label">بحث</span>
+          <input class="input" id="aQ" placeholder="بحث" value="${esc(st.q)}"></label>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>الحركات <span class="hint" id="aCount"></span></h2></div>
+      <div id="aList"></div>
+    </section>
+    <div style="text-align:center;margin-top:12px" id="aMoreBox"></div>`;
+
+  /* Drawing the list on its own is what stops the search box from being rebuilt
+     under the caret on every keystroke — the filter box keeps focus and typing. */
+  const drawList = () => {
+    const rows = logs.slice().sort((a, b) =>
+      String(whenOf(b)).localeCompare(String(whenOf(a)))).filter(matches);
+    const page = rows.slice(0, st.shown);
+
+    $('#aCount').textContent = rows.length ? `(${num(rows.length)})` : '';
+    $('#aList').innerHTML = page.length ? page.map((l) => `
+      <div class="alog">
+        <div class="alog-time hint mono">${esc(tsAr(whenOf(l)))}</div>
+        <div><span class="chip ${ACTION_CHIP[l.action] || 'chip-idle'}">${esc(ACTION_AR[l.action] || l.action)}</span></div>
+        <div class="alog-body">
+          <div>${esc(tableAr(entityOf(l)))}</div>
+          ${summary(l) ? `<div class="hint">— ${esc(summary(l))}</div>` : ''}
+          ${l.reason ? `<div class="hint">السبب: ${esc(l.reason)}</div>` : ''}
+        </div>
+        <div class="hint alog-user">${esc(userName(l.user_id))}</div>
+      </div>`).join('') : '<div class="empty">مفيش حركات مطابقة</div>';
+
+    const rest = rows.length - page.length;
+    $('#aMoreBox').innerHTML = rest > 0
+      ? `<button class="btn btn-ghost" id="aMore">اعرض أكتر (${num(rest)})</button>` : '';
+    if ($('#aMore')) $('#aMore').onclick = () => { st.shown += PER_PAGE; drawList(); };
+  };
+
+  drawList();
+
+  onDateFilter('#aFrom', (v) => { st.from = v; st.shown = PER_PAGE; drawList(); });
+  onDateFilter('#aTo', (v) => { st.to = v; st.shown = PER_PAGE; drawList(); });
+  $('#aTable').onchange = (e) => { st.table = e.target.value; st.shown = PER_PAGE; drawList(); };
+  $('#aActor').onchange = (e) => { st.actor = e.target.value; st.shown = PER_PAGE; drawList(); };
+  $('#aQ').oninput = (e) => { st.q = e.target.value.trim(); st.shown = PER_PAGE; drawList(); };
+}
+
+/* ============================================================================
+   سجل الأخطاء — مراجعة يومية
+   ========================================================================== */
+async function pageErrors() {
+  loading();
+  const PER_PAGE = 50;
+  const st = window.__errors || (window.__errors = { show: 'open', q: '', shown: PER_PAGE });
+
+  /* الجدول بيتقرأ مباشرة (RLS بتقصرها على audit.view). لو الشاشة اتفتحت
+     والجدول لسه مش متطبّق على السرفر، بنقولها بصراحة بدل شاشة فاضية. */
+  let rows;
+  try {
+    rows = await table('app_errors');
+  } catch (e) {
+    app.innerHTML = pageHead('سجل الأخطاء', '')
+      + `<div class="card"><div class="empty">سجل الأخطاء لسه مش متفعّل على السرفر.
+         محتاج ترحيل <b class="mono">0037_app_errors.sql</b> يتطبّق الأول.</div></div>`;
+    return;
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  const isOpen = (r) => !r.resolved_at;
+  const todayRows = rows.filter((r) => String(r.last_seen_at || '').slice(0, 10) === today);
+
+  const CODE_AR = {
+    E_DUPLICATE: 'مكرر', E_REQUIRED: 'خانة مطلوبة', E_INVALID: 'بيانات غلط',
+    E_FORBIDDEN: 'بدون صلاحية', E_INSUFFICIENT_FUNDS: 'رصيد مش كفاية',
+    E_INSUFFICIENT_STOCK: 'مخزون مش كفاية', E_NOT_FOUND: 'مش موجود',
+    E_QUANTITY_MISMATCH: 'كميات مش متطابقة', E_UNKNOWN: 'خطأ غير معروف',
+  };
+  const codeAr = (c) => CODE_AR[c] || (ERRORS[c] ? ERRORS[c] : 'خطأ في النظام');
+
+  const shown = rows
+    .filter((r) => (st.show === 'open' ? isOpen(r) : st.show === 'today'
+      ? String(r.last_seen_at || '').slice(0, 10) === today : true))
+    .filter((r) => {
+      if (!st.q) return true;
+      return [r.code, codeAr(r.code), r.screen, r.operation, r.message_ar]
+        .join(' ').toLowerCase().includes(st.q.toLowerCase());
+    })
+    .sort((a, b) => String(b.last_seen_at).localeCompare(String(a.last_seen_at)));
+
+  const page = shown.slice(0, st.shown);
+
+  const row = (r) => `
+    <tr>
+      <td>
+        <div style="font-weight:600">${esc(codeAr(r.code))}</div>
+        <div class="hint mono" style="font-size:11px">${esc(r.code)}</div>
+      </td>
+      <td>${r.screen ? `<span class="chip chip-open">${esc(r.screen)}</span>` : '—'}</td>
+      <td class="mono" style="font-size:12px">${esc(r.operation || '—')}</td>
+      <td style="text-align:center">
+        <b>${Number(r.occurrences || 1)}</b>
+      </td>
+      <td style="white-space:nowrap">${esc(whenAr(r.last_seen_at))}</td>
+      <td style="white-space:nowrap">${esc(whenAr(r.first_seen_at))}</td>
+      <td>${isOpen(r)
+        ? `<button class="btn btn-ghost btn-sm" data-resolve="${esc(r.id)}">تم الإصلاح</button>`
+        : `<span class="chip chip-done">اتصلح</span>`}</td>
+    </tr>`;
+
+  app.innerHTML = `
+    ${pageHead('سجل الأخطاء', 'كل خطأ حصل في التطبيق اتسجّل هنا أول ما حصل — راجعه كل يوم')}
+
+    <div class="kpis">
+      <div class="kpi"><div class="kpi-lbl">أخطاء النهاردة</div>
+        <div class="kpi-val">${todayRows.length}</div></div>
+      <div class="kpi"><div class="kpi-lbl">مرات التكرار النهاردة</div>
+        <div class="kpi-val">${todayRows.reduce((s, r) => s + Number(r.occurrences || 0), 0)}</div></div>
+      <div class="kpi"><div class="kpi-lbl">مفتوحة</div>
+        <div class="kpi-val">${rows.filter(isOpen).length}</div></div>
+    </div>
+
+    <div class="card">
+      <div class="filters-grid">
+        <div><label class="label" for="eShow">اعرض</label>
+          <select id="eShow" class="input">
+            <option value="open" ${st.show === 'open' ? 'selected' : ''}>المفتوحة</option>
+            <option value="today" ${st.show === 'today' ? 'selected' : ''}>النهاردة</option>
+            <option value="all" ${st.show === 'all' ? 'selected' : ''}>الكل</option>
+          </select></div>
+        <div><label class="label" for="eQ">بحث</label>
+          <input id="eQ" class="input" placeholder="كود، شاشة، عملية…" value="${esc(st.q)}"></div>
+      </div>
+
+      ${page.length ? `
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr>
+            <th>الخطأ</th><th>الشاشة</th><th>العملية</th><th>المرات</th>
+            <th>آخر مرة</th><th>أول مرة</th><th></th>
+          </tr></thead>
+          <tbody>${page.map(row).join('')}</tbody>
+        </table>
+      </div>
+      ${shown.length > page.length ? `<button class="btn btn-ghost" id="eMore">اعرض المزيد (${shown.length - page.length})</button>` : ''}
+      ` : '<div class="empty">مفيش أخطاء في الفلتر ده — الحمد لله</div>'}
+    </div>`;
+
+  $('#eShow').onchange = (e) => { st.show = e.target.value; st.shown = PER_PAGE; pageErrors(); };
+  $('#eQ').oninput = (e) => { st.q = e.target.value.trim(); st.shown = PER_PAGE; pageErrors(); };
+  if ($('#eMore')) $('#eMore').onclick = () => { st.shown += PER_PAGE; pageErrors(); };
+
+  app.querySelectorAll('[data-resolve]').forEach((b) => {
+    b.onclick = async () => {
+      b.disabled = true;
+      try {
+        await rpc('rpc_resolve_app_error', { p_id: b.dataset.resolve });
+        toast('اتعلّم إنه اتصلح', 'ok');
+        pageErrors();
+      } catch (e) {
+        toast(humanError(e), 'err');
+        b.disabled = false;
+      }
+    };
+  });
+}
+
+/* ============================================================================

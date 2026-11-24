@@ -14,10 +14,10 @@ from __future__ import annotations
 import re
 import sys
 from pathlib import Path
+from app_source import app_js_text
 
 ROOT = Path(__file__).resolve().parent.parent
 CSS = ROOT / 'preview' / 'index.html'
-JS = ROOT / 'preview' / 'app.js'
 
 # نافذة الطباعة مستند مستقل مالوش وصول لتوكنز التطبيق، والباركود بيرسم
 # SVG بألوان لازم تكون صريحة. الاتنين برّه نظام التوكنز بقصد.
@@ -60,7 +60,7 @@ def js_function_bodies(js: str) -> dict[str, str]:
 
 
 def main() -> int:
-    css, js = read(CSS), read(JS)
+    css, js = read(CSS), app_js_text()
     tokens = defined_tokens(css)
     problems: list[str] = []
 

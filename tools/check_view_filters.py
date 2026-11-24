@@ -15,8 +15,9 @@ import re
 import sys
 from pathlib import Path
 
+from app_source import app_js_text
+
 ROOT = Path(__file__).resolve().parent.parent
-APP = ROOT / "preview" / "app.js"
 DB = ROOT / "preview" / "db.js"
 MIGRATIONS = ROOT / "supabase" / "migrations"
 
@@ -78,7 +79,7 @@ def view_columns():
 
 def main():
     db = read(DB)
-    app = read(APP)
+    app = app_js_text()
 
     views = dict(re.findall(r"^\s+(\w+):\s+'(\w+)',", db, re.M))
     extras = filter_cols(db)

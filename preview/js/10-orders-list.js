@@ -1,0 +1,514 @@
+   أوامر التشغيل
+   ========================================================================== */
+async function pageOrders() {
+  loading();
+  const orders = await view('orders');
+  const filter = window.__orderFilter || 'open';
+  const rows = filter === 'all' ? orders : orders.filter((o) => o.status === filter);
+
+  app.innerHTML = `
+    ${pageHead('أوامر التشغيل', '',
+      `<a class="btn btn-ghost" href="#templates">${btnIcon('file', 'قوالب المراحل')}</a>
+       <a class="btn btn-primary" href="#order-new">${btnIcon('plus', 'أمر جديد')}</a>`)}
+
+    <div class="card">
+      <h2>الأوامر</h2>
+      <div style="margin-bottom:14px">
+        ${segFilter('order', [['open', 'مفتوح'], ['completed', 'مكتمل'],
+          ['cancelled', 'ملغي'], ['all', 'الكل']], filter)}
+      </div>
+
+      ${tbl([
+        { label: 'الكود', render: (r) => `<a class="link mono" href="#order/${r.id}">${esc(r.code)}</a>` },
+        { label: 'العميل', key: 'customer_name' },
+        { label: 'الموديل', key: 'model_name' },
+        { label: 'الكمية', num: true, render: (r) => num(r.quantity) },
+        { label: 'اتقص', num: true, render: (r) => num(r.cut_quantity) },
+        { label: 'الشنط', num: true, render: (r) => num(r.bundle_count) },
+        { label: 'الحالة', render: (r) => chip(r.status) },
+        { label: 'ميعاد التسليم', render: (r) => dateAr(r.due_date) },
+        { label: 'التقدم', render: (r) => `<div style="display:flex;align-items:center;gap:8px">
+            <div class="bar" style="width:70px"><i style="width:${r.cut_percent}%"></i></div>
+            <span class="hint">${r.cut_percent}%</span></div>` },
+      ], rows, 'مفيش أوامر في التصنيف ده')}
+    </div>`;
+
+  bindSeg('order', (v) => { window.__orderFilter = v; pageOrders(); });
+}
+
+async function pageOrderNew() {
+  loading();
+  const [customers, templates, m] = await Promise.all([
+    view('customers'), table('workflow_templates').catch(() => []), meta(),
+  ]);
+  const active = customers.filter((c) => c.is_active);
+  /* لو القوالب مش مقروءة تحت الصلاحيات الحالية، بنكمل بالمراحل الافتراضية
+     اللي meta() بيرجّعها، عشان إنشاء الأمر مايتعطّلش. */
+  const tplList = templates.length ? templates : [{ id: '', name_ar: 'القالب الافتراضي', is_default: true }];
+  let stageRows = [];
+
+  app.innerHTML = `
+    ${pageHead('إنشاء الأمر', '')}
+
+    <h2>بيانات الأمر</h2>
+    <div class="card">
+      <div class="grid g2">
+        <div><label class="label" for="oCustomer">العميل</label>
+          <select id="oCustomer" class="input"><option value="">— اختار —</option>
+            ${active.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}
+          </select></div>
+      </div>
+      <div class="grid g2" style="margin-top:12px">
+        <div><label class="label" for="oModel">الموديل</label>
+          <input id="oModel" class="input" placeholder="جاكيت تومي"></div>
+        <div><label class="label" for="oPrice">سعر التصنيع للقطعة</label>
+          <input id="oPrice" class="input" type="number" min="0" step="0.01" value="0"></div>
+      </div>
+      <div style="margin-top:12px">
+        <label class="label">صورة الموديل</label>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <label class="btn btn-ghost btn-sm" for="oModelPhoto">
+            ${btnIcon('camera', 'اختار صورة')}</label>
+          <input id="oModelPhoto" type="file" accept="image/*" style="display:none">
+          <span class="hint" id="oModelPhotoHint">مش مطلوبة — بتساعد الصنايعي يشوف الشكل</span>
+        </div>
+        <div id="oModelPhotoPreview" style="margin-top:8px"></div>
+      </div>
+      <div class="grid g2" style="margin-top:12px">
+        <div><label class="label" for="oQty">عدد القطع</label>
+          <input id="oQty" class="input" type="number" min="1" value="0"></div>
+        <div><label class="label" for="oDue">ميعاد التسليم</label>
+          <input class="input date-in" id="oDue" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10"></div>
+      </div>
+      <p class="hint">الألوان والمقاسات بتتحدد عند القص</p>
+      <div style="margin-top:12px"><label class="label" for="oNotes">ملاحظات</label>
+        <input id="oNotes" class="input"></div>
+    </div>
+
+    <h2>مراحل التشغيل</h2>
+    <div class="card tight" style="margin-bottom:10px">
+      <label class="label" for="oTemplate">قالب المراحل</label>
+      <select id="oTemplate" class="input">
+        ${tplList.map((t) => `<option value="${esc(t.id)}"
+          ${t.is_default ? 'selected' : ''}>${esc(t.name_ar || t.name)}</option>`).join('')}
+      </select>
+      <div class="hint"><a class="link" href="#templates">تعديل القوالب</a></div>
+    </div>
+    <div id="tplStages"><div class="empty">بيحمّل…</div></div>
+
+    <div style="margin-top:16px;display:flex;gap:8px">
+      <button class="btn btn-primary" id="oSave">إنشاء الأمر</button>
+      <a class="btn btn-ghost" href="#orders">إلغاء</a>
+    </div>`;
+
+  /* المراحل بتتعرض كصفوف قابلة للتعديل: سعر وميعاد لكل مرحلة،
+     زي المرجع بالظبط. القالب بيحدد المراحل والاعتماديات. */
+  const loadStages = async () => {
+    const tpl = $('#oTemplate').value;
+    stageRows = tpl
+      ? await view('template_stages', { template_id: tpl })
+      : (m.stages || []);
+    stageRows = [...stageRows].sort((a, b) => Number(a.seq) - Number(b.seq));
+
+    $('#tplStages').innerHTML = stageRows.length ? `<div class="card">
+      <div class="stage-list">
+        ${stageRows.map((s, i) => `<div class="stage-row">
+          <div class="stage-num">${num(s.seq)}</div>
+          <div class="stage-name"><b>${esc(s.name_ar)}</b>
+            <div class="hint">${Array.isArray(s.depends_on) && s.depends_on.length
+              ? 'بعد: ' + esc(depListIn(s.depends_on, stageRows)) : 'من البداية'}</div></div>
+          <div><label class="label">سعر القطعة</label>
+            <input class="input input-sm" type="number" min="0" step="0.01"
+              data-price="${i}" value="${Number(s.piece_price || 0)}"></div>
+          <div><label class="label">الميعاد</label>
+            <input class="input input-sm date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" data-due="${i}"
+              value="${esc(formatDmy(s.due_date))}"></div>
+        </div>`).join('')}
+      </div>
+    </div>` : '<div class="empty">مفيش مراحل في القالب ده</div>';
+  };
+  $('#oTemplate').onchange = loadStages;
+  loadStages();
+
+  /* الصورة بتتعرض من الملف المحلي قبل الرفع — الرفع نفسه بيحصل بعد إنشاء
+     الأمر، لأن مسار التخزين فيه كود الأمر اللي مش معروف غير بعد الحفظ. */
+  let modelPhoto = null;
+  const photoInput = $('#oModelPhoto');
+  photoInput.onchange = () => {
+    const f = photoInput.files && photoInput.files[0];
+    const box = $('#oModelPhotoPreview');
+    if (!f) { modelPhoto = null; box.innerHTML = ''; return; }
+    if (!f.type.startsWith('image/')) {
+      notifyErr('الملف لازم يكون صورة');
+      photoInput.value = '';
+      box.innerHTML = '';
+      modelPhoto = null;
+      return;
+    }
+    modelPhoto = f;
+    box.innerHTML = `<img alt="صورة الموديل" src="${esc(URL.createObjectURL(f))}"
+      style="max-width:180px;border-radius:8px;border:1px solid var(--paper-line)">`;
+    $('#oModelPhotoHint').textContent = 'هتترفع مع الأمر';
+  };
+
+  $('#oSave').onclick = async () => {
+    try {
+      const cust = $('#oCustomer').value;
+      if (!cust) { notifyErr('اختار العميل الأول'); return; }
+
+      const r = await rpc('rpc_create_production_order', {
+        p_customer: cust,
+        p_model: $('#oModel').value.trim(),
+        p_quantity: Number($('#oQty').value || 0),
+        p_piece_price: Number($('#oPrice').value || 0),
+        p_template: $('#oTemplate').value || null,
+        p_due_date: dateVal($('#oDue'), 'ميعاد التسليم'),
+        p_notes: $('#oNotes').value.trim() || null,
+        /* The order keeps its own copy of the stage list; the RPC does not read
+           the template, so the chosen stages travel with the request. */
+        p_stages: stageRows.map((s) => ({
+          stage_code: s.stage_code,
+          name_ar: s.name_ar,
+          rate: Number(s.rate || 0),
+          depends_on: s.depends_on || [],
+        })),
+      });
+
+      /* الأسعار والميعاد اللي المستخدم عدّلها بتروح للأمر بعد الإنشاء،
+         لأن الإنشاء بينسخ القالب زي ما هو. */
+      const edits = stageRows.map((s, i) => ({
+        seq: s.seq, code: s.code,
+        piece_price: Number($(`[data-price="${i}"]`).value || 0),
+        due_date: dateVal($(`[data-due="${i}"]`), 'ميعاد المرحلة'),
+      })).filter((e, i) => {
+        const orig = stageRows[i];
+        return e.piece_price !== Number(orig.piece_price || 0)
+          || e.due_date !== (orig.due_date || null);
+      });
+
+      if (edits.length) {
+        try {
+          await rpc('rpc_update_order_stages', { p_order: r.id, p_stages: edits });
+        } catch (err) { notifyErr(humanError(err)); }
+      }
+
+      /* الأمر اتعمل خلاص، والصورة خطوة تانية. لو فشلت الرفع بنقول للمستخدم
+         ونوديه لتفاصيل الأمر — مايصحّش نضيّع أمر كامل عشان صورة. */
+      if (modelPhoto) {
+        try {
+          const path = await OB.uploadOrderModelImage(modelPhoto, r.code);
+          await rpc('rpc_set_order_model_image', { p_order: r.id, p_path: path });
+        } catch (err) {
+          notifyErr('الأمر اتعمل بس الصورة ما اترفعتش: ' + humanError(err));
+          go('#order/' + r.id);
+          return;
+        }
+      }
+      go('#order/' + r.id);
+    } catch (e) { notifyErr(humanError(e)); }
+  };
+}
+
+async function pageTemplates() {
+  loading();
+  const templates = await table('workflow_templates');
+  if (!templates.length) {
+    app.innerHTML = `
+      ${pageHead('قوالب المراحل',
+        'المراحل وأسعار القطعة لكل موديل — الأمر بياخد نسخة وقت إنشاؤه',
+        `<a class="btn btn-ghost" href="#orders">رجوع</a>
+         <button class="btn btn-primary" id="newTpl">${btnIcon('plus', 'قالب جديد')}</button>`)}
+      ${emptyState('file', 'مفيش قوالب لسه', 'اعمل قالب جديد وحدّد مراحله وأسعاره')}`;
+    $('#newTpl').onclick = () => renderTemplateEditor(null, []);
+    return;
+  }
+
+  const list = await Promise.all(templates.map(async (t) => ({
+    t, stages: await view('template_stages', { template_id: t.id }),
+  })));
+
+  const wanted = String(location.hash.split('/')[1] || '');
+  const active = list.find((x) => x.t.id === wanted) || list.find((x) => x.t.is_default) || list[0];
+
+  app.innerHTML = `
+    ${pageHead('قوالب المراحل',
+      'المراحل وأسعار القطعة لكل موديل — الأمر بياخد نسخة وقت إنشاؤه',
+      `<a class="btn btn-ghost" href="#orders">رجوع</a>
+       <button class="btn btn-primary" id="newTpl">${btnIcon('plus', 'قالب جديد')}</button>`)}
+    <div class="chips" id="tplTabs">
+      ${list.map(({ t }) => `<button class="chip ${t.id === active.t.id ? 'chip-open' : 'chip-idle'}"
+        data-tab="${esc(t.id)}">${esc(t.name_ar)}${t.is_default ? ' ★' : ''}</button>`).join('')}
+    </div>
+    <div id="tplBody"></div>`;
+
+  $('#newTpl').onclick = () => renderTemplateEditor(null, []);
+  app.querySelectorAll('[data-tab]').forEach((b) => {
+    b.onclick = () => {
+      location.hash = 'templates/' + b.dataset.tab;
+      pageTemplates();
+    };
+  });
+
+  renderTemplateEditor(active.t, active.stages, list);
+}
+
+/* كل مرحلة ليها كارت وأزرار ترتيب، والاعتماديات بتتحدد من المراحل الموجودة بدل كتابة الأكواد يدوي. */
+function renderTemplateEditor(tpl, stages, allTemplates) {
+  const box = $('#tplBody') || app;
+  const rows = stages.length
+    ? stages.map((s) => ({
+        name_ar: s.name_ar || '', code: s.code || '',
+        piece_price: s.piece_price ?? 0,
+        depends_on: Array.isArray(s.depends_on) ? s.depends_on.slice() : [],
+        is_operations: !!s.is_operations,
+        is_final: !!s.is_final,
+      }))
+    : [blankStage()];
+
+  const draw = () => {
+    box.innerHTML = `
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+          <h2 style="margin:0">${tpl ? 'مراحل «' + esc(tpl.name_ar) + '»' : 'قالب جديد'}</h2>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            ${tpl ? `<button class="btn btn-ghost btn-sm" id="renameTpl">تغيير الاسم</button>` : ''}
+            ${tpl && !tpl.is_default
+              ? `<button class="btn btn-ghost btn-sm" id="defaultTpl">خليها الافتراضي</button>` : ''}
+            ${tpl && tpl.is_active
+              ? `<button class="btn btn-danger btn-sm" id="stopTpl">إيقاف القالب</button>` : ''}
+          </div>
+        </div>
+        ${tpl ? `<p class="hint" style="margin:8px 0 0">${tpl.is_default
+          ? 'القالب الافتراضي — هو اللي بيتحمّل تلقائي في أوامر التشغيل الجديدة.'
+          : 'قالب شغّال. تقدر تخليه الافتراضي أو توقفه.'}</p>` : ''}
+        <div id="stageList" style="margin-top:14px"></div>
+        <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+          <button class="btn btn-ghost" id="addStage">${btnIcon('plus', 'مرحلة')}</button>
+          <button class="btn btn-primary" id="saveTpl">حفظ المراحل</button>
+        </div>
+      </div>`;
+
+    paintStages();
+
+    $('#addStage').onclick = () => { rows.push(blankStage()); paintStages(); };
+    const renameBtn = $('#renameTpl');
+    if (renameBtn) renameBtn.onclick = () => renameTemplate(tpl);
+    const defBtn = $('#defaultTpl');
+    if (defBtn) defBtn.onclick = () => withBusy(defBtn, 'بيتعيّن…', async () => {
+      try {
+        await rpc('rpc_set_default_workflow_template', { p_template: tpl.id });
+        notify('«' + tpl.name_ar + '» بقت القالب الافتراضي');
+        pageTemplates();
+      } catch (e) { notifyErr(humanError(e)); }
+    });
+    const stopBtn = $('#stopTpl');
+    if (stopBtn) stopBtn.onclick = () => deactivateTemplate(tpl);
+    $('#saveTpl').onclick = () => saveTemplate(tpl, rows, allTemplates);
+  };
+
+  /* كل مرحلة بتترسم لوحدها، والاعتماديات بتتبني من المراحل اللي فوقيها. */
+  const paintStages = () => {
+    const host = $('#stageList');
+    host.innerHTML = rows.map((r, i) => stageCard(r, i, rows)).join('') ||
+      '<div class="empty">ضيف مرحلة واحدة على الأقل</div>';
+
+    host.querySelectorAll('[data-f]').forEach((inp) => {
+      inp.oninput = () => {
+        const i = Number(inp.dataset.i);
+        const f = inp.dataset.f;
+        rows[i][f] = inp.type === 'number' ? Number(inp.value || 0) : inp.value;
+        /* الكود هو مفتاح الاعتماديات، فتغييره بيعيد رسم المربعات. */
+        if (f === 'code') {
+          const caret = inp.selectionStart;
+          paintStages();
+          const again = host.querySelector(`[data-f="code"][data-i="${i}"]`);
+          if (again) { again.focus(); again.setSelectionRange(caret, caret); }
+        }
+      };
+    });
+
+    host.querySelectorAll('[data-dep]').forEach((cb) => {
+      cb.onchange = () => {
+        const i = Number(cb.dataset.i);
+        const code = cb.dataset.dep;
+        const set = new Set(rows[i].depends_on);
+        if (cb.checked) set.add(code); else set.delete(code);
+        rows[i].depends_on = Array.from(set);
+      };
+    });
+
+    host.querySelectorAll('[data-up]').forEach((b) => {
+      b.onclick = () => {
+        const i = Number(b.dataset.up);
+        if (i === 0) return;
+        [rows[i - 1], rows[i]] = [rows[i], rows[i - 1]];
+        paintStages();
+      };
+    });
+    host.querySelectorAll('[data-down]').forEach((b) => {
+      b.onclick = () => {
+        const i = Number(b.dataset.down);
+        if (i >= rows.length - 1) return;
+        [rows[i + 1], rows[i]] = [rows[i], rows[i + 1]];
+        paintStages();
+      };
+    });
+    host.querySelectorAll('[data-del]').forEach((b) => {
+      b.onclick = () => {
+        const i = Number(b.dataset.del);
+        const gone = rows[i].code;
+        rows.splice(i, 1);
+        /* مرحلة اتشالت ما ينفعش تفضل مطلوبة عند غيرها. */
+        rows.forEach((r) => { r.depends_on = r.depends_on.filter((c) => c !== gone); });
+        paintStages();
+      };
+    });
+  };
+
+  draw();
+}
+
+const blankStage = () => ({
+  name_ar: '', code: '', piece_price: 0, depends_on: [],
+  is_operations: false, is_final: false,
+});
+
+function stageCard(r, i, rows) {
+  const picked = Array.isArray(r.depends_on) ? r.depends_on : [];
+  /* الخيارات: المراحل اللي قبلها. ولو المرحلة كانت معتمدة على مرحلة تانية
+     واتحركت لفوق، بنفضل نعرضها — وإلا الاعتمادية تختفي من الشاشة وتفضل
+     متسجّلة من غير ما حد يشوفها أو يقدر يشيلها. */
+  const earlier = rows.slice(0, i).filter((x) => x.code && x.code.trim());
+  const earlierCodes = new Set(earlier.map((x) => x.code));
+  const orphans = picked
+    .filter((c) => !earlierCodes.has(c))
+    .map((c) => rows.find((x) => x.code === c) || { code: c, name_ar: c });
+  const before = earlier.concat(orphans);
+  const deps = before.length
+    ? `<div class="grid g4" style="margin-top:10px;align-items:end">
+         <div style="grid-column:1/-1;font-weight:700;font-size:.9rem;margin-bottom:2px">بتبدأ بعد</div>
+         ${before.map((x) => `
+           <label class="label" style="display:flex;gap:6px;align-items:center;font-weight:400">
+             <input type="checkbox" data-dep="${esc(x.code)}" data-i="${i}"
+               ${picked.includes(x.code) ? 'checked' : ''}>
+             ${esc(x.name_ar || x.code)}
+           </label>`).join('')}
+       </div>
+       <p class="hint" style="margin:6px 0 0">${picked.length
+         ? 'مش هتتسلّم غير بعد ما اللي متعلّم عليها يخلص'
+         : 'مش معتمدة على حاجة — تتسلّم في أي وقت بعد القص'}</p>`
+    : '<p class="hint" style="margin:10px 0 0">مش معتمدة على حاجة — تتسلّم في أي وقت بعد القص</p>';
+
+  return `<div class="card" style="margin-bottom:10px;background:var(--surface-2)">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <b>${num(i + 1)}. ${esc(r.name_ar || 'المرحلة ' + num(i + 1))}</b>
+      <div style="display:flex;gap:4px">
+        <button class="btn btn-ghost btn-sm" data-up="${i}" title="فوق" ${i === 0 ? 'disabled' : ''}>↑</button>
+        <button class="btn btn-ghost btn-sm" data-down="${i}" title="تحت"
+          ${i === rows.length - 1 ? 'disabled' : ''}>↓</button>
+        <button class="btn btn-ghost btn-sm" data-del="${i}" title="حذف">✕</button>
+      </div>
+    </div>
+    <div class="grid g3" style="align-items:end">
+      <div><label class="label">الاسم</label>
+        <input class="input" data-f="name_ar" data-i="${i}" value="${esc(r.name_ar)}" placeholder="اللياقات"></div>
+      <div><label class="label">الكود (إنجليزي)</label>
+        <input class="input mono" data-f="code" data-i="${i}" value="${esc(r.code)}" placeholder="collar"></div>
+      <div><label class="label">سعر القطعة</label>
+        <input class="input" type="number" min="0" step="0.01" data-f="piece_price" data-i="${i}"
+          value="${esc(r.piece_price ?? 0)}"></div>
+    </div>
+    ${deps}
+  </div>`;
+}
+
+/* الحفظ بيستبدل كل مراحل القالب، فلازم تغيير الاسم يبعت المراحل الحالية عشان ما تتمسحش. */
+async function renameTemplate(tpl) {
+  const v = await formDialog('تغيير اسم القالب', [
+    { key: 'name_ar', label: 'اسم القالب', value: tpl.name_ar, required: true },
+  ]);
+  if (!v || !v.name_ar.trim()) return;
+  const current = await view('template_stages', { template_id: tpl.id });
+  const stages = current.map((s, i) => ({
+    seq: i + 1, name_ar: s.name_ar, code: s.code,
+    piece_price: s.piece_price, depends_on: s.depends_on || [],
+    is_operations: !!s.is_operations, is_final: !!s.is_final,
+  }));
+  try {
+    await rpc('rpc_save_stage_template', {
+      p_template: tpl.id, p_name: v.name_ar.trim(), p_stages: stages,
+    });
+    pageTemplates();
+  } catch (e) { notifyErr(humanError(e)); }
+}
+
+/* الإيقاف مالوش رجعة من الشاشة، فبياخد سبب وبيتأكد إن مفيش أوامر مفتوحة شغالة عليه. */
+async function deactivateTemplate(tpl) {
+  const open = await view('orders', { template_id: tpl.id }).catch(() => []);
+  const busy = open.filter((o) => o.status === 'open');
+  if (busy.length) {
+    notifyErr(`مش ينفع توقف القالب: فيه ${num(busy.length)} أمر تشغيل مفتوح بيستخدمه`);
+    return;
+  }
+  const v = await formDialog('إيقاف القالب', [
+    {
+      key: 'reason', label: 'سبب الإيقاف', type: 'textarea', required: true,
+      hint: 'هيتسجّل في سجل التعديلات مع اسمك.',
+    },
+  ]);
+  if (!v || !v.reason.trim()) return;
+  try {
+    await rpc('rpc_deactivate_workflow_template', {
+      p_template: tpl.id, p_reason: v.reason.trim(),
+    });
+    notify('اتوقف القالب');
+    location.hash = 'templates';
+    pageTemplates();
+  } catch (e) { notifyErr(humanError(e)); }
+}
+
+async function saveTemplate(tpl, rows, allTemplates) {
+  const name = tpl ? tpl.name_ar : null;
+  const payload = [];
+  for (let i = 0; i < rows.length; i += 1) {
+    const r = rows[i];
+    const nm = String(r.name_ar || '').trim();
+    const code = String(r.code || '').trim();
+    if (!nm && !code) continue;
+    if (!nm || !code) { notify('كل مرحلة محتاجة اسم وكود'); return; }
+    payload.push({
+      seq: payload.length + 1, name_ar: nm, code,
+      piece_price: Number(r.piece_price || 0),
+      depends_on: (r.depends_on || []).filter(Boolean),
+      is_operations: !!r.is_operations,
+      is_final: !!r.is_final,
+    });
+  }
+  if (!payload.length) { notify('ضيف مرحلة واحدة على الأقل'); return; }
+
+  const codes = payload.map((s) => s.code);
+  if (new Set(codes).size !== codes.length) { notify('في كود مكرر — كل مرحلة ليها كود مختلف'); return; }
+  const bad = payload.find((s) => s.depends_on.some((d) => !codes.includes(d)));
+  if (bad) { notify('مرحلة «' + bad.name_ar + '» معتمدة على مرحلة مش موجودة'); return; }
+
+  let id = tpl && tpl.id;
+  let tplName = name;
+  if (!id) {
+    const v = await formDialog('قالب جديد', [
+      { key: 'name_ar', label: 'اسم القالب', value: '', required: true },
+    ]);
+    if (!v || !v.name_ar.trim()) return;
+    tplName = v.name_ar.trim();
+  }
+
+  try {
+    const res = await rpc('rpc_save_stage_template', {
+      p_template: id || null, p_name: tplName, p_stages: payload,
+    });
+    id = (res && res.id) || id;
+    notify('اتحفظ القالب');
+    location.hash = id ? 'templates/' + id : 'templates';
+    pageTemplates();
+  } catch (e) { notifyErr(humanError(e)); }
+}
+
