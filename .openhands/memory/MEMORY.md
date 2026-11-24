@@ -167,3 +167,19 @@ Measured 2026-11-20: 13 suites, 250 assertions, all green
 
 See `2026-11-20.md` (migration reset, RPC bugs), `2026-11-23.md` (race numbers,
 barrier technique), `2026-11-24.md` (error pipeline, no-Docker test run).
+
+## Testing & local Postgres (no Docker here)
+- This box has **no Docker**, but has passwordless `sudo`. Install
+  `postgresql` + `postgresql-contrib`, then `sudo pg_ctlcluster 17 main start`
+  (it never autostarts — `policy-rc.d` denies it, restart by hand each session).
+  `alter user postgres password 'postgres'` to use the default DSN.
+- Full CI gate runs natively; see `2026-11-24.md` for the four exact commands.
+  `PGPASSWORD=postgres` is required for the `--host` checkers or psql hangs on
+  a prompt with an empty log. 13 suites / 250 assertions green.
+- Prod deploy is automatic: push to `main` → GitHub Actions "Deploy to
+  Cloudflare Pages" runs build + the whole DB gate, then publishes.
+  `GH_TOKEN=$GITHUB_TOKEN gh run watch <id>` to follow it.
+- **Traps in this codebase:** `meta()` reads role perms by `r.id`, so any
+  `roles?select=...` must include `id` (omitting it silently gives every role
+  zero permissions and breaks `is_superuser`). Nothing gates table columns —
+  `check_view_columns.py` covers views only.
