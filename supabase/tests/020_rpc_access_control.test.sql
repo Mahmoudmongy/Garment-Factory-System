@@ -17,7 +17,7 @@ select ok(not has_function_privilege('authenticated', 'public.fn_remember(text,t
           'authenticated cannot call the idempotency writer directly');
 select ok(not has_function_privilege('authenticated', 'public.fn_require(text)', 'EXECUTE'),
           'authenticated cannot call the internal permission helper directly');
-select ok(has_function_privilege('authenticated', 'public.rpc_create_delivery(uuid,jsonb,date,text,text)', 'EXECUTE'),
+select ok(has_function_privilege('authenticated', 'public.rpc_create_delivery_lines(uuid,jsonb,date,text,text)', 'EXECUTE'),
           'authenticated can execute the line-level delivery RPC');
 select ok(not has_function_privilege('authenticated', 'public.rpc_create_delivery(uuid,integer,date,text,text)', 'EXECUTE'),
           'authenticated cannot use the legacy total-only delivery RPC');
