@@ -28,6 +28,14 @@ const dateAr = (d) => {
   return `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')}/${x.getFullYear()}`;
 };
 
+/* بدون السنة: بيستخدمه عنوان الأسبوع في لوحة المدير لأن الطرفين في نفس السنة. */
+const dateShort = (d) => {
+  if (!d) return '—';
+  const x = new Date(String(d).length <= 10 ? d + 'T00:00:00' : d);
+  if (isNaN(x)) return '—';
+  return `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')}`;
+};
+
 /* حقل التاريخ نصّي بصيغة ثابتة: <input type="date"> بيرسم الشكل بلغة الجهاز،
    فبيطلع شهر/يوم/سنة على أجهزة en-US ويلخبط اللي بيكتب 05/03. */
 const formatDmy = (iso) => {
@@ -423,9 +431,14 @@ function tbl(cols, rows, emptyText, emptyIcon, foot) {
 /* Stage codes live in the DB; the UI always speaks Arabic. */
 let STAGE_NAMES = {};
 const stageAr = (code) => (code ? (STAGE_NAMES[code] || code) : '—');
-const depList = (deps) => {
+/* أسماء المراحل اللي في نفس صفوف القالب، لأن كود المرحلة ممكن يكون اسم بديل
+   (stage1) مش موجود في خريطة المراحل العامة. */
+const depListIn = (deps, rows) => {
+  const byCode = new Map(rows.map((r) => [r.stage_code, r.name_ar]));
   const list = Array.isArray(deps) ? deps : [];
-  return list.length ? list.map(stageAr).join('، ') : 'من البداية';
+  return list.length
+    ? list.map((c) => byCode.get(c) || stageAr(c)).join('، ')
+    : 'من البداية';
 };
 
 /* One bundle as one line of text: code, size, colour (only when there is one), pieces. */
@@ -1473,6 +1486,7 @@ async function pageOrders() {
        <a class="btn btn-primary" href="#order-new">${btnIcon('plus', 'أمر جديد')}</a>`)}
 
     <div class="card">
+      <h2>الأوامر</h2>
       <div style="margin-bottom:14px">
         ${segFilter('order', [['open', 'مفتوح'], ['completed', 'مكتمل'],
           ['cancelled', 'ملغي'], ['all', 'الكل']], filter)}
@@ -1576,7 +1590,7 @@ async function pageOrderNew() {
           <div class="stage-num">${num(s.seq)}</div>
           <div class="stage-name"><b>${esc(s.name_ar)}</b>
             <div class="hint">${Array.isArray(s.depends_on) && s.depends_on.length
-              ? 'بعد: ' + esc(depList(s.depends_on)) : 'من البداية'}</div></div>
+              ? 'بعد: ' + esc(depListIn(s.depends_on, stageRows)) : 'من البداية'}</div></div>
           <div><label class="label">سعر القطعة</label>
             <input class="input input-sm" type="number" min="0" step="0.01"
               data-price="${i}" value="${Number(s.piece_price || 0)}"></div>
@@ -2990,7 +3004,7 @@ function printOrderDoc(o, stages, bundles) {
       <thead><tr><th>المرحلة</th><th>بتبدأ بعد</th><th class="th-num">سعر القطعة</th><th class="th-num">مقبول</th><th class="th-num">مرفوض</th></tr></thead>
       <tbody>${stages.map((s) => `<tr>
         <td>${esc(s.name_ar)}</td>
-        <td>${esc(depList(s.depends_on))}</td>
+        <td>${esc(depListIn(s.depends_on, stages))}</td>
         <td class="num">${money(s.piece_price)}</td>
         <td class="num">${num(s.accepted_qty)}</td>
         <td class="num">${num(s.rejected_qty)}</td></tr>`).join('')}</tbody>
@@ -5953,7 +5967,7 @@ async function pageAnalytics() {
       <div class="wk-list">
         ${weeks.map((w) => `<div class="wk">
           <div class="wk-head"><b>${num(w.ready)}</b> / <b>${num(w.delivered)}</b></div>
-          <div class="wk-lbl">${dateAr(w.s)}–${dateAr(w.e)}</div>
+          <div class="wk-lbl">${dateShort(w.s)}–${dateShort(w.e)}</div>
         </div>`).join('')}
       </div>
     </section>

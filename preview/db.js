@@ -245,6 +245,16 @@
     return rows;
   };
 
+  /* الفلاتر المسموحة لكل view. القاعدة: أي مفتاح هنا لازم يكون عمود موجود
+     فعلاً في الـview، وإلا PostgREST بيرجّع خطأ. الفلتر اللي مش في القائمة
+     بيتسقّط بصمت — وده اللي كان بيخلط مراحل كل القوالب مع بعض. */
+  const BASE_FILTER_COLS = ['order_id', 'customer_id', 'bundle_id', 'code', 'stage_code'];
+  const VIEW_FILTER_COLS = {
+    template_stages: [...BASE_FILTER_COLS, 'template_id'],
+    orders: [...BASE_FILTER_COLS, 'template_id'],
+    cash: [...BASE_FILTER_COLS, 'employee_id'],
+  };
+
   const view = async (name, params) => {
     const tableName = VIEWS[name];
     if (!tableName) throw new Error('E_UNKNOWN_VIEW|' + name);
@@ -252,7 +262,7 @@
     const hit = cacheGet(key);
     if (hit) return hit;
 
-    const allow = new Set(['order_id', 'customer_id', 'bundle_id', 'code', 'stage_code']);
+    const allow = new Set(VIEW_FILTER_COLS[name] || BASE_FILTER_COLS);
     const parts = buildFilters(params, allow);
     parts.push('limit=' + (VIEW_LIMIT + 1));
     const res = await rest(tableName + '?' + parts.join('&'));
