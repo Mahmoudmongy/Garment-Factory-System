@@ -18,6 +18,8 @@ import sys
 
 # Resolved from this file, not hardcoded: CI checks out the repo somewhere
 # else and a fixed path made both guards fail before they read anything.
+from app_source import app_js_text
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
