@@ -116,6 +116,58 @@ function foldHeadings() {
 
 window.addEventListener('hashchange', route);
 
+/* ---------------------------------------------------------------------------
+   إعادة الرسم عند وصول حدث فوري
+
+   الوصول لحدث مش معناه إن الشاشة الحالية محتاجاه. الخريطة دي بتقول أي شاشة
+   بتعتمد على أي إشارة، فحدث وهو واقف على «المصروفات» مش بيعمل حاجة — وده اللي
+   يخلي المزامنة رخيصة بدل ما تكون إعادة تحميل مستمرة. أي شاشة مش مذكورة هنا
+   مش هتتحدث تلقائيًا، وده مقصود: أسوأ من إنها تفضل زي ما هي إنها تعيد الرسم
+   وهي في نص إدخال.
+
+   الاشتراك في floor_signals بس (هجرة 0044). الجداول اللي فيها أجور محجوبة عن
+   الصنايعي بـRLS، وRealtime مابيبعتش صف مش مسموح للمشترك يقراه — فالاشتراك
+   فيها كان بيدي الصنايعي اتصال ناجح وصفر أحداث. الإشارة مابتنقلش بيانات،
+   فالشاشة بتعيد القراءة من الـRPC بتاعها، وهو اللي بيقرر كل واحد يشوف إيه.
+   --------------------------------------------------------------------------- */
+const SCREEN_TABLES = {
+  'my-work':  ['floor_signals'],
+  foreman:    ['floor_signals'],
+  home:       ['floor_signals'],
+  orders:     ['floor_signals'],
+  order:      ['floor_signals'],
+  analytics:  ['floor_signals'],
+  reports:    ['floor_signals'],
+};
+
+/* حدث ممكن يوصل وإحنا لسه بنرسم — الرسم المتزامن بيمسح الشاشة اللي تحتها. */
+let redrawing = false;
+
+window.OB.onRealtime = (tables) => {
+  if (redrawing) return;
+
+  const key = (location.hash || '#home').slice(1).split('/')[0];
+  const watched = SCREEN_TABLES[key];
+  if (!watched) return;
+
+  /* 'resync' معناها «لسه متصلين، مكنش معانا أحداث» — بنعيد الرسم عشان الشاشة
+     كانت بتعرض بيانات من قبل الاتصال. */
+  const relevant = tables.includes('resync') || tables.some((t) => watched.includes(t));
+  if (!relevant) return;
+
+  /* الكتابة من نفس التاب بتعمل invalidate عندها؛ الحدث الفوري بيغطي باقي
+     الأجهزة. لو المستخدم في نص كتابة، إعادة الرسم هتمسح اللي كتبه. */
+  const typing = document.activeElement;
+  if (typing && /^(INPUT|TEXTAREA|SELECT)$/.test(typing.tagName)) return;
+
+  redrawing = true;
+  if (window.OB && OB.invalidate) OB.invalidate();
+  Promise.resolve()
+    .then(route)
+    .catch((e) => { try { fail(e); } catch (_) { /* الشاشة اتقفلت */ } })
+    .finally(() => { redrawing = false; });
+};
+
 /* الأخطاء اللي بتحصل جوه مستمعي الأحداث (زي onclick) مش بتمر على الراوتر،
    فبتفضل صامتة والمستخدم بيشوف زرار مش بيعمل حاجة. هنا بنحوّلها لتنبيه. */
 window.addEventListener('unhandledrejection', (ev) => {
@@ -160,6 +212,8 @@ const boot = async () => {
     STAGE_NAMES = Object.fromEntries(META.stages.map((x) => [x.code, x.name_ar]));
     document.body.classList.remove('auth-locked');
     route();
+    /* بعد الرسم الأول، عشان لو الاتصال نجح فورًا الشاشة تكون موجودة أصلًا. */
+    if (OB.realtime) OB.realtime.start();
   } catch (e) {
     if (String(e.message || '').startsWith('E_NO_SESSION') || e.status === 401) {
       OB.signOut();

@@ -98,6 +98,26 @@ See `2026-11-20.md` for the migration-reset design and the RPC bugs it surfaced.
 - `tools/run_concurrency_local.sh --dsn postgresql://postgres:postgres@127.0.0.1:5432/<db>`
 - Build a scratch DB: `local_supabase_shim.sql` → all migrations in order →
   `pgtap_shim.sql` → `seed_base.sql`.
+- `tools/test_rpc_contract.py` honours `GF_PSQL_HOST` / `GF_PSQL_PORT` /
+  `PGPASSWORD` and skips Docker entirely — use it instead of `npm run test:db`.
+- Suite files end up needing `create extension ... pgtap` stripped:
+  `sed '/create extension if not exists pgtap/d' file | psql ...`.
+
+## Realtime must not be published on permission-gated tables (2026-11-24)
+Supabase Realtime delivers a change **only if RLS lets the subscriber read that
+row**. Publishing `work_assignments`/`work_receipts` (gated on
+`production.order.view`) meant a worker's socket joined successfully and then
+received nothing — no error, no data. Granting the permission would have let
+every worker read everyone's piece rates.
+- The pattern that works: a dedicated **money-free signal table**
+  (`floor_signals`, migration 0044) with triggers on the real tables. Client
+  subscribes to it, then re-reads through a `SECURITY DEFINER` RPC
+  (`rpc_my_work`) which enforces per-caller visibility. Signals cannot widen
+  access because they carry no business data.
+- Corollary for tests: to prove permission isolation, the test profile must hold
+  **only** the role under test. The seeded foreman profile also holds `worker`;
+  leaving `foreman` on it made a "worker cannot receive others' work" assertion
+  pass for the wrong reason until the extra role was deleted.
 
 See `2026-11-23.md` for the measured race numbers and the barrier technique.
 

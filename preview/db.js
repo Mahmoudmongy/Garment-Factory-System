@@ -495,7 +495,6 @@
     rpc_split_bundle: 'تقسيم الشنطة مش جزء من النظام المرجعي',
     rpc_set_pay_terms: 'شروط الأجر مش جزء من النظام المرجعي',
     rpc_update_fabric_receipt: 'إيصال القماش بيتلغى بالإرجاع، مش بالتعديل',
-    rpc_claim_work: 'الصنايعي بيستلم الشغل من رئيس العمال',
     rpc_save_stage_template: 'استخدم rpc_set_template_stages',
   };
 
@@ -767,5 +766,13 @@
     uploadEmployeeDocument, signedDocumentUrl,
     uploadOrderModelImage, signedOrderImageUrl, shrinkImage,
     signIn, signOut, currentUser, refreshIfNeeded, logError, invalidate,
+    /* الـrealtime محتاج يعرف عنوان المشروع والتوكن الحالي عشان يشترك بصفة
+       المستخدم نفسه، مش بصفة الـanon key. */
+    supabaseUrl: SUPABASE_URL,
+    supabaseKey: SUPABASE_KEY,
+    session: () => SESSION,
+    /* الطبقة دي بتسجّل مين بيتعمل له تحديث؛ الشاشة هي اللي تقرر تعيد رسم
+       ولا لأ. الفصل هنا مقصود: التحديث بيوصل، والقرار بيتاخد في مكان واحد. */
+    onRealtime: null,
   };
 })();
