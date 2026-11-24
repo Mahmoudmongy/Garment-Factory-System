@@ -56,10 +56,11 @@ grant select on auth.users to authenticated, service_role;
 create schema if not exists storage;
 create table if not exists storage.buckets (
   id text primary key,
+  name text,
   public boolean not null default false,
   file_size_limit bigint,
   allowed_mime_types text[]
 );
-insert into storage.buckets (id, public)
-values ('order-models', false)
+insert into storage.buckets (id, name, public)
+values ('order-models', 'order-models', false)
 on conflict (id) do nothing;
