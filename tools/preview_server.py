@@ -66,6 +66,7 @@ VIEWS.update({
     "stock": "v_ui_stock" if "v_ui_stock" in VIEWS_DB else "v_supply_stock",
     "fabric": "v_ui_fabric" if "v_ui_fabric" in VIEWS_DB else "v_customer_fabric",
     "costing": "v_ui_costing" if "v_ui_costing" in VIEWS_DB else "v_order_quantities",
+    "template_stages": "v_ui_template_stages" if "v_ui_template_stages" in VIEWS_DB else "v_template_stage_rates",
 })
 VIEWS = {k: v for k, v in VIEWS.items() if v in VIEWS_DB}
 
@@ -245,10 +246,16 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json({"error": "E_UNKNOWN_VIEW", "name": name}, 400)
         sql = f"select * from public.{table}"
         where, params = [], []
-        for key in ("order_id", "customer_id", "bundle_id", "code", "stage_code"):
-            if key in qs and table != "v_production_orders":
-                where.append(f"{key} = %s")
-                params.append(qs[key][0])
+        # A filter the SQL layer does not know about must fail loudly, never be
+        # dropped: dropping it returns every row (this is how the new-order screen
+        # ended up showing all templates' stages).
+        for key, values in qs.items():
+            if key == "name":
+                continue
+            if key not in FILTER_COLS:
+                return self._json({"error": "E_UNKNOWN_FILTER", "key": key}, 400)
+            where.append(f"{key} = %s")
+            params.append(values[0])
         if where:
             sql += " where " + " and ".join(where)
         sql += " limit 500"
