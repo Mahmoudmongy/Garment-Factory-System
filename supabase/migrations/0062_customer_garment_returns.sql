@@ -633,6 +633,30 @@ select o.id,
            ) dq2
   ) rq on true;
 
+-- Variant-level accepted quantities from the actual final-stage receipts.
+-- The bundles table status is open/in_progress/done; it never uses "finished".
+create or replace view public.v_ui_delivery_ready
+with (security_invoker = true)
+as
+select b.order_id,
+       b.color,
+       b.color as colour,
+       b.size,
+       coalesce(sum(wr.accepted), 0)::integer as ready_quantity
+  from public.bundles b
+  join public.work_assignments wa on wa.bundle_id = b.id
+  join public.work_receipts wr on wr.assignment_id = wa.id
+  join public.production_order_stages st
+    on st.order_id = b.order_id and st.stage_code = wa.stage_code
+ where b.status <> 'cancelled'
+   and st.seq = (
+     select max(s.seq) from public.production_order_stages s where s.order_id = b.order_id
+   )
+ group by b.order_id, b.color, b.size;
+
+revoke all on public.v_ui_delivery_ready from public, anon;
+grant select on public.v_ui_delivery_ready to authenticated, service_role;
+
 -- Keep the existing costing read model but expose the real return quantity.
 create or replace view public.v_ui_costing
 with (security_invoker = true)
