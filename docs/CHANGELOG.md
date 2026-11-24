@@ -269,6 +269,14 @@ A phase is only closed after its tests pass. Every deferred item is stated, ever
   ويب فيو القديمة على تليفونات الصنايعية ما بتدعمهاش، فالشريحة كانت تبان
   من غير تحديد.
 
-**التحقق** — ٥٦ هجرة على Postgres محلي، ١٣/١٣ مجموعة SQL (٢٤٦ تأكيد)،
+**التحقق** — ٥٦ هجرة على Postgres محلي، ١٣/١٣ مجموعة SQL (٢٥٠ تأكيد)،
 `check_ui_contract` (٢٧ view · ٤٣ جدول · ٦٢ RPC)، `check_view_columns`
 (٢٩ كائن)، و`npm run check:all` (١٢ فحص).
+
+## Rebuild — v_ui_users كانت بتتخطى RLS (0057)
+
+نشر 0056 نجح في الهجرة وفشل في الـ deploy: `FAILED: views bypass row-level
+security -> v_ui_users`. الـ view اتعملت من غير `security_invoker`، فكانت
+بتشتغل بصلاحية مالكها — أي حساب مسجّل يقدر يقرا كل الحسابات وأدوارها
+وصلاحياتها. الإصلاح في `0057_v_ui_users_security_invoker.sql`، والحارس في
+`017` بيفشل فعلاً من غير الإصلاح (٣ تأكيدات).

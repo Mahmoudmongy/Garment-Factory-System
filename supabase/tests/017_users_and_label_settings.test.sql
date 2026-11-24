@@ -9,7 +9,7 @@
 -- Every guard raises through fn_raise, so refusals are asserted with throws_ok
 -- (matching the message, which is the code when no message is passed).
 begin;
-select plan(29);
+select plan(33);
 
 -- ---------------------------------------------------------------- fixtures
 insert into auth.users (id, email)
@@ -84,6 +84,19 @@ select is(
 select is(
   (select jsonb_typeof(overrides) from public.v_ui_users where username = 'tst_usr_admin'),
   'object'::text, 'an account with no overrides still gets an object, not null');
+
+-- The view must run as the caller. Without security_invoker it ran as its owner
+-- and every signed-in account could read every profile, role and override in the
+-- company; the deploy contract test caught that, and this keeps it caught.
+select isnt(
+  (select reloptions from pg_class where oid = 'public.v_ui_users'::regclass)::text,
+  null::text, 'the view carries reloptions');
+
+select ok(
+  coalesce(array_to_string(
+    (select reloptions from pg_class where oid = 'public.v_ui_users'::regclass), ',')
+    like '%security_invoker=true%', false),
+  'v_ui_users runs as the caller, so the policies underneath apply');
 
 -- ---------------------------------------------------- employee linking
 -- A link without a reason is rejected: the audit trail would otherwise say an
@@ -182,6 +195,17 @@ select is(
 -- The clerk is not an administrator. Everything above must be out of reach,
 -- otherwise the guards are advisory.
 set local request.jwt.claims = '{"sub":"88888888-8888-8888-8888-888888888888","role":"authenticated"}';
+
+-- security_invoker is what this asserts in practice: a clerk may see their own
+-- row and nobody else's. Before 0057 the view ran as its owner and this returned
+-- every account in the company.
+select is(
+  (select count(*)::integer from public.v_ui_users),
+  1, 'a clerk reads only their own row through the view');
+
+select is(
+  (select username from public.v_ui_users),
+  'tst_usr_clerk', 'the row a clerk reads is their own');
 
 select throws_ok(
   $$ select public.rpc_save_label_settings('{"per_row": 4}'::jsonb) $$,
