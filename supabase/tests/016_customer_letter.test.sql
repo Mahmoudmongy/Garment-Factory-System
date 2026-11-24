@@ -4,7 +4,7 @@
 --   2. الحرف المكرر بيترفض بالكود اللي الشاشة بتعرف تترجمه (E_LETTER_TAKEN)؛
 --   3. كود الشنطة بيبدأ بحرف العميل فعلاً.
 begin;
-select plan(7);
+select plan(8);
 
 -- Sign in as the seeded admin: the RPCs below check customer.create / customer.edit.
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
@@ -67,6 +67,15 @@ on conflict (code) do nothing;
 select ok(
   public.fn_bundle_code('d6000000-0000-0000-0000-000000000001', 'M') like 'MM%',
   'the bundle code opens with the customer letter then the size');
+
+-- The letter goes into a Code128 barcode on the label, and the encoder drops
+-- anything outside ASCII without saying so — an Arabic letter would print as a
+-- shorter code that no scanner can match to the bundle.
+select throws_ok(
+  format($q$ select public.rpc_create_customer(jsonb_build_object(
+    'name', 'عميل بحرف عربي', 'op_letter', 'م')) $q$),
+  'P0001', 'حرف التشغيل لازم يكون حرف إنجليزي%',
+  'an Arabic letter is refused because the barcode cannot carry it');
 
 select * from finish();
 rollback;

@@ -31,6 +31,8 @@ declare
   v_assign  uuid;
   v_b2      uuid;
   v_a2      uuid;
+  v_code    text;
+  v_code2   text;
   v_day     date := current_date;
 begin
   if exists (select 1 from public.production_orders) then
@@ -59,12 +61,12 @@ begin
   -- ---------------------------------------------------------------- customers
   v_cust1 := (public.rpc_create_customer(
     jsonb_build_object('name', 'محمود الجندي', 'phone', '01011550189',
-                       'op_letter', 'م'),
+                       'op_letter', 'M'),
     'demo-cust-1') ->> 'id')::uuid;
 
   v_cust2 := (public.rpc_create_customer(
     jsonb_build_object('name', 'عبد الرحمن الجمل', 'phone', '01000000001',
-                       'op_letter', 'ع'),
+                       'op_letter', 'A'),
     'demo-cust-2') ->> 'id')::uuid;
 
   -- ---------------------------------------------------------------- workers
@@ -161,39 +163,41 @@ begin
     'قماش العميل', 'demo-fabric-in-1');
 
   -- ---------------------------------------------------------------- cutting
+  -- Bundle codes are generated (<customer letter><size><serial>), so the seed
+  -- reads them back instead of assuming a shape.
   perform public.rpc_execute_cutting(
     v_order1,
     jsonb_build_array(
-      jsonb_build_object('op_code', 'PO0001-1', 'quantity', 120, 'color', 'كحلي'),
-      jsonb_build_object('op_code', 'PO0001-2', 'quantity', 120, 'color', 'أسود')),
+      jsonb_build_object('quantity', 120, 'color', 'كحلي', 'size', 'M'),
+      jsonb_build_object('quantity', 120, 'color', 'أسود', 'size', 'L')),
     v_day, 'demo-cut-1');
 
   perform public.rpc_execute_cutting(
     v_order2,
-    jsonb_build_array(jsonb_build_object('op_code', 'PO0002-1', 'quantity', 120)),
+    jsonb_build_array(jsonb_build_object('quantity', 120, 'size', 'M')),
     v_day, 'demo-cut-2');
 
   -- ---------------------------------------------------------------- work
   -- assign the first bundle at its first stage, then receive it
-  select b.id into v_bundle from public.bundles b
+  select b.id, b.op_code into v_bundle, v_code from public.bundles b
    where b.order_id = v_order1 order by b.op_code limit 1;
 
-  v_assign := (public.rpc_assign_bundle('PO0001-1', 'collar', v_worker1,
+  v_assign := (public.rpc_assign_bundle(v_code, 'collar', v_worker1,
                                         'demo-assign-1') ->> 'id')::uuid;
   perform public.rpc_receive_work(v_assign, 120, 0, 0, v_day,
                                   '[]'::jsonb, 'demo-recv-1');
 
   -- second stage for the same bundle
-  v_a2 := (public.rpc_assign_bundle('PO0001-1', 'assembly', v_worker2,
+  v_a2 := (public.rpc_assign_bundle(v_code, 'assembly', v_worker2,
                                     'demo-assign-2') ->> 'id')::uuid;
   perform public.rpc_receive_work(v_a2, 118, 2, 0, v_day,
     jsonb_build_array(jsonb_build_object('reason', 'خياطة غير مستقيمة', 'quantity', 2)),
     'demo-recv-2');
 
   -- order 2 started at the first stage
-  select b.id into v_b2 from public.bundles b
+  select b.id, b.op_code into v_b2, v_code2 from public.bundles b
    where b.order_id = v_order2 order by b.op_code limit 1;
-  perform public.rpc_assign_bundle('PO0002-1', 'collar', v_worker1, 'demo-assign-3');
+  perform public.rpc_assign_bundle(v_code2, 'collar', v_worker1, 'demo-assign-3');
 
   -- ---------------------------------------------------------------- expenses
   perform public.rpc_record_expense(

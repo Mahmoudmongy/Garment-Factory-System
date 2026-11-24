@@ -444,10 +444,17 @@ class Handler(SimpleHTTPRequestHandler):
             # so the permission list broke for any non-superuser.
             return self._json(row["result"] if row else None)
         except psycopg.errors.RaiseException as exc:
-            # fn_raise emits "CODE — detail"; split it so the UI can translate the code.
-            msg = str(exc).split("\n")[0]
-            code, _, detail = msg.partition(" — ")
-            return self._json({"error": code, "detail": detail or None}, 400)
+            # PostgREST puts the SQLSTATE in `code`, the message in `message`, and
+            # a raise's detail in `details` — and fn_raise carries the stable E_
+            # code in that detail. Reading the fields beats splitting str(exc) on
+            # an em-dash, which mis-split messages that contain one themselves
+            # ("...والباقي 0 — مينفعش تقص 1") and dropped the code entirely.
+            return self._json({
+                "code": exc.sqlstate,
+                "details": exc.diag.message_detail,
+                "hint": None,
+                "message": exc.diag.message_primary,
+            }, 400)
         except Exception as exc:
             return self._json({"error": "E_DB", "detail": str(exc)}, 500)
 

@@ -57,8 +57,12 @@
       /* الرسالة الخام بتتسجّل هنا: المستخدم بيشوف عربي، واللي بيصلّح بيشوف
          نص الخطأ الحقيقي. من غير السطر ده بيبقى مستحيل نعرف إيه اللي حصل. */
       console.error('[OB]', res.status, text);
-      const apiError = body && typeof body.error === 'string' ? body.error : '';
-      if (/^E_[A-Z_]+(?:[|\s]|$)/.test(apiError)) {
+      /* fn_raise puts the stable code in the raise's DETAIL (→ `details`), and
+         PostgREST reports the SQLSTATE in `code`. Checking `details` first is
+         what makes the E_ code reach ERRORS — reading only `error` left every
+         Arabic translation in 00-core.js unreachable. */
+      const apiError = (body && (body.details || body.error)) || '';
+      if (typeof apiError === 'string' && /^E_[A-Z_]+(?:[|\s]|$)/.test(apiError)) {
         const err = new Error(apiError);
         err.status = res.status;
         err.code = apiError.split(/[|\s]/)[0];
@@ -149,7 +153,7 @@
     'workflow_template_stages', 'items', 'warehouses', 'inventory_transactions',
     'machines', 'machine_maintenance', 'audit_events', 'expenses',
     'expense_categories', 'financial_transactions', 'financial_accounts',
-    'employees', 'profiles', 'roles', 'permissions', 'role_permissions',
+    'employees', 'employee_pay_terms', 'profiles', 'roles', 'permissions', 'role_permissions',
     'user_roles', 'user_permissions', 'invoices', 'invoice_lines',
     'credit_notes', 'customer_payments', 'payment_allocations',
     'purchases', 'purchase_lines', 'worker_payments', 'customers',
@@ -492,8 +496,6 @@
     rpc_update_warehouse: 'المخازن ثابتة (قماش عملاء / مستلزمات / تام)',
     rpc_create_warehouse: 'المخازن ثابتة (قماش عملاء / مستلزمات / تام)',
     rpc_log_maintenance: 'سجل صيانة الماكينات مش جزء من النظام المرجعي',
-    rpc_split_bundle: 'تقسيم الشنطة مش جزء من النظام المرجعي',
-    rpc_set_pay_terms: 'شروط الأجر مش جزء من النظام المرجعي',
     rpc_update_fabric_receipt: 'إيصال القماش بيتلغى بالإرجاع، مش بالتعديل',
     rpc_save_stage_template: 'استخدم rpc_set_template_stages',
   };

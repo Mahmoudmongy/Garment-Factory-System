@@ -169,11 +169,10 @@ const ERRORS = {
   E_STAGE_DEP_UNKNOWN: 'مرحلة معتمدة على كود مش موجود في القالب',
   E_STAGE_DEP_CYCLE: 'المراحل معتمدة على بعض في دايرة — مفيش مرحلة هتقدر تبدأ',
   E_STAGE_MULTI_FINAL: 'مرحلة نهائية واحدة بس مسموحة في القالب',
-  E_STAGES_REQUIRED: 'ضيف مرحلة واحدة على الأقل', E_NAME_REQUIRED: 'اكتب الاسم',
+  E_STAGES_REQUIRED: 'ضيف مرحلة واحدة على الأقل',
   E_ASSIGNMENT_OPEN_NOT_FOUND: 'مفيش تسليم مفتوح للشنطة دي',
   E_QTY_MISMATCH: 'المقبول والمرفوض والإعادة لازم يساووا الكمية',
   E_REJECT_REASON_REQUIRED: 'اكتب سبب الرفض', E_REASON_REQUIRED: 'اكتب السبب',
-  E_NO_EMPLOYEE_LINKED: 'الحساب ده مش مربوط بصنايعي — كلّم مسؤول النظام يربطه',
   E_STAGE_NOT_YOUR_CRAFT: 'المرحلة دي مش من شغلك — شوف مراحلك في بياناتك',
   E_BUNDLE_ALREADY_TAKEN: 'الشنطة دي اتاخدت خلاص — حد تاني شغال عليها',
   E_NOT_YOUR_WORK: 'الشغل ده مش بتاعك',
@@ -213,8 +212,11 @@ const ERRORS = {
   E_STAGE_INCOMPLETE: 'لسه فيه مراحل ما خلصتش',
   E_ALREADY_TAKEN: 'حد تاني استلم الشغل ده قبلك — الشاشة بتتحدّث لوحدها',
   E_STAGE_DONE: 'المرحلة دي خلصت خلاص — مفيش شغل فيها',
-  E_STAGE_NOT_YOUR_CRAFT: 'المرحلة دي مش من تخصصك',
   E_NO_EMPLOYEE_LINKED: 'حسابك مش مربوط ببطاقة صنايعي — كلّم مسؤول النظام',
+  E_NO_EMPLOYEE: 'حسابك مش مربوط ببطاقة صنايعي — كلّم مسؤول النظام',
+  E_OVERPAY: 'المبلغ أكبر من اللي مستحق للصنايعي — راجع الرقم',
+  E_QTY_EXCEEDS_ORDER: 'الكمية أكبر من اللي فاضل في الأمر — راجع الأرقام',
+  E_LETTER_NOT_LATIN: 'حرف التشغيل لازم يكون حرف إنجليزي (A–Z) — الباركود مش بيقرا العربي',
 };
 /* المستخدم في المصنع مش لازم يشوف إنجليزي ولا أسماء جداول ولا أكواد.
    القاعدة بترمي رسايل إنجليزي (this category already exists) وأخطاء PostgREST
@@ -765,9 +767,50 @@ function fail(e) {
 }
 const go = (h) => { location.hash = h; };
 
+/* تأكيد قبل العملية: نفس شكل النماذج، بس بحقل واحد اختياري بدل ما نعتمد على
+   window.confirm اللي بيطلع إنجليزي وشكله مختلف عن باقي البرنامج.
+   بيرجّع true أو false، ولو الحقل required بيرجّع نص السبب عشان يتسجل. */
+function confirmDialog({ title, body, confirmLabel = 'تأكيد', danger = true, reason = null }) {
+  const fields = [];
+  if (reason) fields.push({ key: 'reason', label: reason, type: 'textarea', required: true });
+  return new Promise((resolve) => {
+    const mask = document.createElement('div');
+    mask.className = 'mask';
+    mask.innerHTML = `<form class="modal">
+      <div class="modal-head">
+        <h3>${esc(title)}</h3>
+        <button type="button" class="modal-x" data-cancel aria-label="إغلاق">✕</button>
+      </div>
+      <p class="hint">${body}</p>
+      ${fields.map((f) => `<div class="field">
+        <label class="label" for="cd-reason">${esc(f.label)}</label>
+        <textarea class="input" id="cd-reason" rows="3" required></textarea>
+      </div>`).join('')}
+      <div class="acts">
+        <button type="submit" class="btn ${danger ? 'btn-danger' : 'btn-primary'}">${esc(confirmLabel)}</button>
+        <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
+      </div>
+    </form>`;
+    document.body.appendChild(mask);
+    const close = (v) => { mask.remove(); resolve(v); };
+    const form = mask.querySelector('form');
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const ta = form.querySelector('textarea');
+      if (reason && !ta.value.trim()) { ta.focus(); return; }
+      close(reason ? ta.value.trim() : true);
+    };
+    mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = () => close(false); });
+    mask.onclick = (e) => { if (e.target === mask) close(false); };
+    mask.onkeydown = (e) => { if (e.key === 'Escape') close(false); };
+    const first = form.querySelector('textarea') || form.querySelector('button[type=submit]');
+    if (first) first.focus();
+  });
+}
+
 /* نموذج تعديل بسيط: بيرجّع قيم الحقول أو null لو المستخدم قفل.
-   الحقول: {key, label, value, type?} */
-/* الحقول اللي عليها required لازم تتكتب. التحقق في المتصفح بيرفض الإرسال
+   الحقول: {key, label, value, type?}
+   الحقول اللي عليها required لازم تتكتب. التحقق في المتصفح بيرفض الإرسال
    ويوريك رسالة عربية بدل ما تبعت قيمة فاضية للسرفر وترجع بخطأ مش مفهوم. */
 function formDialog(title, fields) {
   return new Promise((resolve) => {

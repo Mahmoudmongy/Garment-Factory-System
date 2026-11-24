@@ -507,7 +507,9 @@ async function pageWorker(id) {
       </div>
       <div class="grid g2" style="margin-top:10px">
         <div><label class="label" for="pbFrom">ساري من</label>
-          <input id="pbFrom" class="input" type="date" value="${new Date().toISOString().slice(0, 10)}"></div>
+          <input id="pbFrom" class="input date-in" type="text" inputmode="numeric"
+            autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10"
+            value="${esc(formatDmy(todayIso()))}"></div>
         <div><label class="label" for="pbNotes">ملاحظة</label>
           <input id="pbNotes" class="input" placeholder="مثال: زيادة بعد العيد"></div>
       </div>
@@ -639,7 +641,7 @@ async function pageWorker(id) {
           p_weekly_salary: basis === 'weekly' ? amount : 0,
           p_daily_wage: basis === 'daily' ? amount : 0,
           p_stage_key: basis === 'piece' ? ($('#pbStage').value || null) : null,
-          p_effective_from: $('#pbFrom').value || null,
+          p_effective_from: dateVal($('#pbFrom'), 'ساري من'),
           p_notes: $('#pbNotes').value || null,
         });
         notify('اتحفظ الأجر');

@@ -192,14 +192,15 @@ select lives_ok(
     current_date, 'test_cut_1') $q$),
   'cutting an order into bundles is accepted');
 
--- Bundle codes are generated as <order code>-<seq>, so assert the shape rather
--- than hard-coding a number that a change to the sequence would invalidate.
+-- Bundle codes are <customer letter><size><serial>, e.g. MM0001, so assert the
+-- shape rather than a hard-coded number. This customer's letter is T and its
+-- cut lines carry no size, so the code is the letter plus the serial.
 select ok(
-  (select bool_and(op_code like 'PO%-_')
+  (select bool_and(op_code ~ '^T[0-9]{4}$')
      from public.bundles b
      join public.production_orders o on o.id = b.order_id
     where o.model = 'قميص اختبار'),
-  'bundles are named <order code>-<seq>');
+  'bundles are named <customer letter><size><serial>');
 
 select is(
   (select count(*) from public.bundles b
@@ -213,17 +214,17 @@ select is(
    where o.model = 'قميص اختبار'),
   '100', 'the bundles add up to the order quantity');
 
--- KNOWN GAP: rpc_execute_cutting never compares the pieces it is about to create
--- against the order quantity. It only checks that each bundle is positive. What
--- actually stops a second cut is a collision on the generated op_code, which
--- surfaces as a raw 23505 the UI cannot translate — not a quantity check.
+-- Cutting more than the order asked for is refused, and for the right reason:
+-- the quantity, not a duplicate code. Until 0051 this call was stopped by a
+-- raw 23505 code collision, so the assertion recorded a gap that hid the
+-- missing check. 0054 makes the refusal deliberate.
 select throws_ok(
   format($q$ select public.rpc_execute_cutting(
     (select id from public.production_orders where model = 'قميص اختبار'),
     jsonb_build_array(jsonb_build_object('quantity', 1)),
     current_date, 'test_cut_2') $q$),
-  '23505', null,
-  'KNOWN GAP: a second cut is stopped by a code collision, not a quantity check');
+  'P0001', 'الأمر فيه 100 قطعة%',
+  'over-cutting is refused because it exceeds the order quantity');
 
 -- ---------------------------------------------------------------- assignments
 -- The stage has to be part of the order's plan; an arbitrary stage name is a bug.

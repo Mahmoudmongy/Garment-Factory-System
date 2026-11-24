@@ -9,7 +9,7 @@ select plan(15);
 
 -- ---------------------------------------------------------------- fixtures
 insert into public.customers (id, code, name, op_letter)
-values ('c5000000-0000-0000-0000-000000000001', 'TSTM_CUST', 'عميل دمج', 'م')
+values ('c5000000-0000-0000-0000-000000000001', 'TSTM_CUST', 'عميل دمج', 'B')
 on conflict (code) do nothing;
 
 insert into public.production_orders
@@ -120,11 +120,11 @@ select is(
   20, 'the source bundle keeps the rest');
 
 -- The new half is renumbered by the same scheme as its source:
--- <customer letter><size><serial> — here م (the customer's letter) + M + 4 digits.
+-- <customer letter><size><serial> — here B (the customer's letter) + M + 4 digits.
 select is(
   (select count(*)::integer from public.bundles
     where order_id = 'd5000000-0000-0000-0000-000000000001'
-      and status <> 'cancelled' and op_code ~ '^مM[0-9]{4}$'),
+      and status <> 'cancelled' and op_code ~ '^BM[0-9]{4}$'),
   1, 'the split half gets a fresh code from the same scheme');
 
 select is(

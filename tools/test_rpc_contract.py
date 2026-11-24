@@ -7,6 +7,7 @@ Anything that would fail in production fails here.
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import uuid
@@ -162,7 +163,26 @@ def main():
     p_future = sql("select current_date + 30", as_admin=False)
     print(f"period: {p_from} .. {p_to}\n")
 
-    print("-- permissions")
+    # A migration that redefines a function with a different argument list adds
+    # a second overload instead of replacing the first. Postgres then rejects any
+    # call whose arguments fit both, and the screen that makes it dies. Counting
+    # signatures per name catches that before a caller does.
+    print("-- no duplicate overloads")
+    dupes = sql("""
+      select string_agg(name || ' (' || n || ' signatures)', ', ')
+        from (select p.proname as name, count(*) as n
+                from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace
+               where ns.nspname = 'public' and p.proname like 'rpc\\_%'
+               group by p.proname having count(*) > 1) d
+    """, as_admin=False)
+    if dupes:
+        failed.append(f"overloaded rpc_*: {dupes}")
+        print(f"  FAIL  overloaded: {dupes}")
+    else:
+        passed.append("no duplicate overloads")
+        print("  PASS  every rpc_* name has exactly one signature")
+
+    print("\n-- permissions")
     perms = check("rpc_my_permissions", lambda: call("rpc_my_permissions"))
     if perms:
         n = perms.strip("{}").count(",") + 1
@@ -401,7 +421,14 @@ def main():
                              {"p_order": order_id,
                               "p_bundles": [{"quantity": 50, "color": "أبيض"},
                                             {"quantity": 50, "color": "أسود"}]}))
-    bundle_code = f"{order_code}-1" if order_code else None
+    # The cutting call mints the codes, and their shape is a business decision
+    # that has already changed once (0051: <customer letter><size><serial>).
+    # Read the code the database actually stored instead of rebuilding it from
+    # the order code, or this test quietly re-asserts yesterday's format.
+    bundle_code = cut and sql(
+        f"select op_code from public.bundles where order_id = '{order_id}'"
+        " order by created_at, op_code limit 1", as_admin=False)
+    print(f"        bundle code: {bundle_code}")
 
     lookup = check("rpc_bundle_lookup",
                    lambda: call("rpc_bundle_lookup", {"p_code": bundle_code}))

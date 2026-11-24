@@ -13,7 +13,7 @@
 --   6. every paid piaster appears in the ledger exactly once, so the cash
 --      account and the worker balance tell the same story.
 begin;
-select plan(20);
+select plan(23);
 
 -- ---------------------------------------------------------------- fixtures
 insert into public.employees (id, code, full_name, craft_stages, status)
@@ -46,7 +46,7 @@ on conflict (code) do nothing;
 -- One open order, two bundles, two stages, so receipts have something real
 -- behind them.
 insert into public.customers (id, code, name, op_letter)
-values ('c1000000-0000-0000-0000-000000000001', 'TSTCUST', 'عميل اختبار', 'م')
+values ('c1000000-0000-0000-0000-000000000001', 'TSTCUST', 'عميل اختبار', 'P')
 on conflict (code) do nothing;
 
 insert into public.production_orders

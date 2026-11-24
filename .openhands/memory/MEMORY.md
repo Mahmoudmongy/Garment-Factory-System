@@ -226,3 +226,24 @@ See `2026-11-23.md` for the measured race numbers and the barrier technique.
 - Still NOT done, and it needs the owner: visual side-by-side with the
   reference logged in, timed perf (Lighthouse 4G, 1000-order screen, memory
   leak), and the 16 open business decisions in OPEN_BUSINESS_DECISIONS.md.
+- **RESOLVED 2026-11-24**: migrations 0041–0044 applied to production by
+  `apply-migrations.yml` on the merge of PR #27 (`fedcb51`). Verified from
+  outside: `floor_signals` answers `42501 permission denied` for anon while a
+  fake table answers `PGRST205 could not find the table` — that contrast is the
+  proof the table exists, since anon is refused at schema level before any
+  lookup would produce PGRST205.
+- **`Workers Builds: garment-factory-system` fails on `main` too**, including on
+  `261d2e9` before these changes. It is a stale Cloudflare Workers integration;
+  the real deploy is Pages (`deploy` check, ~54s). Do not chase it, and do not
+  let it block a merge — `mergeStateStatus` reads UNSTABLE because of it.
+
+## Traps learned the hard way
+- `preview/js/*.js` are *fragments* of one bundle — they never parse alone.
+  Verify with `tools/check_js_syntax.py` or `node tools/build-static.js` then
+  `node --check dist/app.js`. Never drop a `/*` into one module to "fix" it.
+- SQL suites need `tools/seed_base.sql` first or they show fake regressions.
+- `finish()` in the pgtap shim raises; for diagnosis remove it and commit
+  instead of rollback, else you read stale `tap.results` rows from a prior run.
+- Payroll: `employee_pay_terms` + `fn_pay_term` + `fn_receipt_amount` +
+  `worker_payment_allocations`; worker self-service is `rpc_my_pay()`
+  (`v_worker_due` is security_invoker and empty for workers).
