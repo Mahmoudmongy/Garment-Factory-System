@@ -2380,7 +2380,7 @@ async function pageOrder(id, tab) {
       ${active === 'log' ? `
         <h2>التايم لاين</h2>
         ${tbl([
-        { label: 'الوقت', render: (r) => esc(String(r.at).replace('T', ' ').slice(0, 16)) },
+        { label: 'الوقت', render: (r) => esc(tsAr(r.at)) },
         { label: 'الحدث', key: 'description', wrap: true },
         { label: 'بواسطة', render: (r) => esc(r.actor || '—') },
       ], tl, 'مفيش أحداث')}
