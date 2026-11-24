@@ -708,8 +708,8 @@ begin
                        join public.production_order_stages st
                          on st.order_id = bu.order_id and st.stage_code = wa.stage_code
                       where bu.order_id = b.id
-                        and st.seq = (select max(seq) from public.production_order_stages
-                                       where order_id = b.id)), 0)::integer as finished,
+                        and st.seq = (select max(st2.seq) from public.production_order_stages st2
+                                       where st2.order_id = b.id)), 0)::integer as finished,
            coalesce((select sum(d.quantity) from public.deliveries d
                       where d.order_id = b.id), 0)::integer as delivered,
            coalesce((select sum(rl.quantity)
