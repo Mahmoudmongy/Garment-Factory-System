@@ -1860,6 +1860,7 @@ function stageCard(r, i, rows) {
   const before = earlier.concat(orphans);
   const deps = before.length
     ? `<div class="grid g4" style="margin-top:10px;align-items:end">
+         <div style="grid-column:1/-1;font-weight:700;font-size:.9rem;margin-bottom:2px">بتبدأ بعد</div>
          ${before.map((x) => `
            <label class="label" style="display:flex;gap:6px;align-items:center;font-weight:400">
              <input type="checkbox" data-dep="${esc(x.code)}" data-i="${i}"
@@ -2194,13 +2195,93 @@ function costingRows(o, cost, extra) {
   ];
 }
 
+/* بنود التكلفة اللي ليها سطور بتفتح على تفصيلها بالتواريخ. البنود المجمّعة
+   (الإجمالي، الأرباح) مش بتتفتح لأن مفيش تحتها حركة واحدة تتعرض. */
+const COST_DRILL = new Set(['الأجور', 'الخامات والمستلزمات', 'الشحن',
+  'مصروفات مباشرة', 'نصيب المصروفات العامة والمراتب', 'المفوتر']);
+
+function costLines(label, ctx) {
+  const { o, exps } = ctx;
+  if (label === 'الأجور') {
+    return (ctx.assigns || []).filter((a) => Number(a.wage_amount || 0) > 0).map((a) => ({
+      date: a.received_at, what: a.stage_name || a.stage_code,
+      qty: Number(a.accepted_qty || 0), amount: Number(a.wage_amount || 0),
+      note: a.employee_name || '',
+    }));
+  }
+  if (label === 'الخامات والمستلزمات') {
+    return (ctx.stockMoves || [])
+      .filter((m) => m.production_order_id === o.id && !m.reverses_id)
+      .map((m) => {
+        const qty = Math.abs(Number(m.quantity || 0));
+        return {
+          date: m.txn_date || m.transaction_date || m.created_at,
+          what: m.notes || m.movement || m.txn_type || 'صرف مستلزمات',
+          qty, amount: qty * Number(m.unit_cost || 0), note: '',
+        };
+      });
+  }
+  if (label === 'الشحن') {
+    return (ctx.purchases || []).filter((p) => p.production_order_id === o.id
+      && Number(p.shipping || 0) > 0).map((p) => ({
+      date: p.purchase_date || p.created_at, what: p.supplier_name || p.code || 'شحنة',
+      qty: null, amount: Number(p.shipping || 0), note: p.notes || '',
+    }));
+  }
+  if (label === 'مصروفات مباشرة') {
+    return exps.filter((e) => e.production_order_id === o.id && !e.reverses_id).map((e) => ({
+      date: e.expense_date || e.created_at, what: e.category || e.description || 'مصروف',
+      qty: null, amount: Number(e.amount || 0), note: e.notes || '',
+    }));
+  }
+  if (label === 'نصيب المصروفات العامة والمراتب') {
+    return exps.filter((e) => !e.production_order_id && !e.reverses_id)
+      .map((e) => ({
+        date: e.expense_date || e.created_at,
+        what: e.category || e.description || 'مصروف عام',
+        qty: null, amount: Number(e.amount || 0),
+        note: 'بيتوزّع على القطع الجاهزة',
+      }));
+  }
+  if (label === 'المفوتر') {
+    return (ctx.invoices || []).filter((i) => i.order_id === o.id).map((i) => ({
+      date: i.issued_on || i.invoice_date || i.created_at,
+      what: i.code || 'فاتورة', qty: null, amount: Number(i.subtotal || i.total || 0), note: '',
+    }));
+  }
+  return [];
+}
+
+function costDetailBlock(label, ctx) {
+  const lines = costLines(label, ctx);
+  const total = lines.reduce((s, l) => s + l.amount, 0);
+  if (!lines.length) {
+    return `<div class="card" style="margin-top:12px"><h2 style="margin:0 0 6px">تفاصيل ${esc(label)}</h2>
+      <p class="hint" style="margin:0">مفيش سطور مسجّلة على البند ده لسه.</p></div>`;
+  }
+  return `<div class="card" id="costDetail" style="margin-top:12px">
+    <h2 style="margin:0 0 10px">تفاصيل ${esc(label)}</h2>
+    ${tbl([
+    { label: 'التاريخ', render: (r) => dateAr(r.date) },
+    { label: 'البند', render: (r) => `${esc(r.what)}${r.note ? `<div class="hint" style="margin:2px 0 0">${esc(r.note)}</div>` : ''}` },
+    { label: 'القطع', num: true, render: (r) => (r.qty == null ? '—' : num(r.qty)) },
+    { label: 'المبلغ', num: true, render: (r) => amount(r.amount) },
+  ], lines, 'مفيش سطور', null, [[
+    '<b>الإجمالي</b>', '', '', `<b>${amount(total)}</b>`,
+  ]])}
+  </div>`;
+}
+
 async function pageOrder(id, tab) {
   loading();
-  const [orders, stages, bundles, costing, timeline, deliveries, returns, exps] =
+  const [orders, stages, bundles, costing, timeline, deliveries, returns, exps, assigns, invoices, stockMoves, purchases] =
     await Promise.all([
       view('orders'), view('order_stages', { order_id: id }), view('bundles', { order_id: id }),
       view('costing'), view('timeline', { order_id: id }), table('deliveries', { order_id: id }),
       view('fabric_moves', { order_id: id }), view('expenses'),
+      view('assignments', { order_id: id }), view('invoices', { order_id: id }),
+      view('stock_moves', { production_order_id: id }),
+      table('purchases'),
     ]);
   const o = orders.find((x) => x.id === id);
   if (!o) { app.innerHTML = '<div class="err">الأمر مش موجود</div>'; return; }
@@ -2378,7 +2459,10 @@ async function pageOrder(id, tab) {
           جاهز ${num(readyQty)} · اتسلّم ${num(o.delivered_quantity)} · مرتجع ${num(cost.returned_qty)}
         </p>
         ${tbl([
-        { label: '', render: (r) => `<b>${esc(r[0])}</b>` },
+        { label: '', render: (r) => (COST_DRILL.has(r[0])
+          ? `<button class="btn btn-ghost btn-sm cost-drill" data-cost="${esc(r[0])}"
+               style="font-weight:700;justify-content:flex-start;text-align:start">${esc(r[0])}</button>`
+          : `<b>${esc(r[0])}</b>`) },
         { label: '', num: true, render: (r) => (r[1] == null ? '—' : amount(r[1])) },
         { label: '', render: (r) => `<span class="hint">${esc(r[2])}</span>` },
       ], costingRows(o, cost, {
@@ -2387,8 +2471,10 @@ async function pageOrder(id, tab) {
         shipping, overhead, direct: directExps,
       }), 'مفيش بيانات تكلفة')}
         <p class="hint" style="margin-top:10px">
+          دوس على أي بند تكلفة عشان تشوف سطوره بالتواريخ.
           الأرقام مبدئية لحد ما الأمر يتقفل. نصيب المصروفات العامة بيتوزّع على القطع الجاهزة.
         </p>
+        <div id="costDetailMount"></div>
       ` : ''}
 
       ${active === 'log' ? `
@@ -2416,6 +2502,18 @@ async function pageOrder(id, tab) {
 
   app.querySelectorAll('[data-label]').forEach((b) => {
     b.onclick = () => printLabels(o, bundles.find((x) => x.code === b.dataset.label));
+  });
+
+  const costCtx = { o, exps, assigns, invoices, stockMoves, purchases };
+  app.querySelectorAll('.cost-drill').forEach((b) => {
+    b.onclick = () => {
+      const mount = $('#costDetailMount');
+      if (!mount) return;
+      const label = b.dataset.cost;
+      mount.innerHTML = costDetailBlock(label, costCtx);
+      const card = $('#costDetail');
+      if (card) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    };
   });
 
   const printAll = $('#printAllLabels');

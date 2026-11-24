@@ -253,6 +253,7 @@
     template_stages: [...BASE_FILTER_COLS, 'template_id'],
     orders: [...BASE_FILTER_COLS, 'template_id'],
     cash: [...BASE_FILTER_COLS, 'employee_id'],
+    stock_moves: [...BASE_FILTER_COLS, 'production_order_id'],
   };
 
   const view = async (name, params) => {
