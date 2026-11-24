@@ -1,6 +1,6 @@
 -- End-to-end SQL acceptance for line-level garment delivery and customer returns.
 begin;
-select plan(26);
+select plan(29);
 
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 
@@ -72,9 +72,50 @@ select is((select count(*)::integer from information_schema.columns
               and column_name in ('amount','wage','rate','unit_price','piece_rate','salary')),
           0, 'floor signal payload schema contains no wage or price columns');
 
--- Known cost-source fixtures: customer-owned material must not enter factory
--- material cost; factory material, accepted wages, order shipping and directly
--- linked expense must enter exactly once. General overhead remains unallocated.
+-- Second order completes 30 pieces in the same month. Together with the
+-- 10 accepted pieces on the first order, it establishes a 10/40 vs 30/40
+-- monthly overhead allocation denominator.
+insert into public.production_orders
+  (id, code, customer_id, model, unit_price, quantity, order_date, status, created_by)
+values
+  ('62000000-0000-0000-0000-000000000002', 'RET_PO_2',
+   '41000000-0000-0000-0000-000000000001', 'قميص توزيع المصروفات', 100, 30,
+   current_date, 'open', '11111111-1111-1111-1111-111111111111')
+on conflict (id) do nothing;
+insert into public.production_order_stages
+  (order_id, seq, stage_code, name_ar, rate, depends_on)
+values
+  ('62000000-0000-0000-0000-000000000002', 1, 'finish', 'التشطيب', 0, '{}')
+on conflict (order_id, stage_code) do nothing;
+insert into public.bundles
+  (id, order_id, op_code, quantity, color, size, status, created_by)
+values
+  ('72000000-0000-0000-0000-000000000002',
+   '62000000-0000-0000-0000-000000000002', 'RET_BND_2', 30, 'أبيض', 'L', 'done',
+   '11111111-1111-1111-1111-111111111111')
+on conflict (id) do nothing;
+insert into public.work_assignments
+  (id, bundle_id, stage_code, employee_id, quantity, rate, status, created_by)
+values
+  ('82000000-0000-0000-0000-000000000002',
+   '72000000-0000-0000-0000-000000000002', 'finish',
+   '51000000-0000-0000-0000-000000000001', 30, 0, 'open',
+   '11111111-1111-1111-1111-111111111111')
+on conflict (id) do nothing;
+insert into public.work_receipts
+  (id, assignment_id, accepted, rejected, rework, amount, receipt_date, created_by)
+values
+  ('92000000-0000-0000-0000-000000000002',
+   '82000000-0000-0000-0000-000000000002', 30, 0, 0, 0, current_date,
+   '11111111-1111-1111-1111-111111111111')
+on conflict (id) do nothing;
+update public.work_assignments
+   set status='received'
+ where id='82000000-0000-0000-0000-000000000002';
+
+-- Known cost-source fixtures: customer-owned material is excluded; factory
+-- material, accepted wages, shipping and direct expense are counted once.
+-- Monthly overhead is allocated by accepted final-stage pieces.
 insert into public.items (id, code, name)
 values ('a1000000-0000-0000-0000-000000000001', 'RET_ITEM', 'خامة اختبار')
 on conflict (id) do nothing;
@@ -189,7 +230,16 @@ select is((select direct_expenses from public.v_ui_costing
           30.00::numeric, 'order-linked direct expense is included');
 select is((select total_cost from public.v_ui_costing
             where order_id='61000000-0000-0000-0000-000000000001'),
-          105.00::numeric, 'total direct cost excludes the unallocated general overhead expense');
+          130.00::numeric, 'total cost includes direct cost plus the documented monthly overhead share');
+select is((select overhead from public.v_ui_costing
+            where order_id='61000000-0000-0000-0000-000000000001'),
+          25.00::numeric, 'first order receives 10/40 of the monthly overhead pool');
+select is((select overhead from public.v_ui_costing
+            where order_id='62000000-0000-0000-0000-000000000002'),
+          75.00::numeric, 'second order receives 30/40 of the monthly overhead pool');
+select is((select actual_profit from public.v_ui_costing
+            where order_id='61000000-0000-0000-0000-000000000001'),
+          670.00::numeric, 'actual profit uses net delivered revenue less full cost including overhead');
 
 select is(
   (select ready_quantity from public.v_ui_orders
@@ -259,10 +309,12 @@ select throws_ok(
   'a stock return cannot be voided after its allowance has been consumed');
 
 select is(
-  (select expected_profit is null and actual_profit is null and overhead is null
+  (select expected_profit = 870.00::numeric
+          and actual_profit = 870.00::numeric
+          and overhead = 25.00::numeric
      from public.v_ui_costing
     where order_id='61000000-0000-0000-0000-000000000001'),
-  true, 'profit is not presented as final while overhead allocation policy is unapproved');
+  true, 'expected and actual profit include the documented monthly overhead allocation after redelivery');
 
 select n, label, detail from tap.results where not ok;
 select * from finish();
