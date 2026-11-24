@@ -1,0 +1,175 @@
+-- End-to-end SQL acceptance for line-level garment delivery and customer returns.
+begin;
+select plan(18);
+
+set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+
+insert into public.customers (id, code, name, op_letter)
+values ('41000000-0000-0000-0000-000000000001', 'RET_CUS', 'عميل مرتجعات اختبار', 'R')
+on conflict (id) do nothing;
+
+insert into public.employees (id, code, full_name, job_title, department, employment_type, phone, status)
+values ('51000000-0000-0000-0000-000000000001', 'RET_EMP', 'عامل مرتجعات اختبار',
+        'خياط', 'الإنتاج', 'worker', '01000000001', 'active')
+on conflict (id) do nothing;
+
+insert into public.production_orders
+  (id, code, customer_id, model, unit_price, quantity, order_date, status, created_by)
+values
+  ('61000000-0000-0000-0000-000000000001', 'RET_PO_1',
+   '41000000-0000-0000-0000-000000000001', 'قميص مرتجعات', 100, 10,
+   current_date, 'open', '11111111-1111-1111-1111-111111111111')
+on conflict (id) do nothing;
+
+insert into public.production_order_stages
+  (order_id, seq, stage_code, name_ar, rate, depends_on)
+values
+  ('61000000-0000-0000-0000-000000000001', 1, 'finish', 'التشطيب', 5, '{}')
+on conflict (order_id, stage_code) do nothing;
+
+insert into public.bundles
+  (id, order_id, op_code, quantity, color, size, status, created_by)
+values
+  ('71000000-0000-0000-0000-000000000001',
+   '61000000-0000-0000-0000-000000000001', 'RET_BND_1', 10, 'أزرق', 'M', 'done',
+   '11111111-1111-1111-1111-111111111111')
+on conflict (id) do nothing;
+
+insert into public.work_assignments
+  (id, bundle_id, stage_code, employee_id, quantity, rate, status, created_by)
+values
+  ('81000000-0000-0000-0000-000000000001',
+   '71000000-0000-0000-0000-000000000001', 'finish',
+   '51000000-0000-0000-0000-000000000001', 10, 5, 'received',
+   '11111111-1111-1111-1111-111111111111')
+on conflict (id) do nothing;
+
+insert into public.work_receipts
+  (id, assignment_id, accepted, rejected, rework, amount, receipt_date, created_by)
+values
+  ('91000000-0000-0000-0000-000000000001',
+   '81000000-0000-0000-0000-000000000001', 10, 0, 0, 50, current_date,
+   '11111111-1111-1111-1111-111111111111')
+on conflict (id) do nothing;
+
+-- A delivery must persist the actual variant lines, not only the document total.
+select lives_ok(
+  $$ select public.rpc_create_delivery(
+       '61000000-0000-0000-0000-000000000001',
+       '[{"colour":"أزرق","size":"M","quantity":10}]'::jsonb,
+       current_date, 'تسليم اختبار', 'ret_dlv_key_1') $$,
+  'line-level delivery is accepted');
+
+select is(
+  (select sum(quantity)::integer from public.delivery_lines
+    where delivery_id = (select id from public.deliveries where order_id='61000000-0000-0000-0000-000000000001')),
+  10, 'delivery line quantity equals the document quantity');
+
+select is(
+  (select color || '/' || size from public.delivery_lines
+    where delivery_id = (select id from public.deliveries where order_id='61000000-0000-0000-0000-000000000001')
+    limit 1),
+  'أزرق/M', 'delivery line preserves colour and size');
+
+-- A customer return is tied to that exact delivery line and is idempotent.
+select lives_ok(
+  $$ select public.rpc_create_customer_return(
+       (select id from public.deliveries where order_id='61000000-0000-0000-0000-000000000001'),
+       jsonb_build_array(jsonb_build_object(
+         'delivery_line_id', (select id from public.delivery_lines
+           where delivery_id=(select id from public.deliveries where order_id='61000000-0000-0000-0000-000000000001')
+           limit 1),
+         'quantity', 2, 'reason', 'مقاس غير مناسب', 'disposition', 'stock')),
+       current_date, 'مرتجع جزئي', 'ret_return_key_1') $$,
+  'partial return is accepted');
+
+select is(
+  (select count(*)::integer from public.customer_returns
+    where order_id='61000000-0000-0000-0000-000000000001' and status='active'),
+  1, 'one active return document is recorded');
+
+select is(
+  (select returned_qty from public.v_ui_costing
+    where order_id='61000000-0000-0000-0000-000000000001'),
+  2, 'costing read model reports the actual returned quantity');
+
+select is(
+  (select actual_revenue from public.v_ui_costing
+    where order_id='61000000-0000-0000-0000-000000000001'),
+  800::numeric, 'actual revenue is net delivered quantity times unit price');
+
+select is(
+  (select ready_quantity from public.v_ui_orders
+    where id='61000000-0000-0000-0000-000000000001'),
+  2, 'stock disposition makes the returned quantity available for redelivery');
+
+select throws_ok(
+  $$ select public.rpc_create_customer_return(
+       (select id from public.deliveries where order_id='61000000-0000-0000-0000-000000000001'),
+       jsonb_build_array(jsonb_build_object(
+         'delivery_line_id', (select id from public.delivery_lines
+           where delivery_id=(select id from public.deliveries where order_id='61000000-0000-0000-0000-000000000001')
+           limit 1),
+         'quantity', 9, 'reason', 'كمية زائدة', 'disposition', 'scrap')),
+       current_date, null, 'ret_return_too_many') $$,
+  'P0001', 'return quantity exceeds the unreturned quantity on the original delivery line',
+  'return quantity cannot exceed the unreturned quantity on the original delivery');
+
+select lives_ok(
+  $$ select public.rpc_create_customer_return(
+       (select id from public.deliveries where order_id='61000000-0000-0000-0000-000000000001'),
+       jsonb_build_array(jsonb_build_object(
+         'delivery_line_id', (select id from public.delivery_lines
+           where delivery_id=(select id from public.deliveries where order_id='61000000-0000-0000-0000-000000000001')
+           limit 1),
+         'quantity', 2, 'reason', 'مقاس غير مناسب', 'disposition', 'stock')),
+       current_date, 'مرتجع جزئي', 'ret_return_key_1') $$,
+  'same return request key replays safely');
+
+select is(
+  (select count(*)::integer from public.customer_returns
+    where order_id='61000000-0000-0000-0000-000000000001'),
+  1, 'idempotent replay does not duplicate the return document');
+
+select throws_ok(
+  $$ select public.rpc_create_customer_return(
+       (select id from public.deliveries where order_id='61000000-0000-0000-0000-000000000001'),
+       jsonb_build_array(jsonb_build_object(
+         'delivery_line_id', (select id from public.delivery_lines
+           where delivery_id=(select id from public.deliveries where order_id='61000000-0000-0000-0000-000000000001')
+           limit 1),
+         'quantity', 1, 'reason', 'تغيير الطلب', 'disposition', 'scrap')),
+       current_date, 'طلب مختلف', 'ret_return_key_1') $$,
+  'P0001', 'the same key was already used with different data',
+  'same idempotency key with a different body is rejected');
+
+-- Returned stock may be delivered again, but the net revenue remains based on
+-- delivered minus active returns. A later void must not create over-delivery.
+select lives_ok(
+  $$ select public.rpc_create_delivery(
+       '61000000-0000-0000-0000-000000000001',
+       '[{"colour":"أزرق","size":"M","quantity":2}]'::jsonb,
+       current_date, 'إعادة تسليم مخزون مرتجع', 'ret_dlv_key_2') $$,
+  'stock return can be delivered again');
+
+select is(
+  (select actual_revenue from public.v_ui_costing
+    where order_id='61000000-0000-0000-0000-000000000001'),
+  1000::numeric, 'redelivery restores net delivered revenue');
+
+select throws_ok(
+  $$ select public.rpc_void_customer_return(
+       (select id from public.customer_returns
+         where order_id='61000000-0000-0000-0000-000000000001' and status='active'),
+       'محاولة عكس بعد إعادة التسليم', 'ret_void_used') $$,
+  'P0001', 'cannot void this return because its stock allowance has been used by a later delivery',
+  'a stock return cannot be voided after its allowance has been consumed');
+
+select is(
+  (select expected_profit is null and actual_profit is null and overhead is null
+     from public.v_ui_costing
+    where order_id='61000000-0000-0000-0000-000000000001'),
+  true, 'profit is not presented as final while overhead allocation policy is unapproved');
+
+select * from finish();
+rollback;
