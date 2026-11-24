@@ -27,15 +27,15 @@ select ok(has_function_privilege('service_role', 'public.fn_audit(text,text,text
 set local request.jwt.claims = '{"sub":"99999999-9999-9999-9999-999999999999","role":"authenticated"}';
 set local role authenticated;
 
-select throws_ok('select * from public.rpc_open_work()', '42501', null,
+select throws_ok('select * from public.rpc_open_work()', 'P0001', null,
                  'rpc_open_work rejects a signed-in user without assignment permission');
-select throws_ok('select * from public.rpc_customer_supply_stock()', '42501', null,
+select throws_ok('select * from public.rpc_customer_supply_stock()', 'P0001', null,
                  'customer supply balances require inventory.view');
-select throws_ok('select * from public.rpc_list_workers()', '42501', null,
+select throws_ok('select * from public.rpc_list_workers()', 'P0001', null,
                  'worker directory requires assignment permission');
-select throws_ok('select public.rpc_bundle_lookup(''NOT-A-REAL-BUNDLE'')', '42501', null,
+select throws_ok('select public.rpc_bundle_lookup(''NOT-A-REAL-BUNDLE'')', 'P0001', null,
                  'bundle lookup requires assignment permission before lookup');
-select throws_ok('select public.rpc_alerts()', '42501', null,
+select throws_ok('select public.rpc_alerts()', 'P0001', null,
                  'factory-wide alerts require reports.view');
 select is((select count(*)::integer from public.fn_order_costs(date '1900-01-01', date '2999-12-31')),
           0, 'costing function returns no rows without finance/report permission');
