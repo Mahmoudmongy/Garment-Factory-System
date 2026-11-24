@@ -840,9 +840,17 @@ function formDialog(title, fields) {
       const dateInput = `<input class="input date-in" id="fd-${esc(f.key)}" name="${esc(f.key)}"
           type="text" inputmode="numeric" autocomplete="off" dir="ltr" maxlength="10"
           placeholder="يوم/شهر/سنة" value="${esc(formatDmy(f.value))}" ${f.required ? 'required' : ''}>`;
+      /* الاختيار المتعدد مش زي select: القيمة مصفوفة، فبنرجّع كل المعلّم.
+         select بيتيح اختيار واحد بس، والصنعة بتحتاج كذا مرحلة. */
+      const chips = `<div class="chip-pick" data-chips="${esc(f.key)}">
+          ${(f.options || []).map((o) => `<label class="chip chip-pick-item${(Array.isArray(f.value) && f.value.includes(o.value)) ? ' is-on' : ''}">
+            <input type="checkbox" class="sr-only" value="${esc(o.value)}"
+              ${(Array.isArray(f.value) ? f.value : []).includes(o.value) ? 'checked' : ''}>
+            <span>${esc(o.label)}</span></label>`).join('')}
+        </div>`;
       return `<div class="field">
         <label class="label" for="fd-${esc(f.key)}">${esc(f.label)}</label>
-        ${f.type === 'dmy' ? dateInput : f.options ? `<select class="input" id="fd-${esc(f.key)}" name="${esc(f.key)}">
+        ${f.type === 'chips' ? chips : f.type === 'dmy' ? dateInput : f.options ? `<select class="input" id="fd-${esc(f.key)}" name="${esc(f.key)}">
           ${f.options.map((o) => `<option value="${esc(o.value)}"
             ${String(o.value) === String(f.value ?? '') ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
         </select>` : f.type === 'textarea' ? `<textarea class="input" id="fd-${esc(f.key)}" name="${esc(f.key)}"
@@ -889,6 +897,11 @@ function formDialog(title, fields) {
       e.preventDefault();
       const out = {};
       for (const f of fields) {
+        if (f.type === 'chips') {
+          out[f.key] = [...form.querySelectorAll(`[data-chips="${f.key}"] input:checked`)]
+            .map((i) => i.value);
+          continue;
+        }
         const raw = form.elements[f.key].value.trim();
         if (f.type !== 'dmy') { out[f.key] = raw; continue; }
         if (!raw) { out[f.key] = ''; continue; }
@@ -903,9 +916,19 @@ function formDialog(title, fields) {
       close(out);
     };
     mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = () => close(null); });
+    /* تمييز الـchip بيتظبط هنا مش بـCSS :has() — WebViews القديمة في
+       تليفونات كتير مش بتدعمها، فالchip يبان مش متعلم والمربع تحته متعلم. */
+    form.querySelectorAll('.chip-pick input').forEach((cb) => {
+      const wrap = cb.closest('.chip-pick-item');
+      if (wrap) wrap.classList.toggle('is-on', cb.checked);
+      cb.onchange = () => { if (wrap) wrap.classList.toggle('is-on', cb.checked); };
+    });
     mask.onclick = (e) => { if (e.target === mask) close(null); };
     mask.onkeydown = (e) => { if (e.key === 'Escape') close(null); };
-    form.elements[fields[0].key].focus();
+    /* أول خانة في النافذة ممكن تكون chips وملهاش input بالاسم ده، فبندوّر
+       على أول عنصر قابل للتركيز بدل ما نفترض. */
+    const first = form.querySelector('input:not(.sr-only), textarea, select');
+    if (first && first.focus) first.focus();
   });
 }
 

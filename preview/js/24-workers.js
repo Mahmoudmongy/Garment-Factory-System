@@ -115,8 +115,29 @@ function termAmount(t) {
   return Number(v || 0);
 }
 
+/* خيارات الصنعة بتتبني من كل مراحل كل القوالب، والمراحل المختارة بتيجي
+   معلّمة. نفس القائمة بتستخدمها نافذة الإضافة والتعديل عشان مايفضلش تعديل
+   من غير صنعة زي ما كان. */
+function craftChips(selected) {
+  const opts = META.stages || [];
+  if (!opts.length) return '';
+  const on = new Set(Array.isArray(selected) ? selected : []);
+  return `<div class="field">
+      <label class="label">الصنعة (المراحل اللي بيشتغلها)</label>
+      <div class="chip-pick" id="emStages">
+        ${opts.map((s) => `<label class="chip chip-pick-item${on.has(s.code) ? ' is-on' : ''}">
+          <input type="checkbox" class="sr-only" value="${esc(s.code)}" ${on.has(s.code) ? 'checked' : ''}>
+          <span>${esc(s.name_ar)}</span></label>`).join('')}
+      </div>
+      <div class="hint">لو مااخترتش حاجة هيشوف شغل كل المراحل</div>
+    </div>`;
+}
+
+function readCraft(root) {
+  return [...root.querySelectorAll('#emStages input:checked')].map((i) => i.value);
+}
+
 function employeeDialog(onDone) {
-  const stageOpts = (META.stages || []);
   const today = new Date().toISOString().slice(0, 10);
   const mask = document.createElement('div');
   mask.className = 'mask';
@@ -130,14 +151,7 @@ function employeeDialog(onDone) {
       <label class="label" for="emJob">الوظيفة</label>
       <input class="input" id="emJob" name="job" placeholder="خياط، قصاص، أوفر…">
     </div>
-    ${stageOpts.length ? `<div class="field">
-      <label class="label">الصنعة (المراحل اللي بيشتغلها)</label>
-      <div class="chips" id="emStages">
-        ${stageOpts.map((s) => `<label class="chip">
-          <input type="checkbox" value="${esc(s.code)}"> ${esc(s.name_ar)}</label>`).join('')}
-      </div>
-      <div class="hint">لو مااخترتش حاجة هيشوف شغل كل المراحل</div>
-    </div>` : ''}
+    ${craftChips([])}
     <div class="grid g2">
       <div class="field">
         <label class="label" for="emPhone">تليفون أساسي</label>
@@ -253,7 +267,7 @@ function employeeDialog(onDone) {
     if (!name) { fail('اكتب اسم الموظف'); return; }
     if (!checkPhone(p1, e1) || !checkPhone(p2, e2)) { fail('راجع أرقام التليفون'); return; }
 
-    const craft = [...mask.querySelectorAll('#emStages input:checked')].map((i) => i.value);
+    const craft = readCraft(mask);
     const btn = form.querySelector('[type=submit]');
     btn.disabled = true;
     try {
@@ -304,6 +318,12 @@ function employeeDialog(onDone) {
       fail(humanError(err));
     }
   };
+
+  mask.querySelectorAll('#emStages input').forEach((cb) => {
+    const wrap = cb.closest('.chip-pick-item');
+    if (wrap) wrap.classList.toggle('is-on', cb.checked);
+    cb.onchange = () => { if (wrap) wrap.classList.toggle('is-on', cb.checked); };
+  });
 
   mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = close; });
   mask.onclick = (e) => { if (e.target === mask) close(); };
@@ -365,6 +385,10 @@ async function pageWorkers() {
       const v = await formDialog('تعديل الصنايعي', [
         { key: 'name', label: 'اسم الصنايعي', value: w.name },
         { key: 'job', label: 'الوظيفة', value: w.job_title || '' },
+        { key: 'craft', label: 'الصنعة (المراحل اللي بيشتغلها)', type: 'chips',
+          value: w.craft_stages || [],
+          options: (META.stages || []).map((s) => ({ value: s.code, label: s.name_ar })),
+          hint: 'لو مااخترتش حاجة هيشوف شغل كل المراحل' },
         { key: 'phone', label: 'تليفون أساسي', value: w.phone || '', dir: 'ltr' },
         { key: 'phone2', label: 'تليفون تاني', value: w.phone2 || '', dir: 'ltr' },
       ]);
@@ -374,6 +398,7 @@ async function pageWorkers() {
           p_id: w.id,
           p_name: v.name,
           p_job_title: v.job || null,
+          p_craft_stages: v.craft,
           p_phone: v.phone || null,
           p_patch: { phone2: v.phone2 || null },
         });

@@ -89,7 +89,7 @@ async function pageMyWork() {
       { label: '', render: (r) => `<button class="btn btn-primary btn-sm"
           data-take="${esc(r.bundle_id)}" data-stage="${esc(r.stage_code)}"
           data-label="${esc(r.bundle_code)} · ${esc(r.stage_name || stageAr(r.stage_code))}">استلام</button>` },
-    ], available, 'مفيش شغل متاح ليك دلوقتي — هتلاقي هنا أول ما تخلص المرحلة اللي قبلك')}`;
+    ], available, 'مفيش شغل متاح ليك دلوقتي — بيظهر هنا الشغل اللي مرحلته من صنعتك وخلصت المرحلة اللي قبلها')}`;
 
   $('#mwRefresh').onclick = () => pageMyWork();
   $('#mwFind').onclick = () => scanMyWork($('#mwCode').value.trim());

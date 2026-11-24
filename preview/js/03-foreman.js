@@ -33,7 +33,8 @@ async function pageForeman() {
         <button class="btn btn-ghost btn-sm" id="fRefresh">تحديث</button>
       </div>
       <div style="margin-bottom:16px">
-        ${segFilter('foreman', [['available', 'المتاح للتسليم'], ['received', 'تم استلامه']], tab)}
+        ${segFilter('foreman', [['available', 'المتاح للتسليم'], ['received', 'تم استلامه'],
+    ['byworker', 'بالفرد']], tab)}
       </div>
       <div id="fQueue"><div class="empty">بيحمّل…</div></div>
     </section>
@@ -54,6 +55,7 @@ async function pageForeman() {
 async function loadQueue(tab) {
   const box = $('#fQueue');
   if (!box) return;
+  if (tab === 'byworker') { loadByWorker(box); return; }
   try {
     const rows = await view('bundle_queue');
     const picked = tab === 'received'
@@ -78,10 +80,87 @@ async function loadQueue(tab) {
   } catch (e) { box.innerHTML = `<div class="err">${esc(humanError(e))}</div>`; }
 }
 
-async function receiveAssignment(assignmentId) {
+/* بالفرد: نفس شغل «المتاح» بس مجمّع على صاحب الشغل. رئيس العمال بيسأل
+   «إيه اللي مع محمد؟» ويستلمه كله مرة واحدة بدل ما يفتح شنطة شنطة. */
+async function loadByWorker(box) {
+  try {
+    const rows = await view('bundle_queue');
+    const held = rows.filter((r) => r.open_assignment && r.current_holder);
+    if (!held.length) {
+      box.innerHTML = '<div class="empty">مفيش شغل مع حد دلوقتي</div>';
+      return;
+    }
+    const byPerson = new Map();
+    held.forEach((r) => {
+      const key = r.current_holder;
+      if (!byPerson.has(key)) byPerson.set(key, []);
+      byPerson.get(key).push(r);
+    });
+
+    const cards = [...byPerson.entries()].map(([person, list]) => {
+      const total = list.reduce((n, r) => n + Number(r.quantity || 0), 0);
+      return `<div class="card" style="margin-bottom:12px">
+        <div class="card-head">
+          <h3 style="margin:0">${esc(person)}</h3>
+          <span style="flex:1"></span>
+          <span class="hint">${num(list.length)} شنطة · ${num(total)} قطعة</span>
+          <button class="btn btn-primary btn-sm" data-recall="${esc(person)}">استلام الكل</button>
+        </div>
+        ${tbl([
+    { label: 'الشنطة', render: (r) => `<span class="mono">${esc(r.bundle_code)}</span>` },
+    { label: 'الأمر', render: (r) => `<span class="mono hint">${esc(r.order_code)}</span>` },
+    { label: 'المرحلة', render: (r) => esc(stageAr(r.stage_code)) },
+    { label: 'العدد', num: true, render: (r) => num(r.quantity) },
+    { label: '', render: (r) => `<button class="btn btn-ghost btn-sm"
+        data-rec="${esc(r.open_assignment)}" data-qty="${esc(r.quantity)}">استلام</button>` },
+        ], list, '')}
+      </div>`;
+    }).join('');
+
+    box.innerHTML = cards;
+    box.querySelectorAll('[data-rec]').forEach((b) => {
+      b.onclick = () => receiveAssignment(b.dataset.rec, Number(b.dataset.qty || 0));
+    });
+    box.querySelectorAll('[data-recall]').forEach((b) => {
+      b.onclick = () => receiveAllFrom(b.dataset.recall, byPerson.get(b.dataset.recall) || []);
+    });
+  } catch (e) { box.innerHTML = `<div class="err">${esc(humanError(e))}</div>`; }
+}
+
+/* استلام الكل من فرد: بيمشي على الشنط واحدة واحدة. لو واحدة فشلت بنكمّل
+   الباقي ونقول في الآخر إيه اللي عدّى وإيه اللي لأ — أسوأ حاجة إن الشغل
+   يتسجل نصّه والسكرين يقول «تم» من غير ما حد يعرف. */
+async function receiveAllFrom(person, list) {
+  if (!list.length) return;
+  const ok = window.confirm(`استلام ${list.length} شنطة من ${person} بالعدد الكامل مقبول؟`);
+  if (!ok) return;
+  let done = 0;
+  const failed = [];
+  for (const r of list) {
+    try {
+      await rpc('rpc_receive_work', {
+        p_assignment: r.open_assignment,
+        p_accepted: Number(r.quantity || 0),
+        p_rejected: 0,
+        p_rework: 0,
+        p_reason: null,
+      });
+      done += 1;
+    } catch (e) { failed.push(`${r.bundle_code}: ${humanError(e)}`); }
+  }
+  if (failed.length) {
+    notifyErr(`اتسجل ${done} وفشل ${failed.length} — ${failed[0]}`);
+  } else {
+    notify(`اتسجل استلام ${done} شنطة من ${person}`);
+  }
+  loadQueue(window.__foremanTab || 'available');
+}
+
+async function receiveAssignment(assignmentId, suggestedQty) {
   try {
     const picked = await formDialog('استلام الشغل', [
-      { key: 'accepted', label: 'العدد المقبول', type: 'number', min: 0, required: true },
+      { key: 'accepted', label: 'العدد المقبول', type: 'number', min: 0, required: true,
+        value: suggestedQty ? String(suggestedQty) : '' },
       { key: 'rejected', label: 'المرفوض', type: 'number', min: 0, value: '0' },
       { key: 'reason', label: 'سبب الرفض', hint: 'لو فيه مرفوض' },
     ]);

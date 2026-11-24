@@ -143,6 +143,15 @@ const SCREEN_TABLES = {
 /* حدث ممكن يوصل وإحنا لسه بنرسم — الرسم المتزامن بيمسح الشاشة اللي تحتها. */
 let redrawing = false;
 
+/* هل فيه حاجة المستخدم بيكتبها دلوقتي؟ نافذة مفتوحة أو خانة فيها قيمة.
+   إعادة الرسم في الحالة دي بتمسح الكتابة، واللي بيضيع أكتر من اللي بيكسب. */
+function editingNow() {
+  if (document.querySelector('.mask')) return true;
+  const el = document.activeElement;
+  if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return true;
+  return false;
+}
+
 window.OB.onRealtime = (tables) => {
   if (redrawing) return;
 
@@ -150,15 +159,24 @@ window.OB.onRealtime = (tables) => {
   const watched = SCREEN_TABLES[key];
   if (!watched) return;
 
-  /* 'resync' معناها «لسه متصلين، مكنش معانا أحداث» — بنعيد الرسم عشان الشاشة
-     كانت بتعرض بيانات من قبل الاتصال. */
-  const relevant = tables.includes('resync') || tables.some((t) => watched.includes(t));
+  /* 'resync' معناها «لسه متصلين، مكنش معانا أحداث». مش دليل إن اللي على
+     الشاشة قديم، وكانت بتعيد الرسم كل ما الاتصال يرجع — فبتضيّع أي كتابة
+     مش محفوظة. بنكتفي بإبطال الكاش عشان أي انتقال جاي يقرا من الشبكة. */
+  if (tables.includes('resync')) {
+    if (window.OB && OB.invalidate) OB.invalidate();
+    return;
+  }
+
+  const relevant = tables.some((t) => watched.includes(t));
   if (!relevant) return;
 
   /* الكتابة من نفس التاب بتعمل invalidate عندها؛ الحدث الفوري بيغطي باقي
-     الأجهزة. لو المستخدم في نص كتابة، إعادة الرسم هتمسح اللي كتبه. */
-  const typing = document.activeElement;
-  if (typing && /^(INPUT|TEXTAREA|SELECT)$/.test(typing.tagName)) return;
+     الأجهزة. لو المستخدم بيكتب أو فاتح نافذة، إعادة الرسم هتمسح اللي كتبه —
+     بنبطل الكاش بس، والشاشة تتحدّث مع أول حفظ أو تنقّل. */
+  if (editingNow()) {
+    if (window.OB && OB.invalidate) OB.invalidate();
+    return;
+  }
 
   redrawing = true;
   if (window.OB && OB.invalidate) OB.invalidate();

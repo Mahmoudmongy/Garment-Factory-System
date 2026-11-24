@@ -353,9 +353,10 @@
       p_accepted: a.p_accepted,
       p_rejected: a.p_rejected,
       p_rework: a.p_rework,
-      p_reject_reasons: a.p_reason
-        ? [{ reason: a.p_reason, quantity: Number(a.p_rejected || 0) }]
-        : [],
+      p_reject_reasons: a.p_reject_reasons
+        || (a.p_reason
+          ? [{ reason_code: a.p_reason, qty: Number(a.p_rejected || 0) }]
+          : []),
     }),
     rpc_receive_work: (a) => ({
       p_assignment: a.p_assignment,
@@ -363,9 +364,13 @@
       p_rejected: a.p_rejected,
       p_rework: a.p_rework || 0,
       p_date: a.p_date,
-      p_reject_reasons: a.p_reason
-        ? [{ reason: a.p_reason, quantity: Number(a.p_rejected || 0) }]
-        : (a.p_reject_reasons || []),
+      /* الدالة بتقرا reason_code و qty. لما كنا بنبعت reason و quantity
+         الكمية كانت بتتقرا صفر فسطر الرفض مايتسجلش خالص — الرفض كان بيضيع
+         بصمت. */
+      p_reject_reasons: a.p_reject_reasons
+        || (a.p_reason
+          ? [{ reason_code: a.p_reason, qty: Number(a.p_rejected || 0) }]
+          : []),
     }),
 
     /* Wrapped: (p jsonb, p_key) */
@@ -628,10 +633,24 @@
     const [perms, profiles, tmpl, stages, accts, roles, rp, myRoles] = await Promise.all(
       [permRows, profileRows, tmplRows, stageRows, acctRows, roleRows, rpRows, myRoleRows].map(unwrap));
 
+    /* القوالب تتغيّر لكل أمر، فالصنعة لازم تختار من كل مرحلة موجودة في أي
+       قالب — مش من القالب الافتراضي بس. لما كانت مقصورة على الافتراضي،
+       الصنايعي اللي بيشتغل مرحلة في قالب تاني (زي cut/sew) ما كانش يقدر
+       يختارها أصلًا، فطابوره يفضل فاضي للأبد. */
     const defaultId = (tmpl && tmpl[0] && tmpl[0].id) || null;
+    const seenStage = new Set();
     const myStages = (stages || [])
-      .filter((s) => s.template_id === defaultId)
-      .sort((a, b) => (a.seq || 0) - (b.seq || 0))
+      .slice()
+      .sort((a, b) => {
+        const ad = a.template_id === defaultId ? 0 : 1;
+        const bd = b.template_id === defaultId ? 0 : 1;
+        return ad - bd || (a.seq || 0) - (b.seq || 0);
+      })
+      .filter((s) => {
+        if (seenStage.has(s.stage_code)) return false;
+        seenStage.add(s.stage_code);
+        return true;
+      })
       .map((s) => ({
         code: s.stage_code, name_ar: s.name_ar, piece_price: s.rate,
         depends_on: s.depends_on, seq: s.seq,
