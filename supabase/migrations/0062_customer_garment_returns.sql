@@ -159,11 +159,6 @@ begin
     perform public.fn_raise('E_REQUIRED', 'enter at least one delivery line');
   end if;
 
-  v_prev := public.fn_replay('rpc_create_delivery_lines', p_key, v_hash);
-  if v_prev is not null then
-    return v_prev;
-  end if;
-
   select * into v_order
     from public.production_orders
    where id = p_order
@@ -171,8 +166,11 @@ begin
   if not found then
     perform public.fn_raise('E_NOT_FOUND', 'order not found');
   end if;
-  if v_order.status <> 'open' then
-    perform public.fn_raise('E_INVALID', 'only open orders can be delivered');
+
+  -- Re-check idempotency after the order lock so concurrent retries serialize.
+  v_prev := public.fn_replay('rpc_create_delivery_lines', p_key, v_hash);
+  if v_prev is not null then
+    return v_prev;
   end if;
 
   -- A legacy total-only delivery cannot be allocated to variants safely.
@@ -287,6 +285,7 @@ set search_path = public, pg_temp
 as $function$
 declare
   v_delivery public.deliveries;
+  v_order_id uuid;
   v_line record;
   v_delivery_line public.delivery_lines;
   v_row public.customer_returns;
@@ -303,17 +302,23 @@ begin
     perform public.fn_raise('E_REQUIRED', 'enter at least one return line');
   end if;
 
-  v_prev := public.fn_replay('rpc_create_customer_return', p_key, v_hash);
-  if v_prev is not null then
-    return v_prev;
+  select order_id into v_order_id
+    from public.deliveries
+   where id = p_delivery;
+  if not found then
+    perform public.fn_raise('E_NOT_FOUND', 'delivery document not found');
   end if;
 
+  -- Serialize returns with delivery creation on the parent order.
+  perform 1 from public.production_orders where id = v_order_id for update;
   select * into v_delivery
     from public.deliveries
    where id = p_delivery
    for update;
-  if not found then
-    perform public.fn_raise('E_NOT_FOUND', 'delivery document not found');
+
+  v_prev := public.fn_replay('rpc_create_customer_return', p_key, v_hash);
+  if v_prev is not null then
+    return v_prev;
   end if;
 
   if exists (
@@ -322,7 +327,7 @@ begin
      where delivery_line_id is null
         or coalesce(quantity, 0) <= 0
         or coalesce(length(btrim(reason)), 0) = 0
-        or disposition not in ('rework', 'scrap', 'stock')
+        or coalesce(disposition, '') not in ('rework', 'scrap', 'stock')
   ) then
     perform public.fn_raise('E_INVALID', 'each return line needs a delivery line, quantity, reason and disposition');
   end if;
@@ -401,6 +406,9 @@ set search_path = public, pg_temp
 as $function$
 declare
   v_row public.customer_returns;
+  v_order_id uuid;
+  v_hash text := public.fn_request_hash(jsonb_build_object('id', p_id, 'reason', p_reason));
+  v_prev jsonb;
   v_finished integer;
   v_delivered integer;
   v_other_stock_returns integer;
@@ -411,12 +419,23 @@ begin
     perform public.fn_raise('E_REQUIRED', 'enter a reason of at least 3 characters');
   end if;
 
+  select order_id into v_order_id
+    from public.customer_returns
+   where id = p_id;
+  if not found then
+    perform public.fn_raise('E_NOT_FOUND', 'return document not found');
+  end if;
+
+  -- Match the order-first lock order used by delivery and return creation.
+  perform 1 from public.production_orders where id = v_order_id for update;
   select * into v_row
     from public.customer_returns
    where id = p_id
    for update;
-  if not found then
-    perform public.fn_raise('E_NOT_FOUND', 'return document not found');
+
+  v_prev := public.fn_replay('rpc_void_customer_return', p_key, v_hash);
+  if v_prev is not null then
+    return v_prev;
   end if;
   if v_row.status <> 'active' then
     perform public.fn_raise('E_ALREADY_VOID', 'return document is already voided');
@@ -460,6 +479,7 @@ begin
   returning * into v_row;
 
   perform public.fn_audit('void', 'customer_returns', p_id::text, null, to_jsonb(v_row), p_reason);
+  perform public.fn_remember('rpc_void_customer_return', p_key, v_hash, to_jsonb(v_row));
   return to_jsonb(v_row);
 end;
 $function$;
