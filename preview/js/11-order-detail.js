@@ -696,10 +696,12 @@ async function pageOrder(id, tab) {
     if (!o.model_image_path) { box.innerHTML = ''; return; }
     try {
       const url = await OB.signedOrderImageUrl(o.model_image_path);
+      const removeControl = can('production.order.edit')
+        ? '<button class="btn btn-danger btn-sm" id="oPhotoRemove" type="button">إزالة الصورة</button>' : '';
       box.innerHTML = url
-        ? `<a href="${esc(url)}" target="_blank" rel="noopener">
+        ? `<div class="stack-sm"><a href="${esc(url)}" target="_blank" rel="noopener">
              <img alt="موديل ${esc(o.model_name || o.code)}" src="${esc(url)}"
-               style="max-width:260px;border-radius:8px;border:1px solid var(--paper-line)"></a>`
+               style="max-width:260px;border-radius:8px;border:1px solid var(--paper-line)"></a>${removeControl}</div>`
         : '';
     } catch (e) {
       box.innerHTML = '<div class="hint">مش قادر أعرض الصورة</div>';
@@ -707,17 +709,46 @@ async function pageOrder(id, tab) {
   };
   showModelPhoto();
 
+  const photoRemoveBtn = $('#oPhotoRemove');
+  if (photoRemoveBtn) photoRemoveBtn.onclick = async () => {
+    if (!confirm('تأكيد إزالة صورة الموديل من أمر التشغيل؟')) return;
+    const oldPath = o.model_image_path;
+    photoRemoveBtn.disabled = true;
+    try {
+      await rpc('rpc_set_order_model_image', {
+        p_order: o.id, p_path: null, p_key: 'model-remove-' + o.id + '-' + Date.now(),
+      });
+      try {
+        await OB.removeOrderModelImage(oldPath);
+        notify('تمت إزالة صورة الموديل');
+      } catch (cleanupError) {
+        notifyErr('تم فصل الصورة عن الأمر، لكن تعذر حذف الملف من التخزين. يلزم تنظيفه لاحقًا.');
+      }
+      pageOrder(id, active);
+    } catch (e) {
+      photoRemoveBtn.disabled = false;
+      notifyErr(humanError(e));
+    }
+  };
+
   const photoInput = $('#oPhotoInput');
   if (photoInput) photoInput.onchange = async () => {
     const f = photoInput.files && photoInput.files[0];
     if (!f) return;
-    if (!f.type.startsWith('image/')) { notifyErr('الملف لازم يكون صورة'); return; }
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(f.type)) { notifyErr('نوع الصورة لازم يكون JPG أو PNG أو WebP'); return; }
     const hint = $('#modelPhotoHint');
     if (hint) hint.textContent = 'بيرفع الصورة… استنى شوية';
     try {
       await withBusy($('#oPhotoLabel'), 'بيرفع…', async () => {
+        const oldPath = o.model_image_path;
         const path = await OB.uploadOrderModelImage(f, o.code);
-        await rpc('rpc_set_order_model_image', { p_order: o.id, p_path: path });
+        await rpc('rpc_set_order_model_image', {
+          p_order: o.id, p_path: path, p_key: 'model-upload-' + o.id + '-' + Date.now(),
+        });
+        if (oldPath && oldPath !== path) {
+          try { await OB.removeOrderModelImage(oldPath); }
+          catch (cleanupError) { notifyErr('تم حفظ الصورة الجديدة، لكن تعذر حذف النسخة القديمة من التخزين.'); }
+        }
       });
       notify('اتحفظت صورة الموديل');
       pageOrder(id, active);
