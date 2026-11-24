@@ -1,6 +1,6 @@
 -- Role matrix regression: exercise direct RPCs as independent JWT identities.
 begin;
-select plan(30);
+select plan(32);
 
 -- ---------------------------------------------------------------- fixtures
 insert into auth.users (id, email) values
@@ -121,6 +121,10 @@ select throws_ok('select * from public.fn_order_costs(date ''1900-01-01'', date 
 select throws_ok('select * from public.rpc_order_cost_overhead_lines(null)',
                  'P0001', 'costing requires account.view or reports.view',
                  'foreman cannot call overhead detail RPC');
+select is((select count(*)::integer from public.worker_payments), 0,
+          'foreman cannot read worker payment balances directly');
+select is((select count(*)::integer from public.worker_payment_allocations), 0,
+          'foreman cannot read worker payment allocations directly');
 
 -- Worker: self-service endpoints use the linked employee only; broad queue,
 -- inventory and costing endpoints are denied.
