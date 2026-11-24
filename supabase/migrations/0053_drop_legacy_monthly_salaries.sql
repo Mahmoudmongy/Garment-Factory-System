@@ -1,0 +1,13 @@
+-- 0046 redefined rpc_post_monthly_salaries with two extra trailing parameters
+-- (account, idempotency key) so a run could name its cash account and be
+-- replayed safely. `create or replace` does not replace a function whose
+-- argument list differs — it adds a second one. Both survived, so a client
+-- call that omitted the new parameters matched either signature and Postgres
+-- refused it with "function ... is not unique". That broke the monthly payroll
+-- run and failed the deploy gate.
+--
+-- The three-argument version supersedes the old one: with both new parameters
+-- at their defaults it behaves exactly as the old one did (first active cash
+-- account, no replay key), and it settles piece-work receipts instead of only
+-- comparing a monthly total.
+drop function if exists public.rpc_post_monthly_salaries(date);
