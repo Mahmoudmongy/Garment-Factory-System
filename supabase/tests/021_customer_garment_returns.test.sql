@@ -1,6 +1,6 @@
 -- End-to-end SQL acceptance for line-level garment delivery and customer returns.
 begin;
-select plan(22);
+select plan(26);
 
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 
@@ -40,9 +40,13 @@ insert into public.work_assignments
 values
   ('81000000-0000-0000-0000-000000000001',
    '71000000-0000-0000-0000-000000000001', 'finish',
-   '51000000-0000-0000-0000-000000000001', 10, 5, 'received',
+   '51000000-0000-0000-0000-000000000001', 10, 5, 'assigned',
    '11111111-1111-1111-1111-111111111111')
 on conflict (id) do nothing;
+
+select is((select count(*)::integer from public.floor_signals
+            where bundle_id='71000000-0000-0000-0000-000000000001' and kind='taken'),
+          1, 'assignment insertion emits a money-free floor signal');
 
 insert into public.work_receipts
   (id, assignment_id, accepted, rejected, rework, amount, receipt_date, created_by)
@@ -51,6 +55,22 @@ values
    '81000000-0000-0000-0000-000000000001', 10, 0, 0, 50, current_date,
    '11111111-1111-1111-1111-111111111111')
 on conflict (id) do nothing;
+
+update public.work_assignments
+   set status='received'
+ where id='81000000-0000-0000-0000-000000000001';
+
+select is((select count(*)::integer from public.floor_signals
+            where bundle_id='71000000-0000-0000-0000-000000000001' and kind='received'),
+          1, 'work receipt status change emits a floor signal');
+select is((select count(*)::integer from pg_publication_tables
+            where pubname='supabase_realtime' and schemaname='public'
+              and tablename in ('production_order_stages','bundles','work_assignments','work_receipts','floor_signals')),
+          5, 'the five operational tables remain published for realtime');
+select is((select count(*)::integer from information_schema.columns
+            where table_schema='public' and table_name='floor_signals'
+              and column_name in ('amount','wage','rate','unit_price','piece_rate','salary')),
+          0, 'floor signal payload schema contains no wage or price columns');
 
 -- Known cost-source fixtures: customer-owned material must not enter factory
 -- material cost; factory material, accepted wages, order shipping and directly
