@@ -707,7 +707,7 @@ async function pageOrder(id, tab) {
       box.innerHTML = '<div class="hint">مش قادر أعرض الصورة</div>';
     }
   };
-  showModelPhoto();
+  await showModelPhoto();
 
   const photoRemoveBtn = $('#oPhotoRemove');
   if (photoRemoveBtn) photoRemoveBtn.onclick = async () => {
