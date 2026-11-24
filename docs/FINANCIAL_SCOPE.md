@@ -8,14 +8,27 @@ The current schema and RPC contract do **not** implement a complete double-entry
 
 Until the owner explicitly approves a general-ledger project, the UI and documentation must not describe this product as a replacement for a full accounting system or claim that it produces audited financial statements.
 
-## Costing behavior after the acceptance remediation
+## Costing behavior
 
-- Actual revenue is calculated from net delivered quantity: active deliveries less active finished-garment returns, multiplied by the order unit price.
-- Factory-owned materials, accepted stage wages, purchase shipping and expenses explicitly linked to the order remain direct-cost components.
-- Customer-owned materials are excluded from factory material purchase cost.
-- General overhead is **not allocated to individual orders**. The per-order overhead value and expected/actual profit values are intentionally left unavailable (NULL) until the owner/accountant approves a documented allocation basis.
-- The UI labels direct cost as direct cost and does not show a final net profit while overhead allocation is undecided.
-- Invoice totals remain a separate measure from net delivered revenue; a return does not automatically create a credit note, refund, or receivable adjustment.
+The cost policy for general overhead is documented in `docs/REFERENCE_SPEC.md`: **monthly general overhead is allocated to orders by accepted final-stage pieces completed in that month**. The remediation implements that rule as follows:
+
+- The overhead pool contains active expenses whose category has `is_overhead = true` and which are not linked directly to a production order.
+- The pool is grouped by the expense date's calendar month.
+- The denominator is the total accepted quantity at each order's final production stage, grouped by receipt month across all orders.
+- Each order receives its proportional share for the month(s) in which it had accepted final-stage production.
+- If a month has no accepted final-stage pieces, that month's overhead remains unallocated; it is not carried forward automatically.
+- An expense explicitly linked to an order is treated as a direct order expense and is not also included in the general overhead pool.
+
+Other costing rules:
+
+- Actual operational revenue is calculated from net delivered quantity: active deliveries less active finished-garment returns, multiplied by the order unit price.
+- Factory-owned materials, accepted stage wages recorded in work receipts, order-linked purchase shipping and active expenses explicitly linked to the order are included.
+- Customer-owned materials are excluded from factory material cost.
+- Expected profit is expected revenue less total cost; actual profit is net delivered revenue less total cost.
+- Cost per piece uses accepted final-stage quantity as the denominator.
+- Monthly/weekly/daily fixed salary payments are **not currently allocated to production orders**. The live schema has no order-level salary allocation table or approved allocation basis. The cost report includes accepted stage wages from work receipts, but not a guessed allocation of fixed payroll.
+- `worker_payment_allocations` allocates payments against worker earnings/receipts; it is not an additional production cost and must not be added a second time.
+- Invoice totals remain a separate measure from net delivered revenue. A return does not automatically create a credit note, refund, or receivable adjustment.
 
 ## Customer-return disposition behavior
 
@@ -23,16 +36,17 @@ Until the owner explicitly approves a general-ledger project, the UI and documen
 - **Rework**: recorded as pending rework. It does not automatically reset production stages, create new worker assignments, or change worker wages.
 - **Scrap**: recorded as scrap. It does not automatically post a write-off, expense, credit note, or customer refund.
 - A return can be voided with a reason only if doing so would not make total delivered quantity exceed final accepted production plus the remaining active stock returns.
-- These are explicit operational safeguards, not a substitute for an owner-approved inventory valuation or accounting policy.
+- These are operational safeguards, not a substitute for an owner-approved finished-goods valuation or financial-return policy.
 
 ## Decisions required from the owner/accountant
 
 1. Should the product remain a factory-management/sub-ledger system, or must it become a full double-entry accounting system?
-2. What basis should allocate factory overhead (machine hours, labour hours, produced units, direct cost, or another documented basis)?
-3. Does a return disposition of stock represent finished-goods inventory, customer-held stock, or simply quantity available for re-delivery? What valuation basis applies?
-4. What production stages, approvals, and wage adjustments are required for rework?
-5. How should scrap affect order cost, inventory, customer receivables, and credit notes?
-6. Should a customer return automatically create a credit note or only after a separate financial approval?
-7. How should historical total-only delivery documents be allocated to colour/size before they can be returned or followed by another delivery?
+2. How should fixed monthly/weekly/daily payroll be allocated to production orders (accepted pieces, labour hours, attendance days, or another basis)?
+3. What should happen to a month's general overhead when no pieces pass the final stage in that month (remain unallocated, carry forward, or another rule)?
+4. Does a return disposition of stock represent finished-goods inventory, customer-held stock, or simply quantity available for re-delivery? What valuation basis applies?
+5. What production stages, approvals, and wage adjustments are required for rework?
+6. How should scrap affect order cost, inventory, customer receivables, and credit notes?
+7. Should a customer return automatically create a credit note or only after a separate financial approval?
+8. How should historical total-only delivery documents be allocated to colour/size before they can be returned or followed by another delivery?
 
 Until these decisions are approved, the application must keep the affected amounts and effects explicit rather than inventing accounting rules.
