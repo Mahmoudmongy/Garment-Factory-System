@@ -54,7 +54,7 @@ on conflict (id) do nothing;
 
 -- A delivery must persist the actual variant lines, not only the document total.
 select lives_ok(
-  $$ select public.rpc_create_delivery(
+  $$ select public.rpc_create_delivery_lines(
        '61000000-0000-0000-0000-000000000001',
        '[{"colour":"أزرق","size":"M","quantity":10}]'::jsonb,
        current_date, 'تسليم اختبار', 'ret_dlv_key_1') $$,
@@ -146,7 +146,7 @@ select throws_ok(
 -- Returned stock may be delivered again, but the net revenue remains based on
 -- delivered minus active returns. A later void must not create over-delivery.
 select lives_ok(
-  $$ select public.rpc_create_delivery(
+  $$ select public.rpc_create_delivery_lines(
        '61000000-0000-0000-0000-000000000001',
        '[{"colour":"أزرق","size":"M","quantity":2}]'::jsonb,
        current_date, 'إعادة تسليم مخزون مرتجع', 'ret_dlv_key_2') $$,
