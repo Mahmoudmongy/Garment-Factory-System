@@ -352,7 +352,7 @@ begin
       join pg_namespace n on n.oid = p.pronamespace
      where n.nspname = 'public'
        and p.prokind = 'f'
-       and p.proname like 'fn\_%' escape '\\'
+       and left(p.proname, 3) = 'fn_'
        and not exists (
          select 1 from unnest(coalesce(p.proconfig, array[]::text[])) cfg
           where cfg like 'search_path=%'
@@ -378,7 +378,7 @@ begin
       join pg_namespace n on n.oid = p.pronamespace
      where n.nspname = 'public'
        and p.prokind = 'f'
-       and p.proname like 'rpc\_%' escape '\\'
+       and left(p.proname, 4) = 'rpc_'
   loop
     execute format('grant execute on function %s to authenticated', f.signature);
   end loop;
