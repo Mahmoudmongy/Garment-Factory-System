@@ -22,8 +22,8 @@ select ok(has_function_privilege('authenticated', 'public.fn_order_costs(date,da
 select ok(has_function_privilege('service_role', 'public.fn_audit(text,text,text,jsonb,jsonb,text,jsonb)', 'EXECUTE'),
           'service_role retains trusted backend execution');
 
--- No linked profile/role is present for this subject, so every privileged
--- endpoint must reject the call before reading company-wide data.
+-- The TAP helpers are granted only in this throwaway test database by the test
+-- runner. Their temporary grant is not part of the product migration.
 set local request.jwt.claims = '{"sub":"99999999-9999-9999-9999-999999999999","role":"authenticated"}';
 set local role authenticated;
 
@@ -40,5 +40,6 @@ select throws_ok('select public.rpc_alerts()', '42501', null,
 select is((select count(*)::integer from public.fn_order_costs(date '1900-01-01', date '2999-12-31')),
           0, 'costing function returns no rows without finance/report permission');
 
+reset role;
 select * from finish();
 rollback;
