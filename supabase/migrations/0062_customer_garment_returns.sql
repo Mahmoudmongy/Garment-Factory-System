@@ -518,7 +518,8 @@ select cr.id as return_id,
   join public.deliveries d on d.id = cr.delivery_id
   join public.customer_return_lines rl on rl.return_id = cr.id;
 
-revoke all on public.v_ui_customer_returns from public, anon;\ngrant select on public.v_ui_customer_returns to authenticated, service_role;
+revoke all on public.v_ui_customer_returns from public, anon;
+grant select on public.v_ui_customer_returns to authenticated, service_role;
 
 create or replace view public.v_order_timeline
 with (security_invoker = true)
