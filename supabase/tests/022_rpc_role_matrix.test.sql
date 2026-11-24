@@ -108,8 +108,9 @@ select lives_ok('select * from public.rpc_open_work()',
                 'foreman can read open work');
 select lives_ok('select * from public.rpc_list_workers()',
                 'foreman can list workers for assignment');
-select lives_ok('select public.rpc_bundle_lookup(''NOT-A-REAL-BUNDLE'')',
-                'foreman can call the guarded bundle lookup');
+select throws_ok('select public.rpc_bundle_lookup(''NOT-A-REAL-BUNDLE'')',
+                  'P0001', 'code NOT-A-REAL-BUNDLE not found',
+                  'foreman passes the permission guard and reaches bundle lookup');
 select throws_ok('select * from public.rpc_customer_supply_stock()', 'P0001', null,
                  'foreman cannot read customer supply balances');
 select throws_ok('select * from public.fn_order_costs(date ''1900-01-01'', date ''2999-12-31'')',
@@ -129,8 +130,8 @@ select throws_ok('select * from public.rpc_open_work()', 'P0001', null,
                  'worker cannot call the factory-wide open-work RPC');
 select throws_ok('select * from public.rpc_customer_supply_stock()', 'P0001', null,
                  'worker cannot read customer supply balances');
-select is((select count(*)::integer from public.fn_order_costs(date '1900-01-01', date '2999-12-31')),
-          0, 'worker cannot obtain costing rows');
+select throws_ok('select * from public.fn_order_costs(date ''1900-01-01'', date ''2999-12-31'')',
+                 'P0001', null, 'worker is explicitly denied costing rows');
 
 -- Viewer has the explicitly assigned read scopes but no production assignment.
 select set_config('request.jwt.claims',
