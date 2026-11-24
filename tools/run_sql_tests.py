@@ -91,25 +91,6 @@ def rebuild(psql, db):
             print(f"FAILED to apply {path.name}")
             print(r.stderr.strip()[:2000])
             sys.exit(1)
-    # The product migrations intentionally revoke PUBLIC EXECUTE from all
-    # public-schema functions. Restore only the pgTAP shim surface in this
-    # disposable test database so authenticated-role suites can record results.
-    tap_grants = """
-    grant execute on function public.no_plan(), public.plan(integer),
-      public.ok(boolean,text), public.is(anycompatible,anycompatible,text),
-      public.isnt(anycompatible,anycompatible,text), public.matches(text,text,text),
-      public.cmp_ok(anycompatible,text,anycompatible,text),
-      public.throws_ok(text,text,text,text), public.lives_ok(text,text),
-      public.finish() to authenticated;
-    grant select, insert on tap.results to authenticated;
-    grant usage, select on all sequences in schema tap to authenticated;
-    """
-    r = psql.run(tap_grants)
-    if r.returncode != 0 or "ERROR" in r.stderr:
-        print("FAILED to grant isolated TAP helpers")
-        print(r.stderr.strip()[:2000])
-        sys.exit(1)
-
     print(f"rebuilt {db} from {len(migs)} migrations")
 
 
@@ -176,6 +157,24 @@ def main():
     if not args.skip_seed:
         apply_file(psql, SHIM)
         apply_file(psql, SEED)
+
+        # Product migrations revoke PUBLIC EXECUTE. Re-open only the pgTAP
+        # assertion helpers in this disposable database; never in product SQL.
+        tap_grants = """
+        grant execute on function public.no_plan(), public.plan(integer),
+          public.ok(boolean,text), public.is(anycompatible,anycompatible,text),
+          public.isnt(anycompatible,anycompatible,text), public.matches(text,text,text),
+          public.cmp_ok(anycompatible,text,anycompatible,text),
+          public.throws_ok(text,text,text,text), public.lives_ok(text,text),
+          public.finish() to authenticated;
+        grant select, insert on tap.results to authenticated;
+        grant usage, select on all sequences in schema tap to authenticated;
+        """
+        r = psql.run(tap_grants)
+        if r.returncode != 0 or "ERROR" in r.stderr:
+            print("FAILED to grant isolated TAP helpers")
+            print(r.stderr.strip()[:2000])
+            return 1
 
     suites = sorted(TESTS.glob("*.test.sql"))
     if not suites:
