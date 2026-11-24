@@ -41,5 +41,6 @@ select is((select count(*)::integer from public.fn_order_costs(date '1900-01-01'
           0, 'costing function returns no rows without finance/report permission');
 
 reset role;
+select n, label, detail from tap.results where not ok;
 select * from finish();
 rollback;
