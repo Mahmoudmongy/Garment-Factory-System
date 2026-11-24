@@ -10,6 +10,17 @@ async function pageUsers() {
   const users = await view('users');
   const roles = META.roles || [];
   const roleName = Object.fromEntries(roles.map((r) => [r.key, r.name_ar]));
+  /* الحسابات اللي مربوطة بموظف بتتعلّم، والباقي بيتاخد من قايمة الموظفين
+     اللي لسه بلا حساب — البديهي إن الأدمن يختار من قايمة جاهزة مش يكتب اسم. */
+  const employees = await view('workers').catch(() => []);
+  const cfg = await labelSettings();
+  const takenEmployeeIds = new Set(users.map((u) => u.employee_id).filter(Boolean));
+  const employeePickOptions = (currentId) => [
+    { value: '', label: '— بدون موظف —' },
+    ...employees
+      .filter((e) => !takenEmployeeIds.has(e.id) || e.id === currentId)
+      .map((e) => ({ value: e.id, label: `${e.code || ''} · ${e.full_name || ''}` })),
+  ];
 
   app.innerHTML = `
     ${pageHead('المستخدمين والصلاحيات',
@@ -29,20 +40,75 @@ async function pageUsers() {
         { label: 'الحالة', render: (r) => r.is_active
             ? '<span style="color:var(--good)">شغّال</span>'
             : '<span style="color:var(--bad)">موقوف</span>' },
+        { label: 'اتعمل في', render: (r) => `<span class="hint">${esc(dateAr(r.created_at))}</span>` },
         { label: '', render: (r) =>
           `<button class="btn btn-sm btn-ghost" data-manage="${esc(r.id)}">إدارة</button>` },
       ], users, 'مفيش مستخدمين')}
+    </section>
+
+    <section class="card" style="margin-top:16px">
+      <div class="card-head"><h2>إعدادات ليبل الشنط</h2>
+        <span class="hint">مقاسات ورق الليبل — بتتطبق على الطبع فورًا</span></div>
+      <form id="labelForm" class="modal-grid two" style="max-width:640px">
+        <div class="field">
+          <label class="label" for="lw">العرض (مم)</label>
+          <input class="input" id="lw" type="number" min="20" max="210" step="1" value="${cfg.label_w_mm}">
+        </div>
+        <div class="field">
+          <label class="label" for="lh">الارتفاع (مم)</label>
+          <input class="input" id="lh" type="number" min="10" max="297" step="1" value="${cfg.label_h_mm}">
+        </div>
+        <div class="field">
+          <label class="label" for="pr">عدد الليبلات في الصف</label>
+          <input class="input" id="pr" type="number" min="1" max="6" step="1" value="${cfg.per_row}">
+        </div>
+        <div class="field">
+          <label class="label" for="bh">ارتفاع الباركود</label>
+          <input class="input" id="bh" type="number" min="20" max="120" step="1" value="${cfg.barcode_height}">
+        </div>
+        <div class="field" style="grid-column:1/-1">
+          <label class="label">اللي بيتطبع على الليبل</label>
+          <div style="display:flex;gap:14px;flex-wrap:wrap;padding:6px 0">
+            ${[['show_model', 'الموديل'], ['show_customer', 'العميل'], ['show_colour', 'اللون'],
+               ['show_quantity', 'العدد'], ['show_order', 'أمر التشغيل']]
+              .map(([k, label]) => `<label style="display:flex;gap:6px;align-items:center">
+                <input type="checkbox" id="${k}" ${cfg[k] !== false ? 'checked' : ''}>
+                <span>${label}</span></label>`).join('')}
+          </div>
+        </div>
+        <div class="acts" style="grid-column:1/-1">
+          <button type="submit" class="btn btn-primary">حفظ الإعدادات</button>
+        </div>
+      </form>
     </section>`;
+  $('#labelForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const pick = (id) => $('#' + id);
+    try {
+      await rpc('rpc_save_label_settings', {
+        p_patch: {
+          label_w_mm: pick('lw').value, label_h_mm: pick('lh').value,
+          per_row: pick('pr').value, barcode_height: pick('bh').value,
+          show_model: pick('show_model').checked, show_customer: pick('show_customer').checked,
+          show_colour: pick('show_colour').checked, show_quantity: pick('show_quantity').checked,
+          show_order: pick('show_order').checked,
+        },
+      });
+      LABEL_DEFAULTS_CACHE = null;
+      notify('اتحفظت إعدادات الليبل');
+    } catch (err) { notifyErr(humanError(err)); }
+  };
 
   app.querySelectorAll('[data-manage]').forEach((b) => {
-    b.onclick = () => manageUser(users.find((u) => u.id === b.dataset.manage), roles);
+    b.onclick = () => manageUser(users.find((u) => u.id === b.dataset.manage), roles,
+      employeePickOptions);
   });
-  $('#newUser').onclick = () => newUser(roles);
+  $('#newUser').onclick = () => newUser(roles, { employeeOptions: employeePickOptions });
 }
 
 /* بانل واحد لكل حاجة: الاسم والأدوار وكلمة السر والحالة والصلاحيات،
    زي شاشة المرجع بالظبط — بدل ما المستخدم يتنقل بين ثلاث حوارات. */
-async function manageUser(u, roles) {
+async function manageUser(u, roles, employeePickOptions) {
   if (!u) return;
   const isSelf = u.id === PROFILE?.id;
 
@@ -71,6 +137,15 @@ async function manageUser(u, roles) {
       <label class="label" for="muDisplay">الاسم الظاهر</label>
       <input class="input" id="muDisplay" value="${esc(u.display_name || '')}">
     </div>
+
+    ${employeePickOptions ? `<div class="field">
+      <label class="label" for="muEmployee">الموظف المرتبط</label>
+      <select class="input" id="muEmployee">
+        ${employeePickOptions(u.employee_id).map((o) => `<option value="${esc(o.value)}"
+          ${o.value === (u.employee_id || '') ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
+      </select>
+      <div class="hint">الحساب مربط ببطاقة الموظف عشان شغله وأجره يتحسبوا لنفس الشخص. الموظف اللي عنده حساب مش بيظهر هنا.</div>
+    </div>` : ''}
 
     <div class="field">
       <label class="label">الأدوار</label>
@@ -212,6 +287,14 @@ async function manageUser(u, roles) {
       if (display && me && u.id === me) {
         await rpc('rpc_update_profile', { p_patch: { display_name: display } });
       }
+      step = 'الموظف';
+      const empPick = form.querySelector('#muEmployee');
+      const empNext = empPick ? (empPick.value || null) : (u.employee_id || null);
+      if (empNext !== (u.employee_id || null)) {
+        await rpc('rpc_set_profile_employee', {
+          p_profile: u.id, p_employee: empNext, p_reason: reason,
+        });
+      }
       step = 'الأدوار';
       for (const code of rolesToDrop) {
         await rpc('rpc_revoke_role', { p_profile: u.id, p_role_code: code, p_reason: reason });
@@ -285,6 +368,13 @@ async function newUser(roles, opts) {
       <input class="input" id="nuPass" type="password" autocomplete="new-password">
       <div class="pw-meter" id="nuPassMeter" aria-live="polite"></div>
     </div>
+    ${options.employeeOptions && !options.employee ? `<div class="field">
+      <label class="label" for="nuEmployee">الموظف المرتبط</label>
+      <select class="input" id="nuEmployee">
+        ${options.employeeOptions(null).map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('')}
+      </select>
+      <div class="hint">لو الحساب لموظف موجود، اختاره هنا — وإلا سيبه فاضي وتربطه بعدين من الإدارة.</div>
+    </div>` : ''}
     <div class="field">
       <span class="label">الأدوار</span>
       <div class="chip-pick">
@@ -316,6 +406,7 @@ async function newUser(roles, opts) {
   const form = mask.querySelector('form');
   const errBox = mask.querySelector('#nuErr');
   const passInput = mask.querySelector('#nuPass');
+  const employeeField = mask.querySelector('#nuEmployee');
   const close = (val) => { mask.remove(); resolveClosed(val); };
   let resolveClosed = () => {};
 
@@ -327,7 +418,13 @@ async function newUser(roles, opts) {
   const boxes = [...form.querySelectorAll('[data-perm]')];
   const permsOf = (key) => new Set((roles.find((r) => r.key === key) || {}).perms || []);
   form.querySelectorAll('.chip-pick input').forEach((cb) => {
+    /* The chip highlight is driven here instead of CSS :has(), which older
+       WebViews shipped by phone vendors still do not support — the chip would
+       look unselected while the box under it was ticked. */
+    const wrap = cb.closest('.chip-pick-item');
+    if (wrap) wrap.classList.toggle('is-on', cb.checked);
     cb.onchange = () => {
+      if (wrap) wrap.classList.toggle('is-on', cb.checked);
       const list = permsOf(cb.value);
       boxes.forEach((b) => {
         if (!list.has(b.value)) return;
@@ -371,7 +468,8 @@ async function newUser(roles, opts) {
 
       close({
         username, display: display || username, password, roles: pickedRoles,
-        employee_id: options.employee ? options.employee.id : null,
+        employee_id: employeeField ? (employeeField.value || null)
+          : (options.employee ? options.employee.id : null),
       });
     };
     mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = () => close(null); });

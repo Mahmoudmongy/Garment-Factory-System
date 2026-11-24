@@ -135,7 +135,7 @@
     stock_moves: 'v_ui_stock_moves',
     fabric_moves: 'v_ui_fabric_moves',
     payments: 'v_ui_payments',
-    users: 'profiles',
+    users: 'v_ui_users',
     timeline: 'v_order_timeline',
     customer_accounts: 'v_customer_balances',
     invoice_status: 'v_ui_invoice_status',
@@ -144,6 +144,7 @@
     template_stages: 'v_ui_template_stages',
     suppliers: 'v_ui_suppliers',
     supplier_balances: 'v_supplier_balances',
+    label_settings: 'label_settings',
   };
 
   /* الجداول المسموح بقراءتها مباشرة. أي كتابة بتمر عبر RPC. */

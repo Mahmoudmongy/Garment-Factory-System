@@ -1208,25 +1208,47 @@ function copiesDialog(title, bundle) {
   ]);
 }
 
+/* مقاسات الليبل بتيجي من label_settings وقت الطبع، فاللي بيظبط الورق في
+   الإعدادات بيشوف نفس النتيجة على الطابعة. القراءة بتفشل بهدوء وترجع
+   الافتراضي لو الجدول لسه مش موجود أو المستخدم مالوش قراءة. */
+let LABEL_DEFAULTS_CACHE = null;
+async function labelSettings() {
+  if (LABEL_DEFAULTS_CACHE) return LABEL_DEFAULTS_CACHE;
+  const fallback = {
+    label_w_mm: 50, label_h_mm: 30, per_row: 3, barcode_height: 38,
+    show_customer: true, show_model: true, show_colour: true,
+    show_quantity: true, show_order: true,
+  };
+  const rows = await OB.view('label_settings').catch(() => []);
+  LABEL_DEFAULTS_CACHE = Object.assign(fallback, (rows && rows[0]) || {});
+  return LABEL_DEFAULTS_CACHE;
+}
+
 /* The label body is shared by the single-bundle preview and the sheet, so the
    preview cannot drift from what actually prints. */
-function labelCell(order, bundle, code) {
+function labelCell(order, bundle, code, cfg) {
+  const s = cfg || {};
+  const top = [s.show_model !== false ? esc(order.model_name) : null,
+    s.show_customer !== false ? esc(order.customer_name) : null].filter(Boolean).join(' · ');
+  const mid = s.show_colour !== false ? `مقاس ${esc(bundle.size)} · ${esc(colourAr(bundle.colour_label))}`
+    : `مقاس ${esc(bundle.size)}`;
   return `
-    <div class="lbl-cell">
-      <div class="lbl-top">${esc(order.model_name)} · ${esc(order.customer_name)}</div>
-      <div class="lbl-mid">مقاس ${esc(bundle.size)} · ${esc(colourAr(bundle.colour_label))}</div>
-      <div class="lbl-bar">${barcodeSVG(code, { height: 38, unit: 1.5, quiet: 6 })}</div>
+    <div class="lbl-cell" style="width:${Number(s.label_w_mm || 50)}mm;min-height:${Number(s.label_h_mm || 30)}mm">
+      ${top ? `<div class="lbl-top">${top}</div>` : ''}
+      <div class="lbl-mid">${mid}</div>
+      <div class="lbl-bar">${barcodeSVG(code, { height: Number(s.barcode_height || 38), unit: 1.5, quiet: 6 })}</div>
       <div class="lbl-code mono">${esc(code)}</div>
-      <div class="lbl-qty">${num(bundle.quantity)} قطعة</div>
-      <div class="lbl-ord">${esc(order.code)}</div>
+      ${s.show_quantity !== false ? `<div class="lbl-qty">${num(bundle.quantity)} قطعة</div>` : ''}
+      ${s.show_order !== false ? `<div class="lbl-ord">${esc(order.code)}</div>` : ''}
     </div>`;
 }
 
-function printLabelSheet(order, bundles, copies) {
+async function printLabelSheet(order, bundles, copies) {
+  const cfg = await labelSettings();
   const per = Math.max(1, Number(copies || 1));
   const cells = [];
   bundles.forEach((bundle) => {
-    for (let i = 0; i < per; i += 1) cells.push(labelCell(order, bundle, bundle.code));
+    for (let i = 0; i < per; i += 1) cells.push(labelCell(order, bundle, bundle.code, cfg));
   });
 
   const title = bundles.length === 1 ? `ليبلات ${bundles[0].code}` : 'ليبلات كل الشنط';
@@ -1235,7 +1257,7 @@ function printLabelSheet(order, bundles, copies) {
     <p class="hint">${num(cells.length)} ليبل · ${num(bundles.length)} شنطة · ${num(bundles.reduce((s, b) => s + Number(b.quantity), 0))} قطعة</p>
     <div class="labels">${cells.join('')}</div>
     <style>
-      .labels{display:grid;grid-template-columns:repeat(3,1fr);gap:5mm;margin-top:6mm}
+      .labels{display:grid;grid-template-columns:repeat(${Number(cfg.per_row || 3)},1fr);gap:5mm;margin-top:6mm}
       .lbl-cell{border:1px dashed var(--dash);border-radius:4px;padding:3mm;text-align:center;
         page-break-inside:avoid;break-inside:avoid}
       .lbl-top{font-size:8px;color:var(--ink-soft)}
@@ -1244,7 +1266,7 @@ function printLabelSheet(order, bundles, copies) {
       .lbl-code{font-size:12px;font-weight:700;letter-spacing:.1em}
       .lbl-qty{font-size:9px;color:var(--ink-soft)}
       .lbl-ord{font-size:7px;color:var(--ink-faint)}
-      @media print{ .labels{grid-template-columns:repeat(3,1fr)} }
+      @media print{ .labels{grid-template-columns:repeat(${Number(cfg.per_row || 3)},1fr)} }
     </style>`);
 }
 

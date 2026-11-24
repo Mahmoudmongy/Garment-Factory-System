@@ -36,6 +36,26 @@ const dateShort = (d) => {
   return `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')}`;
 };
 
+/* «إمتى حصل» بشكل مقروء: اللحظة نفسها، وقبلها الدقيقة والساعة، وبعد يوم
+   التاريخ والوقت. سجل الأخطاء وسجل التعديلات بيعرضوا آلاف الصفوف، والوقت
+   النسبي بيخلي اللي حصل دلوقتي يبان من أول نظرة بدل ما تقارن تواريخ. */
+const whenAr = (d) => {
+  if (!d) return '—';
+  const x = new Date(d);
+  if (isNaN(x)) return '—';
+  const diff = Date.now() - x.getTime();
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return 'الآن';
+  if (mins < 60) return `قبل ${num(mins)} دقيقة`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `قبل ${num(hours)} ساعة`;
+  const days = Math.floor(hours / 24);
+  if (days === 1) return `امبارح ${dateAr(d)}`;
+  if (days < 7) return `قبل ${num(days)} يوم`;
+  const time = `${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`;
+  return `${dateAr(d)} · ${time}`;
+};
+
 /* حقل التاريخ نصّي بصيغة ثابتة: <input type="date"> بيرسم الشكل بلغة الجهاز،
    فبيطلع شهر/يوم/سنة على أجهزة en-US ويلخبط اللي بيكتب 05/03. */
 const formatDmy = (iso) => {
