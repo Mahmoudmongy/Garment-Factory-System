@@ -1,7 +1,7 @@
 -- Direct RPC access must be permission-checked, and internal helpers must not
 -- be callable from the exposed public schema.
 begin;
-select plan(26);
+select plan(29);
 
 select ok(not has_function_privilege('anon', 'public.rpc_create_customer(jsonb,text)', 'EXECUTE'),
           'anon cannot execute application RPCs');
@@ -43,6 +43,10 @@ select ok(has_function_privilege('authenticated', 'public.rpc_void_customer_retu
           'authenticated can execute the permission-checked return reversal RPC');
 select ok(has_function_privilege('authenticated', 'public.fn_order_costs(date,date)', 'EXECUTE'),
           'authenticated can reach the guarded costing function used by the costing view');
+select ok(has_function_privilege('authenticated', 'public.rpc_order_cost_overhead_lines(uuid)', 'EXECUTE'),
+          'authenticated can call guarded overhead detail RPC');
+select ok(has_function_privilege('service_role', 'public.rpc_order_cost_overhead_lines(uuid)', 'EXECUTE'),
+          'service_role can call trusted overhead detail RPC');
 select ok(has_function_privilege('service_role', 'public.fn_audit(text,text,text,jsonb,jsonb,text,jsonb)', 'EXECUTE'),
           'service_role retains trusted backend execution');
 select ok(
@@ -74,6 +78,8 @@ select throws_ok('select * from public.fn_order_costs(date ''1900-01-01'', date 
                  'P0001', null, 'costing function explicitly denies users without finance/report permission');
 select throws_ok('select * from public.v_ui_costing',
                  'P0001', null, 'costing view cannot be used to bypass the function permission guard');
+select throws_ok('select * from public.rpc_order_cost_overhead_lines(''61000000-0000-0000-0000-000000000001'')',
+                 'P0001', null, 'unprivileged user cannot call overhead detail RPC');
 
 reset role;
 select n, label, detail from tap.results where not ok;
