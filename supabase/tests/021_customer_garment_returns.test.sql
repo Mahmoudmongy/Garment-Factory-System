@@ -320,10 +320,10 @@ select is(
 -- a lost HTTP response could create a second return document.
 select throws_ok(
   $$ select public.rpc_create_customer_return(
-       (select id from public.deliveries where order_id='61000000-0000-0000-0000-000000000001'),
+       (select id from public.deliveries where order_id='61000000-0000-0000-0000-000000000001' order by code limit 1),
        jsonb_build_array(jsonb_build_object(
          'delivery_line_id', (select id from public.delivery_lines
-           where delivery_id=(select id from public.deliveries where order_id='61000000-0000-0000-0000-000000000001')
+           where delivery_id=(select id from public.deliveries where order_id='61000000-0000-0000-0000-000000000001' order by code limit 1)
            limit 1),
          'quantity', 1, 'reason', 'اختبار مفتاح', 'disposition', 'scrap')),
        current_date, null, null) $$,
