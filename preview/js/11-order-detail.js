@@ -1191,7 +1191,7 @@ function renderDeliveryForm(order, bundles, deliveryLines = [], returns = []) {
     try {
       const btn = $('#dGo');
       btn.disabled = true;
-      const r = await rpc('rpc_create_delivery', {
+      const r = await rpc('rpc_create_delivery_lines', {
         p_order: order.id, p_lines: lines,
         p_notes: $('#dNotes').value.trim() || null,
         p_key: 'dlv-' + order.id + '-' + (crypto.randomUUID ? crypto.randomUUID() : Date.now()),
