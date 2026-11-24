@@ -71,8 +71,8 @@ begin
 
   -- ---------------------------------------------------------------- workers
   v_worker1 := (public.rpc_create_employee(
-    jsonb_build_object('full_name', 'محمد محمود', 'job_title', 'تعريش',
-                       'employment_type', 'piece_rate', 'phone', '01011550189',
+    jsonb_build_object('full_name', 'كريم فتحي', 'job_title', 'تعريش',
+                       'employment_type', 'piece_rate', 'phone', '01000000003',
                        'craft_stages', jsonb_build_array('collar', 'chest')),
     'demo-emp-1') ->> 'id')::uuid;
 

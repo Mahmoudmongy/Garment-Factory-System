@@ -70,6 +70,11 @@ jobs:
         run: |
           python3 tools/check_ui_contract.py --container gfspg --db gf3
           python3 tools/check_view_columns.py --container gfspg --db gf3
+          # Reads the select= lists in db.js against the schema. A select that
+          # omits a single-column primary key returns rows the client cannot key
+          # on, and PostgREST reports nothing — that shipped once already.
+          python3 tools/check_select_columns.py --self-test
+          python3 tools/check_select_columns.py --container gfspg --db gf3
 
       # These need no database: they read the source. They ran only by hand
       # before, so a broken allowlist could reach production while the CI was
