@@ -9,7 +9,7 @@
 |---|---|
 | الواجهة | HTML/CSS/JS بدون build — `preview/` |
 | البيانات | Supabase (PostgREST + Auth + PostgreSQL 15) |
-| المنطق | 38 دالة `rpc_*` في القاعدة — كل كتابة بتعدي من دالة |
+| المنطق | دوال `rpc_*` في القاعدة — كل كتابة بتعدي من دالة مخولة |
 | الأمان | RLS: قراءة فقط للجداول، وكل كتابة عبر `rpc_*` |
 | التشغيل | Cloudflare Pages (ملفات ثابتة) أو `server.js` على Railway |
 
@@ -31,7 +31,7 @@ npm start        # http://localhost:3000
 ## الاختبارات
 
 ```bash
-bash tools/run_db_tests_local.sh   # 176 assertion على Postgres محلي (محتاج Docker)
+bash tools/run_db_tests_local.sh   # اختبارات SQL والسلوك على Postgres محلي (محتاج Docker)
 python3 tools/static_sql_check.py  # فحص SQL بدون قاعدة بيانات
 ```
 
@@ -41,6 +41,9 @@ python3 tools/static_sql_check.py  # فحص SQL بدون قاعدة بيانات
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — الطبقات والقواعد المعمارية
 - [`docs/PERMISSIONS.md`](docs/PERMISSIONS.md) — نظام الصلاحيات والأدوار
 - [`docs/SETUP.md`](docs/SETUP.md) — التنصيب والنشر خطوة بخطوة
+- [`docs/FINANCIAL_SCOPE.md`](docs/FINANCIAL_SCOPE.md) — حدود التكلفة والمحاسبة والمرتجعات
+- [`docs/OPEN_BUSINESS_DECISIONS.md`](docs/OPEN_BUSINESS_DECISIONS.md) — القرارات التي تحتاج اعتماد صاحب المصنع والمحاسب
+- [`docs/MIGRATIONS.md`](docs/MIGRATIONS.md) — سجل الترحيلات ومصدر الحقيقة
 
 ## الأسرار
 
