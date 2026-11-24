@@ -1187,17 +1187,22 @@ function renderDeliveryForm(order, bundles, deliveryLines = [], returns = []) {
       }
     });
     if (!lines.length) { notify('اكتب كمية واحدة على الأقل'); return; }
-    /* A v2 delivery is one document with one total quantity; the colour/size grid
-       is presentation. Sum it and hand the total over. */
-    const total = lines.reduce((s, l) => s + Number(l.quantity || 0), 0);
     try {
+      const btn = $('#dGo');
+      btn.disabled = true;
       const r = await rpc('rpc_create_delivery', {
-        p_order: order.id, p_quantity: total, p_notes: $('#dNotes').value.trim() || null,
+        p_order: order.id, p_lines: lines,
+        p_notes: $('#dNotes').value.trim() || null,
+        p_key: 'dlv-' + order.id + '-' + (crypto.randomUUID ? crypto.randomUUID() : Date.now()),
       });
       notify('اتعمل الإذن ' + (r.code || ''));
-      printDeliveryDoc({ ...order }, r, []);
+      printDeliveryDoc({ ...order }, r, lines);
       pageOrder(order.id);
-    } catch (e) { notifyErr(humanError(e)); }
+    } catch (e) {
+      const btn = $('#dGo');
+      if (btn) btn.disabled = false;
+      notifyErr(humanError(e));
+    }
   };
 }
 
