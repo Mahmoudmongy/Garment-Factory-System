@@ -129,7 +129,7 @@ def rebuild():
                            stdin=open(os.path.join(mig_dir, name)),
                            capture_output=True, text=True)
         if p.returncode != 0:
-            raise RuntimeError(f"{name}: {p.stderr.strip().splitlines()[0]}")
+            raise RuntimeError(f"{name}:\\n" + "\\n".join(p.stderr.strip().splitlines()[-20:]))
     print(f"rebuilt {DB} from {len([n for n in os.listdir(mig_dir) if n.endswith('.sql')])} migrations")
 
 
