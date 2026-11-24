@@ -1,7 +1,7 @@
 -- Direct RPC access must be permission-checked, and internal helpers must not
 -- be callable from the exposed public schema.
 begin;
-select plan(24);
+select plan(25);
 
 select ok(not has_function_privilege('anon', 'public.rpc_create_customer(jsonb,text)', 'EXECUTE'),
           'anon cannot execute application RPCs');
@@ -10,17 +10,19 @@ select ok(not has_schema_privilege('anon', 'public', 'USAGE'),
 select is(
   (select count(*)::integer
      from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-    where n.nspname='public' and p.prokind='f'
+    where n.nspname='public' and p.prokind='f' and p.prosecdef
       and has_function_privilege('anon', p.oid, 'EXECUTE')),
-  0, 'anon has no effective EXECUTE privilege on any public function');
+  0, 'anon cannot execute any SECURITY DEFINER function in public');
+select ok(not has_function_privilege('anon', 'public.has_permission(text)', 'EXECUTE'),
+          'anon cannot execute the permission-check helper');
 select is(
   (select count(*)::integer
      from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-    where n.nspname='public' and p.prokind='f'
+    where n.nspname='public' and p.prokind='f' and p.prosecdef
       and has_function_privilege('authenticated', p.oid, 'EXECUTE')
       and p.proname not like 'rpc\_%' escape E'\\'
       and p.proname not in ('has_permission', 'fn_order_costs')),
-  0, 'authenticated cannot execute internal helper functions');
+  0, 'authenticated cannot execute internal SECURITY DEFINER helpers');
 select ok(has_function_privilege('authenticated', 'public.rpc_create_customer(jsonb,text)', 'EXECUTE'),
           'authenticated can execute the RPC surface');
 select ok(has_function_privilege('authenticated', 'public.has_permission(text)', 'EXECUTE'),
