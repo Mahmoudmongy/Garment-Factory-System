@@ -718,6 +718,42 @@ begin
                       where cr.order_id = b.id and cr.status = 'active'), 0)::integer as returned
       from base b
   ),
+  finished_by_month as (
+    select bu.order_id, date_trunc('month', wr.receipt_date)::date as month,
+           sum(wr.accepted)::numeric as finished
+      from public.work_receipts wr
+      join public.work_assignments wa on wa.id = wr.assignment_id
+      join public.bundles bu on bu.id = wa.bundle_id
+      join public.production_order_stages st
+        on st.order_id = bu.order_id and st.stage_code = wa.stage_code
+     where wr.accepted > 0
+       and st.seq = (select max(st2.seq) from public.production_order_stages st2
+                      where st2.order_id = bu.order_id)
+     group by bu.order_id, date_trunc('month', wr.receipt_date)::date
+  ),
+  factory_finished_by_month as (
+    select month, sum(finished) as total_finished
+      from finished_by_month
+     group by month
+  ),
+  monthly_overhead as (
+    select date_trunc('month', e.expense_date)::date as month,
+           coalesce(sum(e.amount), 0) as total
+      from public.expenses e
+      join public.expense_categories ec on ec.id = e.category_id
+     where e.production_order_id is null
+       and e.status = 'active'
+       and ec.is_overhead is true
+     group by date_trunc('month', e.expense_date)::date
+  ),
+  overhead as (
+    select fm.order_id,
+           coalesce(sum(mo.total * fm.finished / nullif(ff.total_finished, 0)), 0) as total
+      from finished_by_month fm
+      join factory_finished_by_month ff on ff.month = fm.month
+      join monthly_overhead mo on mo.month = fm.month
+     group by fm.order_id
+  ),
   wages as (
     select bu.order_id, coalesce(sum(wr.amount), 0) as total
       from public.work_receipts wr
@@ -763,15 +799,17 @@ begin
          public.fn_money(coalesce(w.total, 0)) as wages,
          public.fn_money(coalesce(s.total, 0)) as shipping,
          public.fn_money(coalesce(d.total, 0)) as direct_expenses,
-         null::numeric as overhead,
+         public.fn_money(coalesce(ov.total, 0)) as overhead,
          public.fn_money(coalesce(m.total,0) + coalesce(w.total,0) + coalesce(s.total,0)
-           + coalesce(d.total,0)) as total_cost,
+           + coalesce(d.total,0) + coalesce(ov.total,0)) as total_cost,
          public.fn_money(b.quantity * b.unit_price) as expected_revenue,
          public.fn_money(greatest(f.delivered - f.returned, 0) * b.unit_price) as actual_revenue,
-         null::numeric as expected_profit,
-         null::numeric as actual_profit,
+         public.fn_money(b.quantity * b.unit_price - (coalesce(m.total,0) + coalesce(w.total,0)
+           + coalesce(s.total,0) + coalesce(d.total,0) + coalesce(ov.total,0))) as expected_profit,
+         public.fn_money(greatest(f.delivered - f.returned, 0) * b.unit_price - (coalesce(m.total,0)
+           + coalesce(w.total,0) + coalesce(s.total,0) + coalesce(d.total,0) + coalesce(ov.total,0))) as actual_profit,
          case when f.finished > 0 then round((coalesce(m.total,0) + coalesce(w.total,0)
-           + coalesce(s.total,0) + coalesce(d.total,0)) / f.finished, 2) end as cost_per_piece,
+           + coalesce(s.total,0) + coalesce(d.total,0) + coalesce(ov.total,0)) / f.finished, 2) end as cost_per_piece,
          public.fn_money(coalesce(v.total, 0)) as invoiced
     from base b
     join fin f on f.id = b.id
@@ -779,6 +817,7 @@ begin
     left join mats m on m.order_id = b.id
     left join direct d on d.order_id = b.id
     left join ship s on s.order_id = b.id
+    left join overhead ov on ov.order_id = b.id
     left join inv v on v.order_id = b.id
    order by b.code;
 end;
