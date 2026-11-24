@@ -1,7 +1,7 @@
 -- Direct RPC access must be permission-checked, and internal helpers must not
 -- be callable from the exposed public schema.
 begin;
-select plan(15);
+select plan(21);
 
 select ok(not has_function_privilege('anon', 'public.rpc_create_customer(jsonb,text)', 'EXECUTE'),
           'anon cannot execute application RPCs');
@@ -17,6 +17,14 @@ select ok(not has_function_privilege('authenticated', 'public.fn_remember(text,t
           'authenticated cannot call the idempotency writer directly');
 select ok(not has_function_privilege('authenticated', 'public.fn_require(text)', 'EXECUTE'),
           'authenticated cannot call the internal permission helper directly');
+select ok(has_function_privilege('authenticated', 'public.rpc_create_delivery(uuid,jsonb,date,text,text)', 'EXECUTE'),
+          'authenticated can execute the line-level delivery RPC');
+select ok(not has_function_privilege('authenticated', 'public.rpc_create_delivery(uuid,integer,date,text,text)', 'EXECUTE'),
+          'authenticated cannot use the legacy total-only delivery RPC');
+select ok(has_function_privilege('authenticated', 'public.rpc_create_customer_return(uuid,jsonb,date,text,text)', 'EXECUTE'),
+          'authenticated can execute the permission-checked customer return RPC');
+select ok(has_function_privilege('authenticated', 'public.rpc_void_customer_return(uuid,text,text)', 'EXECUTE'),
+          'authenticated can execute the permission-checked return reversal RPC');
 select ok(has_function_privilege('authenticated', 'public.fn_order_costs(date,date)', 'EXECUTE'),
           'authenticated can reach the guarded costing function used by the costing view');
 select ok(has_function_privilege('service_role', 'public.fn_audit(text,text,text,jsonb,jsonb,text,jsonb)', 'EXECUTE'),
@@ -37,6 +45,10 @@ select throws_ok('select public.rpc_bundle_lookup(''NOT-A-REAL-BUNDLE'')', 'P000
                  'bundle lookup requires assignment permission before lookup');
 select throws_ok('select public.rpc_alerts()', 'P0001', null,
                  'factory-wide alerts require reports.view');
+select throws_ok('select public.rpc_create_customer_return(null, ''[]''::jsonb)', 'P0001', null,
+                 'customer return RPC rejects a user without return permission');
+select throws_ok('select public.rpc_void_customer_return(null, ''سبب'', ''no-permission'')', 'P0001', null,
+                 'return reversal RPC rejects a user without return permission');
 select is((select count(*)::integer from public.fn_order_costs(date '1900-01-01', date '2999-12-31')),
           0, 'costing function returns no rows without finance/report permission');
 
