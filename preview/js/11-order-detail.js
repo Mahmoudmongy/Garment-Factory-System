@@ -759,6 +759,16 @@ function renderReturnForm(order, bundles, deliveries = [], deliveryLines = [], r
     });
   });
 
+  if (!pairs.length) {
+    const legacy = deliveryLines.some((line) => line.legacy_unallocated);
+    box.innerHTML = '<div class="card"><h2>مرتجع من العميل</h2><div class="empty">'
+      + (legacy
+        ? 'أذون التسليم القديمة غير موزعة على اللون والمقاس؛ لا يمكن تسجيل مرتجع عليها قبل تخصيصها ومراجعتها.'
+        : 'لا توجد كمية متبقية للمرتجع على أذون التسليم الحالية.')
+      + '</div></div>';
+    return;
+  }
+
   box.innerHTML = `
     <div class="card">
       <h2 style="margin-top:0">مرتجع من العميل</h2>
@@ -1144,6 +1154,7 @@ function renderCutForm(order, remaining, container) {
 
 function renderDeliveryForm(order, deliveryReady, deliveryLines = [], returns = []) {
   const box = $('#actionBox');
+  const legacy = deliveryLines.some((l) => l.legacy_unallocated);
   const byGroup = {};
   // Read accepted pieces from the final-stage receipt view; bundle status is only open/in_progress/done.
   deliveryReady.forEach((b) => {
@@ -1166,6 +1177,7 @@ function renderDeliveryForm(order, deliveryReady, deliveryLines = [], returns = 
     <div class="card">
       <h2 style="margin-top:0">إذن تسليم جديد</h2>
       <p class="hint">الجاهز للتسليم: <b>${num(order.ready_quantity)}</b> قطعة</p>
+      ${legacy ? '<div class="notice notice-warn">يوجد إذن تسليم قديم غير موزع على اللون والمقاس. راجع تخصيصه قبل إنشاء إذن جديد.</div>' : ''}
       ${groups.length ? `<div class="tbl-wrap" style="margin-top:10px"><table class="rtable">
         <thead><tr><th>اللون</th><th>المقاس</th><th class="th-num">المتاح</th><th class="th-num">الكمية</th></tr></thead>
         <tbody>${groups.map((g, i) => `<tr>
@@ -1174,7 +1186,7 @@ function renderDeliveryForm(order, deliveryReady, deliveryLines = [], returns = 
         </tr>`).join('')}</tbody></table></div>` : '<div class="empty">مفيش شنط جاهزة</div>'}
       <div style="margin-top:12px"><label class="label">ملاحظات</label><input id="dNotes" class="input"></div>
       <div style="margin-top:12px;display:flex;gap:8px">
-        <button class="btn btn-primary" id="dGo">إنشاء الإذن</button>
+        <button class="btn btn-primary" id="dGo" ${legacy || !groups.length ? 'disabled' : ''}>إنشاء الإذن</button>
         <button class="btn btn-ghost" id="dCancel">إلغاء</button>
       </div>
     </div>`;
