@@ -739,6 +739,7 @@ async function pageOrder(id, tab) {
     const hint = $('#modelPhotoHint');
     if (hint) hint.textContent = 'بيرفع الصورة… استنى شوية';
     try {
+      let oldImageCleanupFailed = false;
       await withBusy($('#oPhotoLabel'), 'بيرفع…', async () => {
         const oldPath = o.model_image_path;
         const path = await OB.uploadOrderModelImage(f, o.code);
@@ -752,10 +753,10 @@ async function pageOrder(id, tab) {
         }
         if (oldPath && oldPath !== path) {
           try { await OB.removeOrderModelImage(oldPath); }
-          catch (cleanupError) { notifyErr('تم حفظ الصورة الجديدة، لكن تعذر حذف النسخة القديمة من التخزين.'); }
+          catch (cleanupError) { oldImageCleanupFailed = true; }
         }
       });
-      notify('اتحفظت صورة الموديل');
+      notify(oldImageCleanupFailed ? 'اتحفظت الصورة الجديدة، لكن تعذر حذف النسخة القديمة من التخزين.' : 'اتحفظت صورة الموديل');
       pageOrder(id, active);
     } catch (e) {
       if (hint) hint.textContent = humanError(e);
