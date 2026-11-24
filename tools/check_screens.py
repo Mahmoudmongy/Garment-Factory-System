@@ -29,6 +29,9 @@ def main() -> int:
         problems.append("الخط الأساسي Noto Naskh Arabic غير مربوط فعليًا في الصفحة")
     if "button,input,select,textarea{font-family:inherit}" not in html:
         problems.append("الأزرار والحقول لا ترث خط الواجهة الأساسي")
+    db_source = (Path(__file__).resolve().parents[1] / "preview" / "db.js").read_text(encoding="utf-8")
+    if "oPhotoRemove" not in js or "OB.removeOrderModelImage" not in js or "removeOrderModelImage" not in db_source:
+        problems.append("مسار إزالة صورة الموديل واستبدالها غير مكتمل في الواجهة وطبقة البيانات")
 
 
     routes = re.search(r'const ROUTES = \{(.*?)\};', js, re.S)
