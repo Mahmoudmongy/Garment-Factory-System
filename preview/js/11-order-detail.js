@@ -445,7 +445,7 @@ async function pageOrder(id, tab) {
         <h2>أذونات التسليم</h2>
         ${tbl([
         { label: 'الكود', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
-        { label: 'التاريخ', render: (r) => dateAr(r.delivered_on) },
+        { label: 'التاريخ', render: (r) => dateAr(r.delivered_on || r.delivery_date) },
         { label: 'ملاحظات', render: (r) => esc(r.notes || '—') },
         { label: '', render: (r) => `<button class="btn btn-ghost btn-sm" data-doc="${esc(r.id)}">${btnIcon('printer', 'إذن')}</button>` },
       ], deliveries, 'لسه مفيش تسليم')}
@@ -636,7 +636,7 @@ async function pageOrder(id, tab) {
   app.querySelectorAll('[data-doc]').forEach((b) => {
     b.onclick = async () => {
       const d = deliveries.find((x) => x.id === b.dataset.doc);
-      const lines = await table('deliveries', { order_id: id });
+      const lines = await table('delivery_lines', { delivery_id: d.id });
       printDeliveryDoc(o, d, lines);
     };
   });
@@ -1337,12 +1337,12 @@ function printDeliveryDoc(order, delivery, lines) {
     <div class="party">
       <div><b>العميل</b>${esc(order.customer_name)}</div>
       <div><b>الأمر</b>${esc(order.code)} · ${esc(order.model_name)}</div>
-      <div><b>التاريخ</b>${dateAr(delivery.delivered_on)}</div>
+      <div><b>التاريخ</b>${dateAr(delivery.delivered_on || delivery.delivery_date)}</div>
       <div><b>إجمالي القطع</b>${num(total)}</div>
     </div>
     <table>
       <thead><tr><th>اللون</th><th>المقاس</th><th class="th-num">الكمية</th></tr></thead>
-      <tbody>${lines.map((l) => `<tr><td>${esc(l.colour)}</td><td>${esc(l.size)}</td>
+      <tbody>${lines.map((l) => `<tr><td>${esc(l.colour || l.color || '')}</td><td>${esc(l.size)}</td>
         <td class="num">${num(l.quantity)}</td></tr>`).join('')}</tbody>
       <tfoot><tr><td colspan="2">الإجمالي</td><td class="num">${num(total)}</td></tr></tfoot>
     </table>
