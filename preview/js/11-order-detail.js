@@ -372,7 +372,7 @@ async function pageOrder(id, tab) {
         </div>
         ${can('production.order.edit') ? `<label class="btn btn-ghost btn-sm" id="oPhotoLabel" for="oPhotoInput">
           ${btnIcon('camera', o.model_image_path ? 'استبدل الصورة' : 'ارفع صورة')}</label>
-        <input id="oPhotoInput" type="file" accept="image/*" style="display:none">` : ''}
+        <input id="oPhotoInput" type="file" accept="image/jpeg,image/png,image/webp" style="display:none">` : ''}
       </div>
       <div id="modelPhotoBox" style="margin-top:10px"></div>
     </div>
