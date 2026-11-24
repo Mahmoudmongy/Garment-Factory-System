@@ -112,7 +112,7 @@ def check_suite(path, psql):
 
     if "ERROR" in r.stderr:
         print(f"FAIL {path.name}: the suite errored before finishing")
-        for line in r.stderr.strip().splitlines()[:8]:
+        for line in (r.stdout + r.stderr).strip().splitlines()[-20:]:
             print(f"      {line}")
         return False
 
