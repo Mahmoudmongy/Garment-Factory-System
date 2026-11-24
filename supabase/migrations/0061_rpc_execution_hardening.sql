@@ -11,7 +11,13 @@
 
 begin;
 
--- 1) Remove default/inherited execution from every public-schema function.
+-- 1) Keep the exposed schema resolvable only by authenticated users and the
+-- trusted backend. Supabase production already has anon USAGE revoked; enforce
+-- the same invariant in fresh/test deployments as well.
+revoke usage on schema public from public, anon;
+grant usage on schema public to authenticated, service_role;
+
+-- Remove default/inherited execution from every public-schema function.
 revoke execute on all functions in schema public from public, anon, authenticated;
 
 -- Keep trusted server-side administration compatible. service_role is a
@@ -364,8 +370,10 @@ end;
 $$;
 
 -- 4) Grant only the RPC surface to authenticated users. Internal fn_* helpers
--- (fn_audit, fn_remember, fn_order_costs, fn_require, etc.) stay non-callable
--- through PostgREST. Each RPC either checks fn_require or is an identity-scoped
+-- (fn_audit, fn_remember, fn_require, etc.) stay non-callable through
+-- PostgREST. fn_order_costs is the sole explicit helper exception: it is guarded
+-- internally by account.view/reports.view because v_ui_costing calls it. Each
+-- RPC either checks fn_require or is an identity-scoped
 -- self-service endpoint (rpc_my_work, rpc_my_pay, rpc_my_permissions,
 -- rpc_update_profile, rpc_log_app_error).
 do $$
