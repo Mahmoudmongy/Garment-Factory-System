@@ -294,7 +294,7 @@ async function pageOrder(id, tab) {
   const [orders, stages, bundles, deliveryReady, costing, timeline, deliveries, returns, exps, assigns, invoices, stockMoves, purchases] =
     await Promise.all([
       view('orders'), view('order_stages', { order_id: id }), view('bundles', { order_id: id }),
-      view('delivery_ready', { order_id: id }), view('costing'), view('timeline', { order_id: id }), table('deliveries', { order_id: id }),
+      view('delivery_ready', { order_id: id }), canViewCosting ? view('costing') : Promise.resolve([]), view('timeline', { order_id: id }), table('deliveries', { order_id: id }),
       view('returns', { order_id: id }), view('expenses'),
       view('assignments', { order_id: id }), view('invoices', { order_id: id }),
       view('stock_moves', { production_order_id: id }),
@@ -316,7 +316,6 @@ async function pageOrder(id, tab) {
   const tl = timeline.filter((t) => t.order_id === id);
   const cost = costing.find((c) => c.id === id || c.order_id === id) || {};
   const remaining = Number(o.quantity) - Number(o.cut_quantity);
-  const canViewCosting = can('account.view') || can('reports.view');
   const visibleTabs = ORDER_TABS.filter(([k]) => k !== 'costing' || canViewCosting);
   const active = visibleTabs.some(([k]) => k === tab) ? tab : 'production';
 
