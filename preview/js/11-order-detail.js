@@ -698,11 +698,11 @@ async function pageOrder(id, tab) {
       const url = await OB.signedOrderImageUrl(o.model_image_path);
       const removeControl = can('production.order.edit')
         ? '<button class="btn btn-danger btn-sm" id="oPhotoRemove" type="button">إزالة الصورة</button>' : '';
-      box.innerHTML = url
-        ? `<div class="stack-sm"><a href="${esc(url)}" target="_blank" rel="noopener">
+      box.innerHTML = `<div class="stack-sm">${url
+        ? `<a href="${esc(url)}" target="_blank" rel="noopener">
              <img alt="موديل ${esc(o.model_name || o.code)}" src="${esc(url)}"
-               style="max-width:260px;border-radius:8px;border:1px solid var(--paper-line)"></a>${removeControl}</div>`
-        : '';
+               style="max-width:260px;border-radius:8px;border:1px solid var(--paper-line)"></a>`
+        : '<div class="hint">مش قادر أعرض الصورة</div>'}${removeControl}</div>`;
     } catch (e) {
       box.innerHTML = '<div class="hint">مش قادر أعرض الصورة</div>';
     }
