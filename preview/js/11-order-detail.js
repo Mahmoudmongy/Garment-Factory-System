@@ -719,14 +719,20 @@ async function pageOrder(id, tab) {
 
 /* Customer returns come back per colour/size, so the form lists the pairs that
    were actually delivered on this order. */
-function renderReturnForm(order, bundles) {
+function renderReturnForm(order, bundles, deliveries = [], deliveryLines = [], returns = []) {
   const box = $('#actionBox');
   const pairs = [];
-  bundles.forEach((b) => {
-    const key = (b.colour || '') + '|' + (b.size || '');
-    if (!pairs.find((p) => p.key === key)) {
-      pairs.push({ key, colour: b.colour || '', size: b.size || '' });
-    }
+  deliveryLines.filter((line) => !line.legacy_unallocated).forEach((line) => {
+    const delivery = deliveries.find((d) => d.id === line.delivery_id) || {};
+    const alreadyReturned = returns.filter((r) => r.status === 'active'
+      && r.delivery_line_id === line.id)
+      .reduce((sum, r) => sum + Number(r.quantity || 0), 0);
+    const available = Number(line.quantity || 0) - alreadyReturned;
+    if (available > 0) pairs.push({
+      key: line.id, delivery_id: line.delivery_id, delivery_code: delivery.code,
+      delivery_line_id: line.id, colour: line.colour || line.color || '',
+      size: line.size || '', available,
+    });
   });
 
   box.innerHTML = `
@@ -757,11 +763,26 @@ function renderReturnForm(order, bundles) {
   $('#rtGo').onclick = async () => {
     const qty = Number($('#rtQty').value || 0);
     if (!qty || qty <= 0) { notify('اكتب كمية صحيحة'); return; }
-    /* The reference app returns finished garments against an order. v2 only models
-       fabric returns from a customer (rpc_return_customer_fabric: customer + metres),
-       so there is no document to write here. Say so instead of posting fabric. */
-    notifyErr(humanError(new Error(
-      'E_NOT_IN_SYSTEM|مرتجع القطع الجاهزة لسه مش مسجّل في قاعدة البيانات — المتاح دلوقتي مرتجع القماش من شاشة المخزن')));
+    const picked = pairs[Number($('#rtPair').value)];
+    const reason = $('#rtReason').value.trim();
+    if (!picked || !Number.isInteger(qty) || qty <= 0 || qty > picked.available) {
+      notify('الكمية لازم تكون رقم صحيح ولا تتجاوز المتبقي من إذن التسليم'); return;
+    }
+    if (reason.length < 2) { notify('اكتب سبب المرتجع'); return; }
+    try {
+      await rpc('rpc_create_customer_return', {
+        p_delivery: picked.delivery_id,
+        p_lines: [{
+          delivery_line_id: picked.delivery_line_id,
+          quantity: qty, reason, disposition: $('#rtDisp').value,
+        }],
+        p_date: new Date().toISOString().slice(0, 10),
+        p_notes: null,
+        p_key: 'ret-' + picked.delivery_line_id + '-' + (crypto.randomUUID ? crypto.randomUUID() : Date.now()),
+      });
+      notify('تم تسجيل المرتجع');
+      pageOrder(order.id, 'delivery');
+    } catch (e) { notifyErr(humanError(e)); }
   };
 }
 
@@ -1096,7 +1117,7 @@ function renderCutForm(order, remaining, container) {
   paintMode();
 }
 
-function renderDeliveryForm(order, bundles) {
+function renderDeliveryForm(order, bundles, deliveryLines = [], returns = []) {
   const box = $('#actionBox');
   const byGroup = {};
   // Only bundles that cleared the order's final stage are ready to ship.
@@ -1107,7 +1128,15 @@ function renderDeliveryForm(order, bundles) {
       label: colourAr(b.colour_label) };
     byGroup[k].qty += Number(b.quantity);
   });
-  const groups = Object.values(byGroup)
+  const groups = Object.values(byGroup).map((g) => {
+    const delivered = deliveryLines.filter((l) => !l.legacy_unallocated
+      && (l.colour || l.color || '') === g.colour && l.size === g.size)
+      .reduce((sum, l) => sum + Number(l.quantity || 0), 0);
+    const returnedStock = returns.filter((r) => r.status === 'active' && r.disposition === 'stock'
+      && (r.colour || '') === g.colour && r.size === g.size)
+      .reduce((sum, r) => sum + Number(r.quantity || 0), 0);
+    return { ...g, qty: Math.max(0, g.qty - delivered + returnedStock) };
+  }).filter((g) => g.qty > 0)
     .sort((a, b) => (a.colour || '').localeCompare(b.colour || '', 'ar') || sizeCmp(a.size, b.size));
   box.innerHTML = `
     <div class="card">
