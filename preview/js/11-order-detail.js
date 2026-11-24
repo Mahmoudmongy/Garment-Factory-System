@@ -315,7 +315,9 @@ async function pageOrder(id, tab) {
   const tl = timeline.filter((t) => t.order_id === id);
   const cost = costing.find((c) => c.id === id || c.order_id === id) || {};
   const remaining = Number(o.quantity) - Number(o.cut_quantity);
-  const active = ORDER_TABS.some(([k]) => k === tab) ? tab : 'production';
+  const canViewCosting = can('account.view') || can('reports.view');
+  const visibleTabs = ORDER_TABS.filter(([k]) => k !== 'costing' || canViewCosting);
+  const active = visibleTabs.some(([k]) => k === tab) ? tab : 'production';
 
   const liveBundles = bundles.filter((b) => b.status !== 'cancelled');
   const readyQty = Number(o.ready_quantity || 0);
@@ -330,10 +332,7 @@ async function pageOrder(id, tab) {
   /* المباشر جاي من v_order_costing؛ حسابه هنا بيضاعفه. */
   const directExps = Number(cost.direct_expenses || 0);
   const shipping = Number(cost.shipping || 0);
-  const allOverhead = exps.filter((e) => !e.production_order_id && !e.reverses_id)
-    .reduce((s, e) => s + Number(e.amount || 0), 0);
-  const totalReady = orders.reduce((s, x) => s + Number(x.ready_quantity || 0), 0);
-  const overhead = totalReady > 0 ? allOverhead * readyQty / totalReady : 0;
+  const overhead = null;
 
   app.innerHTML = `
     <div class="phead">
@@ -379,7 +378,7 @@ async function pageOrder(id, tab) {
     </div>
 
     <div class="tabs" role="tablist">
-      ${ORDER_TABS.map(([k, label]) => `<a role="tab" class="tab${k === active ? ' on' : ''}"
+      ${visibleTabs.map(([k, label]) => `<a role="tab" class="tab${k === active ? ' on' : ''}"
         aria-selected="${k === active}" href="#order/${esc(id)}/${k}">${esc(label)}${
       k === 'bundles' && liveBundles.length ? ` (${num(liveBundles.length)})` : ''}</a>`).join('')}
     </div>
@@ -437,7 +436,7 @@ async function pageOrder(id, tab) {
         <h2>البضاعة التامة والتسليم</h2>
         <p class="hint" style="margin:-6px 0 10px">
           جاهز ${num(readyQty)} · اتسلّم ${num(o.delivered_quantity)} ·
-          متاح ${num(Math.max(0, readyQty - Number(o.delivered_quantity)))}
+          متاح ${num(readyQty)}
         </p>
         <p class="hint" style="margin:-6px 0 10px">
           الجاهز = اللي عدّى آخر مرحلة (الجودة النهائية والتعبئة). المتاح للتسليم =
@@ -491,7 +490,7 @@ async function pageOrder(id, tab) {
       }), 'مفيش بيانات تكلفة')}
         <p class="hint" style="margin-top:10px">
           دوس على أي بند تكلفة عشان تشوف سطوره بالتواريخ.
-          الأرقام مبدئية لحد ما الأمر يتقفل. نصيب المصروفات العامة بيتوزّع على القطع الجاهزة.
+          المصروفات العامة غير موزعة على الأوامر حاليًا؛ لذلك لا نعرض ربحًا نهائيًا قبل اعتماد قاعدة توزيع من صاحب المصنع والمحاسب.
         </p>
         <div id="costDetailMount"></div>
       ` : ''}
