@@ -171,5 +171,6 @@ select is(
     where order_id='61000000-0000-0000-0000-000000000001'),
   true, 'profit is not presented as final while overhead allocation policy is unapproved');
 
+select n, label, detail from tap.results where not ok;
 select * from finish();
 rollback;
