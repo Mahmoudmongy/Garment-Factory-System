@@ -193,29 +193,29 @@ function costingRows(o, cost) {
   const materials = Number(cost.materials || 0);
   const shipping = Number(cost.shipping || 0);
   const direct = Number(cost.direct_expenses || 0);
-  const totalDirectCost = Number(cost.total_cost || 0);
+  const overhead = Number(cost.overhead || 0);
+  const totalCost = Number(cost.total_cost || 0);
   const finished = Number(cost.finished || o.finished_quantity || 0);
-  const perPiece = finished > 0 ? totalDirectCost / finished : null;
+  const perPiece = finished > 0 ? totalCost / finished : null;
 
   return [
     ['الإيراد المتوقع', expectedRevenue, 'الكمية المطلوبة × سعر القطعة'],
     ['الإيراد الفعلي', actualRevenue, 'صافي الكمية المسلّمة بعد المرتجعات × سعر القطعة'],
     ['المفوتر', invoiced, 'إجمالي الفواتير المسجلة على الأمر'],
-    ['الأجور', wages, 'مجموع أجور المراحل المقبولة'],
+    ['الأجور', wages, 'أجور المراحل المقبولة المسجلة في أذون الاستلام'],
     ['الخامات والمستلزمات', materials, 'المستلزمات المملوكة للمصنع والمصروفة على الأمر'],
     ['الشحن', shipping, 'مصروفات الشحن المسجلة على مشتريات الأمر'],
     ['مصروفات مباشرة', direct, 'مصروفات مسجلة مباشرة على الأمر'],
-    ['مصروفات عامة غير موزعة', null, 'لا تُحمّل على الأمر قبل اعتماد قاعدة توزيع'],
-    ['إجمالي التكلفة المباشرة', totalDirectCost, 'لا يشمل المصروفات العامة غير الموزعة'],
-    ['تكلفة مباشرة للقطعة المنتجة', perPiece, 'التكلفة المباشرة ÷ القطع المقبولة في آخر مرحلة'],
-    ['الربح المتوقع', null, 'غير معروض حتى اعتماد سياسة توزيع المصروفات العامة'],
-    ['الربح الفعلي', null, 'غير معروض حتى اعتماد سياسة توزيع المصروفات العامة'],
+    ['نصيب المصروفات العامة', overhead, 'التوزيع الشهري على أساس القطع المقبولة في المرحلة النهائية'],
+    ['إجمالي التكلفة', totalCost, 'التكلفة المباشرة + نصيب المصروفات العامة'],
+    ['تكلفة القطعة', perPiece, 'إجمالي التكلفة ÷ القطع المقبولة في آخر مرحلة'],
+    ['الربح المتوقع', cost.expected_profit == null ? null : Number(cost.expected_profit), 'الإيراد المتوقع − إجمالي التكلفة'],
+    ['الربح الفعلي', cost.actual_profit == null ? null : Number(cost.actual_profit), 'الإيراد الفعلي − إجمالي التكلفة'],
   ];
 }
-/* بنود التكلفة اللي ليها سطور بتفتح على تفصيلها بالتواريخ. البنود المجمّعة
-   (الإجمالي، الأرباح) مش بتتفتح لأن مفيش تحتها حركة واحدة تتعرض. */
+/* بنود التكلفة التي لها حركات تفصيلية بالتاريخ. */
 const COST_DRILL = new Set(['الأجور', 'الخامات والمستلزمات', 'الشحن',
-  'مصروفات مباشرة', 'مصروفات عامة غير موزعة', 'المفوتر']);
+  'مصروفات مباشرة', 'نصيب المصروفات العامة', 'المفوتر']);
 
 function costLines(label, ctx) {
   const { o, exps } = ctx;
@@ -251,14 +251,14 @@ function costLines(label, ctx) {
       qty: null, amount: Number(e.amount || 0), note: e.notes || '',
     }));
   }
-  if (label === 'مصروفات عامة غير موزعة') {
-    return exps.filter((e) => !e.production_order_id && !e.reverses_id)
-      .map((e) => ({
-        date: e.expense_date || e.created_at,
-        what: e.category || e.description || 'مصروف عام',
-        qty: null, amount: Number(e.amount || 0),
-        note: 'مصروف عام غير محمّل على أمر تشغيل',
-      }));
+  if (label === 'نصيب المصروفات العامة') {
+    return (ctx.overheadLines || []).map((e) => ({
+      date: e.expense_date || e.expense_month,
+      what: e.description || e.expense_code || 'مصروف عام',
+      qty: Number(e.order_finished || 0),
+      amount: Number(e.allocated_amount || 0),
+      note: `المصروف الشهري ${amount(e.expense_amount)} · إجمالي المقبول ${num(e.total_finished)} قطعة`,
+    }));
   }
   if (label === 'المفوتر') {
     return (ctx.invoices || []).filter((i) => i.order_id === o.id).map((i) => ({
@@ -315,6 +315,7 @@ async function pageOrder(id, tab) {
   const st = stages.filter((s) => s.order_id === id);
   const tl = timeline.filter((t) => t.order_id === id);
   const cost = costing.find((c) => c.id === id || c.order_id === id) || {};
+  const overheadLines = canViewCosting ? await rpc('rpc_order_cost_overhead_lines', { p_order: id }) : [];
   const remaining = Number(o.quantity) - Number(o.cut_quantity);
   const visibleTabs = ORDER_TABS.filter(([k]) => k !== 'costing' || canViewCosting);
   const active = visibleTabs.some(([k]) => k === tab) ? tab : 'production';
@@ -489,7 +490,7 @@ async function pageOrder(id, tab) {
       ], costingRows(o, cost), 'مفيش بيانات تكلفة')}
         <p class="hint" style="margin-top:10px">
           دوس على أي بند تكلفة عشان تشوف سطوره بالتواريخ.
-          المصروفات العامة غير موزعة على الأوامر حاليًا؛ لذلك لا نعرض ربحًا نهائيًا قبل اعتماد قاعدة توزيع من صاحب المصنع والمحاسب.
+          المصروفات العامة موزعة شهريًا على الأوامر بنسبة القطع المقبولة في المرحلة النهائية من إجمالي قطع الشهر.
         </p>
         <div id="costDetailMount"></div>
       ` : ''}
@@ -521,7 +522,7 @@ async function pageOrder(id, tab) {
     b.onclick = () => printLabels(o, bundles.find((x) => x.code === b.dataset.label));
   });
 
-  const costCtx = { o, exps, assigns, invoices, stockMoves, purchases };
+  const costCtx = { o, exps, assigns, invoices, stockMoves, purchases, overheadLines };
   app.querySelectorAll('.cost-drill').forEach((b) => {
     b.onclick = () => {
       const mount = $('#costDetailMount');
