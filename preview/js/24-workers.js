@@ -1,4 +1,4 @@
-   الصنايعية + كشف حساب PDF
+/* الصنايعية + كشف حساب PDF
    ========================================================================== */
 /* تسجيل مرتبات الشهر: كل الصنايعية اللي ليهم مستحقات في جدول واحد،
    والمبلغ الافتراضي هو المستحق. اللي يتصفّر ما بيتصرفش له. */
@@ -92,6 +92,29 @@ function openPayroll(workers) {
    ========================================================================== */
 /* الصنعة بتحدد المراحل اللي الصنايعي بيشوف شغلها. فاضية = كل المراحل،
    وده سلوك المرجع بالظبط، عشان كده مفيش مفتاح تاني بيقول «الكل». */
+/* Pay terms are read in several places — the card, the payroll run, the worker's
+   own screen — so the wording and the amount selector live here once. */
+const PAY_BASIS_AR = {
+  piece: 'بالقطعة', monthly: 'شهري', weekly: 'أسبوعي', daily: 'باليوم',
+};
+
+const PIECE_HINT = {
+  piece: 'الأجر بيتحسب على كل قطعة مقبولة، بسعر المرحلة.',
+  monthly: 'الأجر ثابت كل شهر، والشغل المستلم بيتسجل صفر عشان مايتدفعش مرتين.',
+  weekly: 'الأجر ثابت كل أسبوع، والشغل المستلم بيتسجل صفر.',
+  daily: 'الأجر بيتحسب على أيام الحضور، والشغل المستلم بيتسجل صفر.',
+};
+
+function basisAr(basis) { return PAY_BASIS_AR[basis] || basis || '—'; }
+
+/* One term carries a figure per basis, and only the one matching the basis is
+   meaningful — the rest are zero. */
+function termAmount(t) {
+  const v = { piece: t.piece_rate, monthly: t.monthly_salary,
+              weekly: t.weekly_salary, daily: t.daily_wage }[t.pay_basis];
+  return Number(v || 0);
+}
+
 function employeeDialog(onDone) {
   const stageOpts = (META.stages || []);
   const today = new Date().toISOString().slice(0, 10);
@@ -392,9 +415,10 @@ async function pageWorkers() {
 
 async function pageWorker(id) {
   loading();
-  const [workers, assignments, cash, rates] = await Promise.all([
+  const [workers, assignments, cash, rates, payments] = await Promise.all([
     view('workers'), view('assignments'), view('cash', { employee_id: id }),
-    table('worker_payments', { employee_id: id }),
+    table('employee_pay_terms', { employee_id: id, order: 'effective_from.desc' }),
+    table('worker_payments', { employee_id: id, order: 'payment_date.desc' }),
   ]);
   const w = workers.find((x) => x.id === id);
   if (!w) { app.innerHTML = '<div class="err">الصنايعي مش موجود</div>'; return; }
@@ -467,28 +491,35 @@ async function pageWorker(id) {
 
     <h2>الأجر</h2>
     <div class="card tight">
+      ${can('worker.payroll.manage') ? `
       <div class="grid g3">
-        <div><label class="label">طريقة الأجر</label>
-          <select id="pbBasis">
+        <div><label class="label" for="pbBasis">طريقة الأجر</label>
+          <select id="pbBasis" class="input">
             <option value="piece">بالقطعة</option>
             <option value="monthly">شهري</option>
             <option value="weekly">أسبوعي</option>
+            <option value="daily">باليوم</option>
           </select></div>
-        <div><label class="label">المبلغ</label>
+        <div><label class="label" for="pbAmount" id="pbAmountLabel">سعر القطعة</label>
           <input id="pbAmount" class="input" type="number" min="0" step="0.01" value="0"></div>
-        <div id="pbStageBox"><label class="label">المرحلة</label><select id="pbStage"></select></div>
+        <div id="pbStageBox"><label class="label" for="pbStage">المرحلة</label>
+          <select id="pbStage" class="input"></select></div>
+      </div>
+      <div class="grid g2" style="margin-top:10px">
+        <div><label class="label" for="pbFrom">ساري من</label>
+          <input id="pbFrom" class="input" type="date" value="${new Date().toISOString().slice(0, 10)}"></div>
+        <div><label class="label" for="pbNotes">ملاحظة</label>
+          <input id="pbNotes" class="input" placeholder="مثال: زيادة بعد العيد"></div>
       </div>
       <p class="hint" id="pbHint" style="margin:8px 0 0"></p>
-      <button class="btn btn-primary" id="pbGo" style="margin-top:10px">تحديث الأجر</button>
-    </div>
-    ${tbl([
-      { label: 'الطريقة', render: (r) => esc({ piece: 'بالقطعة', monthly: 'شهري', weekly: 'أسبوعي' }[r.pay_basis] || r.pay_basis) },
-      { label: 'المرحلة', render: (r) => esc(r.stage_key ? stageAr(r.stage_key) : 'كل المراحل') },
-      { label: 'المبلغ', num: true, render: (r) =>
-        money(r.pay_basis === 'monthly' ? r.monthly_salary
-          : r.pay_basis === 'weekly' ? r.weekly_salary : r.piece_rate) },
-      { label: 'من تاريخ', render: (r) => dateAr(r.effective_from) },
-    ], rates, 'مفيش أجور مسجلة')}
+      <button class="btn btn-primary" id="pbGo">حفظ الأجر</button>` : ''}
+      ${tbl([
+        { label: 'الطريقة', render: (r) => esc(basisAr(r.pay_basis)) },
+        { label: 'المرحلة', render: (r) => esc(r.stage_key ? stageAr(r.stage_key) : 'كل المراحل') },
+        { label: 'المبلغ', num: true, render: (r) => money(termAmount(r)) },
+        { label: 'ساري من', render: (r) => dateAr(r.effective_from) },
+        { label: 'ملاحظة', render: (r) => esc(r.notes || '—') },
+      ], rates, 'مفيش أجور مسجلة')}
 
     <h2>الحركات المالية</h2>
     ${tbl([
@@ -571,18 +602,51 @@ async function pageWorker(id) {
   $('#pbBasis').onchange = syncBasis;
   syncBasis();
 
-  $('#pbGo').onclick = async () => {
-    const basis = $('#pbBasis').value;
-    const amount = Number($('#pbAmount').value || 0);
-    if (amount < 0) { notify('المبلغ مش ممكن يكون سالب'); return; }
-    try {
-      await rpc('rpc_set_pay_terms', {
-        p_employee: id, p_basis: basis, p_amount: amount,
-        p_stage: basis === 'piece' ? $('#pbStage').value : null,
-      });
-      pageWorker(id);
-    } catch (e) { notifyErr(humanError(e)); }
-  };
+  const goBtn = $('#pbGo');
+  if (goBtn) {
+    const basisSel = $('#pbBasis');
+    const amountLabel = $('#pbAmountLabel');
+    const stageBox = $('#pbStageBox');
+
+    /* Each basis is paid from a different figure, so the amount label says which
+       one the operator is typing, and the stage only applies to piece work — a
+       monthly worker has no per-stage rate to fill in. */
+    const syncBasis = () => {
+      const basis = basisSel.value;
+      amountLabel.textContent = basisAr(basis);
+      stageBox.style.display = basis === 'piece' ? '' : 'none';
+      $('#pbHint').textContent = PIECE_HINT[basis] || '';
+    };
+    basisSel.onchange = syncBasis;
+
+    $('#pbStage').innerHTML = META.stages
+      ? META.stages.map((s) => `<option value="${esc(s.code)}">${esc(s.name_ar)}</option>`).join('')
+      : '';
+    syncBasis();
+
+    goBtn.onclick = async () => {
+      const basis = basisSel.value;
+      const amount = Number($('#pbAmount').value || 0);
+      if (amount <= 0) { notify('اكتب المبلغ'); return; }
+      try {
+        /* The RPC takes one named figure per basis rather than a generic amount,
+           so the column that is written is explicit at the call site. */
+        await rpc('rpc_set_pay_terms', {
+          p_employee: id,
+          p_pay_basis: basis,
+          p_piece_rate: basis === 'piece' ? amount : 0,
+          p_monthly_salary: basis === 'monthly' ? amount : 0,
+          p_weekly_salary: basis === 'weekly' ? amount : 0,
+          p_daily_wage: basis === 'daily' ? amount : 0,
+          p_stage_key: basis === 'piece' ? ($('#pbStage').value || null) : null,
+          p_effective_from: $('#pbFrom').value || null,
+          p_notes: $('#pbNotes').value || null,
+        });
+        notify('اتحفظ الأجر');
+        pageWorker(id);
+      } catch (e) { notifyErr(humanError(e)); }
+    };
+  }
 }
 
 function printWorkerStatement(w, assignments, cash) {
