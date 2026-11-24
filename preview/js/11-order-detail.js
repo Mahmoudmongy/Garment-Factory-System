@@ -257,7 +257,7 @@ function costLines(label, ctx) {
       what: e.description || e.expense_code || 'مصروف عام',
       qty: Number(e.order_finished || 0),
       amount: Number(e.allocated_amount || 0),
-      note: `المصروف الشهري ${amount(e.expense_amount)} · إجمالي المقبول ${num(e.total_finished)} قطعة`,
+      note: `المصروف الشهري ${amount(e.expense_amount)} · نصيب الأمر ${num(e.order_finished)} من ${num(e.total_finished)} قطعة`,
     }));
   }
   if (label === 'المفوتر') {
