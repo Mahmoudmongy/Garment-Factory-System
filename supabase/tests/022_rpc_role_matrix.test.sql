@@ -92,13 +92,11 @@ select throws_ok('select public.rpc_create_delivery_lines(null, ''[]''::jsonb)',
 select throws_ok('select * from public.rpc_open_work()', 'P0001', null,
                  'storekeeper cannot read the worker assignment queue');
 select throws_ok(
-  $ select public.rpc_create_customer_return(
-       null,
-       '[{"delivery_line_id":"71000000-0000-0000-0000-000000000001","quantity":1,"reason":"سبب","disposition":"stock"}]'::jsonb) $,
+  'select public.rpc_create_customer_return(null, ''[{"delivery_line_id":"71000000-0000-0000-0000-000000000001","quantity":1,"reason":"سبب","disposition":"stock"}]''::jsonb)',
   'P0001', 'delivery document not found',
   'storekeeper has return permission and reaches delivery lookup');
 select throws_ok(
-  $ select public.rpc_void_customer_return(null, 'سبب عكس', 'storekeeper-void') $,
+  'select public.rpc_void_customer_return(null, ''سبب عكس'', ''storekeeper-void'')',
   'P0001', 'return document not found',
   'storekeeper has permission to reverse a return but needs an existing document');
 
