@@ -793,10 +793,23 @@
     return body && body.signedURL ? SUPABASE_URL + '/storage/v1' + body.signedURL : null;
   };
 
+  const removeOrderModelImage = async (path) => {
+    if (!path) return;
+    const res = await fetch(SUPABASE_URL + '/storage/v1/object/order-models/'
+      + encodeURIComponent(path).replace(/%2F/g, '/'), {
+      method: 'DELETE',
+      headers: {
+        apikey: SUPABASE_KEY,
+        Authorization: 'Bearer ' + accessToken(),
+      },
+    });
+    await unwrap(res);
+  };
+
   window.OB = {
     view, table, rpc, meta, adminCreateUser, adminSetPassword,
     uploadEmployeeDocument, signedDocumentUrl,
-    uploadOrderModelImage, signedOrderImageUrl, shrinkImage,
+    uploadOrderModelImage, signedOrderImageUrl, removeOrderModelImage, shrinkImage,
     signIn, signOut, currentUser, refreshIfNeeded, logError, invalidate,
     /* الـrealtime محتاج يعرف عنوان المشروع والتوكن الحالي عشان يشترك بصفة
        المستخدم نفسه، مش بصفة الـanon key. */
