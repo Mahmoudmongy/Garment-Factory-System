@@ -38,6 +38,20 @@ client reads `details`, server emits all three fields, every raised code
 translated, no duplicate keys. Duplicate keys in `ERRORS` shadow silently.
 
 ## Invariants that must not regress
+- **A stage is only "done" when a `work_receipt` exists.** `v_ui_bundle_queue`
+  derives `stage_done` from receipts, so any RPC that performs a stage without
+  recording one silently closes every stage that depends on it. `cut` had this
+  bug for the whole life of the app (`0059`). When a stage "disappears", check
+  for the receipt before suspecting the dependency logic.
+- **Chip pickers use `.chip-pick` / `.chip-pick-item.is-on`**, toggled in JS —
+  not CSS `:has()`, which cheap Android WebViews lack. Plain `.chip` is a status
+  badge and has no selected state.
+- Local SQL suites run without Docker: create a scratch DB, apply
+  `tools/local_supabase_shim.sql`, then every `supabase/migrations/*.sql`, then
+  `tools/pgtap_shim.sql` + `tools/seed_base.sql`, then each
+  `supabase/tests/*.test.sql` with the pgtap `create extension` line stripped.
+  A suite that prints no `ok` lines never ran — count assertions, don't trust a
+  silent pass.
 - **Read-then-write balance checks need a lock.** Stock balance is a `sum()` over
   movements, so it cannot be row-locked: `fn_lock_stock` takes
   `pg_advisory_xact_lock`. Invoice amount-due uses `for update` on the invoice
