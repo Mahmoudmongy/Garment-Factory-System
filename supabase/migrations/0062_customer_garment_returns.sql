@@ -127,7 +127,7 @@ grant select on table public.customer_returns, public.customer_return_lines to a
 -- ---------------------------------------------------------------- delivery RPC
 -- The legacy total-only overload is revoked from authenticated users. All new
 -- browser deliveries must submit colour/size/quantity lines.
-create or replace function public.rpc_create_delivery(
+create or replace function public.rpc_create_delivery_lines(
   p_order uuid,
   p_lines jsonb,
   p_date date default null,
@@ -267,9 +267,9 @@ $function$;
 
 revoke execute on function public.rpc_create_delivery(uuid, integer, date, text, text)
   from public, anon, authenticated;
-revoke execute on function public.rpc_create_delivery(uuid, jsonb, date, text, text)
+revoke execute on function public.rpc_create_delivery_lines(uuid, jsonb, date, text, text)
   from public, anon;
-grant execute on function public.rpc_create_delivery(uuid, jsonb, date, text, text)
+grant execute on function public.rpc_create_delivery_lines(uuid, jsonb, date, text, text)
   to authenticated;
 
 -- ---------------------------------------------------------------- customer return RPC
