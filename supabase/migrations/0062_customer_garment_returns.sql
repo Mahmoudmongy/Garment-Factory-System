@@ -121,8 +121,8 @@ create policy customer_return_lines_read on public.customer_return_lines
 
 revoke all on table public.delivery_lines, public.customer_returns,
   public.customer_return_lines from public, anon, authenticated;
-grant select on table public.delivery_lines to authenticated;
-grant select on table public.customer_returns, public.customer_return_lines to authenticated;
+grant select on table public.delivery_lines to authenticated, service_role;
+grant select on table public.customer_returns, public.customer_return_lines to authenticated, service_role;
 
 -- ---------------------------------------------------------------- delivery RPC
 -- The legacy total-only overload is revoked from authenticated users. All new
@@ -266,7 +266,9 @@ end;
 $function$;
 
 revoke execute on function public.rpc_create_delivery(uuid, integer, date, text, text)
-  from authenticated;
+  from public, anon, authenticated;
+revoke execute on function public.rpc_create_delivery(uuid, jsonb, date, text, text)
+  from public, anon;
 grant execute on function public.rpc_create_delivery(uuid, jsonb, date, text, text)
   to authenticated;
 
@@ -484,6 +486,10 @@ begin
 end;
 $function$;
 
+revoke execute on function public.rpc_create_customer_return(uuid, jsonb, date, text, text)
+  from public, anon;
+revoke execute on function public.rpc_void_customer_return(uuid, text, text)
+  from public, anon;
 grant execute on function public.rpc_create_customer_return(uuid, jsonb, date, text, text)
   to authenticated;
 grant execute on function public.rpc_void_customer_return(uuid, text, text)
@@ -512,7 +518,7 @@ select cr.id as return_id,
   join public.deliveries d on d.id = cr.delivery_id
   join public.customer_return_lines rl on rl.return_id = cr.id;
 
-grant select on public.v_ui_customer_returns to authenticated;
+revoke all on public.v_ui_customer_returns from public, anon;\ngrant select on public.v_ui_customer_returns to authenticated, service_role;
 
 create or replace view public.v_order_timeline
 with (security_invoker = true)
@@ -608,11 +614,11 @@ select o.id,
       from public.customer_returns cr
       join public.customer_return_lines rl on rl.return_id = cr.id
      where cr.order_id = o.id and cr.status = 'active'
-  ) returns on true
+  ) ret_totals on true
   left join lateral (
     select greatest(coalesce(fq2.finished, 0) - coalesce(dq2.delivered, 0)
-                    + coalesce(returns.returned_stock, 0), 0)::integer as ready,
-           coalesce(returns.returned, 0)::integer as returned
+                    + coalesce(ret_totals.returned_stock, 0), 0)::integer as ready,
+           coalesce(ret_totals.returned, 0)::integer as returned
       from (select coalesce(sum(wr.accepted), 0)::integer as finished
               from public.work_receipts wr
               join public.work_assignments wa on wa.id = wr.assignment_id
