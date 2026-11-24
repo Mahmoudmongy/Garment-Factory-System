@@ -769,11 +769,12 @@ function renderReturnForm(order, bundles, deliveries = [], deliveryLines = [], r
           <input id="rtReason" class="input" placeholder="مقاس غلط"></div>
         <div><label class="label">التصرف</label>
           <select id="rtDisp">
-            <option value="rework">يتعاد تشغيله</option>
-            <option value="scrap">يتعدم</option>
-            <option value="stock">يرجع للمخزن</option>
+            <option value="rework">إعادة تشغيل (بانتظار إعادة المعالجة)</option>
+            <option value="scrap">إعدام (تسجيل فقط)</option>
+            <option value="stock">إرجاع للمخزن / متاح لإعادة التسليم</option>
           </select></div>
       </div>
+      <p class="hint" style="margin-top:10px">المرتجع يُسجل على إذن التسليم الأصلي. خيار المخزن يضيف الكمية للمتاح لإعادة التسليم. إعادة التشغيل والإعدام لا يغيران الأجور أو المخزون أو المستحقات تلقائيًا حتى اعتماد سياسة المصنع والمحاسب.</p>
       <div style="display:flex;gap:8px;margin-top:12px">
         <button class="btn btn-primary" id="rtGo">تسجيل المرتجع</button>
         <button class="btn btn-ghost" id="rtCancel">إلغاء</button>
