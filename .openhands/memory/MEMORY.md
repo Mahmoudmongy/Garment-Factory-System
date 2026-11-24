@@ -173,3 +173,18 @@ See `2026-11-23.md` for the measured race numbers and the barrier technique.
   correctly appends `T00:00:00` for bare `YYYY-MM-DD`.
 - Fixed on 2026-11-23 in the order log tab (`596f73e`); it was the only
   remaining raw slice after a grep for `slice(0, 16)`.
+
+## All PARITY items closed (2026-11-23)
+- Only genuinely open item was 11ج; it now has `tools/perf_check.py` wired into
+  `check:all` **and** CI ("Check the bundle budget" step, installs brotli +
+  builds dist first). Ceilings are per-file raw **and** brotli, plus a total
+  first-load ceiling. Measured: app.js 368→70KB, db.js 33→9, index.html 37→8,
+  total **87KB on the wire** vs 135KB budget.
+- Verified the guard bites: appending 80KB to `dist/app.js` → FAIL, exit 1.
+  Do this whenever adding a check; a check that cannot fail is decoration.
+- PARITY.md's «عندنا» column was describing an older build and actively
+  misleading (claimed 6 KPIs, missing late-stage alerts, a table instead of
+  progress cards, "أكبر فجوة" for tabs that shipped). Rewrote those rows.
+- Still NOT done, and it needs the owner: visual side-by-side with the
+  reference logged in, timed perf (Lighthouse 4G, 1000-order screen, memory
+  leak), and the 16 open business decisions in OPEN_BUSINESS_DECISIONS.md.
