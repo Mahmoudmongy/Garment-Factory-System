@@ -216,6 +216,131 @@ begin
 end;
 $function$;
 
+
+-- Cost data is sensitive. The costing view calls this function, so keep the
+-- function executable for authenticated users but return rows only to finance
+-- or reporting roles. Hiding a tab is not an authorization boundary.
+create or replace function public.fn_order_costs(p_from date, p_to date)
+returns table(
+  order_id uuid, code text, customer text, status text, final boolean,
+  ordered integer, finished integer, delivered integer, returned integer,
+  unit_price numeric, materials numeric, wages numeric, shipping numeric,
+  direct_expenses numeric, overhead numeric, total_cost numeric,
+  expected_revenue numeric, actual_revenue numeric, expected_profit numeric,
+  actual_profit numeric, cost_per_piece numeric, invoiced numeric
+)
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $function$
+  with base as (
+    select o.id, o.code, o.status, o.quantity, o.unit_price, o.order_date,
+           o.closed_at, c.name as customer_name
+      from public.production_orders o
+      join public.customers c on c.id = o.customer_id
+     where o.status <> 'cancelled'
+       and o.order_date between p_from and p_to
+       and (public.has_permission('account.view') or public.has_permission('reports.view'))
+  ),
+  fin as (
+    select b.id,
+           coalesce((select sum(wr.accepted)
+                       from public.work_receipts wr
+                       join public.work_assignments wa on wa.id = wr.assignment_id
+                       join public.bundles bu on bu.id = wa.bundle_id
+                       join public.production_order_stages st
+                         on st.order_id = bu.order_id and st.stage_code = wa.stage_code
+                      where bu.order_id = b.id
+                        and st.seq = (select max(seq) from public.production_order_stages
+                                       where order_id = b.id)), 0)::integer as finished,
+           coalesce((select sum(d.quantity) from public.deliveries d
+                      where d.order_id = b.id), 0)::integer as delivered
+      from base b
+  ),
+  wages as (
+    select bu.order_id, coalesce(sum(wr.amount), 0) as total
+      from public.work_receipts wr
+      join public.work_assignments wa on wa.id = wr.assignment_id
+      join public.bundles bu on bu.id = wa.bundle_id
+     group by bu.order_id
+  ),
+  mats as (
+    select t.production_order_id as order_id,
+           coalesce(sum(t.quantity * coalesce(t.unit_cost, 0)), 0) as total
+      from public.inventory_transactions t
+     where t.production_order_id is not null
+       and t.ownership = 'factory'
+       and t.direction = 'out'
+     group by t.production_order_id
+  ),
+  direct as (
+    select e.production_order_id as order_id, coalesce(sum(e.amount), 0) as total
+      from public.expenses e
+     where e.production_order_id is not null and e.status = 'active'
+     group by e.production_order_id
+  ),
+  ship as (
+    select p.production_order_id as order_id, coalesce(sum(p.shipping), 0) as total
+      from public.purchases p
+     where p.production_order_id is not null and p.status = 'active'
+     group by p.production_order_id
+  ),
+  inv as (
+    select i.order_id, coalesce(sum(i.subtotal), 0) as total
+      from public.invoices i
+     where i.status = 'active' and i.order_id is not null
+     group by i.order_id
+  ),
+  overhead_total as (
+    select coalesce(sum(e.amount), 0) as total,
+           (select count(*) from base) as order_count
+      from public.expenses e
+      join public.expense_categories ec on ec.id = e.category_id
+     where ec.is_overhead
+       and e.production_order_id is null
+       and e.status = 'active'
+       and e.expense_date between p_from and p_to
+  )
+  select b.id, b.code, b.customer_name, b.status,
+         b.status = 'completed' as final,
+         b.quantity as ordered,
+         f.finished,
+         f.delivered,
+         0 as returned,
+         b.unit_price,
+         public.fn_money(coalesce(m.total, 0)) as materials,
+         public.fn_money(coalesce(w.total, 0)) as wages,
+         public.fn_money(coalesce(s.total, 0)) as shipping,
+         public.fn_money(coalesce(d.total, 0)) as direct_expenses,
+         public.fn_money(case when o.order_count > 0 then o.total / o.order_count else 0 end) as overhead,
+         public.fn_money(coalesce(m.total,0) + coalesce(w.total,0) + coalesce(s.total,0)
+           + coalesce(d.total,0) + case when o.order_count > 0 then o.total / o.order_count else 0 end) as total_cost,
+         public.fn_money(b.quantity * b.unit_price) as expected_revenue,
+         public.fn_money(case when b.status = 'completed' then f.finished * b.unit_price else 0 end) as actual_revenue,
+         public.fn_money(b.quantity * b.unit_price - (coalesce(m.total,0) + coalesce(w.total,0)
+           + coalesce(s.total,0) + coalesce(d.total,0)
+           + case when o.order_count > 0 then o.total / o.order_count else 0 end)) as expected_profit,
+         public.fn_money(case when b.status = 'completed' then f.finished * b.unit_price else 0 end
+           - (coalesce(m.total,0) + coalesce(w.total,0) + coalesce(s.total,0) + coalesce(d.total,0)
+           + case when o.order_count > 0 then o.total / o.order_count else 0 end)) as actual_profit,
+         case when f.finished > 0 then round((coalesce(m.total,0) + coalesce(w.total,0)
+           + coalesce(s.total,0) + coalesce(d.total,0)
+           + case when o.order_count > 0 then o.total / o.order_count else 0 end) / f.finished, 2) end as cost_per_piece,
+         public.fn_money(coalesce(v.total, 0)) as invoiced
+    from base b
+    join fin f on f.id = b.id
+    cross join overhead_total o
+    left join wages w on w.order_id = b.id
+    left join mats m on m.order_id = b.id
+    left join direct d on d.order_id = b.id
+    left join ship s on s.order_id = b.id
+    left join inv v on v.order_id = b.id
+   order by b.code;
+$function$;
+
+grant execute on function public.fn_order_costs(date, date) to authenticated;
+
 -- 3) Pin the remaining internal fn_* helpers that still had a mutable path.
 do $$
 declare
