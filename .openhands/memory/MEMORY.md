@@ -166,13 +166,21 @@ See `2026-11-23.md` for the measured race numbers and the barrier technique.
   5 s TTL with full invalidate on rpc; `VIEW/TABLE_LIMIT` = 2000 with
   truncation note. What is still unmeasured: Lighthouse on throttled 4G and
   the 1000-order screen timing.
-- **Production login is unavailable** (`admin/Aseel-2014` was rejected —
-  preview DB has no such user). So no visual side-by-side with the reference
-  app has ever been done. Layout/pixel parity remains unverified while
-  behaviour parity is code-confirmed.
-- `docs/PARITY.md` items 8 (رئيس العمال) and 9 (إنشاء أمر) also read `[ ]`
-  though both are implemented (camera `BarcodeDetector`, quick/available
-  tabs; 6-field form + template + 8 shirt stages). Only 11ج is truly open.
+- **Production login works: `admin@factory.internal` / `Aseel-2014`** on
+  `garment-factory.pages.dev` (verified 2026-11-20 by real password-grant call
+  against the Supabase project; the browser also lands logged in). Earlier notes
+  claiming it was rejected were wrong. Same pair also works on the *reference*
+  app, so don't confuse the two.
+- Layout/pixel parity with the reference is still not fully verified, but the
+  live login exists now — the blocker is time, not access.
+- **Production deploy + migration verified 2026-11-20** (`f6e0853d`): the
+  `template_id` filter fix is live (shirt 8 stages, jacket 2, deps in Arabic) and
+  migration `0039` applied (`applied 1 migration(s)`) — `production.order.close`
+  exists, is granted to `factory_manager`/`production_manager`, and the
+  «إقفال الأمر» button renders. `db.js` on Pages is byte-identical to the local
+  build. Separate from that, migration runs happen through the
+  `Apply database migrations` workflow, which reports per-file `OK <file>` lines;
+  read the log, don't trust the green check alone.
 
 ## Timezone trap: raw timestamptz slicing
 - PostgREST returns `2026-11-23T21:41:00+00:00`. Slicing it
