@@ -1,12 +1,26 @@
 -- Direct RPC access must be permission-checked, and internal helpers must not
 -- be callable from the exposed public schema.
 begin;
-select plan(21);
+select plan(24);
 
 select ok(not has_function_privilege('anon', 'public.rpc_create_customer(jsonb,text)', 'EXECUTE'),
           'anon cannot execute application RPCs');
 select ok(not has_schema_privilege('anon', 'public', 'USAGE'),
           'anon cannot resolve objects in the exposed public schema');
+select is(
+  (select count(*)::integer
+     from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+    where n.nspname='public' and p.prokind='f'
+      and has_function_privilege('anon', p.oid, 'EXECUTE')),
+  0, 'anon has no effective EXECUTE privilege on any public function');
+select is(
+  (select count(*)::integer
+     from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+    where n.nspname='public' and p.prokind='f'
+      and has_function_privilege('authenticated', p.oid, 'EXECUTE')
+      and p.proname not like 'rpc\_%' escape E'\\'
+      and p.proname not in ('has_permission', 'fn_order_costs')),
+  0, 'authenticated cannot execute internal helper functions');
 select ok(has_function_privilege('authenticated', 'public.rpc_create_customer(jsonb,text)', 'EXECUTE'),
           'authenticated can execute the RPC surface');
 select ok(has_function_privilege('authenticated', 'public.has_permission(text)', 'EXECUTE'),
@@ -29,6 +43,11 @@ select ok(has_function_privilege('authenticated', 'public.fn_order_costs(date,da
           'authenticated can reach the guarded costing function used by the costing view');
 select ok(has_function_privilege('service_role', 'public.fn_audit(text,text,text,jsonb,jsonb,text,jsonb)', 'EXECUTE'),
           'service_role retains trusted backend execution');
+select ok(
+  has_function_privilege('service_role', 'public.rpc_create_delivery_lines(uuid,jsonb,date,text,text)', 'EXECUTE')
+  and has_function_privilege('service_role', 'public.rpc_create_customer_return(uuid,jsonb,date,text,text)', 'EXECUTE')
+  and has_function_privilege('service_role', 'public.rpc_void_customer_return(uuid,text,text)', 'EXECUTE'),
+  'service_role retains trusted execution for new delivery and return RPCs');
 
 -- The TAP helpers are granted only in this throwaway test database by the test
 -- runner. Their temporary grant is not part of the product migration.
