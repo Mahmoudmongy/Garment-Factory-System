@@ -435,12 +435,11 @@ async function pageOrder(id, tab) {
       ${active === 'delivery' ? `
         <h2>البضاعة التامة والتسليم</h2>
         <p class="hint" style="margin:-6px 0 10px">
-          جاهز ${num(readyQty)} · اتسلّم ${num(o.delivered_quantity)} ·
+          متاح للتسليم ${num(readyQty)} · اتسلّم ${num(o.delivered_quantity)} ·
           متاح ${num(readyQty)}
         </p>
         <p class="hint" style="margin:-6px 0 10px">
-          الجاهز = اللي عدّى آخر مرحلة (الجودة النهائية والتعبئة). المتاح للتسليم =
-          الجاهز − اللي اتسلّم + المرتجع اللي رجع للتشغيل أو المخزن.
+          الجاهز = الكمية المقبولة في آخر مرحلة. المتاح للتسليم = الجاهز − المسلّم + المرتجع المصنف مخزونًا فقط؛ إعادة التشغيل لا تعود للجاهز قبل اعتمادها.
         </p>
         ${deliveryMatrix(o, liveBundles, deliveryReady, deliveries, returns, hasColour)}
 
@@ -478,7 +477,7 @@ async function pageOrder(id, tab) {
         <h2>التكلفة والربحية</h2>
         <p class="hint" style="margin:-6px 0 10px">
           ${o.status === 'open' ? 'مبدئي' : 'نهائي'} · المطلوب ${num(o.quantity)} ·
-          جاهز ${num(readyQty)} · اتسلّم ${num(o.delivered_quantity)} · مرتجع ${num(cost.returned_qty)}
+          مقبول نهائيًا ${num(cost.finished)} · اتسلّم ${num(o.delivered_quantity)} · مرتجع ${num(cost.returned_qty)}
         </p>
         ${tbl([
         { label: '', render: (r) => (COST_DRILL.has(r[0])
@@ -1171,7 +1170,7 @@ function renderDeliveryForm(order, deliveryReady, deliveryLines = [], returns = 
   box.innerHTML = `
     <div class="card">
       <h2 style="margin-top:0">إذن تسليم جديد</h2>
-      <p class="hint">الجاهز للتسليم: <b>${num(order.ready_quantity)}</b> قطعة</p>
+      <p class="hint">المتاح للتسليم: <b>${num(order.ready_quantity)}</b> قطعة</p>
       ${legacy ? '<div class="notice notice-warn">يوجد إذن تسليم قديم غير موزع على اللون والمقاس. راجع تخصيصه قبل إنشاء إذن جديد.</div>' : ''}
       ${groups.length ? `<div class="tbl-wrap" style="margin-top:10px"><table class="rtable">
         <thead><tr><th>اللون</th><th>المقاس</th><th class="th-num">المتاح</th><th class="th-num">الكمية</th></tr></thead>
