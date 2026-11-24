@@ -732,9 +732,9 @@ begin
      group by bu.order_id, date_trunc('month', wr.receipt_date)::date
   ),
   factory_finished_by_month as (
-    select month, sum(finished) as total_finished
-      from finished_by_month
-     group by month
+    select fm.month, sum(fm.finished) as total_finished
+      from finished_by_month fm
+     group by fm.month
   ),
   monthly_overhead as (
     select date_trunc('month', e.expense_date)::date as month,
@@ -861,9 +861,9 @@ begin
      group by bu.order_id, date_trunc('month', wr.receipt_date)::date
   ),
   factory_finished_by_month as (
-    select month, sum(finished)::integer as total_finished
-      from finished_by_month
-     group by month
+    select fm.month, sum(fm.finished)::integer as total_finished
+      from finished_by_month fm
+     group by fm.month
   )
   select e.id, e.code, e.expense_date, e.description,
          date_trunc('month', e.expense_date)::date as expense_month,
