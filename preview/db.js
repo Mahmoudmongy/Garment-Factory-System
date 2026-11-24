@@ -621,7 +621,7 @@
         rest('workflow_templates?select=id&is_default=eq.true&limit=1'),
         rest('workflow_template_stages?select=stage_code,name_ar,rate,depends_on,seq,template_id&order=seq'),
         rest('financial_accounts?select=id,code,name&is_active=eq.true&order=code'),
-        rest('roles?select=code,name_ar,is_superuser&order=name_ar'),
+        rest('roles?select=id,code,name_ar,is_superuser&order=name_ar'),
         rest('role_permissions?select=role_id,permission_key'),
         rest('user_roles?select=role_id&profile_id=eq.' + encodeURIComponent(meId)),
       ]);
