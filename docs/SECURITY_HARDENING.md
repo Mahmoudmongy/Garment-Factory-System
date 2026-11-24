@@ -20,7 +20,7 @@ The audit query was run against the linked production Supabase project without w
 | public-schema RPC functions | 79 |
 | RPC functions without a literal fn_require call before remediation | 10 |
 
-The 91 and 95 figures from the earlier acceptance report are reproducible **SECURITY DEFINER subsets**, not counts of all functions. PostgreSQL's effective privilege test includes privileges inherited through PUBLIC, which explains why anon had effective EXECUTE on 91 SECURITY DEFINER functions despite having no explicit anon EXECUTE grant and no USAGE on the public schema. The lack of schema USAGE blocks normal PostgREST name resolution, but relying on that alone is weaker than revoking EXECUTE.
+The 91 and 95 figures from the earlier acceptance report are reproducible **SECURITY DEFINER subsets**, not counts of all functions. PostgreSQL's effective privilege test includes privileges inherited through PUBLIC, which explains why anon had effective EXECUTE on 91 SECURITY DEFINER functions despite having no explicit anon EXECUTE grant and no USAGE on the public schema. The lack of schema USAGE blocks normal PostgREST name resolution, but relying on that alone is weaker than revoking EXECUTE. The all-functions count also includes safe C functions installed by the `pg_trgm` extension in `public`; these are not SECURITY DEFINER functions and use internal PostgreSQL argument types. The remediation tests therefore assert zero anon EXECUTE on SECURITY DEFINER functions and zero authenticated EXECUTE on internal SECURITY DEFINER helpers, while preserving the extension functions needed by database operators.
 
 The 10 RPCs without a literal `fn_require` call were reviewed individually:
 
