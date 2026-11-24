@@ -422,7 +422,15 @@ def main():
                  "E_ALREADY_ASSIGNED")
 
     check("rpc_open_work", lambda: call("rpc_open_work", {"p_status": "open"}))
-    check("rpc_my_work", lambda: call("rpc_my_work"))
+    # rpc_my_work needs the signed-in profile to be linked to an employee card.
+    # The contract test signs in as an admin profile with none, so the honest
+    # expectation is a specific refusal — not a shape check on a body that was
+    # never going to be produced. The shape, the claim race and the self-submit
+    # split are covered by supabase/tests/012_worker_queue.test.sql, which links
+    # a profile to an employee card before it asserts anything.
+    expect_error("rpc_my_work refuses a profile with no employee card",
+                 lambda: call("rpc_my_work"),
+                 "E_NO_EMPLOYEE_LINKED")
 
     expect_error("quantity mismatch is refused",
                  lambda: call("rpc_receive_work",

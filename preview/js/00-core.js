@@ -211,6 +211,10 @@ const ERRORS = {
   E_INVOICE_HAS_PAYMENTS: 'الفاتورة دي عليها دفعات — لازم تتشال الأول',
   E_PERIOD_TOO_LONG: 'الفترة طويلة أوي — اختار فترة أقصر',
   E_STAGE_INCOMPLETE: 'لسه فيه مراحل ما خلصتش',
+  E_ALREADY_TAKEN: 'حد تاني استلم الشغل ده قبلك — الشاشة بتتحدّث لوحدها',
+  E_STAGE_DONE: 'المرحلة دي خلصت خلاص — مفيش شغل فيها',
+  E_STAGE_NOT_YOUR_CRAFT: 'المرحلة دي مش من تخصصك',
+  E_NO_EMPLOYEE_LINKED: 'حسابك مش مربوط ببطاقة صنايعي — كلّم مسؤول النظام',
 };
 /* المستخدم في المصنع مش لازم يشوف إنجليزي ولا أسماء جداول ولا أكواد.
    القاعدة بترمي رسايل إنجليزي (this category already exists) وأخطاء PostgREST
@@ -348,6 +352,9 @@ function renderShell(activeKey) {
 }
 
 async function signOut() {
+  /* الاتصال لازم يقفل قبل الخروج، وإلا الجلسة القديمة تفضل مشتركة بالتوكن
+     اللي اتلغى. */
+  if (window.OB.realtime) OB.realtime.stop();
   try { await OB.signOut(); } catch (e) { /* الخروج المحلي كفاية */ }
   try { sessionStorage.clear(); } catch (e) { /* التخزين ممكن يكون مقفول */ }
   location.reload();
