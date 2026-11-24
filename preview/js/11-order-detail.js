@@ -190,27 +190,25 @@ function costingRows(o, cost, extra) {
   const materials = Number(extra.materials || 0);
   const shipping = Number(extra.shipping || 0);
   const direct = Number(extra.direct != null ? extra.direct : cost.direct_expenses || 0);
-  const overhead = Number(extra.overhead || 0);
-  const totalCost = wages + materials + shipping + direct + overhead;
-  const delivered = Number(cost.delivered_qty || 0);
-  const perPiece = delivered > 0 ? totalCost / delivered : null;
+  const totalDirectCost = wages + materials + shipping + direct;
+  const finished = Number(cost.finished || o.finished_quantity || 0);
+  const perPiece = finished > 0 ? totalDirectCost / finished : null;
 
   return [
-    ['الإيراد المتوقع', expectedRevenue, ''],
-    ['الإيراد الفعلي', actualRevenue, 'المسلَّم ناقص المرتجع × سعر القطعة'],
-    ['المفوتر', invoiced, 'اللي اترصد على العميل من فواتير على الأمر ده'],
-    ['الأجور', wages, 'مجموع أجور المراحل المسلَّمة'],
-    ['الخامات والمستلزمات', materials, 'المستلزمات المصروفة على الأمر'],
-    ['الشحن', shipping, 'مصروفات تصنيفها شحن'],
-    ['مصروفات مباشرة', direct, 'مصروفات مسجّلة على الأمر'],
-    ['نصيب المصروفات العامة والمراتب', overhead, 'بيتوزّع على القطع الجاهزة'],
-    ['إجمالي التكلفة', totalCost, ''],
-    ['تكلفة القطعة', perPiece, 'إجمالي التكلفة ÷ المسلَّم'],
-    ['الربح المتوقع', expectedRevenue - totalCost, ''],
-    ['الربح الفعلي', actualRevenue - totalCost, ''],
+    ['الإيراد المتوقع', expectedRevenue, 'الكمية المطلوبة × سعر القطعة'],
+    ['الإيراد الفعلي', actualRevenue, 'صافي الكمية المسلّمة بعد المرتجعات × سعر القطعة'],
+    ['المفوتر', invoiced, 'إجمالي الفواتير المسجلة على الأمر'],
+    ['الأجور', wages, 'مجموع أجور المراحل المقبولة'],
+    ['الخامات والمستلزمات', materials, 'المستلزمات المملوكة للمصنع والمصروفة على الأمر'],
+    ['الشحن', shipping, 'مصروفات الشحن المسجلة على مشتريات الأمر'],
+    ['مصروفات مباشرة', direct, 'مصروفات مسجلة مباشرة على الأمر'],
+    ['مصروفات عامة غير موزعة', null, 'لا تُحمّل على الأمر قبل اعتماد قاعدة توزيع'],
+    ['إجمالي التكلفة المباشرة', totalDirectCost, 'لا يشمل المصروفات العامة غير الموزعة'],
+    ['تكلفة مباشرة للقطعة المنتجة', perPiece, 'التكلفة المباشرة ÷ القطع المقبولة في آخر مرحلة'],
+    ['الربح المتوقع', null, 'غير معروض حتى اعتماد سياسة توزيع المصروفات العامة'],
+    ['الربح الفعلي', null, 'غير معروض حتى اعتماد سياسة توزيع المصروفات العامة'],
   ];
 }
-
 /* بنود التكلفة اللي ليها سطور بتفتح على تفصيلها بالتواريخ. البنود المجمّعة
    (الإجمالي، الأرباح) مش بتتفتح لأن مفيش تحتها حركة واحدة تتعرض. */
 const COST_DRILL = new Set(['الأجور', 'الخامات والمستلزمات', 'الشحن',
