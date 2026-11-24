@@ -246,7 +246,7 @@ function costLines(label, ctx) {
     }));
   }
   if (label === 'مصروفات مباشرة') {
-    return exps.filter((e) => e.production_order_id === o.id && !e.reverses_id).map((e) => ({
+    return exps.filter((e) => e.production_order_id === o.id && e.status === 'active' && !e.reverses_id).map((e) => ({
       date: e.expense_date || e.created_at, what: e.category || e.description || 'مصروف',
       qty: null, amount: Number(e.amount || 0), note: e.notes || '',
     }));
@@ -261,7 +261,7 @@ function costLines(label, ctx) {
     }));
   }
   if (label === 'المفوتر') {
-    return (ctx.invoices || []).filter((i) => i.order_id === o.id).map((i) => ({
+    return (ctx.invoices || []).filter((i) => i.order_id === o.id && i.status === 'active').map((i) => ({
       date: i.issued_on || i.invoice_date || i.created_at,
       what: i.code || 'فاتورة', qty: null, amount: Number(i.subtotal || i.total || 0), note: '',
     }));
