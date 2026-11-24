@@ -61,9 +61,13 @@ async function pageSupplies() {
       { label: 'الكود', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
       { label: 'التاريخ', render: (r) => dateAr(r.purchase_date) },
       { label: 'المورد', render: (r) => esc(r.supplier || '—') },
-      { label: 'لأمر', render: (r) => (r.production_order_id
-        ? `<a class="link" href="#order/${esc(r.production_order_id)}">${esc(orderCode(r.production_order_id))}</a>`
-        : '<span class="hint">عام</span>') },
+      { label: 'لأمر', render: (r) => {
+        if (!r.production_order_id) return '<span class="hint">عام</span>';
+        const code = esc(orderCode(r.production_order_id));
+        return gate('production.order.view',
+          `<a class="link" href="#order/${esc(r.production_order_id)}">${code}</a>`,
+          `<span class="mono">${code}</span>`);
+      } },
       { label: 'الشحن', num: true, render: (r) => money(r.shipping) },
       { label: 'الحالة', render: (r) => invoiceChip(r.status) },
     ], purchases, 'مفيش مشتريات لسه')}

@@ -52,11 +52,11 @@ async function pageHome() {
   const byOrder = new Map(orders.map((o) => [o.id, o]));
 
   const quick = [
-    can('production.receive') ? `<a class="btn btn-ghost" href="#foreman">
+    can('production.assignment.create') ? `<a class="btn btn-ghost" href="#foreman">
         ${btnIcon('package', 'تسليم واستلام')}</a>` : '',
     can('production.order.create') ? `<a class="btn btn-primary" href="#order-new">
         ${btnIcon('scissors', 'أمر جديد')}</a>` : '',
-    can('production.fabric.receive') ? `<a class="btn btn-ghost" href="#warehouse">
+    can('inventory.view') ? `<a class="btn btn-ghost" href="#warehouse">
         ${btnIcon('store', 'استلام قماش')}</a>` : '',
   ].filter(Boolean).join('');
 
@@ -84,10 +84,12 @@ async function pageHome() {
             <ul>
               ${late.slice(0, 8).map((s) => {
           const o = byOrder.get(s.order_id);
-          return `<li><a href="#order/${esc(s.order_id)}"><b dir="ltr">${esc(o?.code || '')}</b>
+          const label = `<b dir="ltr">${esc(o?.code || '')}</b>
                   — ${esc(s.name_ar)}: <span class="num">${num(s.accepted_qty)}</span>
                   من <span class="num">${num(s.cut_quantity)}</span>
-                  — متأخرة <span class="num">${num(s.lateDays)}</span> يوم</a></li>`;
+                  — متأخرة <span class="num">${num(s.lateDays)}</span> يوم`;
+          return `<li>${gate('production.order.view',
+            `<a href="#order/${esc(s.order_id)}">${label}</a>`, label)}</li>`;
         }).join('')}
             </ul>
           </div>
@@ -98,12 +100,14 @@ async function pageHome() {
       <section class="card">
         <div class="card-head">
           <h2>تقدّم الأوامر المفتوحة</h2>
-          <a class="link" href="#orders">كل الأوامر</a>
+          ${gate('production.order.view', '<a class="link" href="#orders">كل الأوامر</a>')}
         </div>
         ${open.length ? `<div class="ogrid">
           ${open.slice(0, 6).map((o) => {
           const pct = Number(o.quantity) ? Math.round(Number(o.cut_quantity) / Number(o.quantity) * 100) : 0;
-          return `<a class="card order-card" href="#order/${esc(o.id)}">
+          return gate('production.order.view',
+            `<a class="card order-card" href="#order/${esc(o.id)}">`,
+            '<div class="card order-card">') + `
               <div class="order-card-top">
                 <div class="order-card-title"><span dir="ltr">${esc(o.code)}</span>
                   <span>— ${esc(o.customer_name)} — ${esc(o.model_name || '')}</span></div>
@@ -117,7 +121,7 @@ async function pageHome() {
                 <div class="bar" style="flex:1"><i style="width:${pct}%"></i></div>
                 <span class="num pct">${pct}%</span>
               </div>
-            </a>`;
+            ` + (can('production.order.view') ? '</a>' : '</div>');
         }).join('')}
         </div>` : emptyState('box', 'مفيش أوامر مفتوحة', 'ابدأ بأمر جديد من الزرار فوق')}
       </section>

@@ -394,6 +394,7 @@
       notes: a.p_notes,
       /* the order form calls it p_letter, the batch import p_letter too */
       op_letter: a.p_letter ?? a.p_op_letter,
+      is_active: a.p_is_active,
     } }),
     rpc_create_employee: (a) => ({ p: {
       full_name: a.p_full_name,
@@ -442,6 +443,7 @@
         phone: a.p_phone,
         notes: a.p_notes,
         address: a.p_address,
+        ...(a.p_letter === undefined ? {} : { op_letter: a.p_letter }),
         ...(a.p_is_active === undefined ? {} : { is_active: a.p_is_active }),
       },
     }),
@@ -685,13 +687,17 @@
   /* مستندات الموظفين في bucket خاص. الرفع بيروح Storage مباشرة بالـ JWT،
      والسياسات في القاعدة هي اللي بتقرر مين يرفع. بنرجّع المسار بس — الشاشة
      بتطلب رابط موقّع مؤقت لما تعرض الصورة. */
-  const uploadEmployeeDocument = async (file, employeeCode) => {
+  /* بيرجّع المسار بس؛ العرض برابط موقّع. */
+  const putObject = async (bucket, file, folder) => {
     const ext = (String(file.name || '').split('.').pop() || 'jpg').toLowerCase();
     const stamp = Date.now() + '-' + Math.random().toString(36).slice(2, 8);
-    const path = `${employeeCode || 'new'}/${stamp}.${ext}`;
-    const res = await fetch(
-      SUPABASE_URL + '/storage/v1/object/employee-documents/' + encodeURIComponent(path).replace(/%2F/g, '/'),
-      {
+    const path = `${folder || 'new'}/${stamp}.${ext}`;
+    const url = SUPABASE_URL + '/storage/v1/object/' + bucket + '/'
+      + encodeURIComponent(path).replace(/%2F/g, '/');
+    const send = () => {
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), UPLOAD_TIMEOUT_MS);
+      return fetch(url, {
         method: 'POST',
         headers: {
           apikey: SUPABASE_KEY,
@@ -700,11 +706,25 @@
           'x-upsert': 'false',
         },
         body: file,
-      },
-    );
+        signal: ctl.signal,
+      }).finally(() => clearTimeout(timer));
+    };
+    let res;
+    for (let i = 0; i < 2; i += 1) {
+      try { res = await send(); break; } catch (e) {
+        if (e && e.name === 'AbortError') {
+          throw new Error('E_UPLOAD_TIMEOUT|' + Math.round(UPLOAD_TIMEOUT_MS / 1000));
+        }
+        if (i) throw e;
+      }
+    }
+    if (res.status === 413) throw new Error('E_IMAGE_TOO_BIG|6');
     await unwrap(res);
     return path;
   };
+
+  const uploadEmployeeDocument = (file, employeeCode) =>
+    putObject('employee-documents', file, employeeCode);
 
   /* رابط موقّع لعرض الصورة — الـ bucket مش عام. */
   const signedDocumentUrl = async (path, seconds = 300) => {
@@ -727,6 +747,8 @@
      والرابط بيتبني موقّع وقت العرض. الصورة بتتصغّر هنا قبل الرفع لأن صورة
      موبايل خام بتوصل ٥ ميجا وبتاكل التخزين من غير داعي. */
   const MAX_MODEL_IMAGE_EDGE = 1600;
+  const MAX_UPLOAD_BYTES = 6 * 1024 * 1024;
+  const UPLOAD_TIMEOUT_MS = 45000;
 
   const shrinkImage = async (file, maxEdge = MAX_MODEL_IMAGE_EDGE) => {
     if (!file.type.startsWith('image/')) return file;
@@ -747,24 +769,10 @@
 
   const uploadOrderModelImage = async (file, orderCode) => {
     const small = await shrinkImage(file);
-    const ext = (String(small.name || '').split('.').pop() || 'jpg').toLowerCase();
-    const stamp = Date.now() + '-' + Math.random().toString(36).slice(2, 8);
-    const path = `${orderCode || 'new'}/${stamp}.${ext}`;
-    const res = await fetch(
-      SUPABASE_URL + '/storage/v1/object/order-models/' + encodeURIComponent(path).replace(/%2F/g, '/'),
-      {
-        method: 'POST',
-        headers: {
-          apikey: SUPABASE_KEY,
-          Authorization: 'Bearer ' + accessToken(),
-          'Content-Type': small.type || 'application/octet-stream',
-          'x-upsert': 'false',
-        },
-        body: small,
-      },
-    );
-    await unwrap(res);
-    return path;
+    if (small.size > MAX_UPLOAD_BYTES) {
+      throw new Error('E_IMAGE_TOO_BIG|' + (small.size / 1048576).toFixed(1) + 'MB');
+    }
+    return putObject('order-models', small, orderCode);
   };
 
   const signedOrderImageUrl = async (path, seconds = 300) => {

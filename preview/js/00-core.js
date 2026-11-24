@@ -237,6 +237,8 @@ const ERRORS = {
   E_OVERPAY: 'المبلغ أكبر من اللي مستحق للصنايعي — راجع الرقم',
   E_QTY_EXCEEDS_ORDER: 'الكمية أكبر من اللي فاضل في الأمر — راجع الأرقام',
   E_LETTER_NOT_LATIN: 'حرف التشغيل لازم يكون حرف إنجليزي (A–Z) — الباركود مش بيقرا العربي',
+  E_IMAGE_TOO_BIG: 'الصورة كبيرة أوي — صوّرها تاني بجودة أقل',
+  E_UPLOAD_TIMEOUT: 'الرفع خد وقت طويل والنت قطع — جرّب تاني على نت أحسن',
 };
 /* المستخدم في المصنع مش لازم يشوف إنجليزي ولا أسماء جداول ولا أكواد.
    القاعدة بترمي رسايل إنجليزي (this category already exists) وأخطاء PostgREST
@@ -329,6 +331,9 @@ function can(code) {
   if (PROFILE?.is_superuser) return true;
   return (META.granted || []).includes(code);
 }
+
+/* لينك محتاج صلاحية. */
+const gate = (perm, link, plain) => (can(perm) ? link : (plain || ''));
 
 function renderShell(activeKey) {
   const initial = (PROFILE?.display_name || 'م').trim().charAt(0);

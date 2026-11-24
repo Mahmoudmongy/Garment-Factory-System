@@ -69,9 +69,8 @@ async function pageMyWork() {
                      data-qty="${esc(h.quantity)}"
                      data-code="${esc(h.bundle_code)}"
                      data-stage="${esc(h.stage_name || stageAr(h.stage_code))}">تسليم الشغل</button>`}
-          ${h.order_id
-            ? `<a class="btn btn-ghost btn-sm" href="#order/${esc(h.order_id)}">تفاصيل الأمر</a>`
-            : ''}
+          ${h.order_id ? gate('production.order.view',
+            `<a class="btn btn-ghost btn-sm" href="#order/${esc(h.order_id)}">تفاصيل الأمر</a>`) : ''}
         </div>
       </div>`;
     }).join('') : '<div class="card"><div class="empty">مفيش شغل في إيدك دلوقتي</div></div>'}
@@ -107,9 +106,7 @@ async function pageMyWork() {
   });
 }
 
-/* لو حد سبقك على نفس الشغل، القاعدة بترفض بـE_ALREADY_TAKEN. بنعيد الرسم
-   في الحالة دي عشان الشغل يختفي من «متاح» ويظهر عند اللي خده، بدل ما الصنايعي
-   يفضل يدوس على زرار مش هينفع. */
+/* E_ALREADY_TAKEN: بنعيد الرسم عشان الشغل يختفي من «متاح» فورًا. */
 async function claimWork(bundleId, stage, label) {
   const name = label || 'الشنطة';
   try {
@@ -194,9 +191,8 @@ async function scanMyWork(code) {
               data-stage="${esc(r.stage_code)}"
               data-label="${esc(r.bundle_code)} · ${esc(r.stage_name || stageAr(r.stage_code))}">
               استلام ${esc(r.stage_name || stageAr(r.stage_code))}</button>`).join('')}
-          ${bundle.order_id
-            ? `<a class="btn btn-ghost btn-sm" href="#order/${esc(bundle.order_id)}">تفاصيل الأمر</a>`
-            : ''}
+          ${bundle.order_id ? gate('production.order.view',
+            `<a class="btn btn-ghost btn-sm" href="#order/${esc(bundle.order_id)}">تفاصيل الأمر</a>`) : ''}
         </div>
         ${stages.length ? `<div style="margin-top:12px">
           <div class="hint">مراحل الأمر:</div>

@@ -474,7 +474,8 @@ async function pageWorker(id) {
           </p>
         </div>
         ${w.has_login
-          ? `<a class="btn btn-ghost btn-sm" href="#users">إدارة الحسابات</a>`
+          ? gate('system.user.manage',
+            '<a class="btn btn-ghost btn-sm" href="#users">إدارة الحسابات</a>')
           : `<button class="btn btn-primary btn-sm" id="mkLogin">+ إنشاء حساب دخول</button>`}
       </div>
     </div>

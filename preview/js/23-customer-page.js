@@ -313,6 +313,10 @@ function wireCustomerTab(active, ctx) {
           <div class="grid g4">
             <div><label class="label">الاسم</label>
               <input id="ceName" class="input" value="${esc(c.name)}"></div>
+            <div><label class="label">حرف التشغيل (كود الشنط)</label>
+              <input id="ceLetter" class="input mono" dir="ltr" maxlength="2"
+                     style="text-transform:uppercase"
+                     value="${esc(c.operating_letter || '')}"></div>
             <div><label class="label">التليفون</label>
               <input id="cePhone" class="input" dir="ltr" value="${esc(c.phone || '')}"></div>
             <div><label class="label">ملاحظات</label>
@@ -333,8 +337,11 @@ function wireCustomerTab(active, ctx) {
         const name = $('#ceName').value.trim();
         if (!name) { notify('اكتب اسم العميل'); return; }
         try {
+          const letter = ($('#ceLetter').value || '').trim().toUpperCase();
           await rpc('rpc_update_customer', {
             p_id: c.id, p_name: name,
+            /* بس لو اتغيّر — الفاضي هيلقط حرف جديد كل حفظ. */
+            ...(letter === (c.operating_letter || '') ? {} : { p_letter: letter }),
             p_phone: $('#cePhone').value.trim() || null,
             p_notes: $('#ceNotes').value.trim() || null,
             p_is_active: $('#ceActive').value === 'true',

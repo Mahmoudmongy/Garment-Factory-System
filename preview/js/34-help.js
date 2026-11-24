@@ -43,7 +43,8 @@ function pageHelp() {
       </ol>
       <p class="hint"><b>استلام سريع ⚡:</b> لو بتستلم شنط كتير ورا بعض، شغّل «استلام سريع» — بعد كل عملية الخانة بتفضى وتستنى الشنطة اللي بعدها.</p>
       <p class="hint"><b>من غير نت:</b> كمّل عادي — العمليات بتتسجّل على الموبايل وبتتبعت لوحدها أول ما النت يرجع.</p>
-      <a class="btn btn-ghost" href="#foreman">افتح تسليم واستلام</a>
+      ${gate('production.assignment.create',
+        '<a class="btn btn-ghost" href="#foreman">افتح تسليم واستلام</a>')}
     </section>
 
     <section class="card">
@@ -55,8 +56,10 @@ function pageHelp() {
         ${step(4, 'بعدها تبويب «الشنط» واطبع الليبلات.')}
       </ol>
       <p class="hint"><b>من غير نت:</b> لو صفحة الأمر اتفتحت قبل كده على الجهاز تقدر تقص عادي، والقص بيتبعت لما النت يرجع — أكواد الشنط والليبلات بتطلع بعدها.</p>
-      <a class="btn btn-ghost" href="#order-new">أمر جديد</a>
-      <a class="btn btn-ghost" href="#templates">قوالب المراحل</a>
+      ${gate('production.order.create',
+        '<a class="btn btn-ghost" href="#order-new">أمر جديد</a>')}
+      ${gate('production.order.view',
+        '<a class="btn btn-ghost" href="#templates">قوالب المراحل</a>')}
     </section>
 
     <section class="card">

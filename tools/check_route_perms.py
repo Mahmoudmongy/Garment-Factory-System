@@ -64,6 +64,49 @@ def known_permissions():
     return perms
 
 
+def link_problems(source, perm_map):
+    """Links that point at a guarded screen from a screen that does not share it.
+
+    The router already blocks the hash, so this is not a security hole — it is a
+    dead button. A worker on `#my-work` was shown «تفاصيل الأمر», tapped it, and
+    landed on «مالكش صلاحية». A link is fine when it stays inside its own
+    permission group (`#order/…` from the orders list); it is a bug when the
+    source screen does not require the target's permission.
+    """
+    # Which permission does each screen itself require?
+    screens = {}
+    for m in re.finditer(r"async function page(\w+)\(\)\s*\{", source):
+        name = m.group(1).lower()
+        body = source[m.end():m.end() + 4000]
+        screens[name] = body
+
+    route_to_page = {}
+    routes = js_object(source, "ROUTES") or ""
+    for key, fn in re.findall(r"'?([a-z][a-z0-9-]*)'?\s*:\s*(page\w+)", routes):
+        route_to_page.setdefault(fn.lower().replace("page", ""), key)
+
+    problems = []
+    for page, body in screens.items():
+        own_route = route_to_page.get(page, page)
+        own = perm_map.get(own_route)
+        for m in re.finditer(r'href="?#([a-z][a-z0-9-]*)', body):
+            target = m.group(1)
+            if target in OPEN_ROUTES or target not in perm_map:
+                continue
+            need = perm_map[target]
+            if need == own:
+                continue
+            # A gate anywhere in the preceding 400 chars covers the link.
+            # `gate(...)` is the link-shaped wrapper around `can(...)`.
+            window = body[max(0, m.start() - 400):m.start()]
+            if f"can('{need}')" in window or f"gate('{need}'" in window:
+                continue
+            problems.append(
+                f"{page}: link to '#{target}' needs '{need}' but the screen "
+                f"only requires '{own}' — hide it with can('{need}')")
+    return problems
+
+
 def main():
     source = app_js_text()
     problems = []
@@ -97,13 +140,16 @@ def main():
                 f"permission '{p}' is used in the UI but never granted by any "
                 f"migration — the screen is unreachable for everyone")
 
+    problems += link_problems(source, perm_map)
+
     if problems:
         print("ROUTE PERM CHECK: problems found")
         for p in problems:
             print(f"  - {p}")
         return 1
     print(f"ROUTE PERM CHECK: {len(route_set)} routes, "
-          f"{len(perm_map)} guarded, {len(OPEN_ROUTES)} open by design")
+          f"{len(perm_map)} guarded, {len(OPEN_ROUTES)} open by design, "
+          f"cross-screen links gated")
     return 0
 
 

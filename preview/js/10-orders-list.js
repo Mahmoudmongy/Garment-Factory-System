@@ -8,8 +8,10 @@ async function pageOrders() {
 
   app.innerHTML = `
     ${pageHead('أوامر التشغيل', '',
-      `<a class="btn btn-ghost" href="#templates">${btnIcon('file', 'قوالب المراحل')}</a>
-       <a class="btn btn-primary" href="#order-new">${btnIcon('plus', 'أمر جديد')}</a>`)}
+      `${gate('production.order.view',
+        `<a class="btn btn-ghost" href="#templates">${btnIcon('file', 'قوالب المراحل')}</a>`)}
+       ${gate('production.order.create',
+        `<a class="btn btn-primary" href="#order-new">${btnIcon('plus', 'أمر جديد')}</a>`)}`)}
 
     <div class="card">
       <h2>الأوامر</h2>
@@ -92,7 +94,8 @@ async function pageOrderNew() {
         ${tplList.map((t) => `<option value="${esc(t.id)}"
           ${t.is_default ? 'selected' : ''}>${esc(t.name_ar || t.name)}</option>`).join('')}
       </select>
-      <div class="hint"><a class="link" href="#templates">تعديل القوالب</a></div>
+      ${gate('production.order.view',
+        '<div class="hint"><a class="link" href="#templates">تعديل القوالب</a></div>')}
     </div>
     <div id="tplStages"><div class="empty">بيحمّل…</div></div>
 

@@ -325,10 +325,7 @@ async function pageOrder(id, tab) {
   }));
   const hasColour = cutRows.some((r) => r.colour);
 
-  /* الخامات والشحن والمصروفات المباشرة بتيجي جاهزة من v_order_costing.
-     لو حسبناها هنا كمان كنا هنحسب المشتريات مرتين: مرة كمشتريات ومرة
-     كمصروف، وده كان بيضاعف تكلفة الأمر. المصروفات العامة بس هي اللي
-     لسه بتتوزّع في الواجهة لأنها مش مرتبطة بأمر. */
+  /* المباشر جاي من v_order_costing؛ حسابه هنا بيضاعفه. */
   const directExps = Number(cost.direct_expenses || 0);
   const shipping = Number(cost.shipping || 0);
   const allOverhead = exps.filter((e) => !e.production_order_id && !e.reverses_id)
@@ -372,7 +369,7 @@ async function pageOrder(id, tab) {
           <p class="hint" style="margin:2px 0 0" id="modelPhotoHint">
             ${o.model_image_path ? 'الرابط مؤقت — الصورة مش متاحة لغير المسجلين.' : 'مفيش صورة للموديل ده.'}</p>
         </div>
-        ${can('production.order.edit') ? `<label class="btn btn-ghost btn-sm" for="oPhotoInput">
+        ${can('production.order.edit') ? `<label class="btn btn-ghost btn-sm" id="oPhotoLabel" for="oPhotoInput">
           ${btnIcon('camera', o.model_image_path ? 'استبدل الصورة' : 'ارفع صورة')}</label>
         <input id="oPhotoInput" type="file" accept="image/*" style="display:none">` : ''}
       </div>
@@ -697,12 +694,20 @@ async function pageOrder(id, tab) {
     const f = photoInput.files && photoInput.files[0];
     if (!f) return;
     if (!f.type.startsWith('image/')) { notifyErr('الملف لازم يكون صورة'); return; }
+    const hint = $('#modelPhotoHint');
+    if (hint) hint.textContent = 'بيرفع الصورة… استنى شوية';
     try {
-      const path = await OB.uploadOrderModelImage(f, o.code);
-      await rpc('rpc_set_order_model_image', { p_order: o.id, p_path: path });
+      await withBusy($('#oPhotoLabel'), 'بيرفع…', async () => {
+        const path = await OB.uploadOrderModelImage(f, o.code);
+        await rpc('rpc_set_order_model_image', { p_order: o.id, p_path: path });
+      });
       notify('اتحفظت صورة الموديل');
       pageOrder(id, active);
-    } catch (e) { notifyErr(humanError(e)); }
+    } catch (e) {
+      if (hint) hint.textContent = humanError(e);
+      notifyErr(humanError(e));
+      photoInput.value = '';
+    }
   };
 
   const delBtn = $('#deliverBtn');

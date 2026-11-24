@@ -60,7 +60,10 @@ async function pageExpenses() {
       { label: 'الوصف', render: (r) => esc(r.description || '—') },
       { label: 'الأمر', render: (r) => {
         const o = orders.find((x) => x.id === r.order_id);
-        return o ? `<a class="link mono" href="#order/${esc(o.id)}">${esc(o.code)}</a>` : '<span class="hint">—</span>';
+        if (!o) return '<span class="hint">—</span>';
+        return gate('production.order.view',
+          `<a class="link mono" href="#order/${esc(o.id)}">${esc(o.code)}</a>`,
+          `<span class="mono">${esc(o.code)}</span>`);
       } },
       { label: 'الماكينة', render: (r) => {
         const m = (machines || []).find((x) => x.id === r.machine_id);

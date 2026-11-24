@@ -71,7 +71,9 @@ async function loadQueue(tab) {
       { label: 'عند', render: (r) => esc(r.current_holder || '—') },
       { label: '', render: (r) => (tab === 'available'
         ? `<button class="btn btn-ghost btn-sm" data-rec="${esc(r.open_assignment)}">استلام</button>`
-        : `<a class="btn btn-ghost btn-sm" href="#order/${esc(r.order_id)}">فتح الأمر</a>`) },
+        : gate('production.order.view',
+          `<a class="btn btn-ghost btn-sm" href="#order/${esc(r.order_id)}">فتح الأمر</a>`,
+          '<span class="hint">—</span>')) },
     ], picked, tab === 'available' ? 'مفيش شغل مع الصنايعية دلوقتي' : 'مفيش شغل اتستلم لسه');
 
     box.querySelectorAll('[data-rec]').forEach((b) => {
