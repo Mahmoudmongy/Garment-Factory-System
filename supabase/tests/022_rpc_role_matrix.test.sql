@@ -1,6 +1,6 @@
 -- Role matrix regression: exercise direct RPCs as independent JWT identities.
 begin;
-select plan(29);
+select plan(28);
 
 -- ---------------------------------------------------------------- fixtures
 insert into auth.users (id, email) values
