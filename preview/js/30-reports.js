@@ -28,7 +28,7 @@ const PERIODS = [
 
 function periodRange(key) {
   const today = new Date();
-  const iso = (d) => d.toISOString().slice(0, 10);
+  const iso = (d) => localDateIso(d);
   const shift = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 
   if (key === 'today') return [iso(today), iso(today)];
@@ -51,12 +51,6 @@ function periodRange(key) {
   }
   return [iso(new Date(today.getFullYear(), 0, 1)), iso(today)];
 }
-
-const inRange = (d, from, to) => {
-  if (!d) return false;
-  const day = String(d).slice(0, 10);
-  return day >= from && day <= to;
-};
 
 async function pageReports() {
   loading();
@@ -138,7 +132,7 @@ function exportTableCsv() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `تقرير-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = `تقرير-${localDateIso(new Date())}.csv`;
   a.click();
   URL.revokeObjectURL(url);
 }
