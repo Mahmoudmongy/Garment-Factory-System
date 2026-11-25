@@ -33,7 +33,7 @@ on conflict (id) do nothing;
 delete from public.user_roles where profile_id = '77777777-7777-7777-7777-777777777777';
 insert into public.user_roles (profile_id, role_id)
 select '77777777-7777-7777-7777-777777777777', r.id
-  from public.roles r where r.code = 'admin'
+  from public.roles r where r.code = 'super_admin'
 on conflict do nothing;
 
 -- The clerk holds one grant and one explicit deny, so the view has something
