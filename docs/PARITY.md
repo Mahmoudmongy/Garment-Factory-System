@@ -1,6 +1,6 @@
 # مطابقة المرجع — قائمة الفروق
 
-المرجع: `https://web-production-e1789.up.railway.app` (admin / Aseel-2014)
+المرجع: `https://web-production-e1789.up.railway.app` (تم حذف بيانات الدخول من التوثيق)
 قاعدته: Supabase `kqncdxftytfxyoettusa` — **مقروءة ومتاحة للاستعلام**.
 قاعدتنا: `xfttxitgwqvqztssbxra`.
 
@@ -324,8 +324,8 @@ Realtime مابيبعتش صف إلا لو RLS سامح للمشترك يقرا�
 | زرار «إقفال الأمر» | مش بيظهر (الصلاحية مش موجودة) | بيظهر |
 | `production.order.close` في قاعدة البيانات | ناقص | موجود وممنوح لـ`factory_manager` و`production_manager` |
 
-والـ`db.js` المنشور مطابق بايت ببايت للمبني محليًا. `admin/Aseel-2014` بيشتغل
-على `garment-factory.pages.dev`، فدي بيانات دخول تطبيقنا مش المرجع بس.
+والـ`db.js` المنشور مطابق بايت ببايت للمبني محليًا. حساب المدير كان بيشتغل
+على `garment-factory.pages.dev`.
 
 ## أساس تعليم المراحل 1–7 بـ `[x]`
 
