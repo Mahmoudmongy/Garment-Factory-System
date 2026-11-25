@@ -19,7 +19,8 @@ async function pageSupplies() {
 
   app.innerHTML = `
     ${pageHead('المستلزمات',
-      'خيط وزراير وسوست وتغليف وقطع غيار — بتاعة المصنع واللي جاية من العملاء')}
+      'خيط وزراير وسوست وتغليف وقطع غيار — بتاعة المصنع واللي جاية من العملاء',
+      `${can('inventory.item.manage') ? '<a class="btn btn-ghost" href="#supplies-admin">إدارة الأصناف والمخازن</a>' : ''}`)}
 
     <div class="toolbar">
       <div style="display:flex;gap:8px;flex-wrap:wrap">
