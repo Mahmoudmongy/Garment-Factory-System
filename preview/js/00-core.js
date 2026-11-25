@@ -374,7 +374,7 @@ function renderShell(activeKey) {
       <div class="sb-avatar">${esc(initial)}</div>
       <div>
         <div class="sb-user">${esc(PROFILE?.display_name || 'المدير')}</div>
-        <div class="sb-role">${esc(PROFILE?.is_superuser ? 'مدير النظام' : 'مستخدم')}</div>
+        <div class="sb-role">${esc((PROFILE?.is_superuser || META?.is_superuser) ? 'مدير النظام' : 'مستخدم')}</div>
       </div>
       <button class="sb-out" id="sbOut" type="button" aria-label="تسجيل الخروج" title="تسجيل الخروج">${icon('logout', 15)}<span>خروج</span></button>
     </div>`;
