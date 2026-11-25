@@ -1,11 +1,8 @@
 -- 0065 — username alphabet, deletion workflow, and strict Super Admin privacy.
 begin;
 
--- Legacy usernames remain readable until the owner removes them. New rows and
--- updates are constrained immediately; validation can follow after cleanup.
-alter table public.profiles
-  add constraint profiles_username_letters_check
-  check (username ~ '^[a-z]{3,30}$') not valid;
+-- Username writes are restricted by rpc_create_profile and the Auth Edge Function.
+-- Direct profile writes remain unavailable to authenticated clients by RLS.
 
 create or replace function public.rpc_create_profile(
   p_user uuid, p_username text, p_display text default null,
