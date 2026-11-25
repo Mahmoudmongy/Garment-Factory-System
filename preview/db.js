@@ -824,8 +824,31 @@
     await unwrap(res);
   };
 
+  /* Read adapter for report RPCs whose semantics match the current screens. */
+  const REPORT_RPC_KINDS = {
+    orders: 'orders',
+    cost: 'profitability',
+    customer_collect: 'customer_payments',
+  };
+
+  const reportRows = async (key, from, to) => {
+    const kind = REPORT_RPC_KINDS[key];
+    if (!kind) return null;
+    const rows = await rpc('rpc_report', { p_kind: kind, p_from: from, p_to: to });
+    if (!Array.isArray(rows)) throw new Error('E_REPORT_RESPONSE|شكل بيانات التقرير غير متوقع');
+    if (key === 'orders') return rows.map((r) => ({
+      ...r, customer_name: r.customer, model_name: r.model,
+      quantity: r.ordered, cut_quantity: r.cut,
+    }));
+    if (key === 'cost') return rows.map((r) => ({ ...r, profit: r.actual_profit }));
+    return rows.map((r) => ({
+      ...r, txn_date: r.date, customer_name: r.customer,
+      description: 'تحصيل من عميل: ' + r.code,
+    }));
+  };
+
   window.OB = {
-    view, table, rpc, meta, adminCreateUser, adminSetPassword, adminDeleteUser,
+    view, table, rpc, reportRows, meta, adminCreateUser, adminSetPassword, adminDeleteUser,
     uploadEmployeeDocument, signedDocumentUrl,
     uploadOrderModelImage, signedOrderImageUrl, removeOrderModelImage, shrinkImage,
     signIn, signOut, currentUser, refreshIfNeeded, logError, invalidate,
