@@ -337,6 +337,10 @@ function renderTemplateEditor(tpl, stages, allTemplates) {
         const set = new Set(rows[i].depends_on);
         if (cb.checked) set.add(code); else set.delete(code);
         rows[i].depends_on = Array.from(set);
+        const hint = host.querySelector(`[data-dep-hint="${i}"]`);
+        if (hint) hint.textContent = rows[i].depends_on.length
+          ? 'المرحلة دي مش هتتسلّم إلا بعد ما المراحل المحددة تخلص'
+          : 'مفيش مراحل سابقة مطلوبة — تقدر تسلّمها بعد القص';
       };
     });
 
@@ -397,10 +401,10 @@ function stageCard(r, i, rows) {
              ${esc(x.name_ar || x.code)}
            </label>`).join('')}
        </div>
-       <p class="hint" style="margin:6px 0 0">${picked.length
-         ? 'مش هتتسلّم غير بعد ما اللي متعلّم عليها يخلص'
-         : 'مش معتمدة على حاجة — تتسلّم في أي وقت بعد القص'}</p>`
-    : '<p class="hint" style="margin:10px 0 0">مش معتمدة على حاجة — تتسلّم في أي وقت بعد القص</p>';
+       <p class="hint" data-dep-hint="${i}" style="margin:6px 0 0">${picked.length
+         ? 'المرحلة دي مش هتتسلّم إلا بعد ما المراحل المحددة تخلص'
+         : 'مفيش مراحل سابقة مطلوبة — تقدر تسلّمها بعد القص'}</p>`
+    : `<p class="hint" data-dep-hint="${i}" style="margin:10px 0 0">مفيش مراحل سابقة مطلوبة — تقدر تسلّمها بعد القص</p>`;
 
   return `<div class="card" style="margin-bottom:10px;background:var(--surface-2)">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
