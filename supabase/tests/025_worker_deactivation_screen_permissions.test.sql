@@ -1,5 +1,5 @@
 begin;
-select plan(6);
+select plan(8);
 
 select ok(
   exists (select 1 from public.permissions where key = 'screen.workers.view'),
@@ -24,6 +24,20 @@ select ok(
     where r.code = 'foreman' and rp.permission_key = 'screen.foreman.view'
   ),
   'foreman role keeps access to the foreman screen'
+);
+select ok(
+  exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'v_ui_workers' and column_name = 'has_login'
+  ),
+  'worker read model exposes login existence'
+);
+select ok(
+  exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'v_ui_workers' and column_name = 'login_username'
+  ),
+  'worker read model exposes visible login username'
 );
 select ok(
   exists (select 1 from public.permissions where key = 'screen.help.view'),
