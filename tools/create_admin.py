@@ -179,7 +179,7 @@ def main():
             cur.execute(
                 """
                 insert into public.user_roles (profile_id, role_id)
-                select %s, r.id from public.roles r where r.code = 'admin'
+                select %s, r.id from public.roles r where r.code = 'super_admin'
                 on conflict (profile_id, role_id) do nothing
                 """,
                 (user_id,),
@@ -192,7 +192,7 @@ def main():
             )
             if not cur.fetchone()[0]:
                 sys.exit("the admin role was not granted — is the seed data loaded?")
-    print(f"profile ready: username={username} role=admin (superuser)")
+    print(f"profile ready: username={username} role=super_admin (root)")
 
     status, body = sign_in(url, key, email, password)
     if status != 200:
