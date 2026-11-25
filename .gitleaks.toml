@@ -1,0 +1,14 @@
+title = "Garment Factory secret scanning"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Supabase publishable keys are designed to be included in browser applications; only allow this exact key type in documented public config locations."
+regexTarget = "secret"
+regexes = ['''^sb_publishable_[A-Za-z0-9_-]+$''']
+paths = [
+  '''^\.env\.example$''',
+  '''^docs/SETUP\.md$''',
+  '''^preview/config\.js$''',
+]
