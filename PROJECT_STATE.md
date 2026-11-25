@@ -107,9 +107,9 @@ Garment Factory تطبيق ويب عربي RTL لإدارة مصنع ملابس 
 
 - PR: https://github.com/Mahmoudmongy/Garment-Factory-System/pull/40 (Draft، لم يدمج).
 - فرع: `fix/project-consistency-and-date-safety`.
-- آخر commit موثق: `82897bf040cf9427f60ea815bf23f1462f68af85`.
-- GitHub Actions: Deploy workflow run `45718228737` / run #346 = **success**، وSecret scan run `45718228734` / run #53 = **success**.
-- إعادة التحقق بعد تحديث التوثيق: Deploy workflow run `45718714157` / run #348 = **success**؛ لا تغييرات برمجية على الملفات التنفيذية بعد commit الذي اختبره هذا التشغيل.
+- آخر commit موثق: `2bf7eff4edaf434a828d22da7f0699eb92a6b8eb`.
+- GitHub Actions: Deploy workflow run `45718984290` / run #349 = **success**، وSecret scan run `45718984115` / run #60 = **success**.
+- آخر commit تم اختباره بالكامل: `2bf7eff4edaf434a828d22da7f0699eb92a6b8eb`، وتشغيل #349 اكتمل بنجاح بعد كل تحديثات المصدر والتوثيق.
 - اختبارات SQL: 23/23 suites ناجحة؛ عقد RPC وUI/database ناجح؛ فحوص المصدر بما فيها `check_imports.py` و`check_error_contract.py` و`test_local_dates.js` ناجحة.
 - Worker preview: `https://garment-factory-system-pr-40.msfactory.workers.dev`؛ smoke test أكد `/healthz` وملفات PWA وSupabase config ورفض anon access المتوقع.
 - لا يوجد دمج إلى `main` ولا نشر للإنتاج. النشر كان على Worker معاينة خاص بالـPR فقط.
