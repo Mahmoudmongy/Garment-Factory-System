@@ -87,6 +87,9 @@ function route() {
     return;
   }
 
+  const screenNeed = SCREEN_PERM[navKey] || SCREEN_PERM[key];
+  if (screenNeed && !can(screenNeed)) { app.innerHTML = deniedPage(key); return; }
+
   const need = ROUTE_PERM[key];
   if (need && !can(need)) { app.innerHTML = deniedPage(key); return; }
 
