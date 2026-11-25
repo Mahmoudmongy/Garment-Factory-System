@@ -568,6 +568,10 @@
   const adminSetPassword = (payload) =>
     adminCreateUser({ ...payload, action: 'set-password', user_id: payload.id });
 
+  /* Delete a login only after the database authorizes and audits the target. */
+  const adminDeleteUser = (payload) =>
+    adminCreateUser({ ...payload, action: 'delete-user', user_id: payload.id });
+
   /* ---------------------------------------------------------------- الهوية */
   const emailFor = (username) => String(username || '').trim().toLowerCase() + '@factory.internal';
 
@@ -807,7 +811,7 @@
   };
 
   window.OB = {
-    view, table, rpc, meta, adminCreateUser, adminSetPassword,
+    view, table, rpc, meta, adminCreateUser, adminSetPassword, adminDeleteUser,
     uploadEmployeeDocument, signedDocumentUrl,
     uploadOrderModelImage, signedOrderImageUrl, removeOrderModelImage, shrinkImage,
     signIn, signOut, currentUser, refreshIfNeeded, logError, invalidate,
