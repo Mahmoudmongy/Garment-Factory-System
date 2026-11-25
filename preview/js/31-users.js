@@ -140,6 +140,7 @@ async function manageUser(u, roles, employeePickOptions) {
     <div class="acts">
       <button type="submit" class="btn btn-primary">حفظ</button>
       <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
+      ${!isSelf ? '<button type="button" class="btn btn-danger" data-delete-user>حذف المستخدم</button>' : ''}
       <button type="button" class="btn btn-danger" data-toggle-active style="margin-inline-start:auto">
         ${u.is_active ? 'إيقاف المستخدم' : 'تنشيط المستخدم'}</button>
     </div>
@@ -186,6 +187,23 @@ async function manageUser(u, roles, employeePickOptions) {
     };
   });
 
+  const deleteButton = form.querySelector('[data-delete-user]');
+  if (deleteButton) deleteButton.onclick = async () => {
+    const reason = form.querySelector('#muReason').value.trim();
+    if (!reason) { fail(ERRORS.E_REASON_REQUIRED); return; }
+    const label = u.display_name || u.username;
+    if (!window.confirm('تأكيد الحذف النهائي لحساب ' + label + ' (' + u.username + ')؟ سجل الحركات المالية والإنتاجية سيظل محفوظاً، لكن الحساب لن يستطيع تسجيل الدخول.')) return;
+    deleteButton.disabled = true;
+    try {
+      await OB.adminDeleteUser({ id: u.id, reason });
+      mask.remove();
+      notify('تم حذف المستخدم');
+      pageUsers();
+    } catch (e) {
+      deleteButton.disabled = false;
+      notifyErr(humanError(e));
+    }
+  };
   form.querySelector('[data-toggle-active]').onclick = async () => {
     const reason = form.querySelector('#muReason').value.trim();
     if (!reason) { fail(ERRORS.E_REASON_REQUIRED); return; }
@@ -304,9 +322,9 @@ async function newUser(roles, opts) {
       الحساب هيتعلّق بـ ${esc(options.employee.full_name || 'الموظف ده')} — بيتعمل لما تحفظ الموظف.
     </div>` : ''}
     <div class="field">
-      <label class="label" for="nuUser">اسم المستخدم (إنجليزي)</label>
+      <label class="label" for="nuUser">اسم المستخدم (حروف إنجليزية فقط)</label>
       <input class="input" id="nuUser" dir="ltr" autocomplete="off" spellcheck="false">
-      <div class="hint">حروف صغيرة وأرقام، من 3 لـ30 حرف</div>
+      <div class="hint">حروف إنجليزية فقط، من 3 لـ30 حرف — من غير أرقام أو رموز</div>
     </div>
     <div class="field">
       <label class="label" for="nuName">الاسم اللي يظهر</label>
@@ -393,7 +411,7 @@ async function newUser(roles, opts) {
       e.preventDefault();
       errBox.textContent = '';
 
-      const username = form.querySelector('#nuUser').value.trim();
+      const username = form.querySelector('#nuUser').value.trim().toLowerCase();
       const display = form.querySelector('#nuName').value.trim();
       const password = passInput.value;
       const pickedRoles = [...form.querySelectorAll('.chip-pick input:checked')]
@@ -402,7 +420,7 @@ async function newUser(roles, opts) {
       /* Validated here, while the modal is open. The previous version closed the
          modal first and validated the returned object afterwards, so every
          error threw the operator out of a form they had just filled in. */
-      if (!/^[a-z0-9._-]{3,30}$/.test(username)) {
+      if (!/^[a-z]{3,30}$/.test(username)) {
         fail(ERRORS.E_USERNAME_INVALID);
         return;
       }
