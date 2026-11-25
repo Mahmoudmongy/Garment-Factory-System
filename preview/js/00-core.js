@@ -325,6 +325,21 @@ const NAV = [
     { key: 'help', label: 'المساعدة', icon: 'help' },
   ]},
 ];
+const SCREEN_PERM = {
+  home: 'screen.home.view', 'my-work': 'screen.my_work.view',
+  foreman: 'screen.foreman.view', orders: 'screen.orders.view',
+  'order-new': 'screen.orders.view', templates: 'screen.orders.view',
+  warehouse: 'screen.warehouse.view', supplies: 'screen.supplies.view',
+  'supplies-admin': 'screen.supplies.view', customers: 'screen.customers.view',
+  customer: 'screen.customers.view', suppliers: 'screen.suppliers.view',
+  workers: 'screen.workers.view', worker: 'screen.workers.view',
+  accounts: 'screen.accounts.view', expenses: 'screen.expenses.view',
+  machines: 'screen.machines.view', machine: 'screen.machines.view',
+  analytics: 'screen.analytics.view', reports: 'screen.reports.view',
+  users: 'screen.users.view', import: 'screen.import.view',
+  audit: 'screen.audit.view', errors: 'screen.errors.view',
+};
+
 const TABS = [
   ['home', 'الرئيسية', 'home', 'dashboard.view'],
   ['my-work', 'شغلي', 'users', 'production.self_assign'],
@@ -363,6 +378,7 @@ function renderShell(activeKey) {
     <div class="sb-nav">
     ${NAV.map((g) => {
       const items = g.items.filter((i) => (!i.perm || can(i.perm))
+        && (!SCREEN_PERM[i.key] || can(SCREEN_PERM[i.key]))
         && !(i.hideFor && can(i.hideFor)));
       if (!items.length) return '';
       return `<div class="sb-group">${esc(g.group)}</div>
@@ -382,7 +398,9 @@ function renderShell(activeKey) {
     </div>`;
 
   $('#tabbar').innerHTML = TABS
-    .filter(([key, , , perm]) => (!perm || can(perm)) && (key !== 'my-work' || !!PROFILE?.employee_id))
+    .filter(([key, , , perm]) => (!perm || can(perm))
+      && (!SCREEN_PERM[key] || can(SCREEN_PERM[key]))
+      && (key !== 'my-work' || !!PROFILE?.employee_id))
     .map(([k, label, ic]) => k === 'more'
       ? `<button type="button" data-menu-open aria-label="فتح القائمة الجانبية">${icon(ic, 20)}${label}</button>`
       : `<button data-go="${k}" class="${k === activeKey ? 'active' : ''}">
