@@ -498,7 +498,7 @@ async function pageWorker(id) {
     ${can('system.user.manage') ? `<div class="card tight" style="margin-top:12px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
         <div>
-          <b>حساب الدخول</b>`
+          <b>حساب الدخول</b>
           <p class="hint" style="margin:2px 0 0">
             ${w.has_login
               ? `عنده حساب باسم <code class="mono">${esc(w.login_username || '')}</code> — يشوف شغله وقبضه هو بس.`
