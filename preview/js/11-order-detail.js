@@ -1335,8 +1335,6 @@ async function labelSettings() {
   return LABEL_DEFAULTS_CACHE;
 }
 
-/* إعدادات الليبل من نفس مكان طباعة الشنط، بدل ما المستخدم يروح شاشة
-   المستخدمين والصلاحيات علشان يغيّر مقاس الورق. */
 async function openLabelSettingsDialog() {
   const cfg = await labelSettings();
   const v = await formDialog('إعدادات ليبل الشنط', [
