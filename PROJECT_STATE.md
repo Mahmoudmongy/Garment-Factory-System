@@ -1,182 +1,109 @@
-# Project State
+# حالة المشروع — Garment Factory System
 
-> Updated after every module. Prototype-era state stays in
-> `docs/PROTOTYPE_STATE_v1.md` and `docs/PROTOTYPE_AUDIT_REPORT.md` (still the
-> reference for protected features and known prototype bugs).
+> **آخر تحديث:** 2026-11-26  
+> **الفرع المرجعي:** `main`  
+> **آخر commit تمت مراجعته:** `ca57b5c7ed73c98b9ff0c1738c24577715abba75`  
+> **فرع الإصلاح الحالي:** `fix/project-consistency-and-date-safety`  
+> **حالة هذا العمل:** تعديلات على فرع مستقل؛ لم تُدمج ولم تُنشر للإنتاج.
 
-## 1. Current architecture
+هذا الملف هو نقطة البداية لمعرفة الحالة الحالية. فهرس المستندات ومسؤولية كل ملف موجود في [docs/PROJECT_INDEX.md](docs/PROJECT_INDEX.md). عند التعارض، تكون ملفات التطبيق والترحيلات المطبقة ونتائج CI/قاعدة البيانات أحدث من أي وصف تاريخي.
 
-Running today: a no-build PWA (vanilla JS, Arabic RTL, English digits, `ج.م`)
-served by `server.js` (Node, no dependencies), which injects `/config.js` from
-environment variables. The browser talks to Supabase PostgREST directly through
-`preview/db.js` — one `public.rpc_*` call per action, session JWT for identity.
+## 1. ملخص تنفيذي
 
-`tools/preview_server.py` is a dev-only alternative: it serves the same `preview/`
-folder and mimics the `/api/*` contract against a local Postgres, so the UI can be
-driven without a Supabase project (`PREVIEW_AS=<profile-id>` to see a non-admin's
-view). The shipped frontend does not use it.
+Garment Factory تطبيق ويب عربي RTL لإدارة مصنع ملابس يعمل بنظام التصنيع للغير (CMT). الواجهة PWA مبنية بـ HTML/CSS/JavaScript بدون framework، والبيانات والمنطق المحاسبي والتشغيلي في Supabase PostgreSQL. الاستضافة الحالية Cloudflare Workers مع Static Assets.
 
-The prototype in `prototype/factory-demo.html` (localStorage) is kept only as a UX
-and business reference. It is not part of the product and is not migrated.
+- **الواجهة:** ملفات المصدر في `preview/`، وملفات JavaScript مقسمة إلى وحدات في `preview/js/`.
+- **طبقة البيانات:** `preview/db.js` تتصل بـ Supabase PostgREST باستخدام جلسة المستخدم.
+- **الكتابة:** عمليات التعديل تمر عبر دوال `rpc_*` المصرح بها في قاعدة البيانات.
+- **الأمان:** Supabase Auth + RLS + صلاحيات على مستوى الدور والمستخدم والشاشة.
+- **النشر:** GitHub Actions؛ كل PR له Worker معاينة مستقل، والدمج إلى `main` ينشر Worker الإنتاج تلقائيًا بعد نجاح بوابة الاختبارات.
+- **المصدر التاريخي:** `prototype/factory-demo.html` مرجع تجربة/سلوك فقط، وليس جزءًا من التطبيق المنشور.
 
-Layer rules, table list and relationships: `docs/ARCHITECTURE.md`.
+## 2. لقطة قاعدة البيانات
 
-## 2. Database schema
+آخر تدقيق مباشر موثق في سياق المشروع بتاريخ 2026-11-26:
 
-40 tables, 32 views, 27 migration files in `supabase/migrations/`
-(0001 core → 0027 invoicing write path). 60 `rpc_*` functions.
+| العنصر | الحالة |
+|---|---:|
+| ملفات SQL في `supabase/migrations/` | 67 ملفًا |
+| أعلى رقم migration | 0066 |
+| آخر migration | `0066_worker_deactivation_screen_permissions.sql` |
+| جداول public الأساسية | 52 |
+| Views | 38 |
+| RLS | مفعّل على الجداول التي شملها التدقيق |
 
-Balances are never stored. `v_account_balances`, `v_stock_balances`,
-`v_customer_fabric_balances`, `v_workers` and `v_order_costing` compute everything
-from ledger rows.
+**تنبيه ترحيلات:** رقم `0063` مستخدم في ملفين مستقلين. لا تعِد تسمية أو تعديل migration سبق تطبيقه، ولا تعِد استخدام رقم قديم. أي migration جديدة تبدأ بالرقم التالي المعتمد بعد فحص الملفات وسجل `public.schema_migrations`. لا تنفذ SQL يدويًا على الإنتاج لمجرد أن ملفًا أضيف إلى Git.
 
-The `v_ui_*` views are the screens' read models. `0026` adds the legacy column
-names the old program used next to the canonical ones, so a screen never has to
-change when a column is renamed. `tools/check_view_columns.py` enforces that
-contract: it resolves what every variable holds at the point it is read and
-fails if a screen asks for a column the view does not expose.
+## 3. الوحدات الموجودة
 
-## 3. Implemented modules
+- العملاء والموردون والموظفون والمستخدمون والأدوار والصلاحيات.
+- أوامر التشغيل، قوالب سير العمل ومراحله، القص والشنط، تسليم واستلام التشغيل، والرفض وإعادة التشغيل.
+- استلام قماش العميل وحركات القماش.
+- مشتريات المستلزمات، المخازن، التحويلات والصرف وحركات المخزون.
+- أجور الصنايعية، شروط الأجر حسب المرحلة وتاريخ السريان، الحضور والمدفوعات.
+- الخزائن والحسابات المالية والمصروفات والفواتير والتحصيلات والإشعارات الدائنة.
+- التسليم ومرتجعات العملاء.
+- الماكينات والصيانة.
+- التقارير والتحليلات وسجل التدقيق وسجل أخطاء التطبيق.
+- إدارة المستخدمين، صلاحيات كل شاشة، وإيقاف/أرشفة العامل مع الاحتفاظ بسجله التشغيلي والمالي.
 
-Core (gap-free codes, audit, append-only guards) · Identity (profiles, roles, 65
-permissions, per-user grants/denies) · Master data (customers with operating letter,
-accounts, warehouses, items, machines, employees, piece rates) · Production orders
-with stage-template snapshots · Fabric receiving and cutting into bundles ·
-Work assignment, claim, receive (accepted/rejected/rework) with wage snapshot ·
-Supplies (purchase, customer-owned receipt, issue, transfer, stock) ·
-Cash and bank ledger with reversal · Expenses · Deliveries and customer returns ·
-Reports and analytics views · Audit log screen · CSV import · **User administration**
-(create a login, assign role templates, per-permission grant/deny overrides, disable a
-login; one login per employee, enforced by a unique index).
+لا تُنشئ نظامًا موازيًا لأي من هذه الوحدات قبل التأكد من الـRPCs والـviews والجداول الحالية.
 
-## 4. Not built yet
+## 4. قواعد معمارية لا يجوز كسرها
 
-Each item below has UI but no server side, or no UI at all. The distinction
-matters: a screen whose action is blocked in `db.js` shows an Arabic reason
-instead of failing, so nothing here is silently broken.
+1. قاعدة البيانات هي مصدر الحقيقة للأرصدة والمخزون والأجور.
+2. لا تُحسب قواعد العمل المالية أو التشغيلية داخل الواجهة باعتبارها مصدرًا موثوقًا.
+3. كل كتابة تمر عبر RPC مخول، مع التحقق من الصلاحيات داخل قاعدة البيانات.
+4. التصحيح المالي/المخزني يتم وفق مسارات العكس/التسوية المعتمدة، لا بتعديل قيود تاريخية مباشرة.
+5. سجل التدقيق append-only، ولا يُستبدل بسجل واجهة محلي.
+6. صلاحية رؤية الشاشة لا تلغي صلاحيات البيانات والإجراءات؛ يجب اجتياز البوابتين.
+7. حافظ على الواجهة الحالية: RTL، المصطلحات المصرية، الأرقام الإنجليزية، `ج.م`، وخط Times New Roman. لا تغيّر ترتيب الشاشات أو ألوانها أو أحجامها ضمن إصلاحات الاتساق إلا بطلب منفصل.
+8. لا تحذف أو تعطل بيانات إنتاج أو حسابات أو سجلات مالية أثناء الإصلاح.
 
-- **Invoice line-level editing.** An invoice carries one amount and a
-  description; `invoice_lines` only traces it back to the orders it covers
-  (the amount is split evenly between them). There is no screen to add, remove
-  or reprice individual lines.
-- **Payroll run and salary allocation.** Piece rates are recorded and
-  `worker_payments` records what was paid, but no monthly run groups them.
-- **Barcode scanning and label printing.** Bundles carry a barcode; nothing
-  scans or prints one.
-- **A real Supabase deployment.** This is the one open blocker: see §7.
+## 5. نتائج مراجعة الاتساق والأداء — 2026-11-26
 
-## 4b. Deployment status (verified 2026-11-20)
+### تم إصلاحه في فرع العمل الحالي (بانتظار الاختبارات والمراجعة)
 
-| Layer | State |
+- توحيد تاريخ اليوم في الرئيسية مع دالة التاريخ المحلي بدل UTC.
+- نقل helper `inRange` إلى `preview/js/00-core.js` ليكون مشتركًا بدل أن تعتمد لوحة المدير على تعريف موجود في ملف التقارير.
+- توحيد توليد `YYYY-MM-DD` في لوحة المدير والتقارير على التاريخ المحلي؛ منع انزياح اليوم في مصر قرب منتصف الليل.
+- إضافة فحصي `check_imports.py` و`check_error_contract.py` إلى خطوة فحوص المصدر في GitHub Actions؛ كانا موجودين بالفعل في `npm run check:all` لكنهما غير مستدعيين في Workflow.
+- تصحيح وصف النشر في README ليطابق Workflow الفعلي: الدمج إلى `main` ينشر الإنتاج.
+
+### مخاطر مؤكدة لم تُعالج بعد
+
+1. **تحميل القوائم والتقارير:** `preview/db.js` يضع سقفًا 2000 صف للـview/table، وبعض شاشات التقارير والتحليلات تجلب مجموعات كاملة ثم تصفيها في المتصفح. تجاوز السقف قد ينتج تقريرًا ناقصًا، كما أن التصفية والبحث المحليين يزيدان كلفة المتصفح مع نمو البيانات. يلزم تصميم pagination وفلاتر server-side مع الحفاظ على نفس نتائج التقارير.
+2. **فهرسة المفاتيح الخارجية:** Performance Advisor أظهر 28 عمود FK لا يغطيها index مناسب. يجب مطابقة كل عمود مع الاستعلامات الفعلية قبل إضافة أي index.
+3. **سياسات RLS:** ظهرت 6 تحذيرات auth initplan وحالتا multiple permissive policies. تُراجع كل سياسة مع اختبار صلاحيات مستقل قبل تعديلها.
+4. **Unused indexes:** ظهر 25 index غير مستخدم في القياسات الحالية. لا تُحذف عشوائيًا؛ قد تكون مطلوبة مع نمو البيانات أو لمسارات نادرة.
+5. **القياس الفعلي:** فحص حجم الحزمة موجود في CI، لكن Lighthouse/زمن أول رسم/أداء شاشة الأوامر عند أحجام بيانات كبيرة/اختبار جلسة طويلة لم تُثبت في هذه المراجعة.
+
+هذه النتائج لا تثبت وجود بطء محسوس حاليًا؛ هي مخاطر دقة وأداء عند نمو البيانات.
+
+## 6. توثيق قديم تم تحديده
+
+كانت بعض الملفات تصف حالة أقدم بكثير من التطبيق الحالي، ومنها أعداد migrations والجداول والـviews، ووجود/غياب النشر الحقيقي. كما احتوى `docs/ARCHITECTURE.md` على أسماء تاريخية مثل `stage_templates` و`audit_log` و`fn_require_permission`. يجري تحديث هذه الملفات في فرع العمل الحالي، ويجب إبقاء `docs/PROJECT_INDEX.md` نقطة الدخول الموحدة.
+
+## 7. حالة الأمان والنشر
+
+- PR #39 أزال كلمة المرور الافتراضية المكشوفة وشدد إنشاء حساب المدير وأضاف فحص Gitleaks.
+- إزالة السر من الملفات الحالية لا تمحو ظهوره من Git history. كلمة مرور سبق كشفها يجب تدويرها خارج المستودع، وتنظيف التاريخ يحتاج قرارًا منفصلًا بسبب force-push وتأثيره على الفروع والنسخ.
+- لا يوجد ضمن هذا العمل تدوير بيانات اعتماد أو تعديل أسرار GitHub/Cloudflare/Supabase.
+- **تحذير نشر:** أي دمج إلى `main` هو نشر إنتاج تلقائي. لا تعتبر الدمج مجرد تحديث معاينة.
+
+## 8. سجل هذا العمل
+
+| التاريخ | الإجراء |
 |---|---|
-| Schema + RPCs | **verified** — 14 migrations and 176 assertions pass on a local Postgres with the Supabase shim |
-| PostgREST behaviour | **verified** — 12 views, 35 whitelisted names, 39 RPC call sites, arg names all match signatures |
-| RLS | **verified** — a worker JWT gets `[]` from `financial_transactions` and `v_account_balances` while an admin sees the rows |
-| `server.js` | **verified** — serves the shell, `app.js`, `db.js`, `manifest.json`, `/config.js`, `/healthz` |
-| Supabase project | **deployed** — 14 migrations applied, admin seeded, smoke test exits 0 |
+| 2026-11-26 | مراجعة المحادثات السابقة وسجل PRs ونسخة `main` |
+| 2026-11-26 | إنشاء فرع `fix/project-consistency-and-date-safety` من commit `ca57b5c` |
+| 2026-11-26 | بدء إصلاح توحيد التاريخ، helper المشترك، فحوص CI، وتوثيق المشروع |
+| لاحقًا | تسجيل نتائج الاختبارات، الملفات المتغيرة، ورابط PR بعد اكتمال التحقق |
 
-Deployed on 2026-11-20. Project region is `aws-1-eu-west-1`; the direct
-`db.<ref>.supabase.co` host has no IPv4 record, so connect through the pooler
-as `postgres.<ref>` on `aws-1-<region>.pooler.supabase.com:5432`.
-`tools/seed_essentials.sql` was run once to create the default stage template,
-two accounts and three warehouses. The admin login is `admin`; its password is
-not recorded in this repository (it is public) — it lives in the password
-manager and in the Railway variables.
+## 9. أولويات العمل التالية
 
-## 5. Permissions
-
-65 codes in 9 groups, stored in `permissions` (data, not code). `has_permission(code)`
-= active profile AND (superuser OR ((role grant OR user grant) AND NOT user deny)).
-Enforced in the frontend, in RLS SELECT policies, and at the top of every `rpc_*` via
-`fn_require_permission`. Default grants beyond the admin role are an OPEN BUSINESS
-DECISION (`docs/OPEN_BUSINESS_DECISIONS.md`).
-
-## 6. Business rules (encoded in the database)
-
-Codes from atomic counters (CUS/EMP/PO/MCH/ITM/WH/ACC/BND/DLV/RET), gap-free ·
-operational code = letter + size + serial, unique, never reused · balances computed
-from transactions, never stored · negative stock blocked by a row lock, never by a
-read-then-write check · idempotency key on every posting · corrections only by
-reversal (once, with a reason) · ledgers and audit log append-only · customer-owned vs
-factory-owned stock separated by CHECK · pay terms effective-dated ·
-business date uses `Africa/Cairo`.
-
-## 7. Protected features (behaviour to keep)
-
-Operational code format · user-typed sizes and colours per order · fabric movements by
-colour and customer including returns · cutting by colour × size with bulk apply, bag
-size and a partial last bundle · workflow snapshot with dependencies and stage
-deadlines · handover blocking rules · wage snapshot per transaction · worker ledger
-with date filter · advances with "deduct from" · cash/bank ledgers that never go
-negative · materials and shipping with an expense description · expense categories ·
-machines and maintenance · individual permission checklist · Egyptian-Arabic labels,
-English digits, `ج.م`, Times New Roman. Full list: `docs/PROTOTYPE_AUDIT_REPORT.md` §20.
-
-## 8. Known issues
-
-- `tests/integration/` is stale: it was written against an abandoned API
-  (`rpc_create_financial_account`, `rpc_my_permissions`, `fn_bootstrap_first_admin`)
-  that no longer exists. It must be rewritten or deleted before it can be trusted.
-- Operational letters are A–Z minus I/L/O, so 23 customers is the cap by design.
-- RLS has no write policies at all, which is intentional; the broad table-level GRANTs
-  in 0007 are vestigial and harmless but could be revoked for tidiness.
-- Prototype bugs stay documented and unfixed in `prototype/` on purpose; the new
-  architecture fixes them rather than patching them.
-
-## 9. Migration status
-
-Foundation migrations apply cleanly to a fresh PostgreSQL 15 (verified). Nothing has
-been deployed to a hosted Supabase project yet, so Supabase Auth, Storage, Edge
-Functions and PostgREST are unverified.
-
-## 10. Test status
-
-| Area | Executed | Result |
-|---|---|---|
-| Static SQL sanity (`tools/static_sql_check.py`) | yes | clean — 19 files, 47 functions, 31 error codes |
-| pgTAP: 001_core (63), 002_bundle_queue (30), 003_supplies (22), 004_master_writes (18), 005_users (43) | yes | **176/176 assertions pass** |
-| All 14 migrations apply on a fresh Postgres 15 | yes | OK, and 0013 is re-runnable |
-| Concurrency (`tools/run_concurrency_local.sh`) | yes | stock race 10/10, idempotency 1 insert + 9 replays |
-| Browser sweep of all 20 SPA routes | yes | every route renders |
-| End-to-end UI flows (order → cut → assign → receive → deliver → return) | yes | verified in the browser |
-| User admin in the browser (create login from worker screen, permission matrix, deny override, nav gating) | yes | verified; override enforced by `has_permission` |
-| Worker pay isolation with real ledger rows | yes | worker sees own 1,200 only; colleague's 500 invisible |
-| `tests/integration/` (Supabase) | **no** | stale, needs rewrite |
-| Real Supabase project / Edge Functions | **no** | not deployed |
-
-UI coverage: all 38 RPCs and all 12 views are reachable from `preview/app.js`.
-
-## 11. Next recommended step
-
-1. Rewrite or delete `tests/integration/` so the suite stops referencing a dead API.
-2. Deploy to a real Supabase project and re-run the pgTAP suite there, plus the
-   `admin-create-user` edge function (written but never deployed).
-3. Then settle `docs/OPEN_BUSINESS_DECISIONS.md`.
-
-## 12. Fixed defects (verified)
-
-- `rpc_create_warehouse` defaulted `p_kind` to `'factory'`, violating
-  `warehouses_kind_check` — every "add warehouse" call failed. Default is now
-  `'factory_consumables'`; an unknown kind raises `E_BAD_KIND`.
-- `pageTemplates` read `t.name` instead of `name_ar`, so template names rendered blank.
-- Bundle statuses `finished`/`delivered` had no Arabic label and leaked English.
-- Accounts could only be created by seed SQL: `account.create` existed as a permission
-  but had no RPC. Added `rpc_create_account` / `rpc_update_account`.
-- Items, warehouses, machines and employees were create-only. Added
-  `rpc_update_item`, `rpc_update_warehouse`, `rpc_update_machine`,
-  `rpc_update_employee`, each wired to an edit control in the UI.
-- Items, warehouses, machines and accounts had no audit trail. Migration 0013 attaches
-  the existing `fn_audit_row` trigger to all four.
-- `docs/ARCHITECTURE.md` described a schema that was never built
-  (`production_transactions`, `employees.full_name`, `item_cost_history`,
-  `permissions.key`). Rewritten from the live database.
-- A failed `rpc_create_profile` left an orphan `auth.users` row behind, burning the
-  username and leaving an account that could never log in. The preview endpoint now
-  deletes the login on failure, mirroring the edge function, and reports a leftover
-  duplicate as `E_USERNAME_TAKEN` instead of a raw `E_DB`.
-- `tools/run_db_tests_local.sh` assumed Docker bridge networking. In sandboxes where
-  the published port never opens it now retries with `--network host` (the preview
-  server reaches that database on 5432 via `PREVIEW_DSN`).
-- The one-login-per-employee rule was only tested through `rpc_create_profile`. A new
-  assertion proves the `profiles_employee_id_key` unique index rejects a direct insert,
-  so the rule survives code that bypasses the RPC.
+1. إكمال تحديث وفهرسة المستندات وربطها بالواقع الحالي.
+2. تشغيل جميع فحوص CI والاختبارات على الفرع، ومعالجة أي فشل سببه التغيير.
+3. مراجعة شاملة لفلاتر التقارير والـpagination وتصميم حل server-side قبل تغيير سلوكها.
+4. مراجعة FK indexes وسياسات RLS مع اختبارات وmigration جديدة فقط عند ثبوت الحاجة.
+5. فتح PR للمراجعة؛ لا دمج ولا نشر إنتاج دون موافقة المالك.
