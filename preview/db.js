@@ -421,6 +421,7 @@
       kind: a.p_kind ?? a.p_model,
       location: a.p_place ?? a.p_location,
       notes: a.p_notes,
+      commissioned_on: a.p_commissioned_on || null,
     } }),
     rpc_create_account: (a) => ({ p: {
       name: a.p_name,
