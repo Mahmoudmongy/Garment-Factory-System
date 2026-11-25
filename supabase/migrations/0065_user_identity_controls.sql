@@ -170,6 +170,10 @@ begin
     perform public.fn_raise('E_LAST_SUPER_ADMIN');
   end if;
 
+  -- These references are optional annotations, not business transactions. Clear them
+  -- so the Auth cascade can remove the profile without touching financial history.
+  update public.app_errors set resolved_by = null where resolved_by = p_profile;
+
   perform public.fn_audit(
     'delete_user', 'profiles', p_profile::text, to_jsonb(v_profile), null,
     p_reason, jsonb_build_object('status', 'requested')
