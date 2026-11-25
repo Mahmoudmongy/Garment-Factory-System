@@ -337,7 +337,7 @@ const SCREEN_PERM = {
   machines: 'screen.machines.view', machine: 'screen.machines.view',
   analytics: 'screen.analytics.view', reports: 'screen.reports.view',
   users: 'screen.users.view', import: 'screen.import.view',
-  audit: 'screen.audit.view', errors: 'screen.errors.view',
+  audit: 'screen.audit.view', errors: 'screen.errors.view', help: 'screen.help.view',
 };
 
 const TABS = [
