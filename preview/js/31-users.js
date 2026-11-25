@@ -141,9 +141,9 @@ async function manageUser(u, roles, employeePickOptions) {
     <div class="acts">
       <button type="submit" class="btn btn-primary">حفظ</button>
       <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
-      \${!isSelf ? '<button type="button" class="btn btn-danger" data-delete-user>حذف الحساب</button>' : ''}
+      ${!isSelf ? '<button type="button" class="btn btn-danger" data-delete-user>حذف الحساب</button>' : ''}
       <button type="button" class="btn btn-danger" data-toggle-active>
-        \${u.is_active ? 'إيقاف المستخدم' : 'تنشيط المستخدم'}</button>
+        ${u.is_active ? 'إيقاف المستخدم' : 'تنشيط المستخدم'}</button>
     </div>
   </form>`;
   document.body.appendChild(mask);
