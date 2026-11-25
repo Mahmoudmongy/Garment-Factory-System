@@ -1339,29 +1339,23 @@ async function labelSettings() {
    المستخدمين والصلاحيات علشان يغيّر مقاس الورق. */
 async function openLabelSettingsDialog() {
   const cfg = await labelSettings();
-  const fields = [
-    ['width','العرض (مم)',cfg.label_w_mm,20], ['height','الارتفاع (مم)',cfg.label_h_mm,10],
-    ['perRow','عدد الليبلات في الصف',cfg.per_row,1], ['barcodeHeight','ارتفاع الباركود',cfg.barcode_height,20],
-  ].map(([key,label,value,min]) => ({ key, label, type: 'number', value: String(value), min, step: 1, half: true }));
-  fields.push({ key: 'show', label: 'البيانات اللي تظهر على الليبل', type: 'chips',
-    value: ['model','customer','colour','quantity','order'].filter((k) => cfg['show_' + k] !== false),
-    options: [['model','الموديل'],['customer','العميل'],['colour','اللون'],['quantity','العدد'],['order','أمر التشغيل']]
-      .map(([value,label]) => ({ value, label })) });
-  const v = await formDialog('إعدادات ليبل الشنط', fields);
+  const v = await formDialog('إعدادات ليبل الشنط', [
+    ...[['width','العرض (مم)',cfg.label_w_mm,20],['height','الارتفاع (مم)',cfg.label_h_mm,10],
+      ['perRow','عدد الليبلات في الصف',cfg.per_row,1],['barcodeHeight','ارتفاع الباركود',cfg.barcode_height,20]]
+      .map(([key,label,value,min]) => ({ key,label,type:'number',value:String(value),min,step:1,half:true })),
+    { key:'show',label:'البيانات اللي تظهر على الليبل',type:'chips',
+      value:['model','customer','colour','quantity','order'].filter(k=>cfg['show_'+k]!==false),
+      options:[['model','الموديل'],['customer','العميل'],['colour','اللون'],['quantity','العدد'],['order','أمر التشغيل']].map(([value,label])=>({value,label})) },
+  ]);
   if (!v) return;
-  const w = Number(v.width), h = Number(v.height), r = Number(v.perRow), b = Number(v.barcodeHeight);
-  if (w < 20 || w > 210 || h < 10 || h > 297 || r < 1 || r > 6 || b < 20 || b > 120) {
-    notifyErr('راجع المقاسات وعدد الليبلات — القيم خارج الحدود المسموحة'); return;
-  }
+  const w=Number(v.width),h=Number(v.height),r=Number(v.perRow),b=Number(v.barcodeHeight);
+  if(w<20||w>210||h<10||h>297||r<1||r>6||b<20||b>120){notifyErr('راجع المقاسات وعدد الليبلات — القيم خارج الحدود المسموحة');return;}
   try {
-    await rpc('rpc_save_label_settings', { p_patch: {
-      label_w_mm: w, label_h_mm: h, per_row: r, barcode_height: b,
-      show_model: v.show.includes('model'), show_customer: v.show.includes('customer'),
-      show_colour: v.show.includes('colour'), show_quantity: v.show.includes('quantity'),
-      show_order: v.show.includes('order'),
-    } });
-    LABEL_DEFAULTS_CACHE = null; await labelSettings(); notify('اتحفظت إعدادات الليبل');
-  } catch (err) { notifyErr(humanError(err)); }
+    await rpc('rpc_save_label_settings',{p_patch:{label_w_mm:w,label_h_mm:h,per_row:r,barcode_height:b,
+      show_model:v.show.includes('model'),show_customer:v.show.includes('customer'),show_colour:v.show.includes('colour'),
+      show_quantity:v.show.includes('quantity'),show_order:v.show.includes('order')}});
+    LABEL_DEFAULTS_CACHE=null;await labelSettings();notify('اتحفظت إعدادات الليبل');
+  } catch(err){notifyErr(humanError(err));}
 }
 
 /* The label body is shared by the single-bundle preview and the sheet, so the
