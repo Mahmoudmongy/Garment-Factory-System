@@ -185,6 +185,6 @@ end;
 $function$;
 
 revoke all on function public.rpc_prepare_user_deletion(uuid,text) from public;
-grant execute on function public.rpc_prepare_user_deletion(uuid,text) to authenticated;
+grant execute on function public.rpc_prepare_user_deletion(uuid,text) to authenticated, service_role;
 
 commit;
