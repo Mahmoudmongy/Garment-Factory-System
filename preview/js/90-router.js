@@ -222,6 +222,11 @@ $('#scrim').onclick = () => {
   $('#scrim').classList.remove('on');
 };
 document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-menu-open]')) {
+    $('#sidebar').classList.add('open');
+    $('#scrim').classList.add('on');
+    return;
+  }
   const btn = e.target.closest('[data-go]');
   if (btn) go('#' + btn.dataset.go);
 });
