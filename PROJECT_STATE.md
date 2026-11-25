@@ -62,7 +62,7 @@ Garment Factory تطبيق ويب عربي RTL لإدارة مصنع ملابس 
 
 ## 5. نتائج مراجعة الاتساق والأداء — 2026-11-26
 
-### تم إصلاحه في فرع العمل الحالي (بانتظار الاختبارات والمراجعة)
+### تم إصلاحه في فرع العمل الحالي (CI ناجح؛ بانتظار مراجعة المالك والدمج)
 
 - توحيد تاريخ اليوم في الرئيسية مع دالة التاريخ المحلي بدل UTC.
 - نقل helper `inRange` إلى `preview/js/00-core.js` ليكون مشتركًا بدل أن تعتمد لوحة المدير على تعريف موجود في ملف التقارير.
@@ -99,9 +99,22 @@ Garment Factory تطبيق ويب عربي RTL لإدارة مصنع ملابس 
 | 2026-11-26 | مراجعة المحادثات السابقة وسجل PRs ونسخة `main` |
 | 2026-11-26 | إنشاء فرع `fix/project-consistency-and-date-safety` من commit `ca57b5c` |
 | 2026-11-26 | بدء إصلاح توحيد التاريخ، helper المشترك، فحوص CI، وتوثيق المشروع |
+| 2026-11-26 | نجاح CI رقم 346: migrations/RPC، 23 SQL suites، concurrency، UI contract، source checks، bundle budget، Worker preview وsmoke test |
 | لاحقًا | تسجيل نتائج الاختبارات، الملفات المتغيرة، ورابط PR بعد اكتمال التحقق |
 
-## 9. أولويات العمل التالية
+
+## 10. آخر تحقق للفرع الحالي — PR #40
+
+- PR: https://github.com/Mahmoudmongy/Garment-Factory-System/pull/40 (Draft، لم يدمج).
+- فرع: `fix/project-consistency-and-date-safety`.
+- آخر commit موثق: `1cd061cf03bf62a9b48187fea5ad54772a154a01`.
+- GitHub Actions: Deploy workflow run `45718228737` / run #346 = **success**، وSecret scan run `45718228734` / run #53 = **success**.
+- اختبارات SQL: 23/23 suites ناجحة؛ عقد RPC وUI/database ناجح؛ فحوص المصدر بما فيها `check_imports.py` و`check_error_contract.py` و`test_local_dates.js` ناجحة.
+- Worker preview: `https://garment-factory-system-pr-40.msfactory.workers.dev`؛ smoke test أكد `/healthz` وملفات PWA وSupabase config ورفض anon access المتوقع.
+- لا يوجد دمج إلى `main` ولا نشر للإنتاج. النشر كان على Worker معاينة خاص بالـPR فقط.
+- المراجعة المرئية الكاملة للشاشات على متصفح مسجل الدخول وقياس Lighthouse/الأداء على بيانات كبيرة لم ينفذا بعد.
+
+## 11. أولويات العمل التالية
 
 1. إكمال تحديث وفهرسة المستندات وربطها بالواقع الحالي.
 2. تشغيل جميع فحوص CI والاختبارات على الفرع، ومعالجة أي فشل سببه التغيير.
