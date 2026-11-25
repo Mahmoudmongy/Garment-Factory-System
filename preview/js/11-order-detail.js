@@ -425,7 +425,7 @@ async function pageOrder(id, tab) {
               دمج المحدد (<span id="mergeCount">0</span>)
             </button>
             <button class="btn btn-primary btn-sm" id="printAllLabels">${btnIcon('printer', 'طباعة كل الليبلات')}</button>
-            <button class="btn btn-ghost btn-sm" id="labelSetup">إعداد الطابعة (ورق A4 · 50×30)</button>` : ''}
+            <button class="btn btn-ghost btn-sm" id="labelSetup">${btnIcon('settings', 'إعدادات الليبل')}</button>` : ''}
         </div>
         ${liveBundles.length ? `<p class="hint" style="margin:-4px 0 10px" id="mergeHint" hidden>
           الدمج لشنطتين أو أكتر من نفس اللون والمقاس، ومالهمش شغل.
@@ -538,19 +538,7 @@ async function pageOrder(id, tab) {
   if (printAll) printAll.onclick = () => printAllLabels(o, bundles);
 
   const setup = $('#labelSetup');
-  if (setup) setup.onclick = () => printDoc('إعداد الطابعة', `
-    ${docHeader('إعداد الطابعة', 'ورق A4 · ليبل 50×30 مم')}
-    <p class="hint">اضبط إعدادات الطباعة كده عشان الليبلات تطلع على قد الورق بالظبط:</p>
-    <table>
-      <tbody>
-        <tr><th>حجم الورق</th><td>A4</td></tr>
-        <tr><th>الهوامش</th><td>بدون هوامش (None)</td></tr>
-        <tr><th>المقاس</th><td>100% — مش «ملاءمة الصفحة»</td></tr>
-        <tr><th>عدد الليبلات في الصف</th><td>3 ليبلات × 50×30 مم</td></tr>
-        <tr><th>الاتجاه</th><td>طولي (Portrait)</td></tr>
-      </tbody>
-    </table>
-    <p class="hint">بعد الطباعة الأولى، قيس الليبل بالمسطرة — لو الفرق أكبر من 2 مم غيّر «المقاس» بنسبة بسيطة.</p>`);
+  if (setup) setup.onclick = () => openLabelSettingsDialog();
 
   app.querySelectorAll('[data-split]').forEach((b) => {
     b.onclick = async () => {
@@ -1345,6 +1333,82 @@ async function labelSettings() {
   const rows = await OB.view('label_settings').catch(() => []);
   LABEL_DEFAULTS_CACHE = Object.assign(fallback, (rows && rows[0]) || {});
   return LABEL_DEFAULTS_CACHE;
+}
+
+/* إعدادات الليبل من نفس مكان طباعة الشنط، بدل ما المستخدم يروح شاشة
+   المستخدمين والصلاحيات علشان يغيّر مقاس الورق. */
+async function openLabelSettingsDialog() {
+  const cfg = await labelSettings();
+  const mask = document.createElement('div');
+  mask.className = 'mask';
+  mask.innerHTML = `<form class="modal modal-wide" id="labelSettingsForm">
+    <div class="modal-head">
+      <h3>إعدادات ليبل الشنط</h3>
+      <button type="button" class="modal-x" data-cancel aria-label="إغلاق">✕</button>
+    </div>
+    <p class="hint">المقاسات دي بتتطبق على طباعة الليبلات في كل أوامر التشغيل.</p>
+    <div class="modal-grid two">
+      <div class="field"><label class="label" for="lw">العرض (مم)</label>
+        <input class="input" id="lw" type="number" min="20" max="210" step="1" value="${cfg.label_w_mm}" required></div>
+      <div class="field"><label class="label" for="lh">الارتفاع (مم)</label>
+        <input class="input" id="lh" type="number" min="10" max="297" step="1" value="${cfg.label_h_mm}" required></div>
+      <div class="field"><label class="label" for="pr">عدد الليبلات في الصف</label>
+        <input class="input" id="pr" type="number" min="1" max="6" step="1" value="${cfg.per_row}" required></div>
+      <div class="field"><label class="label" for="bh">ارتفاع الباركود</label>
+        <input class="input" id="bh" type="number" min="20" max="120" step="1" value="${cfg.barcode_height}" required></div>
+    </div>
+    <div class="field">
+      <label class="label">البيانات اللي تظهر على الليبل</label>
+      <div class="label-settings-checks">
+        ${[['show_model', 'الموديل'], ['show_customer', 'العميل'], ['show_colour', 'اللون'],
+          ['show_quantity', 'العدد'], ['show_order', 'أمر التشغيل']]
+          .map(([key, label]) => `<label><input type="checkbox" id="${key}" ${cfg[key] !== false ? 'checked' : ''}> ${label}</label>`).join('')}
+      </div>
+    </div>
+    <div class="acts">
+      <button type="submit" class="btn btn-primary">حفظ الإعدادات</button>
+      <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
+    </div>
+  </form>`;
+  document.body.appendChild(mask);
+  const close = () => mask.remove();
+  mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = close; });
+  mask.onclick = (e) => { if (e.target === mask) close(); };
+  mask.onkeydown = (e) => { if (e.key === 'Escape') close(); };
+  mask.querySelector('form').onsubmit = async (e) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const submit = form.querySelector('[type="submit"]');
+    const value = (id) => form.querySelector('#' + id);
+    const width = Number(value('lw').value);
+    const height = Number(value('lh').value);
+    const perRow = Number(value('pr').value);
+    const barcodeHeight = Number(value('bh').value);
+    if (width < 20 || width > 210 || height < 10 || height > 297
+      || perRow < 1 || perRow > 6 || barcodeHeight < 20 || barcodeHeight > 120) {
+      notifyErr('راجع المقاسات وعدد الليبلات — القيم خارج الحدود المسموحة');
+      return;
+    }
+    submit.disabled = true;
+    try {
+      await rpc('rpc_save_label_settings', { p_patch: {
+        label_w_mm: width, label_h_mm: height, per_row: perRow,
+        barcode_height: barcodeHeight,
+        show_model: value('show_model').checked,
+        show_customer: value('show_customer').checked,
+        show_colour: value('show_colour').checked,
+        show_quantity: value('show_quantity').checked,
+        show_order: value('show_order').checked,
+      } });
+      LABEL_DEFAULTS_CACHE = null;
+      await labelSettings();
+      close();
+      notify('اتحفظت إعدادات الليبل');
+    } catch (err) {
+      submit.disabled = false;
+      notifyErr(humanError(err));
+    }
+  };
 }
 
 /* The label body is shared by the single-bundle preview and the sheet, so the
