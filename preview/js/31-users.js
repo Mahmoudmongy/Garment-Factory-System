@@ -15,10 +15,16 @@ async function pageUsers() {
   const employees = await view('workers').catch(() => []);
   const takenEmployeeIds = new Set(users.map((u) => u.employee_id).filter(Boolean));
   const employeePickOptions = (currentId) => [
-    { value: '', label: '— بدون موظف —' },
-    ...employees
-      .filter((e) => !takenEmployeeIds.has(e.id) || e.id === currentId)
-      .map((e) => ({ value: e.id, label: `${e.code || ''} · ${e.full_name || ''}` })),
+    { value: '', label: '— بدون موظف —', disabled: false },
+    ...employees.map((e) => {
+      const linked = takenEmployeeIds.has(e.id) || !!e.has_login;
+      return {
+        value: e.id,
+        label: `${e.code || ''} · ${e.full_name || ''}${linked && e.id !== currentId
+          ? ` · مرتبط بالحساب ${e.login_username || 'الموجود'}` : ''}`,
+        disabled: linked && e.id !== currentId,
+      };
+    }),
   ];
 
   const userActions = `<button class="btn btn-primary" id="newUser">${btnIcon('plus', 'مستخدم جديد')}</button>`;
@@ -69,9 +75,12 @@ async function manageUser(u, roles, employeePickOptions) {
   });
   const overrides = u.overrides || {};
   const groups = {};
+  const screenPerms = [];
   (META.permissions || []).forEach((p) => {
+    if (String(p.code || '').startsWith('screen.')) { screenPerms.push(p); return; }
     (groups[p.group_ar] = groups[p.group_ar] || []).push(p);
   });
+  if (screenPerms.length) groups['رؤية الشاشات'] = screenPerms;
 
   const mask = document.createElement('div');
   mask.className = 'mask';
@@ -92,9 +101,9 @@ async function manageUser(u, roles, employeePickOptions) {
       <label class="label" for="muEmployee">الموظف المرتبط</label>
       <select class="input" id="muEmployee">
         ${employeePickOptions(u.employee_id).map((o) => `<option value="${esc(o.value)}"
-          ${o.value === (u.employee_id || '') ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
+          ${o.value === (u.employee_id || '') ? 'selected' : ''} ${o.disabled ? 'disabled' : ''}>${esc(o.label)}</option>`).join('')}
       </select>
-      <div class="hint">الحساب مربط ببطاقة الموظف عشان شغله وأجره يتحسبوا لنفس الشخص. الموظف اللي عنده حساب مش بيظهر هنا.</div>
+      <div class="hint">الحساب مربوط ببطاقة الموظف عشان الشغل والأجر يتحسبوا لنفس الشخص. الصنايعي المرتبط بحساب آخر ظاهر باسم الحساب ومش متاح لربط حساب مكرر.</div>
     </div>` : ''}
 
     <div class="field">
@@ -121,7 +130,8 @@ async function manageUser(u, roles, employeePickOptions) {
     <div style="max-height:42vh;overflow:auto;padding-inline-end:4px">
       ${Object.entries(groups).map(([g, perms]) => `
         <div style="margin-bottom:12px">
-          <div class="hint" style="margin:0 0 4px">${esc(g)}</div>
+          ${g === 'رؤية الشاشات' ? `<h2 style="font-size:15px;margin:16px 0 6px">رؤية الشاشات</h2>`
+            : `<div class="hint" style="margin:0 0 4px">${esc(g)}</div>`}
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             ${perms.map((p) => {
               const inherited = fromRole.has(p.code);
@@ -309,7 +319,8 @@ async function newUser(roles, opts) {
   });
   const groupAr = { account: 'الحسابات', customer: 'العملاء', employee: 'الموظفين',
     expense: 'المصروفات', inventory: 'المخزن', machine: 'الماكينات',
-    production: 'الإنتاج', reports: 'التقارير', system: 'النظام', audit: 'السجل' };
+    production: 'الإنتاج', reports: 'التقارير', system: 'النظام', audit: 'السجل',
+    screen: 'رؤية الشاشات' };
 
   const mask = document.createElement('div');
   mask.className = 'mask';
@@ -338,9 +349,9 @@ async function newUser(roles, opts) {
     ${options.employeeOptions && !options.employee ? `<div class="field">
       <label class="label" for="nuEmployee">الموظف المرتبط</label>
       <select class="input" id="nuEmployee">
-        ${options.employeeOptions(null).map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('')}
+        ${options.employeeOptions(null).map((o) => `<option value="${esc(o.value)}" ${o.disabled ? 'disabled' : ''}>${esc(o.label)}</option>`).join('')}
       </select>
-      <div class="hint">لو الحساب لموظف موجود، اختاره هنا — وإلا سيبه فاضي وتربطه بعدين من الإدارة.</div>
+      <div class="hint">الصنايعي اللي ظاهر جنبه اسم حساب دخول مرتبط بالفعل، ومش ممكن تعمل له حساب تاني. افتح إدارة الحساب الموجود بدل إنشاء حساب مكرر.</div>
     </div>` : ''}
     <div class="field">
       <span class="label">الأدوار</span>
