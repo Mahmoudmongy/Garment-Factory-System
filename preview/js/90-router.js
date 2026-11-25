@@ -230,6 +230,37 @@ $('#scrim').onclick = () => {
   $('#sidebar').classList.remove('open');
   $('#scrim').classList.remove('on');
 };
+
+/* On touch screens, a horizontal swipe from the right edge opens the RTL
+   drawer; swiping it back toward the edge closes it. Vertical scrolling stays
+   untouched, and the gesture only starts in the narrow screen-edge zone. */
+let drawerTouchStart = null;
+document.addEventListener('touchstart', (e) => {
+  if (!e.touches || e.touches.length !== 1) { drawerTouchStart = null; return; }
+  drawerTouchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+}, { passive: true });
+document.addEventListener('touchend', (e) => {
+  if (!drawerTouchStart || !e.changedTouches || !e.changedTouches.length) return;
+  const start = drawerTouchStart;
+  drawerTouchStart = null;
+  if (window.innerWidth > 1023) return;
+  const dx = e.changedTouches[0].clientX - start.x;
+  const dy = e.changedTouches[0].clientY - start.y;
+  if (Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.35) return;
+  const sidebar = $('#sidebar');
+  const scrim = $('#scrim');
+  if (!sidebar || !scrim) return;
+  const isOpen = sidebar.classList.contains('open');
+  const fromRightEdge = start.x >= window.innerWidth - 24;
+  if (!isOpen && fromRightEdge && dx < 0) {
+    sidebar.classList.add('open');
+    scrim.classList.add('on');
+  } else if (isOpen && dx > 0) {
+    sidebar.classList.remove('open');
+    scrim.classList.remove('on');
+  }
+}, { passive: true });
+
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-menu-open]')) {
     $('#sidebar').classList.add('open');
@@ -251,9 +282,8 @@ const boot = async () => {
     ]);
     PROFILE = m.profile || null;
     META = {
-      stages: m.stages || [], accounts: m.accounts || [],
-      permissions: m.permissions || [], roles: m.roles || [],
-      granted: p || [],
+      stages: m.stages || [], accounts: m.accounts || [], permissions: m.permissions || [], roles: m.roles || [],
+      granted: p || [], is_superuser: !!m.is_superuser,
     };
     STAGE_NAMES = Object.fromEntries(META.stages.map((x) => [x.code, x.name_ar]));
     document.body.classList.remove('auth-locked');
