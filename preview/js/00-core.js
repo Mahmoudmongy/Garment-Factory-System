@@ -334,9 +334,6 @@ let META = { stages: [], accounts: [], permissions: [], roles: [] };
 
 // The database is the authority; this only decides what the screen offers.
 function can(code) {
-  /* Super Admin is detected independently of the optional profile row as a
-     fallback: a protected account must never lose its navigation permissions
-     because the profile read-model is temporarily unavailable. */
   if (PROFILE?.is_superuser || META?.is_superuser) return true;
   return (META.granted || []).includes(code);
 }
