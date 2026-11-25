@@ -2,6 +2,7 @@
    ========================================================================== */
 let scanStream = null;
 let scanTimer = null;
+let QUICK_RECEIVE_MODE = false;
 
 async function pageForeman() {
   loading();
@@ -20,7 +21,9 @@ async function pageForeman() {
                style="flex:1;min-width:10rem;height:56px;text-align:center;font-size:24px;font-weight:700;letter-spacing:.1em">
         <button class="btn btn-primary" id="fFind" style="height:56px;padding:0 24px;font-size:18px">بحث</button>
         <button class="btn btn-ghost" id="fCam" style="height:56px;padding:0 16px;font-size:18px">${btnIcon('camera', 'امسح بالكاميرا')}</button>
-        <button class="btn btn-ghost" id="fQuick" style="height:56px;padding:0 16px;font-size:18px">${btnIcon('check', 'استلام سريع')}</button>
+        <button class="btn ${QUICK_RECEIVE_MODE ? 'btn-primary' : 'btn-ghost'}" id="fQuick"
+          aria-pressed="${QUICK_RECEIVE_MODE ? 'true' : 'false'}"
+          style="height:56px;padding:0 16px;font-size:18px">${btnIcon('check', QUICK_RECEIVE_MODE ? 'إيقاف الاستلام السريع' : 'تشغيل الاستلام السريع')}</button>
       </div>
       <div id="camBox" style="margin-top:12px"></div>
     </div>
@@ -179,63 +182,21 @@ async function receiveAssignment(assignmentId, suggestedQty) {
   } catch (e) { notifyErr(humanError(e)); }
 }
 
-/* استلام سريع: بنستلم كل الشغل المتاح بالعدد المطلوب من غير ما نفتح شنطة شنطة. */
-async function quickReceive() {
-  const box = $('#fQueue');
-  if (!box) return;
-  const rows = await view('bundle_queue');
-  const ready = rows.filter((r) => r.open_assignment && r.current_holder);
-  if (!ready.length) { notify('مفيش شغل متاح للاستلام'); return; }
-
-  const mask = document.createElement('div');
-  mask.className = 'mask';
-  mask.innerHTML = `<form class="modal modal-wide">
-    <h3>استلام سريع</h3>
-    <p class="hint">كل شنطة هتتسجل بالعدد الكامل مقبول. عدّل اللي تحبه.</p>
-    <div class="tbl-wrap"><table class="tbl">
-      <thead><tr><th>الشنطة</th><th>المرحلة</th><th>عند</th><th>العدد</th><th>مقبول</th><th>مرفوض</th></tr></thead>
-      <tbody>${ready.map((r) => `<tr>
-        <td><span class="mono">${esc(r.bundle_code)}</span></td>
-        <td>${esc(stageAr(r.stage_code))}</td>
-        <td>${esc(r.current_holder || '—')}</td>
-        <td class="num">${num(r.quantity)}</td>
-        <td><input class="input input-sm" type="number" min="0" value="${Number(r.quantity)}"
-          data-acc="${esc(r.open_assignment)}"></td>
-        <td><input class="input input-sm" type="number" min="0" value="0"
-          data-rej="${esc(r.open_assignment)}"></td>
-      </tr>`).join('')}</tbody>
-    </table></div>
-    <div class="acts">
-      <button type="submit" class="btn btn-primary">استلام الكل</button>
-      <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
-    </div>
-  </form>`;
-  document.body.appendChild(mask);
-  const form = mask.querySelector('form');
-  const close = () => mask.remove();
-
-  form.onsubmit = async (e) => {
-    e.preventDefault();
-    close();
-    let ok = 0, failed = 0;
-    for (const r of ready) {
-      const accEl = form.querySelector(`[data-acc="${r.open_assignment}"]`);
-      const rejEl = form.querySelector(`[data-rej="${r.open_assignment}"]`);
-      const acc = accEl ? Number(accEl.value || 0) : Number(r.quantity);
-      const rej = rejEl ? Number(rejEl.value || 0) : 0;
-      if (!acc && !rej) continue;
-      try {
-        await rpc('rpc_receive_work', {
-          p_assignment: r.open_assignment, p_accepted: acc, p_rejected: rej, p_rework: 0,
-        });
-        ok += 1;
-      } catch (err) { failed += 1; }
-    }
-    notify(failed ? `اتسجل ${ok} — فشل ${failed}` : `اتسجل استلام ${ok} شنطة`);
-    loadQueue(window.__foremanTab || 'available');
-  };
-  mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = close; });
-  mask.onclick = (e) => { if (e.target === mask) close(); };
+/* الاستلام السريع وضع تشغيل/إيقاف. عند تشغيله يظهر تأكيد مختصر لقبول
+   كامل كمية الشنطة الحالية؛ وعند إيقافه يرجع نموذج المقبول/المرفوض/الإعادة. */
+function quickReceive() {
+  QUICK_RECEIVE_MODE = !QUICK_RECEIVE_MODE;
+  const btn = $('#fQuick');
+  if (btn) {
+    btn.classList.toggle('btn-primary', QUICK_RECEIVE_MODE);
+    btn.classList.toggle('btn-ghost', !QUICK_RECEIVE_MODE);
+    btn.setAttribute('aria-pressed', QUICK_RECEIVE_MODE ? 'true' : 'false');
+    btn.innerHTML = btnIcon('check',
+      QUICK_RECEIVE_MODE ? 'إيقاف الاستلام السريع' : 'تشغيل الاستلام السريع');
+  }
+  notify(QUICK_RECEIVE_MODE
+    ? 'الاستلام السريع شغّال — تأكيد واحد يسجل كامل الكمية مقبول'
+    : 'الاستلام السريع اتوقف — تقدر تحدد المقبول والمرفوض والإعادة');
 }
 
 /* The camera box, the input it fills and what to do with the value differ per
@@ -409,6 +370,33 @@ function renderAssign(b, available) {
 function renderReceive(b) {
   const box = $('#fAction');
   const qty = Number(b.quantity);
+  if (QUICK_RECEIVE_MODE) {
+    box.innerHTML = `
+      <div class="card quick-receive-card">
+        <h2 style="margin-top:0">استلام سريع</h2>
+        <p class="hint">هتتسجل الشنطة دي بالعدد الكامل مقبول: <b>${num(qty)}</b> قطعة.</p>
+        <p class="hint">لو فيه مرفوض أو إعادة، أوقف الاستلام السريع وسجّل الكميات بالتفصيل.</p>
+        <button class="btn btn-primary" id="rQuickGo">تأكيد استلام كامل الكمية</button>
+      </div>`;
+    $('#rQuickGo').onclick = async () => {
+      const btn = $('#rQuickGo');
+      if (btn.disabled) return;
+      btn.disabled = true;
+      try {
+        const rows = await view('assignments', { bundle_id: b.id });
+        const open = rows.find((r) => !r.received_at);
+        if (!open) throw new Error('E_ASSIGNMENT_OPEN_NOT_FOUND');
+        await rpc('rpc_receive_work', {
+          p_assignment: open.id, p_accepted: qty, p_rejected: 0, p_rework: 0,
+        });
+        resetForNextBag('اتسجل الاستلام السريع — كامل الكمية مقبول');
+      } catch (e) {
+        btn.disabled = false;
+        notifyErr(humanError(e));
+      }
+    };
+    return;
+  }
   box.innerHTML = `
     <div class="card">
       <h2 style="margin-top:0">استلام الشغل</h2>
