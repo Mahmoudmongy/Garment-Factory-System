@@ -59,7 +59,7 @@ on conflict (id) do nothing;
 delete from public.user_roles where profile_id = '55555555-5555-5555-5555-555555555555';
 insert into public.user_roles (profile_id, role_id)
 select '55555555-5555-5555-5555-555555555555', r.id
-  from public.roles r where r.code = 'admin'
+  from public.roles r where r.code = 'super_admin'
 on conflict do nothing;
 
 set local request.jwt.claims = '{"sub":"55555555-5555-5555-5555-555555555555","role":"authenticated"}';
