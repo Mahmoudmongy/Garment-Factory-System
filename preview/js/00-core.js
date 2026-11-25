@@ -298,7 +298,6 @@ const NAV = [
     { key: 'foreman', label: 'رئيس العمال', icon: 'package', perm: 'production.assignment.create' },
     { key: 'orders', label: 'أوامر التشغيل', icon: 'scissors', perm: 'production.order.view' },
     { key: 'warehouse', label: 'المخزن', icon: 'store', perm: 'inventory.view' },
-    { key: 'help', label: 'المساعدة', icon: 'help' },
   ]},
   { group: 'الحسابات', items: [
     { key: 'customers', label: 'العملاء', icon: 'users', perm: 'customer.view' },
@@ -317,6 +316,9 @@ const NAV = [
     { key: 'audit', label: 'سجل التعديلات', icon: 'history', perm: 'audit.view' },
     { key: 'errors', label: 'سجل الأخطاء', icon: 'alert', perm: 'audit.view' },
   ]},
+  { group: 'الدعم', items: [
+    { key: 'help', label: 'المساعدة', icon: 'help' },
+  ]},
 ];
 const TABS = [
   ['home', 'الرئيسية', 'home', 'dashboard.view'],
@@ -332,7 +334,10 @@ let META = { stages: [], accounts: [], permissions: [], roles: [] };
 
 // The database is the authority; this only decides what the screen offers.
 function can(code) {
-  if (PROFILE?.is_superuser) return true;
+  /* Super Admin is detected independently of the optional profile row as a
+     fallback: a protected account must never lose its navigation permissions
+     because the profile read-model is temporarily unavailable. */
+  if (PROFILE?.is_superuser || META?.is_superuser) return true;
   return (META.granted || []).includes(code);
 }
 
@@ -619,7 +624,7 @@ const txnCategoryAr = (c) => (c ? (TXN_CATEGORIES[c] || c) : '—');
 /* بنود مصروفات المصنع زي المرجع — بتتستخدم كاقتراحات في الفلتر والفورم.
    الواجهة عربية بالكامل، فمفيش أكواد إنجليزية بتتعرض جنب اسم البند. */
 const EXPENSE_CATS = [
-  'كهربا', 'مياه', 'إيجار', 'صيانة', 'نقل وشحن',
+  'مياه', 'إيجار', 'صيانة', 'نقل وشحن',
   'مرتبات إدارية', 'بوفيه ونظافة', 'أخرى',
 ];
 const EXPENSE_NAMES = EXPENSE_CATS;
