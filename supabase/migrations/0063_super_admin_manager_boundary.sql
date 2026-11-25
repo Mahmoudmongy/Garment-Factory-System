@@ -41,6 +41,14 @@ delete from public.user_roles ur
      where root_ur.profile_id = ur.profile_id and root.code = 'super_admin'
    );
 
+update public.profiles p
+   set display_name = 'Super Admin', updated_at = now()
+ where exists (
+   select 1 from public.user_roles ur
+   join public.roles root on root.id = ur.role_id
+   where ur.profile_id = p.id and root.code = 'super_admin'
+ );
+
 -- Manager defaults: inherit the factory-manager operating profile, plus user
 -- and role administration. Additional grants remain limited to permissions the
 -- manager personally holds.
