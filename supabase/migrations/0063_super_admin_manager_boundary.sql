@@ -173,7 +173,7 @@ create policy read_profiles on public.profiles
     or (
       public.has_permission('system.user.view')
       and (
-        public.has_permission('system.user.manage')
+        public.is_super_admin()
         or not exists (
           select 1
             from public.user_roles root_ur
@@ -205,7 +205,7 @@ begin
   if not public.is_super_admin() and v_role.is_superuser then
     perform public.fn_raise('E_FORBIDDEN', 'only Super Admin can assign the Super Admin role');
   end if;
-  if not public.has_permission('system.permission.manage')
+  if not public.is_super_admin()
      and exists (
        select 1 from public.role_permissions rp
         where rp.role_id = v_role.id and not public.has_permission(rp.permission_key)
@@ -279,7 +279,7 @@ begin
   if exists (
     select 1 from public.user_roles ur join public.roles r on r.id = ur.role_id
      where ur.profile_id = p_profile and r.is_superuser
-  ) and not public.has_permission('system.permission.manage') then
+  ) and not public.is_super_admin() then
     perform public.fn_raise('E_FORBIDDEN', 'Super Admin account is protected');
   end if;
   if not exists (select 1 from public.permissions where key = p_key and is_active) then
@@ -350,7 +350,7 @@ begin
   if exists (
     select 1 from public.user_roles ur join public.roles r on r.id = ur.role_id
      where ur.profile_id = p_profile and r.is_superuser
-  ) and not public.has_permission('system.permission.manage') then
+  ) and not public.is_super_admin() then
     perform public.fn_raise('E_FORBIDDEN', 'Super Admin account is protected');
   end if;
   if p_profile = auth.uid() and not coalesce(p_active, true) then
@@ -377,7 +377,7 @@ begin
   if exists (
     select 1 from public.user_roles ur join public.roles r on r.id = ur.role_id
      where ur.profile_id = p_profile and r.is_superuser
-  ) and not public.has_permission('system.permission.manage') then
+  ) and not public.is_super_admin() then
     perform public.fn_raise('E_FORBIDDEN', 'Super Admin account is protected');
   end if;
   select * into v_before from public.profiles where id = p_profile;
@@ -438,5 +438,4 @@ end;
 $function$;
 
 -- Ensure only Super Admin can grant the immutable role and protect its account.
-comment on role public is 'n/a';
 commit;
