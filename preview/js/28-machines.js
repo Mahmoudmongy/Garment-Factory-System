@@ -62,10 +62,15 @@ async function pageMachines() {
       { key: 'notes', label: 'ملاحظات' },
     ]);
     if (!v || !v.name) return;
+    const commissionedOn = parseDmy(v.date);
+    if (String(v.date || '').trim() && !commissionedOn) {
+      notifyErr('تاريخ دخول الماكينة للخدمة غير صحيح — اكتبه يوم/شهر/سنة');
+      return;
+    }
     try {
       await rpc('rpc_create_machine', {
         p_name: v.name, p_model: v.model || null,
-        p_commissioned_on: parseDmy(v.date), p_location: v.place || null, p_notes: v.notes || null });
+        p_commissioned_on: commissionedOn, p_location: v.place || null, p_notes: v.notes || null });
       pageMachines();
     } catch (e) { notifyErr(humanError(e)); }
   };
