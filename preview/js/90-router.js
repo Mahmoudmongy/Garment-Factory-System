@@ -236,31 +236,23 @@ $('#scrim').onclick = () => {
    untouched, and the gesture only starts in the narrow screen-edge zone. */
 let drawerTouchStart = null;
 document.addEventListener('touchstart', (e) => {
-  if (!e.touches || e.touches.length !== 1) { drawerTouchStart = null; return; }
-  drawerTouchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  const t = e.touches && e.touches.length === 1 ? e.touches[0] : null;
+  drawerTouchStart = t ? { x: t.clientX, y: t.clientY } : null;
 }, { passive: true });
 document.addEventListener('touchend', (e) => {
-  if (!drawerTouchStart || !e.changedTouches || !e.changedTouches.length) return;
-  const start = drawerTouchStart;
+  const s = drawerTouchStart, t = e.changedTouches && e.changedTouches[0];
   drawerTouchStart = null;
-  if (window.innerWidth > 1023) return;
-  const dx = e.changedTouches[0].clientX - start.x;
-  const dy = e.changedTouches[0].clientY - start.y;
+  if (!s || !t || window.innerWidth > 1023) return;
+  const dx = t.clientX - s.x, dy = t.clientY - s.y;
   if (Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.35) return;
-  const sidebar = $('#sidebar');
-  const scrim = $('#scrim');
-  if (!sidebar || !scrim) return;
-  const isOpen = sidebar.classList.contains('open');
-  const fromRightEdge = start.x >= window.innerWidth - 24;
-  if (!isOpen && fromRightEdge && dx < 0) {
-    sidebar.classList.add('open');
-    scrim.classList.add('on');
-  } else if (isOpen && dx > 0) {
-    sidebar.classList.remove('open');
-    scrim.classList.remove('on');
+  const sb = $('#sidebar'), scrim = $('#scrim');
+  if (!sb || !scrim) return;
+  if (!sb.classList.contains('open') && s.x >= window.innerWidth - 24 && dx < 0) {
+    sb.classList.add('open'); scrim.classList.add('on');
+  } else if (sb.classList.contains('open') && dx > 0) {
+    sb.classList.remove('open'); scrim.classList.remove('on');
   }
 }, { passive: true });
-
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-menu-open]')) {
     $('#sidebar').classList.add('open');
