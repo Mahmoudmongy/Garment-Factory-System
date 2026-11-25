@@ -131,8 +131,13 @@ async function pageAudit() {
    سجل الأخطاء — مراجعة يومية
    ========================================================================== */
 async function pageErrors() {
-  loading();
   const PER_PAGE = 50;
+  app.innerHTML = `
+    ${pageHead('سجل الأخطاء', 'متابعة أخطاء التطبيق ومراجعة ما تم إصلاحه')}
+    <section class="card error-loading">
+      <div class="error-loading-mark"><span class="spin"></span></div>
+      <div><strong>جاري تحميل سجل الأخطاء</strong><div class="hint">بنجيب أحدث الأخطاء المسجلة…</div></div>
+    </section>`;
   const st = window.__errors || (window.__errors = { show: 'open', q: '', shown: PER_PAGE });
 
   /* الجدول بيتقرأ مباشرة (RLS بتقصرها على audit.view). لو الشاشة اتفتحت
@@ -141,7 +146,7 @@ async function pageErrors() {
   try {
     rows = await table('app_errors');
   } catch (e) {
-    app.innerHTML = pageHead('سجل الأخطاء', '')
+    app.innerHTML = pageHead('سجل الأخطاء', 'متابعة أخطاء التطبيق ومراجعة ما تم إصلاحه')
       + `<div class="card"><div class="empty">سجل الأخطاء لسه مش متفعّل على السرفر.
          محتاج ترحيل <b class="mono">0037_app_errors.sql</b> يتطبّق الأول.</div></div>`;
     return;
@@ -190,7 +195,7 @@ async function pageErrors() {
     </tr>`;
 
   app.innerHTML = `
-    ${pageHead('سجل الأخطاء', 'كل خطأ حصل في التطبيق اتسجّل هنا أول ما حصل — راجعه كل يوم')}
+    ${pageHead('سجل الأخطاء', 'متابعة أخطاء التطبيق ومراجعة ما تم إصلاحه')}
 
     <div class="kpis">
       <div class="kpi"><div class="kpi-lbl">أخطاء النهاردة</div>

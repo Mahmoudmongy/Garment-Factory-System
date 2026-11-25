@@ -66,35 +66,44 @@ async function pageReports() {
   const to = window.__repTo || defTo;
   const sel = window.__report || 'worker';
 
+  const selectedLabel = (REPORTS.find(([k]) => k === sel) || [, 'التقرير'])[1];
   app.innerHTML = `
-    ${pageHead('التقارير', '',
+    ${pageHead('التقارير', 'تقارير الإنتاج والتشغيل والحسابات — اختار التقرير والفترة المطلوبة',
       `<button class="btn btn-ghost" id="repXls">${btnIcon('file', 'تصدير Excel')}</button>
        <button class="btn btn-ghost" id="repPrint">${btnIcon('printer', 'طباعة')}</button>`)}
 
-    <section class="card">
-      <div class="card-head"><h2>اختار التقرير</h2></div>
-
-      <div class="rep-pick">
+    <section class="card report-control-card">
+      <div class="report-section-head">
+        <div><h2>التقرير المطلوب</h2><p class="hint">اختار نوع التقرير لعرض البيانات والتفاصيل</p></div>
+        <span class="report-count">${num(REPORTS.length)} تقرير</span>
+      </div>
+      <div class="rep-pick" role="group" aria-label="اختيار نوع التقرير">
         ${REPORTS.map(([k, l]) =>
-    `<button type="button" class="btn ${k === sel ? 'btn-primary' : 'btn-ghost'}"
-          data-rep="${esc(k)}">${esc(l)}</button>`).join('')}
+    `<button type="button" class="rep-option ${k === sel ? 'is-active' : ''}"
+          data-rep="${esc(k)}" aria-pressed="${k === sel ? 'true' : 'false'}">
+          <span>${esc(l)}</span><span class="rep-option-mark" aria-hidden="true">${k === sel ? '✓' : '›'}</span>
+        </button>`).join('')}
       </div>
-
-      <div class="rep-period">
-        ${PERIODS.map(([k, l]) =>
+      <div class="report-period-area">
+        <div class="report-section-head compact">
+          <div><h2>الفترة الزمنية</h2><p class="hint">حدد فترة جاهزة أو أدخل تاريخ البداية والنهاية</p></div>
+          <span class="report-selected">${esc(selectedLabel)}</span>
+        </div>
+        <div class="rep-period" role="group" aria-label="اختيار الفترة">
+          ${PERIODS.map(([k, l]) =>
     `<button type="button" class="btn btn-sm ${k === period ? 'btn-primary' : 'btn-ghost'}"
-          data-per="${esc(k)}">${esc(l)}</button>`).join('')}
-      </div>
-
-      <div class="rep-dates">
-        <label class="block"><span class="label">من</span>
-          <input class="input date-in" id="repFrom" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(from))}"></label>
-        <label class="block"><span class="label">إلى</span>
-          <input class="input date-in" id="repTo" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(to))}"></label>
+          data-per="${esc(k)}" aria-pressed="${k === period ? 'true' : 'false'}">${esc(l)}</button>`).join('')}
+        </div>
+        <div class="rep-dates">
+          <label class="block"><span class="label">من تاريخ</span>
+            <input class="input date-in" id="repFrom" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(from))}"></label>
+          <label class="block"><span class="label">إلى تاريخ</span>
+            <input class="input date-in" id="repTo" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(to))}"></label>
+        </div>
       </div>
     </section>
 
-    <div id="rBody"><div class="empty">بيحمّل…</div></div>`;
+    <div id="rBody"><div class="card report-loading"><span class="spin"></span> جاري تجهيز التقرير…</div></div>`;
 
   app.querySelectorAll('[data-rep]').forEach((b) => {
     b.onclick = () => { window.__report = b.dataset.rep; pageReports(); };

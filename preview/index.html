@@ -204,12 +204,46 @@ h2{font-size:1.15rem;margin:26px 0 10px;font-weight:700}
 .kpi-val.good{color:var(--good)}
 .chart-note{margin:0 0 16px;line-height:1.6}
 
-/* ---------- التقارير: أزرار اختيار التقرير والفترة ---------- */
-.rep-pick{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
-.rep-period{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
-.rep-dates{display:grid;gap:12px;grid-template-columns:1fr 1fr}
-@media (min-width:640px){ .rep-dates{max-width:28rem} }
+/* ---------- التقارير: لوحة اختيار مرتبة ومتجاوبة ---------- */
+.report-control-card{padding:20px}
+.report-section-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px}
+.report-section-head h2{margin:0 0 3px;font-size:1.05rem}
+.report-section-head .hint{margin:0}
+.report-section-head.compact{margin-top:2px;margin-bottom:12px}
+.report-count,.report-selected{display:inline-flex;align-items:center;white-space:nowrap;
+  border:1px solid var(--paper-line);border-radius:999px;padding:5px 10px;
+  background:var(--paper);color:var(--ink-soft);font-size:.78rem;font-weight:700}
+.rep-pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:9px;margin-bottom:22px}
+.rep-option{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:46px;
+  padding:9px 12px;border:1px solid var(--paper-line);border-radius:9px;background:#fff;
+  color:var(--ink-soft);font:inherit;font-size:.88rem;font-weight:700;text-align:start;cursor:pointer;
+  transition:border-color .15s,background .15s,color .15s,box-shadow .15s}
+.rep-option:hover{border-color:rgba(15,92,80,.45);background:var(--paper)}
+.rep-option.is-active{border-color:var(--brand);background:var(--brand-soft);color:var(--brand);
+  box-shadow:inset 0 0 0 1px var(--brand)}
+.rep-option-mark{display:grid;place-items:center;flex:0 0 22px;width:22px;height:22px;
+  border-radius:50%;background:var(--paper);color:var(--ink-faint);font-size:1rem}
+.rep-option.is-active .rep-option-mark{background:var(--brand);color:#fff;font-size:.8rem}
+.report-period-area{border-top:1px solid var(--paper-line);padding-top:17px}
+.rep-period{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:14px}
+.rep-period .btn{border-radius:999px}
+.rep-dates{display:grid;gap:12px;grid-template-columns:1fr 1fr;max-width:34rem}
+.report-loading{display:flex;align-items:center;justify-content:center;gap:10px;
+  min-height:76px;color:var(--ink-soft);font-size:.9rem}
+@media(max-width:639px){
+  .report-control-card{padding:15px}
+  .rep-pick{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  .rep-option{min-height:44px;padding:8px 9px;font-size:.8rem}
+  .report-section-head{align-items:center}
+  .rep-dates{max-width:none;gap:9px}
+}
 #rBody .card:last-child{margin-bottom:0}
+
+/* سجل الأخطاء: حالة تحميل قصيرة بدل مساحة فارغة كبيرة أعلى الصفحة */
+.error-loading{display:flex;align-items:center;gap:14px;min-height:78px;padding:18px;margin-top:0}
+.error-loading-mark{display:grid;place-items:center;flex:0 0 40px;width:40px;height:40px;
+  border-radius:10px;background:var(--brand-soft);color:var(--brand)}
+.error-loading-mark .spin{margin:0;width:18px;height:18px}
 
 /* ---------- اختيار الأدوار والصلاحيات في نافذة المستخدم ---------- */
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;

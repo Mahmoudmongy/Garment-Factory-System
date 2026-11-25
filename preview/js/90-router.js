@@ -78,6 +78,15 @@ function route() {
   $('#sidebar').classList.remove('open');
   $('#scrim').classList.remove('on');
 
+  /* شاشة «شغلي» خدمة ذاتية للصنايعي فقط. صلاحية superuser لا تنشئ
+     بطاقة موظف ولا تجعل المدير صاحب شغل؛ دوال قاعدة البيانات تشترط الربط أيضًا. */
+  if (key === 'my-work' && !PROFILE?.employee_id) {
+    app.innerHTML = `<h1>شغلي</h1>
+      <div class="card"><div class="note">الشاشة دي مخصصة لحساب الصنايعي المرتبط ببطاقة موظف. حسابك الإداري مش محتاج ربط بصنايعي.</div>
+      <a class="btn btn-ghost" href="#home" style="margin-top:10px">رجوع للرئيسية</a></div>`;
+    return;
+  }
+
   const need = ROUTE_PERM[key];
   if (need && !can(need)) { app.innerHTML = deniedPage(key); return; }
 
