@@ -45,7 +45,7 @@ insert into public.user_roles (profile_id, role_id)
 select v.pid, r.id from (values
   ('c1000000-0000-0000-0000-00000000c001'::uuid),
   ('c1000000-0000-0000-0000-00000000c002'::uuid)) v(pid)
-join public.roles r on r.code in ('worker', 'admin')
+join public.roles r on r.code in ('worker', 'super_admin')
 on conflict do nothing;
 
 -- Both logins need to run cutting and claim work.
@@ -53,7 +53,7 @@ insert into public.role_permissions (role_id, permission_key)
 select r.id, p.key from public.roles r
 join (values ('production.cutting.execute'), ('production.self_assign'),
              ('production.self_submit'), ('production.receive')) p(key) on true
-where r.code in ('worker', 'admin')
+where r.code in ('worker', 'super_admin')
 on conflict do nothing;
 
 create or replace function pg_temp.mk_order(p_code text) returns uuid
