@@ -138,9 +138,9 @@ function readCraft(root) {
 }
 
 async function currentCraftStages() {
-  const rows = await view('template_stages').catch(() => []), map = new Map();
-  rows.forEach((s) => { const code = s.code || s.stage_code; if (code && !map.has(code)) map.set(code, { code, name_ar: s.name_ar || code }); });
-  return map.size ? [...map.values()] : (META.stages || []);
+  const rows = await view('template_stages').catch(() => []);
+  const map = new Map(rows.map((s) => [s.code || s.stage_code, s]).filter(([k]) => k));
+  return map.size ? [...map].map(([code, s]) => ({ code, name_ar: s.name_ar || code })) : (META.stages || []);
 }
 
 async function employeeDialog(onDone) {
