@@ -51,8 +51,9 @@ Deno.serve(async (req) => {
       p_profile: targetId, p_reason: reason.trim(),
     });
     if (prepareError || !prepared) {
+      const details = String(prepareError?.details ?? "");
       const message = String(prepareError?.message ?? "");
-      const code = message.match(/E_[A-Z_]+/)?.[0] ?? "E_FORBIDDEN";
+      const code = details.match(/E_[A-Z_]+/)?.[0] ?? message.match(/E_[A-Z_]+/)?.[0] ?? "E_FORBIDDEN";
       return json({ error: code }, 403);
     }
 
