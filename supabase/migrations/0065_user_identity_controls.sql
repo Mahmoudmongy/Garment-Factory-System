@@ -156,7 +156,13 @@ begin
   if not found then perform public.fn_raise('E_NOT_FOUND', 'profile'); end if;
 
   v_is_super := public.is_super_admin_profile(p_profile);
-  if v_is_super and not public.is_super_admin() then
+  if v_is_super and not (
+    public.is_super_admin()
+    and exists (
+      select 1 from public.profiles caller
+      where caller.id = auth.uid() and caller.username = 'admin'
+    )
+  ) then
     perform public.fn_raise('E_FORBIDDEN', 'Super Admin account is protected');
   end if;
   if v_is_super and (
