@@ -141,7 +141,12 @@ as $function$
 $function$;
 
 grant execute on function public.is_super_admin_profile(uuid) to authenticated;
-grant execute on function public.is_super_admin_role(uuid) to authenticated;
+revoke all on function public.is_super_admin() from public, anon;
+revoke all on function public.is_super_admin_profile(uuid) from public, anon;
+revoke all on function public.is_super_admin_role(uuid) from public, anon;
+grant execute on function public.is_super_admin() to authenticated, service_role;
+grant execute on function public.is_super_admin_profile(uuid) to authenticated, service_role;
+grant execute on function public.is_super_admin_role(uuid) to authenticated, service_role;
 
 create or replace function public.has_permission(p_key text)
 returns boolean
