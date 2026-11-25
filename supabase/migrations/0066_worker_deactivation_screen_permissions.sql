@@ -19,7 +19,8 @@ insert into public.permissions (key, module, description_ar) values
   ('screen.users.view', 'screen', 'رؤية شاشة المستخدمين والصلاحيات'),
   ('screen.import.view', 'screen', 'رؤية شاشة استيراد البيانات'),
   ('screen.audit.view', 'screen', 'رؤية شاشة سجل التعديلات'),
-  ('screen.errors.view', 'screen', 'رؤية شاشة سجل الأخطاء')
+  ('screen.errors.view', 'screen', 'رؤية شاشة سجل الأخطاء'),
+  ('screen.help.view', 'screen', 'رؤية شاشة المساعدة')
 on conflict (key) do update
 set module = excluded.module, description_ar = excluded.description_ar;
 
@@ -53,6 +54,13 @@ select rp.role_id, mapping.screen_key
     ('audit.view', 'screen.errors.view')
   ) as mapping(source_key, screen_key)
     on mapping.source_key = rp.permission_key
+on conflict do nothing;
+
+-- Help is available to every active non-superuser role by default, but can
+-- still be hidden for an individual user from the screen-permission matrix.
+insert into public.role_permissions (role_id, permission_key)
+select id, 'screen.help.view' from public.roles
+ where is_active and not is_superuser
 on conflict do nothing;
 
 -- "Delete" is an archival operation. Keep the employee row and all production,
