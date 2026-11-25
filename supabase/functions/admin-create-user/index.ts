@@ -33,11 +33,22 @@ Deno.serve(async (req) => {
 
   /* حذف حساب دخول بعد فحص الصلاحية وتسجيل العملية في قاعدة البيانات. */
   if (action === "delete-user") {
-    if (typeof user_id !== "string" || !user_id) return json({ error: "E_USER_REQUIRED" }, 400);
     if (typeof reason !== "string" || !reason.trim()) return json({ error: "E_REASON_REQUIRED" }, 400);
 
+    const admin = createClient(url, service, { auth: { persistSession: false } });
+    let targetId = typeof user_id === "string" ? user_id : "";
+    if (!targetId && typeof username === "string" && username.trim()) {
+      // Root-only hidden-account deletion: resolve the identifier server-side;
+      // never return the hidden profile to the browser.
+      const { data: target, error: lookupError } = await admin
+        .from("profiles").select("id").eq("username", username.trim().toLowerCase()).maybeSingle();
+      if (lookupError || !target) return json({ error: "E_NOT_FOUND" }, 404);
+      targetId = target.id;
+    }
+    if (!targetId) return json({ error: "E_USER_REQUIRED" }, 400);
+
     const { data: prepared, error: prepareError } = await asCaller.rpc("rpc_prepare_user_deletion", {
-      p_profile: user_id, p_reason: reason.trim(),
+      p_profile: targetId, p_reason: reason.trim(),
     });
     if (prepareError || !prepared) {
       const message = String(prepareError?.message ?? "");
@@ -45,10 +56,9 @@ Deno.serve(async (req) => {
       return json({ error: code }, 403);
     }
 
-    const admin = createClient(url, service, { auth: { persistSession: false } });
-    const { error: deleteError } = await admin.auth.admin.deleteUser(user_id);
+    const { error: deleteError } = await admin.auth.admin.deleteUser(targetId);
     if (deleteError) return json({ error: "E_USER_DELETE_FAILED" }, 400);
-    return json({ id: user_id, username: prepared.username, deleted: true });
+    return json({ id: targetId, deleted: true });
   }
 
   /* تغيير كلمة سر مستخدم موجود. نفس صلاحية الإدارة، ونفس الدالة، عشان مايبقاش
