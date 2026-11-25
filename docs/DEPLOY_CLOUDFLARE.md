@@ -9,7 +9,9 @@
 
 ملف `wrangler.jsonc` هو مصدر إعداد النشر:
 
-- اسم Worker الإنتاج: `garment-factory-system`
+- اسم Worker الإنتاج: `garment-factory-system` (نشر يدوي فقط).
+- اسم Worker المعاينة المشترك بعد الدمج: `garment-factory-system-preview`.
+- اسم Worker مستقل لكل Pull Request: `garment-factory-system-pr-<رقم PR>`.
 - مجلد الملفات: `./dist`
 - Workers.dev مفعّل.
 - لا توجد bindings أو أسرار مطلوبة في Cloudflare؛ مفتاح Supabase الموجود في
@@ -18,7 +20,11 @@
 ## عنوان الموقع
 
 حساب Cloudflare الحالي يستخدم workers.dev subdomain باسم `msfactory`، وبالتالي
-عنوان Worker الإنتاج هو:
+رابط المعاينة الثابت الذي يتحدث تلقائيًا بعد كل دمج على `main` هو:
+
+`https://garment-factory-system-preview.msfactory.workers.dev`
+
+رابط Worker الإنتاج (لا يتغير تلقائيًا عند الدمج):
 
 `https://garment-factory-system.msfactory.workers.dev`
 
@@ -51,8 +57,18 @@
 5. نشر معاينة مستقلة باسم `garment-factory-system-pr-<رقم PR>`.
 6. تشغيل `tools/smoke_test.py` على رابط المعاينة، ويختبر الملفات الأساسية واتصال Supabase.
 
-عند الدمج إلى `main`، تنفذ الخطوات نفسها ثم تنشر Worker الإنتاج
-`garment-factory-system` وتختبره. فشل أي اختبار يمنع اعتبار النشر ناجحًا.
+عند الدمج إلى `main`، تنفذ الخطوات نفسها وتنشر تلقائيًا Worker المعاينة المشترك
+`garment-factory-system-preview` ثم تختبره. لا يتم تحديث Worker الإنتاج عند الدمج،
+وبالتالي تقدر تراجع النسخة الجديدة دون التأثير على المستخدمين الحاليين.
+
+### نشر الإنتاج بعد اعتماد المعاينة
+
+من GitHub → Actions → Deploy to Cloudflare Workers → Run workflow:
+1. اختر فرع `main`.
+2. في `Deployment target` اختر `production` بدل القيمة الافتراضية `preview`.
+3. شغّل الـ workflow وانتظر نجاح اختبارات البناء والنشر والفحص.
+
+اختيار `preview` هو الافتراضي والآمن. لا تختَر `production` إلا بعد اعتماد النسخة.
 
 ## نشر يدوي اختياري
 
