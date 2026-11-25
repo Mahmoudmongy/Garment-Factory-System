@@ -3,7 +3,7 @@ title = "Garment Factory secret scanning"
 [extend]
 useDefault = true
 
-[[allowlists]]
+[allowlist]
 description = "Allow the intended public Supabase publishable key only in the three documented client configuration files."
 condition = "AND"
 regexTarget = "line"
