@@ -1,0 +1,15 @@
+title = "Garment Factory secret scanning"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allow the intended public Supabase publishable key only in the three documented client configuration files."
+condition = "AND"
+regexTarget = "line"
+regexes = ['''sb_publishable_''']
+paths = [
+  '''\.env\.example$''',
+  '''docs/SETUP\.md$''',
+  '''preview/config\.js$''',
+]

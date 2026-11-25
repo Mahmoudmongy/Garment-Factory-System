@@ -21,6 +21,10 @@ __pycache__/
 .venv/
 venv/
 
+# local agent memory and tooling (never commit)
+.openhands/
+.agent_tmp/
+
 # tooling / OS
 .DS_Store
 Thumbs.db
