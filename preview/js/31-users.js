@@ -11,8 +11,7 @@ async function pageUsers() {
   const roles = (META.roles || []).filter((r) => r.key !== 'super_admin');
   const roleName = Object.fromEntries(roles.map((r) => [r.key, r.name_ar]));
   roleName.super_admin = 'Super Admin';
-  /* الحسابات اللي مربوطة بموظف بتتعلّم، والباقي بيتاخد من قايمة الموظفين
-     اللي لسه بلا حساب — البديهي إن الأدمن يختار من قايمة جاهزة مش يكتب اسم. */
+  
   const employees = await view('workers').catch(() => []);
   const takenEmployeeIds = new Set(users.map((u) => u.employee_id).filter(Boolean));
   const employeePickOptions = (currentId) => [
@@ -60,55 +59,27 @@ async function pageUsers() {
   if (deleteHiddenButton) deleteHiddenButton.onclick = deleteHiddenUser;
 }
 
-/* Super Admin can delete an account hidden by the privacy policy without
-   exposing its profile in the directory. The server resolves the username. */
-async function deleteHiddenUser() {
-  const mask = document.createElement('div');
-  mask.className = 'mask';
-  mask.innerHTML = `<form class="modal" style="max-width:440px">
-    <h3>حذف حساب غير ظاهر</h3>
-    <p class="hint">اكتب اسم المستخدم للحساب المطلوب حذفه. الحسابات ذات صلاحية Super Admin لا تظهر في القائمة.</p>
-    <div class="field">
-      <label class="label" for="duUser">اسم المستخدم</label>
-      <input class="input" id="duUser" dir="ltr" autocomplete="off" required>
-    </div>
-    <div class="field">
-      <label class="label" for="duReason">سبب الحذف</label>
-      <input class="input" id="duReason" required>
-    </div>
-    <div class="form-err" id="duErr" role="alert"></div>
-    <div class="acts">
-      <button type="submit" class="btn btn-danger">حذف نهائي</button>
-      <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
-    </div>
-  </form>`;
-  document.body.appendChild(mask);
-  const form = mask.querySelector('form');
-  const fail = (message) => { form.querySelector('#duErr').textContent = message; };
-  form.onsubmit = async (event) => {
-    event.preventDefault();
-    const username = form.querySelector('#duUser').value.trim();
-    const reason = form.querySelector('#duReason').value.trim();
-    if (!username || !reason) { fail(ERRORS.E_REASON_REQUIRED); return; }
-    if (!window.confirm('تأكيد الحذف النهائي للحساب ' + username + '؟')) return;
-    const submit = form.querySelector('[type="submit"]');
-    submit.disabled = true;
-    try {
-      await OB.adminDeleteUser({ username, reason });
-      mask.remove();
-      notify('تم حذف المستخدم');
-      pageUsers();
-    } catch (error) {
-      submit.disabled = false;
-      fail(humanError(error));
-    }
-  };
-  form.querySelector('[data-cancel]').onclick = () => mask.remove();
-  mask.onclick = (event) => { if (event.target === mask) mask.remove(); };
+async function deleteUserAccount(target) {
+  const reason = window.prompt('اكتب سبب حذف الحساب:');
+  if (!reason || !reason.trim()) return;
+  const label = target.label || target.username || 'المستخدم';
+  if (!window.confirm('تأكيد الحذف النهائي لحساب ' + label + '؟')) return;
+  try {
+    await OB.adminDeleteUser({
+      id: target.id, username: target.username, reason: reason.trim(),
+    });
+    notify('تم حذف المستخدم');
+    pageUsers();
+  } catch (error) { notifyErr(humanError(error)); }
 }
 
-/* بانل واحد لكل حاجة: الاسم والأدوار وكلمة السر والحالة والصلاحيات،
-   زي شاشة المرجع بالظبط — بدل ما المستخدم يتنقل بين ثلاث حوارات. */
+async function deleteHiddenUser() {
+  const username = window.prompt('اكتب اسم المستخدم للحساب المخفي المراد حذفه:');
+  if (!username || !username.trim()) return;
+  await deleteUserAccount({ username: username.trim(), label: username.trim() });
+}
+
+
 async function manageUser(u, roles, employeePickOptions) {
   if (!u) return;
   const isSelf = u.id === PROFILE?.id;
@@ -218,8 +189,7 @@ async function manageUser(u, roles, employeePickOptions) {
     };
   });
 
-  /* الصلاحيات بتتحسب مقابل الدور المختار حاليًا، مش الدور المحفوظ،
-     عشان لو غيّرت الدور البانل يتصرف على الأساس الجديد. */
+  
   const rolePerms = () => {
     const s = new Set();
     picked.forEach((k) => (roles.find((x) => x.key === k)?.perms || []).forEach((p) => s.add(p)));
@@ -240,22 +210,9 @@ async function manageUser(u, roles, employeePickOptions) {
   });
 
   const deleteButton = form.querySelector('[data-delete-user]');
-  if (deleteButton) deleteButton.onclick = async () => {
-    const reason = form.querySelector('#muReason').value.trim();
-    if (!reason) { fail(ERRORS.E_REASON_REQUIRED); return; }
-    const label = u.display_name || u.username;
-    if (!window.confirm('تأكيد الحذف النهائي لحساب ' + label + ' (' + u.username + ')؟ سجل الحركات المالية والإنتاجية سيظل محفوظاً، لكن الحساب لن يستطيع تسجيل الدخول.')) return;
-    deleteButton.disabled = true;
-    try {
-      await OB.adminDeleteUser({ id: u.id, reason });
-      mask.remove();
-      notify('تم حذف المستخدم');
-      pageUsers();
-    } catch (e) {
-      deleteButton.disabled = false;
-      notifyErr(humanError(e));
-    }
-  };
+  if (deleteButton) deleteButton.onclick = () => deleteUserAccount({
+    id: u.id, username: u.username, label: u.display_name || u.username,
+  });
   form.querySelector('[data-toggle-active]').onclick = async () => {
     const reason = form.querySelector('#muReason').value.trim();
     if (!reason) { fail(ERRORS.E_REASON_REQUIRED); return; }
@@ -286,10 +243,7 @@ async function manageUser(u, roles, employeePickOptions) {
       if (on !== inherited) diff[code] = on;
     });
 
-    /* v2 grants and revokes one role and one permission at a time, so the desired
-       end state is diffed against what is saved and only the difference is sent.
-       Each call is separate: if one fails the earlier ones are already committed,
-       so the message has to name the step that stopped. */
+    
     const before = new Set(u.roles || []);
     const overrides = u.overrides || {};
     const rolesToAdd = [...picked].filter((k) => !before.has(k));
@@ -300,8 +254,7 @@ async function manageUser(u, roles, employeePickOptions) {
 
     let step = 'الاسم';
     try {
-      /* rpc_update_profile only edits the signed-in user; another user's display
-         name is not writable, so skip it rather than fail the whole save. */
+      
       const me = (META.profile || {}).id;
       if (display && me && u.id === me) {
         await rpc('rpc_update_profile', { p_patch: { display_name: display } });
@@ -431,15 +384,11 @@ async function newUser(roles, opts) {
 
   bindPassword(passInput, mask.querySelector('#nuPassMeter'));
 
-  /* Ticking a role ticks the permissions that role grants. Unticking removes
-     only what that role brought — a box the operator ticked by hand stays, so
-     adding a second role never wipes manual work. */
+  
   const boxes = [...form.querySelectorAll('[data-perm]')];
   const permsOf = (key) => new Set((roles.find((r) => r.key === key) || {}).perms || []);
   form.querySelectorAll('.chip-pick input').forEach((cb) => {
-    /* The chip highlight is driven here instead of CSS :has(), which older
-       WebViews shipped by phone vendors still do not support — the chip would
-       look unselected while the box under it was ticked. */
+    
     const wrap = cb.closest('.chip-pick-item');
     if (wrap) wrap.classList.toggle('is-on', cb.checked);
     cb.onchange = () => {
@@ -469,9 +418,7 @@ async function newUser(roles, opts) {
       const pickedRoles = [...form.querySelectorAll('.chip-pick input:checked')]
         .map((i) => i.value);
 
-      /* Validated here, while the modal is open. The previous version closed the
-         modal first and validated the returned object afterwards, so every
-         error threw the operator out of a form they had just filled in. */
+      
       if (!/^[a-z]{3,30}$/.test(username)) {
         fail(ERRORS.E_USERNAME_INVALID);
         return;
@@ -497,25 +444,19 @@ async function newUser(roles, opts) {
   });
   if (!closed) return;
 
-  /* The employee screen validates its own form after this one closes, so it asks
-     for the details only and creates the account once the employee row exists —
-     the profile has to point at a real employee id. */
+  
   if (options.onPick) { options.onPick(closed); return; }
 
-  /* From here the modal is gone, so a server error has to be reported somewhere
-     that survives it. */
+  
   try {
-    /* تسجيل الدخول نفسه مستخدم auth، وده بس اللي الـ edge function يقدر
-       يعمله بالمفتاح الخاص. بعدها بينادي rpc_create_profile بتوكننا،
-       فحص الصلاحيات بيفضل شغال في قاعدة البيانات. */
+    
     await createUserAccount(closed);
     if (options.onCreated) options.onCreated(closed);
     else { notify('اتعمل حساب ' + closed.username); pageUsers(); }
   } catch (e) { notifyErr(humanError(e)); }
 }
 
-/* The one place an account is created, so the users screen and the employee
-   screen cannot drift apart in what they send. */
+
 async function createUserAccount(details) {
   const made = await OB.adminCreateUser({
     username: details.username, password: details.password,
