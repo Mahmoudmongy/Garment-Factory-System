@@ -67,9 +67,9 @@ set local request.jwt.claims = '{"sub":"a2000000-0000-0000-0000-000000000001","r
 set local role authenticated;
 
 select throws_ok(
-  $ select public.rpc_prepare_user_deletion(
+  $q$ select public.rpc_prepare_user_deletion(
        '11111111-1111-1111-1111-111111111111', 'noncanonical root delete attempt'
-     ) $,
+     ) $q$,
   'P0001', 'Super Admin account is protected',
   'a second Super Admin cannot delete the canonical owner account');
 
