@@ -14,7 +14,6 @@ async function pageUsers() {
   /* الحسابات اللي مربوطة بموظف بتتعلّم، والباقي بيتاخد من قايمة الموظفين
      اللي لسه بلا حساب — البديهي إن الأدمن يختار من قايمة جاهزة مش يكتب اسم. */
   const employees = await view('workers').catch(() => []);
-  const cfg = await labelSettings();
   const takenEmployeeIds = new Set(users.map((u) => u.employee_id).filter(Boolean));
   const employeePickOptions = (currentId) => [
     { value: '', label: '— بدون موظف —' },
@@ -48,59 +47,7 @@ async function pageUsers() {
       ], users, 'مفيش مستخدمين')}
     </section>
 
-    <section class="card" style="margin-top:16px">
-      <div class="card-head"><h2>إعدادات ليبل الشنط</h2>
-        <span class="hint">مقاسات ورق الليبل — بتتطبق على الطبع فورًا</span></div>
-      <form id="labelForm" class="modal-grid two" style="max-width:640px">
-        <div class="field">
-          <label class="label" for="lw">العرض (مم)</label>
-          <input class="input" id="lw" type="number" min="20" max="210" step="1" value="${cfg.label_w_mm}">
-        </div>
-        <div class="field">
-          <label class="label" for="lh">الارتفاع (مم)</label>
-          <input class="input" id="lh" type="number" min="10" max="297" step="1" value="${cfg.label_h_mm}">
-        </div>
-        <div class="field">
-          <label class="label" for="pr">عدد الليبلات في الصف</label>
-          <input class="input" id="pr" type="number" min="1" max="6" step="1" value="${cfg.per_row}">
-        </div>
-        <div class="field">
-          <label class="label" for="bh">ارتفاع الباركود</label>
-          <input class="input" id="bh" type="number" min="20" max="120" step="1" value="${cfg.barcode_height}">
-        </div>
-        <div class="field" style="grid-column:1/-1">
-          <label class="label">اللي بيتطبع على الليبل</label>
-          <div style="display:flex;gap:14px;flex-wrap:wrap;padding:6px 0">
-            ${[['show_model', 'الموديل'], ['show_customer', 'العميل'], ['show_colour', 'اللون'],
-               ['show_quantity', 'العدد'], ['show_order', 'أمر التشغيل']]
-              .map(([k, label]) => `<label style="display:flex;gap:6px;align-items:center">
-                <input type="checkbox" id="${k}" ${cfg[k] !== false ? 'checked' : ''}>
-                <span>${label}</span></label>`).join('')}
-          </div>
-        </div>
-        <div class="acts" style="grid-column:1/-1">
-          <button type="submit" class="btn btn-primary">حفظ الإعدادات</button>
-        </div>
-      </form>
-    </section>`;
-  $('#labelForm').onsubmit = async (e) => {
-    e.preventDefault();
-    const pick = (id) => $('#' + id);
-    try {
-      await rpc('rpc_save_label_settings', {
-        p_patch: {
-          label_w_mm: pick('lw').value, label_h_mm: pick('lh').value,
-          per_row: pick('pr').value, barcode_height: pick('bh').value,
-          show_model: pick('show_model').checked, show_customer: pick('show_customer').checked,
-          show_colour: pick('show_colour').checked, show_quantity: pick('show_quantity').checked,
-          show_order: pick('show_order').checked,
-        },
-      });
-      LABEL_DEFAULTS_CACHE = null;
-      notify('اتحفظت إعدادات الليبل');
-    } catch (err) { notifyErr(humanError(err)); }
-  };
-
+`;
   app.querySelectorAll('[data-manage]').forEach((b) => {
     b.onclick = () => manageUser(users.find((u) => u.id === b.dataset.manage), roles,
       employeePickOptions);
