@@ -667,9 +667,6 @@
     });
 
     const profile = (profiles && profiles[0]) || null;
-    /* Superuser is holding the admin role, not a column on the profile.
-       Keep this flag in the meta envelope too, so navigation still recognizes
-       the account if the optional profile row is unavailable for a moment. */
     const mine = new Set((myRoles || []).map((r) => r.role_id));
     const isSuperuser = (roles || []).some((r) => r.is_superuser && mine.has(r.id));
     if (profile) profile.is_superuser = isSuperuser;
