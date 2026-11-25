@@ -210,7 +210,117 @@ async function renderReport(key, from, to) {
           { label: 'اتقص', num: true, render: (r) => num(r.cut_quantity) },
           { label: 'الحالة', render: (r) => chip(r.status) },
         ], serverRows, 'مفيش أوامر في الفترة دي');
-      } else if (key === 'customer') {
+      } else if (key === 'cost') {
+        body.innerHTML = head + tbl([
+          { label: 'الأمر', key: 'code' },
+          { label: 'الإيراد المتوقع', num: true, render: (r) => money(r.expected_revenue) },
+          { label: 'الإيراد الفعلي', num: true, render: (r) => money(r.actual_revenue) },
+          { label: 'التكلفة', num: true, render: (r) => money(r.total_cost) },
+          { label: 'الربح', num: true, render: (r) => money(r.profit) },
+        ], serverRows, 'مفيش بيانات في الفترة دي');
+      } else if (key === 'customer_collect') {
+        const total = serverRows.reduce((sum, r) => sum + Number(r.amount || 0), 0);
+        body.innerHTML = head + tbl([
+          { label: 'التاريخ', render: (r) => dateAr(r.txn_date) },
+          { label: 'العميل', key: 'customer_name' },
+          { label: 'البيان', render: (r) => esc(r.description || '—') },
+          { label: 'المبلغ', num: true, render: (r) => money(r.amount) },
+        ], serverRows, 'مفيش تحصيلات في الفترة دي', null,
+        [['الإجمالي', '', '', money(total)]]);
+      }
+      body.insertAdjacentHTML('beforeend', tail);
+      return;
+    }
+    if (key === 'worker') {
+      const [workers, assigns] = await Promise.all([view('workers'), view('assignments')]);
+      const agg = {};
+      assigns.filter((a) => a.received_at && inRange(a.received_at, from, to)).forEach((a) => {
+        const w = workers.find((x) => x.id === a.employee_id);
+        if (!w) return;
+        agg[w.id] = agg[w.id] || { code: w.code, name: w.name, acc: 0, rej: 0, redo: 0, wage: 0 };
+        agg[w.id].acc += Number(a.accepted_qty || 0);
+        agg[w.id].rej += Number(a.rejected_qty || 0);
+        agg[w.id].wage += Number(a.wage_amount || 0);
+      });
+      const rows = Object.values(agg);
+      const tot = rows.reduce((s, r) => ({
+        acc: s.acc + r.acc, rej: s.rej + r.rej, redo: s.redo + r.redo, wage: s.wage + r.wage,
+      }), { acc: 0, rej: 0, redo: 0, wage: 0 });
+      body.innerHTML = head + tbl([
+        { label: 'الكود', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
+        { label: 'الصنايعي', key: 'name' },
+        { label: 'مقبول', num: true, render: (r) => num(r.acc) },
+        { label: 'مرفوض', num: true, render: (r) => num(r.rej) },
+        { label: 'إعادة', num: true, render: (r) => num(r.redo) },
+        { label: 'الأجر', num: true, render: (r) => money(r.wage) },
+      ], rows, 'مفيش إنتاج في الفترة دي', null, [
+        ['الإجمالي', '', num(tot.acc), num(tot.rej), num(tot.redo), money(tot.wage)],
+      ]);
+    } else if (key === 'stage') {
+      const rows = (await view('order_stages'))
+        .filter((r) => inRange(r.due_date || r.created_at, from, to));
+      const agg = {};
+      rows.forEach((r) => {
+        agg[r.stage_code] = agg[r.stage_code] || { code: r.stage_code, acc: 0, rej: 0, fly: 0 };
+        agg[r.stage_code].acc += Number(r.accepted_qty || 0);
+        agg[r.stage_code].rej += Number(r.rejected_qty || 0);
+        agg[r.stage_code].fly += Number(r.in_flight_qty || 0);
+      });
+      const list = Object.values(agg).map((r) => ({ ...r, name: stageAr(r.code) }));
+      body.innerHTML = head + tbl([
+        { label: 'المرحلة', key: 'name' },
+        { label: 'مقبول', num: true, render: (r) => num(r.acc) },
+        { label: 'شغال', num: true, render: (r) => num(r.fly) },
+        { label: 'مرفوض', num: true, render: (r) => num(r.rej) },
+      ], list, 'مفيش بيانات في الفترة دي');
+    } else if (key === 'stage_reject') {
+      const rows = (await view('assignments'))
+        .filter((a) => Number(a.rejected_qty) > 0 && inRange(a.received_at, from, to));
+      const agg = {};
+      rows.forEach((a) => {
+        agg[a.stage_code] = agg[a.stage_code] || { code: a.stage_code, rej: 0 };
+        agg[a.stage_code].rej += Number(a.rejected_qty);
+      });
+      const list = Object.values(agg).map((r) => ({ ...r, name: stageAr(r.code) }));
+      body.innerHTML = head + tbl([
+        { label: 'المرحلة', key: 'name' },
+        { label: 'المرفوض', num: true, render: (r) => num(r.rej) },
+      ], list, 'مفيش عيوب في الفترة دي');
+    } else if (key === 'worker_reject') {
+      const [workers, assigns] = await Promise.all([view('workers'), view('assignments')]);
+      const agg = {};
+      assigns.filter((a) => Number(a.rejected_qty) > 0 && inRange(a.received_at, from, to))
+        .forEach((a) => {
+          const w = workers.find((x) => x.id === a.employee_id);
+          if (!w) return;
+          agg[w.id] = agg[w.id] || { code: w.code, name: w.name, rej: 0 };
+          agg[w.id].rej += Number(a.rejected_qty);
+        });
+      body.innerHTML = head + tbl([
+        { label: 'الكود', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
+        { label: 'الصنايعي', key: 'name' },
+        { label: 'المرفوض', num: true, render: (r) => num(r.rej) },
+      ], Object.values(agg), 'مفيش عيوب في الفترة دي');
+    } else if (key === 'fabric') {
+      const [fabric, moves] = await Promise.all([
+        view('fabric'), view('fabric_moves'),
+      ]);
+      const used = {};
+      moves.filter((m) => m.movement === 'cut' && inRange(m.txn_date, from, to)).forEach((m) => {
+        const k = `${m.customer_id}|${m.colour}`;
+        used[k] = (used[k] || 0) + Math.abs(Number(m.quantity || 0));
+      });
+      const list = fabric.map((f) => ({
+        customer_name: f.customer_name, colour: f.colour, balance: f.balance,
+        used: used[`${f.customer_id}|${f.colour}`] || 0,
+      }));
+      body.innerHTML = head + tbl([
+        { label: 'العميل', key: 'customer_name' },
+        { label: 'اللون', key: 'colour' },
+        { label: 'المستهلك', num: true, render: (r) => num(r.used) + 'م' },
+        { label: 'الرصيد', num: true, render: (r) => num(r.balance) + 'م' },
+      ], list, 'مفيش بيانات');
+    } else if (key === 'customer') {
       /* الرصيد = قيمة المسلَّم (بعد المرتجعات) ناقص التحصيلات. بيُحسب من
          الحركات والأوامر نفسها، مفيش رصيد متخزّن. */
       const [customers, orders, costing, cash] = await Promise.all([
