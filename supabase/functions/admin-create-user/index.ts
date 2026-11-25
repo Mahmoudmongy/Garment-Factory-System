@@ -58,7 +58,16 @@ Deno.serve(async (req) => {
     }
 
     const { error: deleteError } = await admin.auth.admin.deleteUser(targetId);
-    if (deleteError) return json({ error: "E_USER_DELETE_FAILED" }, 400);
+    if (deleteError) {
+      console.error("admin-create-user delete-user failed", deleteError.message);
+      const message = String(deleteError.message ?? "");
+      const code = /foreign key|still referenced|constraint/i.test(message)
+        ? "E_USER_DELETE_REFERENCED"
+        : /not found|does not exist/i.test(message)
+          ? "E_NOT_FOUND"
+          : "E_USER_DELETE_FAILED";
+      return json({ error: code }, 400);
+    }
     return json({ id: targetId, deleted: true });
   }
 
