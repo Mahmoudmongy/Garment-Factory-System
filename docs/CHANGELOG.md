@@ -73,7 +73,7 @@ A phase is only closed after its tests pass. Every deferred item is stated, ever
   و`idempotency_key` يمنع التكرار عند إعادة المحاولة. لا تُعدَّل ولا تُحذف سلفة بعد خصمها (`F0006`).
 - `worker_payments` + `rpc_pay_worker`: الأجر = شغل + حافز − سلف، والخصم من خزنة/بنك محدد
   بحركة مالية واحدة، مع منع صرف أكبر من المستحق (`F0002`).
-- `salary_allocations`: راتب موظف التشغيل يُوزَّع على أوامر التشغيل بنسبة القطع المنتجة، فيظهر كتكلفة تشغيل.
+- ملاحظة تصحيحية للمخطط الحالي: وصف `salary_allocations` أدناه يعكس خطة سابقة فقط؛ لا يوجد جدول بهذا الاسم في قاعدة البيانات الحالية، ولا تُوزَّع الرواتب الثابتة على أوامر التشغيل حتى يعتمد صاحب المصنع/المحاسب أساسًا لذلك. راجع `docs/FINANCIAL_SCOPE.md`.
 - `v_worker_earnings`, `fn_worker_work_amount`, `fn_worker_day_bonus`, `fn_worker_bonus`.
 - `rpc_workers_summary`, `rpc_worker_statement` (كشف حساب الصنايعي: شغل + سلف + مدفوعات).
 - RLS: الصنايعي لا يرى أي جدول أجور؛ من يملك `worker.payroll.view` فقط يرى المدفوعات.
@@ -88,7 +88,7 @@ A phase is only closed after its tests pass. Every deferred item is stated, ever
 
 **مؤجَّل / Deferred**
 - شاشات السلف والتارجت وكشف الحساب في الواجهة — المرحلة 3.
-- `salary_allocations.production_order_id` بلا FK حتى تُنشأ جداول أوامر التشغيل (المرحلة 4)؛
+- كان المخطط المقترح لـ`salary_allocations.production_order_id` بلا FK؛ الجدول نفسه غير موجود في المخطط الحالي، لذلك لا توجد حاليًا آلية تخصيص راتب ثابت لأمر التشغيل.
   عندها تُضاف القيود في migration جديد.
 - صرف السلفة نقدًا (لو طلبها المالك لاحقًا) يحتاج حركة مالية منفصلة — لم يُنفَّذ لعدم طلبه.
 

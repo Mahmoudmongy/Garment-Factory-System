@@ -129,7 +129,7 @@ def rebuild():
                            stdin=open(os.path.join(mig_dir, name)),
                            capture_output=True, text=True)
         if p.returncode != 0:
-            raise RuntimeError(f"{name}: {p.stderr.strip().splitlines()[0]}")
+            raise RuntimeError(f"{name}:\n" + "\n".join(p.stderr.strip().splitlines()[-20:]))
     print(f"rebuilt {DB} from {len([n for n in os.listdir(mig_dir) if n.endswith('.sql')])} migrations")
 
 
@@ -606,11 +606,13 @@ def main():
         checks = [
             ("expected_revenue = ordered * unit_price",
              round(r["ordered"] * r["unit_price"], 2) == r["expected_revenue"]),
-            ("total_cost = materials+wages+shipping+direct+overhead",
+            ("total_cost = direct costs plus monthly overhead allocation",
              round(r["materials"] + r["wages"] + r["shipping"]
                    + r["direct_expenses"] + r["overhead"], 2) == r["total_cost"]),
             ("expected_profit = expected_revenue - total_cost",
              round(r["expected_revenue"] - r["total_cost"], 2) == r["expected_profit"]),
+            ("actual_profit = net delivered revenue - total_cost",
+             round(r["actual_revenue"] - r["total_cost"], 2) == r["actual_profit"]),
             ("cost_per_piece null when finished = 0",
              (r["finished"] > 0) or (r["cost_per_piece"] is None)),
         ]

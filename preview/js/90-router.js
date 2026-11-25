@@ -153,36 +153,43 @@ function editingNow() {
 }
 
 window.OB.onRealtime = (tables) => {
-  if (redrawing) return;
+  const invalidate = () => {
+    if (window.OB && OB.invalidate) OB.invalidate();
+  };
+
+  /* A notification can arrive while another screen is open. Invalidate the
+     shared read cache even when the current screen is unrelated, otherwise a
+     later navigation can reuse data that changed on the other device. */
+  if (redrawing) { invalidate(); return; }
 
   const key = (location.hash || '#home').slice(1).split('/')[0];
   const watched = SCREEN_TABLES[key];
-  if (!watched) return;
 
-  /* 'resync' معناها «لسه متصلين، مكنش معانا أحداث». مش دليل إن اللي على
-     الشاشة قديم، وكانت بتعيد الرسم كل ما الاتصال يرجع — فبتضيّع أي كتابة
-     مش محفوظة. بنكتفي بإبطال الكاش عشان أي انتقال جاي يقرا من الشبكة. */
+  /* 'resync' means the socket rejoined after a gap. It is not proof that the
+     visible screen is stale, so invalidate without destroying an active edit. */
   if (tables.includes('resync')) {
-    if (window.OB && OB.invalidate) OB.invalidate();
+    invalidate();
     return;
   }
 
-  const relevant = tables.some((t) => watched.includes(t));
-  if (!relevant) return;
+  const relevant = !!watched && tables.some((t) => watched.includes(t));
+  if (!relevant) {
+    invalidate();
+    return;
+  }
 
-  /* الكتابة من نفس التاب بتعمل invalidate عندها؛ الحدث الفوري بيغطي باقي
-     الأجهزة. لو المستخدم بيكتب أو فاتح نافذة، إعادة الرسم هتمسح اللي كتبه —
-     بنبطل الكاش بس، والشاشة تتحدّث مع أول حفظ أو تنقّل. */
+  /* The current tab invalidates after its own writes. Other devices use this
+     event to refresh the visible screen. Never redraw while a user is editing. */
   if (editingNow()) {
-    if (window.OB && OB.invalidate) OB.invalidate();
+    invalidate();
     return;
   }
 
   redrawing = true;
-  if (window.OB && OB.invalidate) OB.invalidate();
+  invalidate();
   Promise.resolve()
     .then(route)
-    .catch((e) => { try { fail(e); } catch (_) { /* الشاشة اتقفلت */ } })
+    .catch((e) => { try { fail(e); } catch (_) { /* screen was closed */ } })
     .finally(() => { redrawing = false; });
 };
 

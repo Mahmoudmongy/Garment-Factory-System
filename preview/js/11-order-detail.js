@@ -72,14 +72,14 @@ const ORDER_TABS = [
 /* مصفوفة التسليم: صف لكل (لون/مقاس) وسبع خانات زي المرجع.
    المطلوب من أمر التشغيل، واتقص من الشنط، وجاهز من الشنط اللي عدّت آخر مرحلة،
    واتسلّم من أذون التسليم، والمرتجع من مرتجعات العميل. */
-function deliveryMatrix(order, bundles, deliveries, returns, hasColour) {
+function deliveryMatrix(order, bundles, deliveryReady, deliveries, returns, hasColour) {
   const key = (c, s) => (c || '') + '||' + (s || '');
   const rows = new Map();
   const touch = (c, s) => {
     const k = key(c, s);
     if (!rows.has(k)) {
       rows.set(k, { colour: c || '', size: s || '', required: 0, cut: 0,
-        ready: 0, delivered: 0, returned: 0 });
+        ready: 0, delivered: 0, returned: 0, returnedStock: 0 });
     }
     return rows.get(k);
   };
@@ -87,17 +87,22 @@ function deliveryMatrix(order, bundles, deliveries, returns, hasColour) {
   bundles.forEach((b) => {
     const r = touch(b.colour || '', b.size || '');
     r.cut += Number(b.quantity || 0);
-    if (b.status === 'finished' || b.status === 'delivered') r.ready += Number(b.quantity || 0);
+  });
+
+  deliveryReady.forEach((r) => {
+    touch(r.colour || r.color || '', r.size || '').ready += Number(r.ready_quantity || 0);
   });
 
   deliveries.forEach((d) => {
     (d.lines || []).forEach((l) => {
-      touch(l.colour || '', l.size || '').delivered += Number(l.quantity || 0);
+      touch(l.colour || l.color || '', l.size || '').delivered += Number(l.quantity || 0);
     });
   });
 
-  returns.forEach((r) => {
-    touch(r.colour || '', r.size || '').returned += Number(r.quantity || 0);
+  returns.filter((r) => r.status === 'active').forEach((r) => {
+    const row = touch(r.colour || '', r.size || '');
+    row.returned += Number(r.quantity || 0);
+    if (r.disposition === 'stock') row.returnedStock += Number(r.quantity || 0);
   });
 
   if (!rows.size) return '<div class="empty">لسه ما اتعملش قص</div>';
@@ -107,13 +112,13 @@ function deliveryMatrix(order, bundles, deliveries, returns, hasColour) {
     return sizeCmp(a.size, b.size);
   });
 
-  /* المتاح = الجاهز − اللي اتسلّم. المرتجع بيتحسب لو رجع للتشغيل،
-     لأن المرتجع اللي اتخزن في المخزن مش بيتسلّم تاني. */
-  const available = (r) => Math.max(0, r.ready - r.delivered);
+  /* المتاح = الجاهز − المسلّم + المرتجع المصنف مخزونًا. إعادة التشغيل لا تعود للجاهز قبل إتمامها. */
+  const available = (r) => Math.max(0, r.ready - r.delivered + r.returnedStock);
   const tot = list.reduce((a, r) => ({
     required: a.required + r.required, cut: a.cut + r.cut, ready: a.ready + r.ready,
     delivered: a.delivered + r.delivered, returned: a.returned + r.returned,
-  }), { required: 0, cut: 0, ready: 0, delivered: 0, returned: 0 });
+    returnedStock: a.returnedStock + r.returnedStock,
+  }), { required: 0, cut: 0, ready: 0, delivered: 0, returned: 0, returnedStock: 0 });
 
   const head = `<thead><tr>
     <th>${hasColour ? 'اللون / المقاس' : 'المقاس'}</th>
@@ -138,7 +143,7 @@ function deliveryMatrix(order, bundles, deliveries, returns, hasColour) {
       <td class="num">${num(tot.required)}</td><td class="num">${num(tot.cut)}</td>
       <td class="num">${num(tot.ready)}</td><td class="num">${num(tot.delivered)}</td>
       <td class="num">${num(tot.returned)}</td>
-      <td class="num"><b>${num(tot.ready - tot.delivered)}</b></td>
+      <td class="num"><b>${num(tot.ready - tot.delivered + tot.returnedStock)}</b></td>
     </tr>
     </tbody></table></div>`;
 }
@@ -180,39 +185,37 @@ function sizeMatrix(rows, hasColour) {
 }
 
 /* تفصيل التكلفة: 12 بند زي المرجع، وكل بند بيتحسب من الحركات الحقيقية. */
-function costingRows(o, cost, extra) {
-  const expectedRevenue = Number(o.quantity) * Number(o.piece_price);
+function costingRows(o, cost) {
+  const expectedRevenue = Number(cost.expected_revenue || 0);
   const actualRevenue = Number(cost.actual_revenue || 0);
-  const invoiced = Number(extra.invoiced || 0);
+  const invoiced = Number(cost.invoiced || 0);
   const wages = Number(cost.wages || 0);
-  const materials = Number(extra.materials || 0);
-  const shipping = Number(extra.shipping || 0);
-  const direct = Number(extra.direct != null ? extra.direct : cost.direct_expenses || 0);
-  const overhead = Number(extra.overhead || 0);
-  const totalCost = wages + materials + shipping + direct + overhead;
-  const delivered = Number(cost.delivered_qty || 0);
-  const perPiece = delivered > 0 ? totalCost / delivered : null;
+  const materials = Number(cost.materials || 0);
+  const shipping = Number(cost.shipping || 0);
+  const direct = Number(cost.direct_expenses || 0);
+  const overhead = Number(cost.overhead || 0);
+  const totalCost = Number(cost.total_cost || 0);
+  const finished = Number(cost.finished || o.finished_quantity || 0);
+  const perPiece = finished > 0 ? totalCost / finished : null;
 
   return [
-    ['الإيراد المتوقع', expectedRevenue, ''],
-    ['الإيراد الفعلي', actualRevenue, 'المسلَّم ناقص المرتجع × سعر القطعة'],
-    ['المفوتر', invoiced, 'اللي اترصد على العميل من فواتير على الأمر ده'],
-    ['الأجور', wages, 'مجموع أجور المراحل المسلَّمة'],
-    ['الخامات والمستلزمات', materials, 'المستلزمات المصروفة على الأمر'],
-    ['الشحن', shipping, 'مصروفات تصنيفها شحن'],
-    ['مصروفات مباشرة', direct, 'مصروفات مسجّلة على الأمر'],
-    ['نصيب المصروفات العامة والمراتب', overhead, 'بيتوزّع على القطع الجاهزة'],
-    ['إجمالي التكلفة', totalCost, ''],
-    ['تكلفة القطعة', perPiece, 'إجمالي التكلفة ÷ المسلَّم'],
-    ['الربح المتوقع', expectedRevenue - totalCost, ''],
-    ['الربح الفعلي', actualRevenue - totalCost, ''],
+    ['الإيراد المتوقع', expectedRevenue, 'الكمية المطلوبة × سعر القطعة'],
+    ['الإيراد الفعلي', actualRevenue, 'صافي الكمية المسلّمة بعد المرتجعات × سعر القطعة'],
+    ['المفوتر', invoiced, 'إجمالي الفواتير المسجلة على الأمر'],
+    ['الأجور', wages, 'أجور المراحل المقبولة المسجلة في أذون الاستلام'],
+    ['الخامات والمستلزمات', materials, 'المستلزمات المملوكة للمصنع والمصروفة على الأمر'],
+    ['الشحن', shipping, 'مصروفات الشحن المسجلة على مشتريات الأمر'],
+    ['مصروفات مباشرة', direct, 'مصروفات مسجلة مباشرة على الأمر'],
+    ['نصيب المصروفات العامة', overhead, 'التوزيع الشهري على أساس القطع المقبولة في المرحلة النهائية'],
+    ['إجمالي التكلفة', totalCost, 'التكلفة المباشرة + نصيب المصروفات العامة'],
+    ['تكلفة القطعة', perPiece, 'إجمالي التكلفة ÷ القطع المقبولة في آخر مرحلة'],
+    ['الربح المتوقع', cost.expected_profit == null ? null : Number(cost.expected_profit), 'الإيراد المتوقع − إجمالي التكلفة'],
+    ['الربح الفعلي', cost.actual_profit == null ? null : Number(cost.actual_profit), 'الإيراد الفعلي − إجمالي التكلفة'],
   ];
 }
-
-/* بنود التكلفة اللي ليها سطور بتفتح على تفصيلها بالتواريخ. البنود المجمّعة
-   (الإجمالي، الأرباح) مش بتتفتح لأن مفيش تحتها حركة واحدة تتعرض. */
+/* بنود التكلفة التي لها حركات تفصيلية بالتاريخ. */
 const COST_DRILL = new Set(['الأجور', 'الخامات والمستلزمات', 'الشحن',
-  'مصروفات مباشرة', 'نصيب المصروفات العامة والمراتب', 'المفوتر']);
+  'مصروفات مباشرة', 'نصيب المصروفات العامة', 'المفوتر']);
 
 function costLines(label, ctx) {
   const { o, exps } = ctx;
@@ -243,22 +246,22 @@ function costLines(label, ctx) {
     }));
   }
   if (label === 'مصروفات مباشرة') {
-    return exps.filter((e) => e.production_order_id === o.id && !e.reverses_id).map((e) => ({
+    return exps.filter((e) => e.production_order_id === o.id && e.status === 'active' && !e.reverses_id).map((e) => ({
       date: e.expense_date || e.created_at, what: e.category || e.description || 'مصروف',
       qty: null, amount: Number(e.amount || 0), note: e.notes || '',
     }));
   }
-  if (label === 'نصيب المصروفات العامة والمراتب') {
-    return exps.filter((e) => !e.production_order_id && !e.reverses_id)
-      .map((e) => ({
-        date: e.expense_date || e.created_at,
-        what: e.category || e.description || 'مصروف عام',
-        qty: null, amount: Number(e.amount || 0),
-        note: 'بيتوزّع على القطع الجاهزة',
-      }));
+  if (label === 'نصيب المصروفات العامة') {
+    return (ctx.overheadLines || []).map((e) => ({
+      date: e.expense_date || e.expense_month,
+      what: e.description || e.expense_code || 'مصروف عام',
+      qty: Number(e.order_finished || 0),
+      amount: Number(e.allocated_amount || 0),
+      note: `المصروف الشهري ${amount(e.expense_amount)} · نصيب الأمر ${num(e.order_finished)} من ${num(e.total_finished)} قطعة`,
+    }));
   }
   if (label === 'المفوتر') {
-    return (ctx.invoices || []).filter((i) => i.order_id === o.id).map((i) => ({
+    return (ctx.invoices || []).filter((i) => i.order_id === o.id && i.status === 'active').map((i) => ({
       date: i.issued_on || i.invoice_date || i.created_at,
       what: i.code || 'فاتورة', qty: null, amount: Number(i.subtotal || i.total || 0), note: '',
     }));
@@ -288,11 +291,11 @@ function costDetailBlock(label, ctx) {
 
 async function pageOrder(id, tab) {
   loading();
-  const [orders, stages, bundles, costing, timeline, deliveries, returns, exps, assigns, invoices, stockMoves, purchases] =
+  const [orders, stages, bundles, deliveryReady, costing, timeline, deliveries, returns, exps, assigns, invoices, stockMoves, purchases] =
     await Promise.all([
       view('orders'), view('order_stages', { order_id: id }), view('bundles', { order_id: id }),
-      view('costing'), view('timeline', { order_id: id }), table('deliveries', { order_id: id }),
-      view('fabric_moves', { order_id: id }), view('expenses'),
+      view('delivery_ready', { order_id: id }), canViewCosting ? view('costing') : Promise.resolve([]), view('timeline', { order_id: id }), table('deliveries', { order_id: id }),
+      view('returns', { order_id: id }), view('expenses'),
       view('assignments', { order_id: id }), view('invoices', { order_id: id }),
       view('stock_moves', { production_order_id: id }),
       table('purchases'),
@@ -303,7 +306,7 @@ async function pageOrder(id, tab) {
   /* سطور التسليم بتتجاب لكل إذن على حدة: مفيش فلتر على مستوى الأمر في
      delivery_lines، وسحب الجدول كله مع كل صفحة كان بيهدّي تحميل الصفحة. */
   const dlvLines = (await Promise.all(
-    deliveries.map((d) => table('deliveries', { order_id: id }))
+    deliveries.map((d) => table('delivery_lines', { delivery_id: d.id }))
   )).flat();
   deliveries.forEach((d) => {
     d.lines = dlvLines.filter((l) => l.delivery_id === d.id);
@@ -312,8 +315,10 @@ async function pageOrder(id, tab) {
   const st = stages.filter((s) => s.order_id === id);
   const tl = timeline.filter((t) => t.order_id === id);
   const cost = costing.find((c) => c.id === id || c.order_id === id) || {};
+  const overheadLines = canViewCosting ? await rpc('rpc_order_cost_overhead_lines', { p_order: id }) : [];
   const remaining = Number(o.quantity) - Number(o.cut_quantity);
-  const active = ORDER_TABS.some(([k]) => k === tab) ? tab : 'production';
+  const visibleTabs = ORDER_TABS.filter(([k]) => k !== 'costing' || canViewCosting);
+  const active = visibleTabs.some(([k]) => k === tab) ? tab : 'production';
 
   const liveBundles = bundles.filter((b) => b.status !== 'cancelled');
   const readyQty = Number(o.ready_quantity || 0);
@@ -328,10 +333,7 @@ async function pageOrder(id, tab) {
   /* المباشر جاي من v_order_costing؛ حسابه هنا بيضاعفه. */
   const directExps = Number(cost.direct_expenses || 0);
   const shipping = Number(cost.shipping || 0);
-  const allOverhead = exps.filter((e) => !e.production_order_id && !e.reverses_id)
-    .reduce((s, e) => s + Number(e.amount || 0), 0);
-  const totalReady = orders.reduce((s, x) => s + Number(x.ready_quantity || 0), 0);
-  const overhead = totalReady > 0 ? allOverhead * readyQty / totalReady : 0;
+  const overhead = null;
 
   app.innerHTML = `
     <div class="phead">
@@ -371,13 +373,13 @@ async function pageOrder(id, tab) {
         </div>
         ${can('production.order.edit') ? `<label class="btn btn-ghost btn-sm" id="oPhotoLabel" for="oPhotoInput">
           ${btnIcon('camera', o.model_image_path ? 'استبدل الصورة' : 'ارفع صورة')}</label>
-        <input id="oPhotoInput" type="file" accept="image/*" style="display:none">` : ''}
+        <input id="oPhotoInput" type="file" accept="image/jpeg,image/png,image/webp" style="display:none">` : ''}
       </div>
       <div id="modelPhotoBox" style="margin-top:10px"></div>
     </div>
 
     <div class="tabs" role="tablist">
-      ${ORDER_TABS.map(([k, label]) => `<a role="tab" class="tab${k === active ? ' on' : ''}"
+      ${visibleTabs.map(([k, label]) => `<a role="tab" class="tab${k === active ? ' on' : ''}"
         aria-selected="${k === active}" href="#order/${esc(id)}/${k}">${esc(label)}${
       k === 'bundles' && liveBundles.length ? ` (${num(liveBundles.length)})` : ''}</a>`).join('')}
     </div>
@@ -434,19 +436,18 @@ async function pageOrder(id, tab) {
       ${active === 'delivery' ? `
         <h2>البضاعة التامة والتسليم</h2>
         <p class="hint" style="margin:-6px 0 10px">
-          جاهز ${num(readyQty)} · اتسلّم ${num(o.delivered_quantity)} ·
-          متاح ${num(Math.max(0, readyQty - Number(o.delivered_quantity)))}
+          متاح للتسليم ${num(readyQty)} · اتسلّم ${num(o.delivered_quantity)} ·
+          متاح ${num(readyQty)}
         </p>
         <p class="hint" style="margin:-6px 0 10px">
-          الجاهز = اللي عدّى آخر مرحلة (الجودة النهائية والتعبئة). المتاح للتسليم =
-          الجاهز − اللي اتسلّم + المرتجع اللي رجع للتشغيل أو المخزن.
+          الجاهز = الكمية المقبولة في آخر مرحلة. المتاح للتسليم = الجاهز − المسلّم + المرتجع المصنف مخزونًا فقط؛ إعادة التشغيل لا تعود للجاهز قبل اعتمادها.
         </p>
-        ${deliveryMatrix(o, liveBundles, deliveries, returns, hasColour)}
+        ${deliveryMatrix(o, liveBundles, deliveryReady, deliveries, returns, hasColour)}
 
         <h2>أذونات التسليم</h2>
         ${tbl([
         { label: 'الكود', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
-        { label: 'التاريخ', render: (r) => dateAr(r.delivered_on) },
+        { label: 'التاريخ', render: (r) => dateAr(r.delivered_on || r.delivery_date) },
         { label: 'ملاحظات', render: (r) => esc(r.notes || '—') },
         { label: '', render: (r) => `<button class="btn btn-ghost btn-sm" data-doc="${esc(r.id)}">${btnIcon('printer', 'إذن')}</button>` },
       ], deliveries, 'لسه مفيش تسليم')}
@@ -454,17 +455,21 @@ async function pageOrder(id, tab) {
         <h2>مرتجع العميل</h2>
         ${tbl([
         { label: 'الكود', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
+        { label: 'إذن التسليم', render: (r) => esc(r.delivery_code || '—') },
         { label: 'التاريخ', render: (r) => dateAr(r.returned_on) },
         { label: 'اللون', render: (r) => esc(colourAr(r.colour)) },
         { label: 'المقاس', render: (r) => esc(r.size || '—') },
         { label: 'الكمية', num: true, render: (r) => num(r.quantity) },
         { label: 'السبب', render: (r) => esc(r.reason || '—') },
         { label: 'التصرف', render: (r) => esc(returnDispAr(r.disposition)) },
+        { label: 'الحالة', render: (r) => r.status === 'active' ? 'ساري' : 'ملغي' },
+        { label: '', render: (r) => r.status === 'active' && can('production.delivery.return')
+          ? `<button class="btn btn-danger btn-sm" data-void-return="${esc(r.return_id)}">عكس المرتجع</button>` : '—' },
       ], returns, 'مفيش مرتجعات')}
 
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">
-          ${readyQty > 0 ? '<button class="btn btn-primary" id="deliverBtn">إنشاء إذن تسليم</button>' : ''}
-          ${Number(o.delivered_quantity) > 0
+          ${readyQty > 0 && can('production.delivery.create') ? '<button class="btn btn-primary" id="deliverBtn">إنشاء إذن تسليم</button>' : ''}
+          ${Number(o.delivered_quantity) > 0 && can('production.delivery.return')
         ? `<button class="btn btn-ghost" id="returnBtn">${btnIcon('return', 'مرتجع من العميل')}</button>` : ''}
         </div>
       ` : ''}
@@ -473,7 +478,7 @@ async function pageOrder(id, tab) {
         <h2>التكلفة والربحية</h2>
         <p class="hint" style="margin:-6px 0 10px">
           ${o.status === 'open' ? 'مبدئي' : 'نهائي'} · المطلوب ${num(o.quantity)} ·
-          جاهز ${num(readyQty)} · اتسلّم ${num(o.delivered_quantity)} · مرتجع ${num(cost.returned_qty)}
+          مقبول نهائيًا ${num(cost.finished)} · اتسلّم ${num(o.delivered_quantity)} · مرتجع ${num(cost.returned_qty)}
         </p>
         ${tbl([
         { label: '', render: (r) => (COST_DRILL.has(r[0])
@@ -482,14 +487,10 @@ async function pageOrder(id, tab) {
           : `<b>${esc(r[0])}</b>`) },
         { label: '', num: true, render: (r) => (r[1] == null ? '—' : amount(r[1])) },
         { label: '', render: (r) => `<span class="hint">${esc(r[2])}</span>` },
-      ], costingRows(o, cost, {
-        materials: Number(cost.materials || 0),
-        invoiced: Number(cost.invoiced || 0),
-        shipping, overhead, direct: directExps,
-      }), 'مفيش بيانات تكلفة')}
+      ], costingRows(o, cost), 'مفيش بيانات تكلفة')}
         <p class="hint" style="margin-top:10px">
           دوس على أي بند تكلفة عشان تشوف سطوره بالتواريخ.
-          الأرقام مبدئية لحد ما الأمر يتقفل. نصيب المصروفات العامة بيتوزّع على القطع الجاهزة.
+          المصروفات العامة موزعة شهريًا على الأوامر بنسبة القطع المقبولة في المرحلة النهائية من إجمالي قطع الشهر.
         </p>
         <div id="costDetailMount"></div>
       ` : ''}
@@ -521,7 +522,7 @@ async function pageOrder(id, tab) {
     b.onclick = () => printLabels(o, bundles.find((x) => x.code === b.dataset.label));
   });
 
-  const costCtx = { o, exps, assigns, invoices, stockMoves, purchases };
+  const costCtx = { o, exps, assigns, invoices, stockMoves, purchases, overheadLines };
   app.querySelectorAll('.cost-drill').forEach((b) => {
     b.onclick = () => {
       const mount = $('#costDetailMount');
@@ -612,10 +613,28 @@ async function pageOrder(id, tab) {
     };
   }
 
+  app.querySelectorAll('[data-void-return]').forEach((b) => {
+    b.onclick = async () => {
+      const reason = window.prompt('اكتب سبب عكس المرتجع');
+      if (!reason || reason.trim().length < 3) return;
+      b.disabled = true;
+      try {
+        await rpc('rpc_void_customer_return', {
+          p_id: b.dataset.voidReturn, p_reason: reason.trim(),
+          p_key: 'void-' + b.dataset.voidReturn + '-' + Date.now(),
+        });
+        notify('تم عكس المرتجع');
+        pageOrder(id, 'delivery');
+      } catch (e) {
+        b.disabled = false;
+        notifyErr(humanError(e));
+      }
+    };
+  });
   app.querySelectorAll('[data-doc]').forEach((b) => {
     b.onclick = async () => {
       const d = deliveries.find((x) => x.id === b.dataset.doc);
-      const lines = await table('deliveries', { order_id: id });
+      const lines = await table('delivery_lines', { delivery_id: d.id });
       printDeliveryDoc(o, d, lines);
     };
   });
@@ -678,30 +697,67 @@ async function pageOrder(id, tab) {
     if (!o.model_image_path) { box.innerHTML = ''; return; }
     try {
       const url = await OB.signedOrderImageUrl(o.model_image_path);
-      box.innerHTML = url
+      const removeControl = can('production.order.edit')
+        ? '<button class="btn btn-danger btn-sm" id="oPhotoRemove" type="button">إزالة الصورة</button>' : '';
+      box.innerHTML = `<div class="stack-sm">${url
         ? `<a href="${esc(url)}" target="_blank" rel="noopener">
              <img alt="موديل ${esc(o.model_name || o.code)}" src="${esc(url)}"
                style="max-width:260px;border-radius:8px;border:1px solid var(--paper-line)"></a>`
-        : '';
+        : '<div class="hint">مش قادر أعرض الصورة</div>'}${removeControl}</div>`;
     } catch (e) {
       box.innerHTML = '<div class="hint">مش قادر أعرض الصورة</div>';
     }
   };
-  showModelPhoto();
+  await showModelPhoto();
+
+  const photoRemoveBtn = $('#oPhotoRemove');
+  if (photoRemoveBtn) photoRemoveBtn.onclick = async () => {
+    if (!confirm('تأكيد إزالة صورة الموديل من أمر التشغيل؟')) return;
+    const oldPath = o.model_image_path;
+    photoRemoveBtn.disabled = true;
+    try {
+      await rpc('rpc_set_order_model_image', {
+        p_order: o.id, p_path: null, p_key: 'model-remove-' + o.id + '-' + Date.now(),
+      });
+      try {
+        await OB.removeOrderModelImage(oldPath);
+        notify('تمت إزالة صورة الموديل');
+      } catch (cleanupError) {
+        notifyErr('تم فصل الصورة عن الأمر، لكن تعذر حذف الملف من التخزين. يلزم تنظيفه لاحقًا.');
+      }
+      pageOrder(id, active);
+    } catch (e) {
+      photoRemoveBtn.disabled = false;
+      notifyErr(humanError(e));
+    }
+  };
 
   const photoInput = $('#oPhotoInput');
   if (photoInput) photoInput.onchange = async () => {
     const f = photoInput.files && photoInput.files[0];
     if (!f) return;
-    if (!f.type.startsWith('image/')) { notifyErr('الملف لازم يكون صورة'); return; }
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(f.type)) { notifyErr('نوع الصورة لازم يكون JPG أو PNG أو WebP'); return; }
     const hint = $('#modelPhotoHint');
     if (hint) hint.textContent = 'بيرفع الصورة… استنى شوية';
     try {
+      let oldImageCleanupFailed = false;
       await withBusy($('#oPhotoLabel'), 'بيرفع…', async () => {
+        const oldPath = o.model_image_path;
         const path = await OB.uploadOrderModelImage(f, o.code);
-        await rpc('rpc_set_order_model_image', { p_order: o.id, p_path: path });
+        try {
+          await rpc('rpc_set_order_model_image', {
+            p_order: o.id, p_path: path, p_key: 'model-upload-' + o.id + '-' + Date.now(),
+          });
+        } catch (saveError) {
+          try { await OB.removeOrderModelImage(path); } catch (cleanupError) {}
+          throw saveError;
+        }
+        if (oldPath && oldPath !== path) {
+          try { await OB.removeOrderModelImage(oldPath); }
+          catch (cleanupError) { oldImageCleanupFailed = true; }
+        }
       });
-      notify('اتحفظت صورة الموديل');
+      notify(oldImageCleanupFailed ? 'اتحفظت الصورة الجديدة، لكن تعذر حذف النسخة القديمة من التخزين.' : 'اتحفظت صورة الموديل');
       pageOrder(id, active);
     } catch (e) {
       if (hint) hint.textContent = humanError(e);
@@ -711,23 +767,39 @@ async function pageOrder(id, tab) {
   };
 
   const delBtn = $('#deliverBtn');
-  if (delBtn) delBtn.onclick = () => renderDeliveryForm(o, bundles);
+  if (delBtn) delBtn.onclick = () => renderDeliveryForm(o, deliveryReady, dlvLines, returns);
 
   const retBtn = $('#returnBtn');
-  if (retBtn) retBtn.onclick = () => renderReturnForm(o, bundles);
+  if (retBtn) retBtn.onclick = () => renderReturnForm(o, bundles, deliveries, dlvLines, returns);
 }
 
 /* Customer returns come back per colour/size, so the form lists the pairs that
    were actually delivered on this order. */
-function renderReturnForm(order, bundles) {
+function renderReturnForm(order, bundles, deliveries = [], deliveryLines = [], returns = []) {
   const box = $('#actionBox');
   const pairs = [];
-  bundles.forEach((b) => {
-    const key = (b.colour || '') + '|' + (b.size || '');
-    if (!pairs.find((p) => p.key === key)) {
-      pairs.push({ key, colour: b.colour || '', size: b.size || '' });
-    }
+  deliveryLines.filter((line) => !line.legacy_unallocated).forEach((line) => {
+    const delivery = deliveries.find((d) => d.id === line.delivery_id) || {};
+    const alreadyReturned = returns.filter((r) => r.status === 'active'
+      && r.delivery_line_id === line.id)
+      .reduce((sum, r) => sum + Number(r.quantity || 0), 0);
+    const available = Number(line.quantity || 0) - alreadyReturned;
+    if (available > 0) pairs.push({
+      key: line.id, delivery_id: line.delivery_id, delivery_code: delivery.code,
+      delivery_line_id: line.id, colour: line.colour || line.color || '',
+      size: line.size || '', available,
+    });
   });
+
+  if (!pairs.length) {
+    const legacy = deliveryLines.some((line) => line.legacy_unallocated);
+    box.innerHTML = '<div class="card"><h2>مرتجع من العميل</h2><div class="empty">'
+      + (legacy
+        ? 'أذون التسليم القديمة غير موزعة على اللون والمقاس؛ لا يمكن تسجيل مرتجع عليها قبل تخصيصها ومراجعتها.'
+        : 'لا توجد كمية متبقية للمرتجع على أذون التسليم الحالية.')
+      + '</div></div>';
+    return;
+  }
 
   box.innerHTML = `
     <div class="card">
@@ -735,18 +807,19 @@ function renderReturnForm(order, bundles) {
       <div class="grid g4">
         <div><label class="label">اللون / المقاس</label>
           <select id="rtPair">${pairs.map((p, i) =>
-            `<option value="${i}">${esc(colourAr(p.colour))} · مقاس ${esc(p.size || '—')}</option>`).join('')}</select></div>
+            `<option value="${i}">${esc(p.delivery_code || 'إذن')} · ${esc(colourAr(p.colour))} · مقاس ${esc(p.size || '—')} · متبقي ${num(p.available)}</option>`).join('')}</select></div>
         <div><label class="label">الكمية</label>
           <input id="rtQty" class="input" type="number" min="1" step="1" value="1"></div>
         <div><label class="label">السبب</label>
           <input id="rtReason" class="input" placeholder="مقاس غلط"></div>
         <div><label class="label">التصرف</label>
           <select id="rtDisp">
-            <option value="rework">يتعاد تشغيله</option>
-            <option value="scrap">يتعدم</option>
-            <option value="stock">يرجع للمخزن</option>
+            <option value="rework">إعادة تشغيل (بانتظار إعادة المعالجة)</option>
+            <option value="scrap">إعدام (تسجيل فقط)</option>
+            <option value="stock">إرجاع للمخزن / متاح لإعادة التسليم</option>
           </select></div>
       </div>
+      <p class="hint" style="margin-top:10px">المرتجع يُسجل على إذن التسليم الأصلي. خيار المخزن يضيف الكمية للمتاح لإعادة التسليم. إعادة التشغيل والإعدام لا يغيران الأجور أو المخزون أو المستحقات تلقائيًا حتى اعتماد سياسة المصنع والمحاسب.</p>
       <div style="display:flex;gap:8px;margin-top:12px">
         <button class="btn btn-primary" id="rtGo">تسجيل المرتجع</button>
         <button class="btn btn-ghost" id="rtCancel">إلغاء</button>
@@ -754,14 +827,45 @@ function renderReturnForm(order, bundles) {
     </div>`;
 
   $('#rtCancel').onclick = () => { box.innerHTML = ''; };
+  // Keep one key for this form instance. If the server commits but the response
+  // is lost, retrying the same payload replays the saved result instead of
+  // creating a second return document.
+  const returnRequestKey = 'ret-' + order.id + '-'
+    + (crypto.randomUUID ? crypto.randomUUID() : Date.now());
   $('#rtGo').onclick = async () => {
+    const submit = $('#rtGo');
+    if (!submit || submit.disabled) return;
     const qty = Number($('#rtQty').value || 0);
     if (!qty || qty <= 0) { notify('اكتب كمية صحيحة'); return; }
-    /* The reference app returns finished garments against an order. v2 only models
-       fabric returns from a customer (rpc_return_customer_fabric: customer + metres),
-       so there is no document to write here. Say so instead of posting fabric. */
-    notifyErr(humanError(new Error(
-      'E_NOT_IN_SYSTEM|مرتجع القطع الجاهزة لسه مش مسجّل في قاعدة البيانات — المتاح دلوقتي مرتجع القماش من شاشة المخزن')));
+    const picked = pairs[Number($('#rtPair').value)];
+    const reason = $('#rtReason').value.trim();
+    if (!picked || !Number.isInteger(qty) || qty <= 0 || qty > picked.available) {
+      notify('الكمية لازم تكون رقم صحيح ولا تتجاوز المتبقي من إذن التسليم'); return;
+    }
+    if (reason.length < 2) { notify('اكتب سبب المرتجع'); return; }
+
+    submit.disabled = true;
+    submit.textContent = 'جارٍ التسجيل...';
+    try {
+      await rpc('rpc_create_customer_return', {
+        p_delivery: picked.delivery_id,
+        p_lines: [{
+          delivery_line_id: picked.delivery_line_id,
+          quantity: qty, reason, disposition: $('#rtDisp').value,
+        }],
+        p_date: new Date().toISOString().slice(0, 10),
+        p_notes: null,
+        p_key: returnRequestKey,
+      });
+      notify('تم تسجيل المرتجع');
+      pageOrder(order.id, 'delivery');
+    } catch (e) {
+      if (submit.isConnected) {
+        submit.disabled = false;
+        submit.textContent = 'تسجيل المرتجع';
+      }
+      notifyErr(humanError(e));
+    }
   };
 }
 
@@ -1096,23 +1200,32 @@ function renderCutForm(order, remaining, container) {
   paintMode();
 }
 
-function renderDeliveryForm(order, bundles) {
+function renderDeliveryForm(order, deliveryReady, deliveryLines = [], returns = []) {
   const box = $('#actionBox');
+  const legacy = deliveryLines.some((l) => l.legacy_unallocated);
   const byGroup = {};
-  // Only bundles that cleared the order's final stage are ready to ship.
-  bundles.forEach((b) => {
-    if (b.status !== 'finished') return;
-    const k = (b.colour || '') + '|' + b.size;
-    byGroup[k] = byGroup[k] || { colour: b.colour || '', size: b.size, qty: 0,
-      label: colourAr(b.colour_label) };
-    byGroup[k].qty += Number(b.quantity);
+  // Read accepted pieces from the final-stage receipt view; bundle status is only open/in_progress/done.
+  deliveryReady.forEach((b) => {
+    const colour = b.colour || b.color || '';
+    const k = colour + '|' + b.size;
+    byGroup[k] = byGroup[k] || { colour, size: b.size, qty: 0, label: colourAr(colour) };
+    byGroup[k].qty += Number(b.ready_quantity || 0);
   });
-  const groups = Object.values(byGroup)
+  const groups = Object.values(byGroup).map((g) => {
+    const delivered = deliveryLines.filter((l) => !l.legacy_unallocated
+      && (l.colour || l.color || '') === g.colour && l.size === g.size)
+      .reduce((sum, l) => sum + Number(l.quantity || 0), 0);
+    const returnedStock = returns.filter((r) => r.status === 'active' && r.disposition === 'stock'
+      && (r.colour || '') === g.colour && r.size === g.size)
+      .reduce((sum, r) => sum + Number(r.quantity || 0), 0);
+    return { ...g, qty: Math.max(0, g.qty - delivered + returnedStock) };
+  }).filter((g) => g.qty > 0)
     .sort((a, b) => (a.colour || '').localeCompare(b.colour || '', 'ar') || sizeCmp(a.size, b.size));
   box.innerHTML = `
     <div class="card">
       <h2 style="margin-top:0">إذن تسليم جديد</h2>
-      <p class="hint">الجاهز للتسليم: <b>${num(order.ready_quantity)}</b> قطعة</p>
+      <p class="hint">المتاح للتسليم: <b>${num(order.ready_quantity)}</b> قطعة</p>
+      ${legacy ? '<div class="notice notice-warn">يوجد إذن تسليم قديم غير موزع على اللون والمقاس. راجع تخصيصه قبل إنشاء إذن جديد.</div>' : ''}
       ${groups.length ? `<div class="tbl-wrap" style="margin-top:10px"><table class="rtable">
         <thead><tr><th>اللون</th><th>المقاس</th><th class="th-num">المتاح</th><th class="th-num">الكمية</th></tr></thead>
         <tbody>${groups.map((g, i) => `<tr>
@@ -1121,7 +1234,7 @@ function renderDeliveryForm(order, bundles) {
         </tr>`).join('')}</tbody></table></div>` : '<div class="empty">مفيش شنط جاهزة</div>'}
       <div style="margin-top:12px"><label class="label">ملاحظات</label><input id="dNotes" class="input"></div>
       <div style="margin-top:12px;display:flex;gap:8px">
-        <button class="btn btn-primary" id="dGo">إنشاء الإذن</button>
+        <button class="btn btn-primary" id="dGo" ${legacy || !groups.length ? 'disabled' : ''}>إنشاء الإذن</button>
         <button class="btn btn-ghost" id="dCancel">إلغاء</button>
       </div>
     </div>`;
@@ -1137,17 +1250,22 @@ function renderDeliveryForm(order, bundles) {
       }
     });
     if (!lines.length) { notify('اكتب كمية واحدة على الأقل'); return; }
-    /* A v2 delivery is one document with one total quantity; the colour/size grid
-       is presentation. Sum it and hand the total over. */
-    const total = lines.reduce((s, l) => s + Number(l.quantity || 0), 0);
     try {
-      const r = await rpc('rpc_create_delivery', {
-        p_order: order.id, p_quantity: total, p_notes: $('#dNotes').value.trim() || null,
+      const btn = $('#dGo');
+      btn.disabled = true;
+      const r = await rpc('rpc_create_delivery_lines', {
+        p_order: order.id, p_lines: lines,
+        p_notes: $('#dNotes').value.trim() || null,
+        p_key: 'dlv-' + order.id + '-' + (crypto.randomUUID ? crypto.randomUUID() : Date.now()),
       });
       notify('اتعمل الإذن ' + (r.code || ''));
-      printDeliveryDoc({ ...order }, r, []);
+      printDeliveryDoc({ ...order }, r, lines);
       pageOrder(order.id);
-    } catch (e) { notifyErr(humanError(e)); }
+    } catch (e) {
+      const btn = $('#dGo');
+      if (btn) btn.disabled = false;
+      notifyErr(humanError(e));
+    }
   };
 }
 
@@ -1282,12 +1400,12 @@ function printDeliveryDoc(order, delivery, lines) {
     <div class="party">
       <div><b>العميل</b>${esc(order.customer_name)}</div>
       <div><b>الأمر</b>${esc(order.code)} · ${esc(order.model_name)}</div>
-      <div><b>التاريخ</b>${dateAr(delivery.delivered_on)}</div>
+      <div><b>التاريخ</b>${dateAr(delivery.delivered_on || delivery.delivery_date)}</div>
       <div><b>إجمالي القطع</b>${num(total)}</div>
     </div>
     <table>
       <thead><tr><th>اللون</th><th>المقاس</th><th class="th-num">الكمية</th></tr></thead>
-      <tbody>${lines.map((l) => `<tr><td>${esc(l.colour)}</td><td>${esc(l.size)}</td>
+      <tbody>${lines.map((l) => `<tr><td>${esc(l.colour || l.color || '')}</td><td>${esc(l.size)}</td>
         <td class="num">${num(l.quantity)}</td></tr>`).join('')}</tbody>
       <tfoot><tr><td colspan="2">الإجمالي</td><td class="num">${num(total)}</td></tr></tfoot>
     </table>

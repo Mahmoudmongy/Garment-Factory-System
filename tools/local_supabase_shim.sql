@@ -51,3 +51,27 @@ language sql stable as $$
 $$;
 
 grant select on auth.users to authenticated, service_role;
+
+-- Minimal Storage metadata shim: validates bucket-level upload restrictions in CI.
+create schema if not exists storage;
+create table if not exists storage.buckets (
+  id text primary key,
+  name text,
+  public boolean not null default false,
+  file_size_limit bigint,
+  allowed_mime_types text[]
+);
+insert into storage.buckets (id, name, public)
+values ('order-models', 'order-models', false)
+on conflict (id) do nothing;
+
+create table if not exists storage.objects (
+  id uuid primary key default gen_random_uuid(),
+  bucket_id text not null,
+  name text not null,
+  owner uuid,
+  metadata jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table storage.objects enable row level security;
