@@ -82,6 +82,19 @@ begin
     perform public.fn_raise('E_NOT_FOUND', 'employee not found');
   end if;
 
+  if exists (
+    select 1 from public.profiles p
+     where p.employee_id = p_id and p.id = auth.uid()
+  ) then
+    perform public.fn_raise('E_CANNOT_DISABLE_SELF');
+  end if;
+  if exists (
+    select 1 from public.profiles p
+     where p.employee_id = p_id and public.is_super_admin_profile(p.id)
+  ) then
+    perform public.fn_raise('E_FORBIDDEN', 'employee is linked to a Super Admin account');
+  end if;
+
   update public.employees
      set status = 'inactive', updated_by = auth.uid()
    where id = p_id
