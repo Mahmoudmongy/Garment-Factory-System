@@ -1,5 +1,5 @@
 begin;
-select plan(5);
+select plan(6);
 
 select ok(
   exists (select 1 from public.permissions where key = 'screen.workers.view'),
@@ -24,6 +24,10 @@ select ok(
     where r.code = 'foreman' and rp.permission_key = 'screen.foreman.view'
   ),
   'foreman role keeps access to the foreman screen'
+);
+select ok(
+  exists (select 1 from public.permissions where key = 'screen.help.view'),
+  'help screen visibility permission exists'
 );
 select ok(
   position('public.profiles' in pg_get_functiondef(
