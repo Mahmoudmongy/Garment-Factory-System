@@ -1339,37 +1339,28 @@ async function labelSettings() {
    المستخدمين والصلاحيات علشان يغيّر مقاس الورق. */
 async function openLabelSettingsDialog() {
   const cfg = await labelSettings();
-  const selected = ['model','customer','colour','quantity','order']
-    .filter((k) => cfg['show_' + k] !== false);
-  const v = await formDialog('إعدادات ليبل الشنط', [
-    { key: 'width', label: 'العرض (مم)', type: 'number', value: String(cfg.label_w_mm), min: 20, step: 1, half: true },
-    { key: 'height', label: 'الارتفاع (مم)', type: 'number', value: String(cfg.label_h_mm), min: 10, step: 1, half: true },
-    { key: 'perRow', label: 'عدد الليبلات في الصف', type: 'number', value: String(cfg.per_row), min: 1, step: 1, half: true },
-    { key: 'barcodeHeight', label: 'ارتفاع الباركود', type: 'number', value: String(cfg.barcode_height), min: 20, step: 1, half: true },
-    { key: 'show', label: 'البيانات اللي تظهر على الليبل', type: 'chips', value: selected, options: [
-      { value: 'model', label: 'الموديل' }, { value: 'customer', label: 'العميل' },
-      { value: 'colour', label: 'اللون' }, { value: 'quantity', label: 'العدد' },
-      { value: 'order', label: 'أمر التشغيل' },
-    ] },
-  ]);
+  const fields = [
+    ['width','العرض (مم)',cfg.label_w_mm,20], ['height','الارتفاع (مم)',cfg.label_h_mm,10],
+    ['perRow','عدد الليبلات في الصف',cfg.per_row,1], ['barcodeHeight','ارتفاع الباركود',cfg.barcode_height,20],
+  ].map(([key,label,value,min]) => ({ key, label, type: 'number', value: String(value), min, step: 1, half: true }));
+  fields.push({ key: 'show', label: 'البيانات اللي تظهر على الليبل', type: 'chips',
+    value: ['model','customer','colour','quantity','order'].filter((k) => cfg['show_' + k] !== false),
+    options: [['model','الموديل'],['customer','العميل'],['colour','اللون'],['quantity','العدد'],['order','أمر التشغيل']]
+      .map(([value,label]) => ({ value, label })) });
+  const v = await formDialog('إعدادات ليبل الشنط', fields);
   if (!v) return;
-  const width = Number(v.width), height = Number(v.height);
-  const perRow = Number(v.perRow), barcodeHeight = Number(v.barcodeHeight);
-  if (width < 20 || width > 210 || height < 10 || height > 297
-    || perRow < 1 || perRow > 6 || barcodeHeight < 20 || barcodeHeight > 120) {
-    notifyErr('راجع المقاسات وعدد الليبلات — القيم خارج الحدود المسموحة');
-    return;
+  const w = Number(v.width), h = Number(v.height), r = Number(v.perRow), b = Number(v.barcodeHeight);
+  if (w < 20 || w > 210 || h < 10 || h > 297 || r < 1 || r > 6 || b < 20 || b > 120) {
+    notifyErr('راجع المقاسات وعدد الليبلات — القيم خارج الحدود المسموحة'); return;
   }
   try {
     await rpc('rpc_save_label_settings', { p_patch: {
-      label_w_mm: width, label_h_mm: height, per_row: perRow, barcode_height: barcodeHeight,
+      label_w_mm: w, label_h_mm: h, per_row: r, barcode_height: b,
       show_model: v.show.includes('model'), show_customer: v.show.includes('customer'),
       show_colour: v.show.includes('colour'), show_quantity: v.show.includes('quantity'),
       show_order: v.show.includes('order'),
     } });
-    LABEL_DEFAULTS_CACHE = null;
-    await labelSettings();
-    notify('اتحفظت إعدادات الليبل');
+    LABEL_DEFAULTS_CACHE = null; await labelSettings(); notify('اتحفظت إعدادات الليبل');
   } catch (err) { notifyErr(humanError(err)); }
 }
 
