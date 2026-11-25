@@ -29,7 +29,47 @@ Deno.serve(async (req) => {
   const { data: perms, error: pe } = await asCaller.rpc("rpc_my_permissions");
   if (pe || !Array.isArray(perms) || !perms.includes("system.user.manage")) return json({ error: "E_PERM" }, 403);
 
-  const { username, password, display_name, employee_id, roles, action, user_id } = await req.json();
+  const { username, password, display_name, employee_id, roles, action, user_id, reason } = await req.json();
+
+  /* حذف حساب دخول بعد فحص الصلاحية وتسجيل العملية في قاعدة البيانات. */
+  if (action === "delete-user") {
+    if (typeof reason !== "string" || !reason.trim()) return json({ error: "E_REASON_REQUIRED" }, 400);
+
+    const admin = createClient(url, service, { auth: { persistSession: false } });
+    let targetId = typeof user_id === "string" ? user_id : "";
+    if (!targetId && typeof username === "string" && username.trim()) {
+      // Root-only hidden-account deletion: resolve the identifier server-side;
+      // never return the hidden profile to the browser.
+      const { data: target, error: lookupError } = await admin
+        .from("profiles").select("id").eq("username", username.trim().toLowerCase()).maybeSingle();
+      if (lookupError || !target) return json({ error: "E_NOT_FOUND" }, 404);
+      targetId = target.id;
+    }
+    if (!targetId) return json({ error: "E_USER_REQUIRED" }, 400);
+
+    const { data: prepared, error: prepareError } = await asCaller.rpc("rpc_prepare_user_deletion", {
+      p_profile: targetId, p_reason: reason.trim(),
+    });
+    if (prepareError || !prepared) {
+      const details = String(prepareError?.details ?? "");
+      const message = String(prepareError?.message ?? "");
+      const code = details.match(/E_[A-Z_]+/)?.[0] ?? message.match(/E_[A-Z_]+/)?.[0] ?? "E_FORBIDDEN";
+      return json({ error: code }, 403);
+    }
+
+    const { error: deleteError } = await admin.auth.admin.deleteUser(targetId);
+    if (deleteError) {
+      console.error("admin-create-user delete-user failed", deleteError.message);
+      const message = String(deleteError.message ?? "");
+      const code = /foreign key|still referenced|constraint/i.test(message)
+        ? "E_USER_DELETE_REFERENCED"
+        : /not found|does not exist/i.test(message)
+          ? "E_NOT_FOUND"
+          : "E_USER_DELETE_FAILED";
+      return json({ error: code }, 400);
+    }
+    return json({ id: targetId, deleted: true });
+  }
 
   /* تغيير كلمة سر مستخدم موجود. نفس صلاحية الإدارة، ونفس الدالة، عشان مايبقاش
      فيه دالة تانية محتاجة نشر ونقطة فشل زيادة. */
@@ -54,7 +94,7 @@ Deno.serve(async (req) => {
     return json({ id: user_id, updated: true });
   }
 
-  if (typeof username !== "string" || !/^[a-z0-9._-]{3,30}$/.test(username)) {
+  if (typeof username !== "string" || !/^[a-z]{3,30}$/.test(username)) {
     return json({ error: "E_USERNAME_INVALID" }, 400);
   }
   if (typeof password !== "string" || password.length < 8) {

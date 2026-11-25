@@ -568,6 +568,24 @@
   const adminSetPassword = (payload) =>
     adminCreateUser({ ...payload, action: 'set-password', user_id: payload.id });
 
+  /* Delete a login only after the database authorizes and audits the target. */
+  const adminDeleteUser = async (payload) => {
+    try {
+      const result = await adminCreateUser({
+        ...payload, action: 'delete-user', user_id: payload.id, username: payload.username,
+      });
+      invalidate();
+      return result;
+    } catch (error) {
+      // An older deployed Edge Function treats the delete request like user creation
+      // and answers E_USERNAME_INVALID because a delete request has no new username.
+      if (error && error.message === 'E_USERNAME_INVALID') {
+        throw new Error('E_DELETE_SERVICE_NOT_DEPLOYED');
+      }
+      throw error;
+    }
+  };
+
   /* ---------------------------------------------------------------- الهوية */
   const emailFor = (username) => String(username || '').trim().toLowerCase() + '@factory.internal';
 
@@ -807,7 +825,7 @@
   };
 
   window.OB = {
-    view, table, rpc, meta, adminCreateUser, adminSetPassword,
+    view, table, rpc, meta, adminCreateUser, adminSetPassword, adminDeleteUser,
     uploadEmployeeDocument, signedDocumentUrl,
     uploadOrderModelImage, signedOrderImageUrl, removeOrderModelImage, shrinkImage,
     signIn, signOut, currentUser, refreshIfNeeded, logError, invalidate,
