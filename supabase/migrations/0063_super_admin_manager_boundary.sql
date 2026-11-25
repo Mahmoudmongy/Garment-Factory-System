@@ -304,7 +304,8 @@ begin
   if p_effect not in ('grant', 'deny') and p_effect is not null then
     perform public.fn_raise('E_INVALID', 'effect must be grant, deny or null');
   end if;
-  if p_effect = 'grant' and not public.has_permission(p_key)\n     and not public.has_permission('system.permission.manage') then
+  if p_effect = 'grant' and not public.has_permission(p_key)
+     and not public.has_permission('system.permission.manage') then
     perform public.fn_raise('E_FORBIDDEN', 'manager cannot grant a permission they do not hold');
   end if;
 
