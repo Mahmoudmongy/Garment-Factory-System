@@ -28,8 +28,10 @@ npm start        # http://localhost:3000
 
 ## النشر
 
-النشر الأساسي يتم على **Cloudflare Workers مع Static Assets** باستخدام `wrangler.jsonc`
-وGitHub Actions. الدليل الكامل: [`docs/DEPLOY_CLOUDFLARE.md`](docs/DEPLOY_CLOUDFLARE.md).
+النشر يتم على **Cloudflare Workers مع Static Assets** باستخدام `wrangler.jsonc`
+وGitHub Actions. كل Pull Request له معاينة مستقلة، وكل دمج على `main` يحدّث رابط
+المعاينة الثابت تلقائيًا دون لمس الإنتاج. نشر الإنتاج يدوي بعد اعتماد المعاينة.
+الدليل الكامل: [`docs/DEPLOY_CLOUDFLARE.md`](docs/DEPLOY_CLOUDFLARE.md).
 
 ## الاختبارات
 
