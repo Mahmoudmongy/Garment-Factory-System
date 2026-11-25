@@ -54,11 +54,6 @@ function periodRange(key) {
 
 /* أنواع التقارير التي لها عقد RPC مطابق لبيانات الشاشة الحالية.
    التقارير الأخرى تظل على مسارها القديم لحين إثبات تطابق معناها المحاسبي. */
-const REPORT_RPC_KINDS = Object.freeze({
-  orders: 'orders',
-  cost: 'profitability',
-  customer_collect: 'customer_payments',
-});
 const REPORT_RPC_COLUMNS = {
   orders: [
     { label: 'الأمر', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
@@ -101,13 +96,6 @@ function mapReportRpcRows(key, rows) {
   return rows;
 }
 
-async function loadReportRpcRows(key, from, to) {
-  const kind = REPORT_RPC_KINDS[key];
-  if (!kind) return null;
-  const rows = await rpc('rpc_report', { p_kind: kind, p_from: from, p_to: to });
-  if (!Array.isArray(rows)) throw new Error('E_REPORT_RESPONSE|شكل بيانات التقرير غير متوقع');
-  return mapReportRpcRows(key, rows);
-}
 
 async function pageReports() {
   loading();
@@ -207,7 +195,7 @@ async function renderReport(key, from, to) {
   const tail = '</section>';
 
   try {
-    const serverRows = await loadReportRpcRows(key, from, to);
+    const serverRows = await OB.reportRows(key, from, to);
     if (serverRows !== null) {
       const total = key === 'customer_collect'
         ? serverRows.reduce((sum, r) => sum + Number(r.amount || 0), 0) : null;
