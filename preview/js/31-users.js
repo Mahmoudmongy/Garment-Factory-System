@@ -21,8 +21,7 @@ async function pageUsers() {
       .map((e) => ({ value: e.id, label: `${e.code || ''} · ${e.full_name || ''}` })),
   ];
 
-  const userActions = `<button class="btn btn-primary" id="newUser">${btnIcon('plus', 'مستخدم جديد')}</button>`
-    + (PROFILE?.is_superuser ? '<button class="btn btn-danger" id="deleteHiddenUser">حذف حساب غير ظاهر</button>' : '');
+  const userActions = `<button class="btn btn-primary" id="newUser">${btnIcon('plus', 'مستخدم جديد')}</button>`;
 
   app.innerHTML = `
     ${pageHead('المستخدمين والصلاحيات',
@@ -55,28 +54,7 @@ async function pageUsers() {
       employeePickOptions);
   });
   $('#newUser').onclick = () => newUser(roles, { employeeOptions: employeePickOptions });
-  const deleteHiddenButton = $('#deleteHiddenUser');
-  if (deleteHiddenButton) deleteHiddenButton.onclick = deleteHiddenUser;
-}
-
-async function deleteUserAccount(target) {
-  const reason = window.prompt('اكتب سبب حذف الحساب:');
-  if (!reason || !reason.trim()) return;
-  const label = target.label || target.username || 'المستخدم';
-  if (!window.confirm('تأكيد الحذف النهائي لحساب ' + label + '؟')) return;
-  try {
-    await OB.adminDeleteUser({
-      id: target.id, username: target.username, reason: reason.trim(),
-    });
-    notify('تم حذف المستخدم');
-    pageUsers();
-  } catch (error) { notifyErr(humanError(error)); }
-}
-
-async function deleteHiddenUser() {
-  const username = window.prompt('اكتب اسم المستخدم للحساب المخفي المراد حذفه:');
-  if (!username || !username.trim()) return;
-  await deleteUserAccount({ username: username.trim(), label: username.trim() });
+  
 }
 
 
@@ -163,9 +141,9 @@ async function manageUser(u, roles, employeePickOptions) {
     <div class="acts">
       <button type="submit" class="btn btn-primary">حفظ</button>
       <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
-      ${!isSelf ? '<button type="button" class="btn btn-danger" data-delete-user>حذف المستخدم</button>' : ''}
-      <button type="button" class="btn btn-danger" data-toggle-active style="margin-inline-start:auto">
-        ${u.is_active ? 'إيقاف المستخدم' : 'تنشيط المستخدم'}</button>
+      \${!isSelf ? '<button type="button" class="btn btn-danger" data-delete-user>حذف الحساب</button>' : ''}
+      <button type="button" class="btn btn-danger" data-toggle-active>
+        \${u.is_active ? 'إيقاف المستخدم' : 'تنشيط المستخدم'}</button>
     </div>
   </form>`;
   document.body.appendChild(mask);
@@ -210,9 +188,26 @@ async function manageUser(u, roles, employeePickOptions) {
   });
 
   const deleteButton = form.querySelector('[data-delete-user]');
-  if (deleteButton) deleteButton.onclick = () => deleteUserAccount({
-    id: u.id, username: u.username, label: u.display_name || u.username,
-  });
+  if (deleteButton) deleteButton.onclick = async () => {
+    const reason = form.querySelector('#muReason').value.trim();
+    if (!reason) { fail(ERRORS.E_REASON_REQUIRED); return; }
+    if (!window.confirm('تأكيد حذف حساب ' + (u.username || u.display_name) +
+      ' نهائياً؟ لن يتم حذف حركات المصنع أو السجلات المالية.')) return;
+    deleteButton.disabled = true;
+    const activeButton = form.querySelector('[data-toggle-active]');
+    activeButton.disabled = true;
+    try {
+      await OB.adminDeleteUser({ id: u.id, username: u.username, reason });
+      mask.remove();
+      notify('تم حذف الحساب');
+      await OB.invalidate();
+      await pageUsers();
+    } catch (error) {
+      deleteButton.disabled = false;
+      activeButton.disabled = false;
+      fail(humanError(error));
+    }
+  };
   form.querySelector('[data-toggle-active]').onclick = async () => {
     const reason = form.querySelector('#muReason').value.trim();
     if (!reason) { fail(ERRORS.E_REASON_REQUIRED); return; }
