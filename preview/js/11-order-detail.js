@@ -425,7 +425,7 @@ async function pageOrder(id, tab) {
               دمج المحدد (<span id="mergeCount">0</span>)
             </button>
             <button class="btn btn-primary btn-sm" id="printAllLabels">${btnIcon('printer', 'طباعة كل الليبلات')}</button>
-            <button class="btn btn-ghost btn-sm" id="labelSetup">${btnIcon('settings', 'إعدادات الليبل')}</button>` : ''}
+            <button class="btn btn-ghost btn-sm" id="labelSetup">${btnIcon('cog', 'إعدادات الليبل')}</button>` : ''}
         </div>
         ${liveBundles.length ? `<p class="hint" style="margin:-4px 0 10px" id="mergeHint" hidden>
           الدمج لشنطتين أو أكتر من نفس اللون والمقاس، ومالهمش شغل.
