@@ -47,7 +47,7 @@ select throws_ok(
   $$ select public.rpc_create_profile(
        'a2000000-0000-0000-0000-000000000099', 'm.mahmoud', 'Invalid', null, '{}'
      ) $$,
-  'P0001', 'E_USERNAME_INVALID|m.mahmoud', 'username RPC rejects punctuation');
+  'P0001', 'm.mahmoud', 'username RPC rejects punctuation');
 
 select throws_ok(
   $$ select public.rpc_prepare_user_deletion(
@@ -73,7 +73,7 @@ select throws_ok(
   $$ select public.rpc_prepare_user_deletion(
        'a2000000-0000-0000-0000-000000000001', 'manager delete attempt'
      ) $$,
-  'P0001', 'E_FORBIDDEN|Super Admin account is protected', 'manager cannot authorize deletion of Super Admin');
+  'P0001', 'Super Admin account is protected', 'manager cannot authorize deletion of Super Admin');
 
 select is(
   (select count(*)::integer from public.v_ui_users where username = 'ordinaryworker'),
