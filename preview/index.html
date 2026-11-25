@@ -51,10 +51,13 @@ aside.sidebar{
   width:var(--sidebar);flex:0 0 var(--sidebar);
   background:#fff;color:var(--ink);
   display:flex;flex-direction:column;
-  position:sticky;top:0;height:100vh;overflow-y:auto;
+  position:sticky;top:0;height:100vh;height:100dvh;overflow:hidden;
   padding:0;gap:0;
   border-inline-end:1px solid var(--paper-line);
 }
+.sb-brand{flex:0 0 auto}
+.sb-nav{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.sb-foot{flex:0 0 auto;position:sticky;bottom:0;padding-bottom:calc(12px + env(safe-area-inset-bottom));}
 .sb-brand{display:flex;align-items:center;gap:12px;padding:20px 20px 12px;min-height:44px}
 .sb-logo{width:36px;height:36px;border-radius:8px;background:var(--brand);
   display:grid;place-items:center;flex:0 0 36px}
@@ -690,9 +693,9 @@ body.auth-locked .topbar,body.auth-locked .tabbar{display:none}
   </main>
 </div>
 <nav class="tabbar" id="tabbar"></nav>
-<script src="/config.js?v=61"></script>
-<script src="/db.js?v=61"></script>
-<script src="/app.js?v=61"></script>
+<script src="/config.js?v=62"></script>
+<script src="/db.js?v=62"></script>
+<script src="/app.js?v=62"></script>
 <script>
   // التسجيل بعد load عشان مايتنافسش مع تحميل الواجهة.
   if ('serviceWorker' in navigator) {
