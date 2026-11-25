@@ -112,10 +112,17 @@ const onDateFilter = (sel, apply) => {
 };
 
 /* تاريخ اليوم ISO بالتوقيت المحلي، مش UTC — عشان الحدود الزمنية تتحسب صح. */
-const todayIso = () => {
-  const d = new Date();
+const localDateIso = (date = new Date()) => {
   const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}`;
+};
+const todayIso = () => localDateIso();
+
+/* مقارنة تاريخ YYYY-MM-DD بدون تحويله إلى UTC؛ يحافظ على يوم المصنع المحلي. */
+const inRange = (value, from, to) => {
+  if (!value) return false;
+  const day = String(value).slice(0, 10);
+  return (!from || day >= from) && (!to || day <= to);
 };
 
 /* وقت واسم جدول بالعربي — سجل التعديلات بيعرضهم للمستخدم مش للمطوّر. */
