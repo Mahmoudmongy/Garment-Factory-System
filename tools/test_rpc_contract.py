@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Exercise every RPC against a real Postgres, as a real authenticated user.
 
-This is not a mock: it creates an auth.users row, a profile, grants the admin
+This is not a mock: it creates an auth.users row, a profile, grants the Super Admin
 role, sets request.jwt.claims exactly as PostgREST does, and calls the RPCs.
 Anything that would fail in production fails here.
 """
@@ -139,7 +139,7 @@ def today():
 
 def setup():
     """Create the auth user, profile, and admin role. Runs as superuser."""
-    role_id = sql("select id from public.roles where code = 'admin'", as_admin=False)
+    role_id = sql("select id from public.roles where code = 'super_admin'", as_admin=False)
     sql(f"""
       insert into auth.users (id, email) values ('{ADMIN_ID}', 'admin@factory.local')
         on conflict (id) do nothing;
