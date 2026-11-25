@@ -52,6 +52,55 @@ function periodRange(key) {
   return [iso(new Date(today.getFullYear(), 0, 1)), iso(today)];
 }
 
+/* أنواع التقارير التي لها عقد RPC مطابق لبيانات الشاشة الحالية.
+   التقارير الأخرى تظل على مسارها القديم لحين إثبات تطابق معناها المحاسبي. */
+const REPORT_RPC_KINDS = Object.freeze({
+  orders: 'orders',
+  cost: 'profitability',
+  customer_collect: 'customer_payments',
+});
+
+function mapReportRpcRows(key, rows) {
+  if (key === 'orders') {
+    return rows.map((r) => ({
+      ...r,
+      customer_name: r.customer,
+      model_name: r.model,
+      quantity: r.ordered,
+      cut_quantity: r.cut,
+    }));
+  }
+  if (key === 'cost') {
+    return rows.map((r) => ({
+      ...r,
+      profit: r.actual_profit,
+    }));
+  }
+  if (key === 'customer_collect') {
+    return rows.map((r) => ({
+      ...r,
+      txn_date: r.date,
+      customer_name: r.customer,
+      description: 'تحصيل من عميل: ' + r.code,
+    }));
+  }
+  return rows;
+}
+
+async function loadReportRpcRows(key, from, to) {
+  const kind = REPORT_RPC_KINDS[key];
+  if (!kind) return null;
+  const rows = await rpc('rpc_report', {
+    p_kind: kind,
+    p_from: from,
+    p_to: to,
+  });
+  if (!Array.isArray(rows)) {
+    throw new Error('E_REPORT_RESPONSE|شكل بيانات التقرير غير متوقع');
+  }
+  return mapReportRpcRows(key, rows);
+}
+
 async function pageReports() {
   loading();
   const period = window.__repPeriod || 'this_month';
@@ -150,6 +199,39 @@ async function renderReport(key, from, to) {
   const tail = '</section>';
 
   try {
+    const serverRows = await loadReportRpcRows(key, from, to);
+    if (serverRows !== null) {
+      if (key === 'orders') {
+        body.innerHTML = head + tbl([
+          { label: 'الأمر', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
+          { label: 'العميل', key: 'customer_name' },
+          { label: 'الموديل', key: 'model_name' },
+          { label: 'الكمية', num: true, render: (r) => num(r.quantity) },
+          { label: 'اتقص', num: true, render: (r) => num(r.cut_quantity) },
+          { label: 'الحالة', render: (r) => chip(r.status) },
+        ], serverRows, 'مفيش أوامر في الفترة دي');
+      } else if (key === 'cost') {
+        body.innerHTML = head + tbl([
+          { label: 'الأمر', key: 'code' },
+          { label: 'الإيراد المتوقع', num: true, render: (r) => money(r.expected_revenue) },
+          { label: 'الإيراد الفعلي', num: true, render: (r) => money(r.actual_revenue) },
+          { label: 'التكلفة', num: true, render: (r) => money(r.total_cost) },
+          { label: 'الربح', num: true, render: (r) => money(r.profit) },
+        ], serverRows, 'مفيش بيانات في الفترة دي');
+      } else if (key === 'customer_collect') {
+        const total = serverRows.reduce((sum, r) => sum + Number(r.amount || 0), 0);
+        body.innerHTML = head + tbl([
+          { label: 'التاريخ', render: (r) => dateAr(r.txn_date) },
+          { label: 'العميل', key: 'customer_name' },
+          { label: 'البيان', render: (r) => esc(r.description || '—') },
+          { label: 'المبلغ', num: true, render: (r) => money(r.amount) },
+        ], serverRows, 'مفيش تحصيلات في الفترة دي', null,
+        [['الإجمالي', '', '', money(total)]]);
+      }
+      body.insertAdjacentHTML('beforeend', tail);
+      return;
+    }
+
     if (key === 'worker') {
       const [workers, assigns] = await Promise.all([view('workers'), view('assignments')]);
       const agg = {};
