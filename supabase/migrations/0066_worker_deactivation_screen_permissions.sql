@@ -134,4 +134,51 @@ begin
 end;
 $function$;
 
+-- Expose whether a worker already has a login, and the username when the
+-- caller is allowed to see that profile. The worker detail page must not offer
+-- account creation for an already-linked employee.
+create or replace view public.v_ui_workers as
+  select
+    e.id,
+    e.code,
+    e.full_name,
+    e.full_name                          as name,
+    e.job_title,
+    e.department,
+    e.phone,
+    e.phone2,
+    e.start_date,
+    e.status,
+    'worker'::text                       as kind,
+    (e.status = 'active')                as is_active,
+    e.craft_stages,
+    coalesce(w.earned, 0)                as earnings_total,
+    coalesce(w.earned, 0) - coalesce(paid.paid, 0) as remaining_due,
+    coalesce(w.earned, 0) - coalesce(paid.paid, 0) as balance,
+    coalesce(w.accepted, 0)              as accepted_total,
+    coalesce(w.rejected, 0)              as rejected_total,
+    coalesce(w.earned, 0)                as earned_total,
+    coalesce(paid.paid, 0)               as paid_total,
+    e.id_document_path,
+    (profile.id is not null)             as has_login,
+    profile.username                     as login_username
+  from public.employees e
+  left join lateral (
+    select sum(wr.amount)::numeric as earned,
+           sum(wr.accepted)::integer as accepted,
+           sum(wr.rejected)::integer as rejected
+      from public.work_receipts wr
+      join public.work_assignments wa on wa.id = wr.assignment_id
+     where wa.employee_id = e.id
+  ) w on true
+  left join lateral (
+    select sum(wp.amount)::numeric as paid
+      from public.worker_payments wp
+     where wp.employee_id = e.id
+  ) paid on true
+  left join public.profiles profile on profile.employee_id = e.id;
+
+-- Keep the security-invoker contract: employee/profile RLS remains effective.
+alter view public.v_ui_workers set (security_invoker = true);
+
 commit;
