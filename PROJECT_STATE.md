@@ -74,7 +74,7 @@ Garment Factory تطبيق ويب عربي RTL لإدارة مصنع ملابس 
 ### المرحلة التالية — قراءة التقارير من الخادم (فرع مستقل)
 
 - الفرع: `perf/server-side-report-reads`، مبني فوق `fix/project-consistency-and-date-safety`؛ لا يغيّر `main`.
-- تم نقل تقارير أوامر التشغيل والتكلفة وتحصيلات العملاء إلى `rpc_report` الموجود مسبقًا، مع تحويل أسماء الحقول إلى الشكل الذي تستخدمه نفس جداول الواجهة.
+- تم نقل تقارير أوامر التشغيل والتكلفة وتحصيلات العملاء إلى `rpc_report` الموجود مسبقًا، مع تحويل أسماء الحقول إلى الشكل الذي تستخدمه نفس جداول الواجهة. محول القراءة `reportRows` موجود في `preview/db.js` ضمن طبقة Supabase، والواجهة تعرض الأعمدة من تعريفات موحدة في `30-reports.js`.
 - اكتُشف خلل مؤكد في تقرير تحصيلات العملاء: الواجهة كانت تبحث عن `category='customer_receipt'` بينما سجل دفتر النقدية الفعلي يسجل `source_type='customer_payment'`. التقرير أصبح يقرأ إيصالات التحصيل النشطة من `customer_payments` عبر RPC المخول.
 - أضيف اختبار مستقل `tools/test_report_rpc_reads.js` للتحقق من أسماء أنواع RPC وتحويل الحقول والحفاظ على المسار القديم للتقارير غير المنقولة.
 - لم تُنقل بقية التقارير بعد؛ لأن بعضها يختلف في المعنى المحاسبي أو في تاريخ الاحتساب أو التفاصيل المعروضة. مثال ذلك تقرير رصيد العميل وتقرير حركة الخزنة، ولا يجوز استبدالهما بملخص أرصدة مختلف.
@@ -117,13 +117,13 @@ Garment Factory تطبيق ويب عربي RTL لإدارة مصنع ملابس 
 
 - PR: https://github.com/Mahmoudmongy/Garment-Factory-System/pull/40 (Draft، لم يدمج).
 - فرع: `fix/project-consistency-and-date-safety`.
-- آخر commit موثق: `2bf7eff4edaf434a828d22da7f0699eb92a6b8eb`.
-- GitHub Actions: Deploy workflow run `45718984290` / run #349 = **success**، وSecret scan run `45718984115` / run #60 = **success**.
-- آخر commit تم اختباره بالكامل: `2bf7eff4edaf434a828d22da7f0699eb92a6b8eb`، وتشغيل #349 اكتمل بنجاح بعد كل تحديثات المصدر والتوثيق.
+- آخر commit تم اختباره بالكامل: `4b81b16adcb1a009b52fbbce89d8769dfad24732`.
+- GitHub Actions: Deploy workflow run `45722391884` / run #357 = **success**، وSecret scan run `45722391873` / run #85 = **success**.
+- آخر commit تم اختباره بالكامل: `4b81b16adcb1a009b52fbbce89d8769dfad24732`، وتشغيل #357 اكتمل بنجاح بعد تحسينات التقارير.
 - اختبارات SQL: 23/23 suites ناجحة؛ عقد RPC وUI/database ناجح؛ فحوص المصدر بما فيها `check_imports.py` و`check_error_contract.py` و`test_local_dates.js` ناجحة.
-- Worker preview: `https://garment-factory-system-pr-40.msfactory.workers.dev`؛ smoke test أكد `/healthz` وملفات PWA وSupabase config ورفض anon access المتوقع.
+- Worker preview: `https://garment-factory-system-pr-40.msfactory.workers.dev`؛ smoke test أكد `/healthz` وملفات PWA وSupabase config ورفض anon access المتوقع. آخر smoke test في run #357 أكد هذه العناصر على نسخة التقارير المحدثة.
 - لا يوجد دمج إلى `main` ولا نشر للإنتاج. النشر كان على Worker معاينة خاص بالـPR فقط.
-- المراجعة المرئية الكاملة للشاشات على متصفح مسجل الدخول وقياس Lighthouse/الأداء على بيانات كبيرة لم ينفذا بعد.
+- لم ينفذ بعد اختبار بصري يدوي على متصفح مسجل الدخول أو Lighthouse وقياس استجابة التقارير على بيانات تشغيلية كبيرة؛ CI يثبت سلامة البناء والعقود والوظائف فقط.
 
 ## 11. أولويات العمل التالية
 
