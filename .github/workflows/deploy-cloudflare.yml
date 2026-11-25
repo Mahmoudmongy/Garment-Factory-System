@@ -1,13 +1,22 @@
 name: Deploy to Cloudflare Workers
 
-# Pull requests get an isolated Worker preview. Only pushes to main publish
-# the production Worker. Pages remains available as a rollback until cutover.
+# Pull requests get isolated previews; merges to main update the shared preview Worker.
+# Production is deployed only by an explicit manual workflow dispatch.
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      target:
+        description: "Deployment target (production requires an explicit manual selection)"
+        required: true
+        type: choice
+        default: preview
+        options:
+          - preview
+          - production
 
 concurrency:
   group: workers-${{ github.ref }}
@@ -17,7 +26,7 @@ permissions:
   contents: read
 
 env:
-  WORKER_NAME: ${{ github.event_name == 'pull_request' && format('garment-factory-system-pr-{0}', github.event.number) || 'garment-factory-system' }}
+  WORKER_NAME: ${{ github.event_name == 'pull_request' && format('garment-factory-system-pr-{0}', github.event.number) || (github.event_name == 'workflow_dispatch' && inputs.target == 'production' && 'garment-factory-system' || 'garment-factory-system-preview') }}
   WORKER_SUBDOMAIN: msfactory
 
 jobs:
