@@ -371,7 +371,8 @@ async function pageWorkers() {
           ${seePay && Number(r.remaining_due) > 0 ? `<button class="btn btn-sm btn-ghost" data-pay="${esc(r.id)}"
             data-name="${esc(r.name)}" data-due="${esc(r.remaining_due)}">صرف</button>` : ''}
           ${can('employee.edit') ? `<button class="btn btn-sm btn-ghost" data-emp="${esc(r.id)}"
-            data-job="${esc(r.job_title || '')}">تعديل</button>` : ''}` },
+            data-job="${esc(r.job_title || '')}">تعديل</button>` : ''}
+          ${can('employee.deactivate') && r.is_active ? `<button class="btn btn-sm btn-danger" data-delete-emp="${esc(r.id)}">حذف</button>` : ''}` },
       ], rows, q ? 'مفيش نتايج للبحث ده' : 'مفيش صنايعية لسه')}
     </section>`;
 
@@ -412,6 +413,29 @@ async function pageWorkers() {
         });
         pageWorkers();
       } catch (e) { notifyErr(humanError(e)); }
+    };
+  });
+
+  app.querySelectorAll('[data-delete-emp]').forEach((btn) => {
+    btn.onclick = async () => {
+      const worker = workers.find((item) => item.id === btn.dataset.deleteEmp);
+      if (!worker) return;
+      const reason = await confirmDialog({
+        title: 'حذف الصنايعي',
+        body: `هيتم إيقاف ${esc(worker.name)} وإخفاؤه من قوائم التشغيل، مع الاحتفاظ بكل الشغل والحركات المالية القديمة. حساب دخوله هيتوقف لو كان مربوط بيه.`,
+        confirmLabel: 'حذف الصنايعي', danger: true, reason: 'سبب الحذف',
+      });
+      if (!reason) return;
+      btn.disabled = true;
+      try {
+        await rpc('rpc_deactivate_employee', { p_id: worker.id, p_reason: reason });
+        await OB.invalidate();
+        notify('تم حذف الصنايعي وإيقاف حساب دخوله إن وجد. السجلات القديمة محفوظة');
+        pageWorkers();
+      } catch (error) {
+        btn.disabled = false;
+        notifyErr(humanError(error));
+      }
     };
   });
 
