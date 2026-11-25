@@ -88,6 +88,23 @@ select r.id, p.key
 on conflict do nothing;
 
 -- Super Admin is absolute: user-level denies cannot reduce root access.
+create or replace function public.is_super_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $function$
+  select exists (
+    select 1 from public.profiles p
+    join public.user_roles ur on ur.profile_id = p.id
+    join public.roles r on r.id = ur.role_id
+    where p.id = auth.uid() and p.is_active and r.is_active and r.is_superuser
+  );
+$function$;
+
+grant execute on function public.is_super_admin() to authenticated;
+
 create or replace function public.has_permission(p_key text)
 returns boolean
 language sql
@@ -185,7 +202,7 @@ begin
   select * into v_role from public.roles where code = p_role_code and is_active;
   if not found then perform public.fn_raise('E_NOT_FOUND', 'role ' || p_role_code || ' not found'); end if;
 
-  if not public.has_permission('system.permission.manage') and v_role.is_superuser then
+  if not public.is_super_admin() and v_role.is_superuser then
     perform public.fn_raise('E_FORBIDDEN', 'only Super Admin can assign the Super Admin role');
   end if;
   if not public.has_permission('system.permission.manage')
@@ -198,7 +215,7 @@ begin
   if exists (
     select 1 from public.user_roles ur join public.roles r on r.id = ur.role_id
      where ur.profile_id = p_profile and r.is_superuser
-  ) and not public.has_permission('system.permission.manage') then
+  ) and not public.is_super_admin() then
     perform public.fn_raise('E_FORBIDDEN', 'Super Admin account is protected');
   end if;
   if not exists (select 1 from public.profiles where id = p_profile) then
@@ -225,13 +242,13 @@ begin
   select * into v_role from public.roles where code = p_role_code;
   if not found then perform public.fn_raise('E_NOT_FOUND', 'role ' || p_role_code || ' not found'); end if;
 
-  if v_role.is_superuser and not public.has_permission('system.permission.manage') then
+  if v_role.is_superuser and not public.is_super_admin() then
     perform public.fn_raise('E_FORBIDDEN', 'only Super Admin can modify the Super Admin role');
   end if;
   if exists (
     select 1 from public.user_roles ur join public.roles r on r.id = ur.role_id
      where ur.profile_id = p_profile and r.is_superuser
-  ) and not public.has_permission('system.permission.manage') then
+  ) and not public.is_super_admin() then
     perform public.fn_raise('E_FORBIDDEN', 'Super Admin account is protected');
   end if;
   if v_role.is_superuser and (
@@ -398,7 +415,7 @@ begin
   if p_employee is not null and exists (select 1 from public.profiles where employee_id = p_employee) then
     perform public.fn_raise('E_EMPLOYEE_HAS_LOGIN');
   end if;
-  if not public.has_permission('system.permission.manage') and exists (
+  if not public.is_super_admin() and exists (
     select 1
       from unnest(coalesce(p_roles, '{}')) wanted(code)
       join public.roles r on r.code = wanted.code and r.is_active
