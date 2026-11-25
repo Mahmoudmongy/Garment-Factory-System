@@ -1,6 +1,6 @@
 -- Separate root authority from the operational manager and lock down foreman.
 begin;
-select plan(13);
+select plan(14);
 
 -- The legacy admin role is now a normal manager role. The existing seeded
 -- administrator identity is migrated to the dedicated root role.
