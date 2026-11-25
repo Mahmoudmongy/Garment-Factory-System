@@ -524,8 +524,8 @@
     });
     try {
       const out = await unwrap(res);
-      /* الدالة نجحت، يعني في كتابة — الكاش بقى قديم. */
-      invalidate();
+      /* دوال التقارير والتحليلات قراءة فقط؛ لا تمسح كاش الشاشات بسببها. */
+      if (target !== 'rpc_report' && target !== 'rpc_analytics') invalidate();
       return out;
     } catch (e) {
       /* الشاشة اللي طلبت العملية بتتسجّل مع الخطأ، فالسجل بيقول «فين» مش
