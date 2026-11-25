@@ -47,7 +47,7 @@ select is(
     where n.nspname='public' and p.prokind='f' and p.prosecdef
       and has_function_privilege('authenticated', p.oid, 'EXECUTE')
       and p.proname not like 'rpc\_%' escape E'\\'
-      and p.proname not in ('has_permission', 'fn_order_costs')),
+      and p.proname not in ('has_permission', 'fn_order_costs', 'is_super_admin', 'is_super_admin_profile', 'is_super_admin_role')),
   0, 'authenticated cannot execute internal SECURITY DEFINER helpers');
 select ok(has_function_privilege('authenticated', 'public.rpc_create_customer(jsonb,text)', 'EXECUTE'),
           'authenticated can execute the RPC surface');

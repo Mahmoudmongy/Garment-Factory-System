@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Exercise every RPC against a real Postgres, as a real authenticated user.
 
-This is not a mock: it creates an auth.users row, a profile, grants the admin
+This is not a mock: it creates an auth.users row, a profile, grants the Super Admin
 role, sets request.jwt.claims exactly as PostgREST does, and calls the RPCs.
 Anything that would fail in production fails here.
 """
@@ -139,7 +139,7 @@ def today():
 
 def setup():
     """Create the auth user, profile, and admin role. Runs as superuser."""
-    role_id = sql("select id from public.roles where code = 'admin'", as_admin=False)
+    role_id = sql("select id from public.roles where code = 'super_admin'", as_admin=False)
     sql(f"""
       insert into auth.users (id, email) values ('{ADMIN_ID}', 'admin@factory.local')
         on conflict (id) do nothing;
@@ -530,17 +530,17 @@ def main():
           lambda: call("rpc_update_profile",
                        {"p_patch": {"display_name": "المدير التجريبي"}}))
 
-    expect_error("cannot revoke your own admin role",
+    expect_error("cannot revoke your own Super Admin role",
                  lambda: call("rpc_revoke_role",
-                              {"p_profile": ADMIN_ID, "p_role_code": "admin",
+                              {"p_profile": ADMIN_ID, "p_role_code": "super_admin",
                                "p_reason": "محاولة"}),
                  "E_INVALID")
 
-    expect_error("admin role permissions are not editable",
+    expect_error("Super Admin role permissions are not editable",
                  lambda: call("rpc_assign_role_permission",
-                              {"p_role": "admin", "p_key": "expense.view",
+                              {"p_role": "super_admin", "p_key": "expense.view",
                                "p_effect": "deny"}),
-                 "E_INVALID")
+                 "E_FORBIDDEN")
 
     print("\n-- reports")
     for kind in ["production_by_worker", "production_by_stage", "defects",

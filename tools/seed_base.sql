@@ -3,7 +3,7 @@
 --
 -- Written against the v2 schema (supabase/migrations/0001..0019). Two things differ
 -- from the v1 seed this replaces:
---   * profiles has no is_superuser column — superuser means holding the `admin`
+--   * profiles has no is_superuser column — superuser means holding the `super_admin`
 --     role, which migration 0008 already seeds.
 --   * stage_templates / stage_template_stages are now workflow_templates /
 --     workflow_template_stages.
@@ -28,7 +28,7 @@ on conflict (id) do update set is_active = true;
 -- Superuser comes from the role, not a profile column.
 insert into public.user_roles (profile_id, role_id, granted_by)
 select '11111111-1111-1111-1111-111111111111', r.id, '11111111-1111-1111-1111-111111111111'
-from public.roles r where r.code = 'admin'
+from public.roles r where r.code = 'super_admin'
 on conflict (profile_id, role_id) do nothing;
 
 -- a foreman login for permission testing

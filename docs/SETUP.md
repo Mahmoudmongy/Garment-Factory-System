@@ -38,11 +38,10 @@ export SUPABASE_URL='https://xfttxitgwqvqztssbxra.supabase.co'
 export SUPABASE_SERVICE_ROLE_KEY='<service_role key>'
 export SUPABASE_DB_URL='postgresql://postgres:<DB-PASSWORD>@db.xfttxitgwqvqztssbxra.supabase.co:5432/postgres'
 
-python3 tools/bootstrap_admin.py --username admin --display 'المدير' --generate-password
+python3 tools/create_admin.py --username admin --display 'Super Admin'
 ```
 
-السكربت بيطبع الباسورد مرة واحدة — خدها قبل ما تقفل الشاشة. تشغيله تاني آمن (بيعيد
-استخدام المستخدم الموجود ومش بيغيّر الباسورد).
+السكربت ينشئ هوية Super Admin أو يعيد استخدام الهوية الموجودة، ويختبر تسجيل الدخول. اضبط كلمة السر في متغير `ADMIN_PASSWORD` قبل التشغيل. بعد تطبيق migration 0063، الدور الأعلى هو `super_admin` وليس `admin`.
 
 > الباسورد اللي في المرجع مش هيتعمل تلقائيًا. لو عايز تحدد باسورد بنفسك استخدم
 > `--password '...'` بدل `--generate-password`. **متكتبش الباسورد الحقيقي في الريبو**

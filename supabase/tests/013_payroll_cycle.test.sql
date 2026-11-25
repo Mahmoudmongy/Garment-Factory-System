@@ -36,7 +36,7 @@ on conflict (id) do nothing;
 delete from public.user_roles where profile_id = '33333333-3333-3333-3333-333333333333';
 insert into public.user_roles (profile_id, role_id)
 select '33333333-3333-3333-3333-333333333333', r.id
-  from public.roles r where r.code = 'admin'
+  from public.roles r where r.code = 'super_admin'
 on conflict do nothing;
 
 insert into public.financial_accounts (id, code, name, account_type, opening_balance)

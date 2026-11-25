@@ -36,6 +36,18 @@ Deno.serve(async (req) => {
   if (action === "set-password") {
     if (typeof user_id !== "string" || !user_id) return json({ error: "E_USER_REQUIRED" }, 400);
     if (typeof password !== "string" || password.length < 8) return json({ error: "E_PASSWORD_SHORT" }, 400);
+
+    // Resolve the target through the caller's RLS-scoped profile view. Managers
+    // cannot see Super Admin profiles, so they cannot reset a root password by
+    // guessing or supplying its Auth UUID. Super Admin can still administer
+    // ordinary accounts, but the UI keeps the root identity read-only.
+    const { data: targetProfile, error: targetError } = await asCaller
+      .from("profiles")
+      .select("id")
+      .eq("id", user_id)
+      .maybeSingle();
+    if (targetError || !targetProfile) return json({ error: "E_USER_NOT_FOUND_OR_FORBIDDEN" }, 403);
+
     const admin = createClient(url, service, { auth: { persistSession: false } });
     const { error: ue } = await admin.auth.admin.updateUserById(user_id, { password });
     if (ue) return json({ error: "E_PASSWORD_UPDATE_FAILED" }, 400);
