@@ -570,7 +570,7 @@
 
   /* Delete a login only after the database authorizes and audits the target. */
   const adminDeleteUser = (payload) =>
-    adminCreateUser({ ...payload, action: 'delete-user', user_id: payload.id });
+    adminCreateUser({ ...payload, action: 'delete-user', user_id: payload.id, username: payload.username });
 
   /* ---------------------------------------------------------------- الهوية */
   const emailFor = (username) => String(username || '').trim().toLowerCase() + '@factory.internal';
