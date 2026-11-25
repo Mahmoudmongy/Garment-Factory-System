@@ -22,10 +22,13 @@ async function pageUsers() {
       .map((e) => ({ value: e.id, label: `${e.code || ''} · ${e.full_name || ''}` })),
   ];
 
+  const userActions = `<button class="btn btn-primary" id="newUser">${btnIcon('plus', 'مستخدم جديد')}</button>`
+    + (PROFILE?.is_superuser ? '<button class="btn btn-danger" id="deleteHiddenUser">حذف حساب غير ظاهر</button>' : '');
+
   app.innerHTML = `
     ${pageHead('المستخدمين والصلاحيات',
       'كل واحد بيدخل باسم مستخدم وكلمة سر، والصلاحيات بتتحدد من الدور وتتظبط لشخص معيّن لو احتجت',
-      `<button class="btn btn-primary" id="newUser">${btnIcon('plus', 'مستخدم جديد')}</button>`)}
+      userActions)}
 
     <section class="card">
       <div class="card-head"><h2>المستخدمين</h2></div>
@@ -53,6 +56,55 @@ async function pageUsers() {
       employeePickOptions);
   });
   $('#newUser').onclick = () => newUser(roles, { employeeOptions: employeePickOptions });
+  const deleteHiddenButton = $('#deleteHiddenUser');
+  if (deleteHiddenButton) deleteHiddenButton.onclick = deleteHiddenUser;
+}
+
+/* Super Admin can delete an account hidden by the privacy policy without
+   exposing its profile in the directory. The server resolves the username. */
+async function deleteHiddenUser() {
+  const mask = document.createElement('div');
+  mask.className = 'mask';
+  mask.innerHTML = `<form class="modal" style="max-width:440px">
+    <h3>حذف حساب غير ظاهر</h3>
+    <p class="hint">اكتب اسم المستخدم للحساب المطلوب حذفه. الحسابات ذات صلاحية Super Admin لا تظهر في القائمة.</p>
+    <div class="field">
+      <label class="label" for="duUser">اسم المستخدم</label>
+      <input class="input" id="duUser" dir="ltr" autocomplete="off" required>
+    </div>
+    <div class="field">
+      <label class="label" for="duReason">سبب الحذف</label>
+      <input class="input" id="duReason" required>
+    </div>
+    <div class="form-err" id="duErr" role="alert"></div>
+    <div class="acts">
+      <button type="submit" class="btn btn-danger">حذف نهائي</button>
+      <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
+    </div>
+  </form>`;
+  document.body.appendChild(mask);
+  const form = mask.querySelector('form');
+  const fail = (message) => { form.querySelector('#duErr').textContent = message; };
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    const username = form.querySelector('#duUser').value.trim();
+    const reason = form.querySelector('#duReason').value.trim();
+    if (!username || !reason) { fail(ERRORS.E_REASON_REQUIRED); return; }
+    if (!window.confirm('تأكيد الحذف النهائي للحساب ' + username + '؟')) return;
+    const submit = form.querySelector('[type="submit"]');
+    submit.disabled = true;
+    try {
+      await OB.adminDeleteUser({ username, reason });
+      mask.remove();
+      notify('تم حذف المستخدم');
+      pageUsers();
+    } catch (error) {
+      submit.disabled = false;
+      fail(humanError(error));
+    }
+  };
+  form.querySelector('[data-cancel]').onclick = () => mask.remove();
+  mask.onclick = (event) => { if (event.target === mask) mask.remove(); };
 }
 
 /* بانل واحد لكل حاجة: الاسم والأدوار وكلمة السر والحالة والصلاحيات،
