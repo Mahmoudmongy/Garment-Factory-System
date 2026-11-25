@@ -293,7 +293,7 @@ const humanError = (e) => {
 /* ---------------------------------------------------------------- القائمة */
 const NAV = [
   { group: 'الشغل اليومي', items: [
-    { key: 'home', label: 'الرئيسية', icon: 'home' },
+    { key: 'home', label: 'الرئيسية', icon: 'home', perm: 'dashboard.view' },
     { key: 'my-work', label: 'شغلي', icon: 'worker', perm: 'production.self_assign', hideFor: 'production.order.view' },
     { key: 'foreman', label: 'رئيس العمال', icon: 'package', perm: 'production.assignment.create' },
     { key: 'orders', label: 'أوامر التشغيل', icon: 'scissors', perm: 'production.order.view' },
@@ -376,8 +376,9 @@ function renderShell(activeKey) {
 
   $('#tabbar').innerHTML = TABS
     .filter(([, , , perm]) => !perm || can(perm))
-    .map(([k, label, ic]) =>
-      `<button data-go="${k}" class="${k === activeKey ? 'active' : ''}">
+    .map(([k, label, ic]) => k === 'more'
+      ? `<button type="button" data-menu-open aria-label="فتح القائمة الجانبية">${icon(ic, 20)}${label}</button>`
+      : `<button data-go="${k}" class="${k === activeKey ? 'active' : ''}">
          ${icon(ic, 20)}${label}</button>`).join('');
 
   const out = $('#sbOut');
