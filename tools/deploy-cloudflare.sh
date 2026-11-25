@@ -1,68 +1,47 @@
 #!/usr/bin/env bash
-# نشر التطبيق على Cloudflare Pages بأمر واحد.
+# نشر التطبيق على Cloudflare Workers + Static Assets.
 #
 #   export CLOUDFLARE_API_TOKEN=...
+#   export CLOUDFLARE_ACCOUNT_ID=...
 #   bash tools/deploy-cloudflare.sh
 #
-# التوكن لازم يكون عنده صلاحية Cloudflare Pages: Edit. مش محتاج Account ID —
-# السكربت بيجيبه من التوكن نفسه لو مش متحدد.
+# التوكن يحتاج Account -> Workers Scripts -> Edit.
 
-set -u
+set -euo pipefail
 
-PROJECT="${CF_PAGES_PROJECT:-garment-factory}"
-BRANCH="${CF_PAGES_BRANCH:-main}"
+WORKER="${CF_WORKER_NAME:-garment-factory-system}"
+SUBDOMAIN="${CF_WORKERS_SUBDOMAIN:-msfactory}"
 API="https://api.cloudflare.com/client/v4"
 
 if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
   echo "CLOUDFLARE_API_TOKEN مش متحدد." >&2
-  echo "اعمله توكن من dash.cloudflare.com → My Profile → API Tokens،" >&2
-  echo "بصلاحية Account → Cloudflare Pages → Edit، وحطه في البيئة." >&2
+  echo "أنشئ API Token بصلاحية Account -> Workers Scripts -> Edit." >&2
   exit 1
 fi
-
-cf_get() {
-  curl -sS -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" "$API$1"
-}
-
-echo "== التحقق من التوكن =="
-if ! cf_get /user/tokens/verify | grep -q '"status":"active"'; then
-  echo "التوكن مش صالح أو مش مفعّل." >&2
-  cf_get /user/tokens/verify >&2
-  exit 1
-fi
-echo "   التوكن شغال"
 
 if [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
-  CLOUDFLARE_ACCOUNT_ID=$(cf_get /accounts \
-    | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["result"][0]["id"] if d.get("result") else "")')
-  if [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
-    echo "مش قادر أجيب Account ID من التوكن. حدده يدوي في CLOUDFLARE_ACCOUNT_ID." >&2
-    exit 1
-  fi
+  echo "CLOUDFLARE_ACCOUNT_ID مش متحدد. استخدم Account ID الظاهر في لوحة Cloudflare." >&2
+  exit 1
 fi
-export CLOUDFLARE_ACCOUNT_ID
-echo "   الحساب: $CLOUDFLARE_ACCOUNT_ID"
+
+echo "== التحقق من التوكن وصلاحية Workers =="
+curl -fsS "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts" \
+  -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+  | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("success"), d.get("errors"); print("   Workers API متاح")'
 
 echo "== بناء dist/ =="
-npm run build || exit 1
+npm ci
+npm run build
 
-echo "== إنشاء المشروع (لو مش موجود) =="
-curl -sS -X POST "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects" \
-  -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
-  -H "Content-Type: application/json" \
-  --data "{\"name\":\"$PROJECT\",\"production_branch\":\"$BRANCH\"}" \
-  | python3 -c 'import json,sys; d=json.load(sys.stdin); print("   " + ("اتعمل" if d.get("success") else "موجود بالفعل أو مشكلة: " + str([e.get("message") for e in d.get("errors",[])])[:120]))'
+echo "== فحص إعداد Wrangler قبل الرفع =="
+npx --yes wrangler@4.166.0 deploy --dry-run --config wrangler.jsonc --name "$WORKER"
 
-echo "== الرفع =="
-npx --yes wrangler@latest pages deploy dist \
-  --project-name "$PROJECT" \
-  --branch "$BRANCH" \
-  --commit-dirty=true || exit 1
+echo "== نشر Worker + Static Assets =="
+npx --yes wrangler@4.166.0 deploy --config wrangler.jsonc --name "$WORKER"
 
-URL="https://${PROJECT}.pages.dev"
+URL="https://$WORKER.$SUBDOMAIN.workers.dev"
 echo
-echo "== فحص الموقع المنشور =="
-sleep 5
+echo "== فحص النسخة المنشورة =="
 python3 tools/smoke_test.py "$URL"
 echo
 echo "الرابط: $URL"
