@@ -138,12 +138,8 @@ function readCraft(root) {
 }
 
 async function currentCraftStages() {
-  const rows = await view('template_stages').catch(() => []);
-  const map = new Map();
-  rows.sort((a, b) => Number(a.seq || 0) - Number(b.seq || 0)).forEach((s) => {
-    const code = s.code || s.stage_code;
-    if (code && !map.has(code)) map.set(code, { code, name_ar: s.name_ar || code });
-  });
+  const rows = await view('template_stages').catch(() => []), map = new Map();
+  rows.forEach((s) => { const code = s.code || s.stage_code; if (code && !map.has(code)) map.set(code, { code, name_ar: s.name_ar || code }); });
   return map.size ? [...map.values()] : (META.stages || []);
 }
 
