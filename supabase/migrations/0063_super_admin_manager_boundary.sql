@@ -113,6 +113,36 @@ $function$;
 
 grant execute on function public.is_super_admin() to authenticated;
 
+create or replace function public.is_super_admin_profile(p_profile uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $function$
+  select exists (
+    select 1 from public.user_roles ur
+    join public.roles r on r.id = ur.role_id
+    where ur.profile_id = p_profile and r.is_active and r.is_superuser
+  );
+$function$;
+
+create or replace function public.is_super_admin_role(p_role uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $function$
+  select exists (
+    select 1 from public.roles r
+    where r.id = p_role and r.is_active and r.is_superuser
+  );
+$function$;
+
+grant execute on function public.is_super_admin_profile(uuid) to authenticated;
+grant execute on function public.is_super_admin_role(uuid) to authenticated;
+
 create or replace function public.has_permission(p_key text)
 returns boolean
 language sql
@@ -180,17 +210,7 @@ create policy read_profiles on public.profiles
     id = auth.uid()
     or (
       public.has_permission('system.user.view')
-      and (
-        public.is_super_admin()
-        or not exists (
-          select 1
-            from public.user_roles root_ur
-            join public.roles root_role on root_role.id = root_ur.role_id
-           where root_ur.profile_id = profiles.id
-             and root_role.is_superuser
-             and root_role.is_active
-        )
-      )
+      and (public.is_super_admin() or not public.is_super_admin_profile(profiles.id))
     )
   );
 
@@ -199,7 +219,31 @@ create policy read_roles on public.roles
   for select to authenticated
   using (
     public.has_permission('system.user.view')
-    and (public.is_super_admin() or code <> 'super_admin')
+    and (public.is_super_admin() or not public.is_super_admin_role(id))
+  );
+
+drop policy if exists read_user_roles on public.user_roles;
+create policy read_user_roles on public.user_roles
+  for select to authenticated
+  using (
+    public.has_permission('system.user.view')
+    and (public.is_super_admin() or not public.is_super_admin_profile(profile_id))
+  );
+
+drop policy if exists read_user_permissions on public.user_permissions;
+create policy read_user_permissions on public.user_permissions
+  for select to authenticated
+  using (
+    public.has_permission('system.user.view')
+    and (public.is_super_admin() or not public.is_super_admin_profile(profile_id))
+  );
+
+drop policy if exists read_role_permissions on public.role_permissions;
+create policy read_role_permissions on public.role_permissions
+  for select to authenticated
+  using (
+    public.has_permission('system.user.view')
+    and (public.is_super_admin() or not public.is_super_admin_role(role_id))
   );
 
 -- A non-root manager can manage ordinary accounts, but cannot create, assign,
