@@ -371,7 +371,8 @@ async function pageWorkers() {
           ${seePay && Number(r.remaining_due) > 0 ? `<button class="btn btn-sm btn-ghost" data-pay="${esc(r.id)}"
             data-name="${esc(r.name)}" data-due="${esc(r.remaining_due)}">صرف</button>` : ''}
           ${can('employee.edit') ? `<button class="btn btn-sm btn-ghost" data-emp="${esc(r.id)}"
-            data-job="${esc(r.job_title || '')}">تعديل</button>` : ''}` },
+            data-job="${esc(r.job_title || '')}">تعديل</button>` : ''}
+          ${can('employee.deactivate') && r.is_active ? `<button class="btn btn-sm btn-danger" data-delete-emp="${esc(r.id)}">حذف</button>` : ''}` },
       ], rows, q ? 'مفيش نتايج للبحث ده' : 'مفيش صنايعية لسه')}
     </section>`;
 
@@ -415,6 +416,29 @@ async function pageWorkers() {
     };
   });
 
+  app.querySelectorAll('[data-delete-emp]').forEach((btn) => {
+    btn.onclick = async () => {
+      const worker = workers.find((item) => item.id === btn.dataset.deleteEmp);
+      if (!worker) return;
+      const reason = await confirmDialog({
+        title: 'حذف الصنايعي',
+        body: `هيتم إيقاف ${esc(worker.name)} وإخفاؤه من قوائم التشغيل، مع الاحتفاظ بكل الشغل والحركات المالية القديمة. حساب دخوله هيتوقف لو كان مربوط بيه.`,
+        confirmLabel: 'حذف الصنايعي', danger: true, reason: 'سبب الحذف',
+      });
+      if (!reason) return;
+      btn.disabled = true;
+      try {
+        await rpc('rpc_deactivate_employee', { p_id: worker.id, p_reason: reason });
+        await OB.invalidate();
+        notify('تم حذف الصنايعي وإيقاف حساب دخوله إن وجد. السجلات القديمة محفوظة');
+        pageWorkers();
+      } catch (error) {
+        btn.disabled = false;
+        notifyErr(humanError(error));
+      }
+    };
+  });
+
   const newEmp = $('#newEmp');
   if (newEmp) newEmp.onclick = () => employeeDialog(() => pageWorkers());
 
@@ -448,13 +472,17 @@ async function pageWorkers() {
 
 async function pageWorker(id) {
   loading();
-  const [workers, assignments, cash, rates, payments] = await Promise.all([
+  const [workers, assignments, cash, rates, payments, users] = await Promise.all([
     view('workers'), view('assignments'), view('cash', { employee_id: id }),
     table('employee_pay_terms', { employee_id: id, order: 'effective_from.desc' }),
     table('worker_payments', { employee_id: id, order: 'payment_date.desc' }),
+    can('system.user.manage') ? view('users').catch(() => []) : Promise.resolve([]),
   ]);
   const w = workers.find((x) => x.id === id);
   if (!w) { app.innerHTML = '<div class="err">الصنايعي مش موجود</div>'; return; }
+  const linkedAccount = users.find((u) => u.employee_id === id);
+  const hasLogin = Boolean(w.has_login || linkedAccount);
+  const loginUsername = w.login_username || linkedAccount?.username || '';
   const mine = assignments.filter((a) => a.employee_id === id);
   const myCash = cash.filter((t) => t.employee_id === id);
 
@@ -471,22 +499,22 @@ async function pageWorker(id) {
       <button class="btn btn-primary" id="pdfBtn">${btnIcon('printer', 'كشف حساب PDF')}</button>
     </div>
 
-    <div class="card tight" style="margin-top:12px">
+    ${can('system.user.manage') ? `<div class="card tight" style="margin-top:12px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
         <div>
           <b>حساب الدخول</b>
           <p class="hint" style="margin:2px 0 0">
-            ${w.has_login
-              ? `عنده حساب باسم <code class="mono">${esc(w.login_username || '')}</code> — يشوف شغله وقبضه هو بس.`
+            ${hasLogin
+              ? `عنده حساب باسم <code class="mono">${esc(loginUsername)}</code> — يشوف شغله وقبضه هو بس.`
               : 'مفيش حساب دخول للصنايعي ده. اعمل له حساب عشان يشوف شغله وقبضه من الموبايل.'}
           </p>
         </div>
-        ${w.has_login
+        ${hasLogin
           ? gate('system.user.manage',
             '<a class="btn btn-ghost btn-sm" href="#users">إدارة الحسابات</a>')
           : `<button class="btn btn-primary btn-sm" id="mkLogin">+ إنشاء حساب دخول</button>`}
       </div>
-    </div>
+    </div>` : ''}
 
     <div class="card tight" style="margin-top:12px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">

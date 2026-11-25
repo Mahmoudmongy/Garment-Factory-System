@@ -87,6 +87,8 @@ function route() {
     return;
   }
 
+  if (!canScreen(key)) { app.innerHTML = deniedPage(key); return; }
+
   const need = ROUTE_PERM[key];
   if (need && !can(need)) { app.innerHTML = deniedPage(key); return; }
 
