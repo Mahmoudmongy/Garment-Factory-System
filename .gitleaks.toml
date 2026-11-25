@@ -6,8 +6,8 @@ useDefault = true
 [[allowlists]]
 description = "Allow the intended public Supabase publishable key only in the three documented client configuration files."
 condition = "AND"
-regexTarget = "match"
-regexes = ['''sb_publishable_[A-Za-z0-9_-]+''']
+regexTarget = "line"
+regexes = ['''sb_publishable_''']
 paths = [
   '''\.env\.example$''',
   '''docs/SETUP\.md$''',
