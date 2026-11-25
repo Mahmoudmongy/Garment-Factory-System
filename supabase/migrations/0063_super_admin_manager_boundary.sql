@@ -205,7 +205,7 @@ begin
   if not public.is_super_admin() and v_role.is_superuser then
     perform public.fn_raise('E_FORBIDDEN', 'only Super Admin can assign the Super Admin role');
   end if;
-  if not public.is_super_admin()
+  if not public.has_permission('system.permission.manage')
      and exists (
        select 1 from public.role_permissions rp
         where rp.role_id = v_role.id and not public.has_permission(rp.permission_key)
@@ -288,7 +288,7 @@ begin
   if p_effect not in ('grant', 'deny') and p_effect is not null then
     perform public.fn_raise('E_INVALID', 'effect must be grant, deny or null');
   end if;
-  if p_effect = 'grant' and not public.has_permission(p_key) then
+  if p_effect = 'grant' and not public.has_permission(p_key)\n     and not public.has_permission('system.permission.manage') then
     perform public.fn_raise('E_FORBIDDEN', 'manager cannot grant a permission they do not hold');
   end if;
 
@@ -420,7 +420,10 @@ begin
       from unnest(coalesce(p_roles, '{}')) wanted(code)
       join public.roles r on r.code = wanted.code and r.is_active
      where r.is_superuser
-        or exists (select 1 from public.role_permissions rp where rp.role_id = r.id and not public.has_permission(rp.permission_key))
+        or (
+          not public.has_permission('system.permission.manage')
+          and exists (select 1 from public.role_permissions rp where rp.role_id = r.id and not public.has_permission(rp.permission_key))
+        )
   ) then
     perform public.fn_raise('E_FORBIDDEN', 'requested role exceeds manager authority');
   end if;
