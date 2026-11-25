@@ -1,6 +1,6 @@
 -- Separate root authority from the operational manager and lock down foreman.
 begin;
-select plan(14);
+select plan(18);
 
 -- The legacy admin role is now a normal manager role. The existing seeded
 -- administrator identity is migrated to the dedicated root role.
@@ -61,6 +61,26 @@ select is(
   (select count(*)::integer from public.v_ui_users where username = 'admin'),
   0,
   'manager cannot see the Super Admin account in the user directory');
+
+select is(
+  (select count(*)::integer from public.profiles where id = '11111111-1111-1111-1111-111111111111'),
+  0,
+  'manager cannot read the Super Admin profile directly');
+
+select is(
+  (select count(*)::integer from public.roles where code = 'super_admin'),
+  0,
+  'manager cannot read the Super Admin role definition');
+
+select is(
+  (select count(*)::integer from public.user_roles where profile_id = '11111111-1111-1111-1111-111111111111'),
+  0,
+  'manager cannot read Super Admin role assignments');
+
+select is(
+  (select count(*)::integer from public.user_permissions where profile_id = '11111111-1111-1111-1111-111111111111'),
+  0,
+  'manager cannot read Super Admin permission overrides');
 
 select throws_ok(
   $$ select public.rpc_assign_role(
