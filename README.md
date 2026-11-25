@@ -43,6 +43,8 @@ python3 tools/static_sql_check.py  # فحص SQL بدون قاعدة بيانات
 
 ## المستندات
 
+- [`docs/PROJECT_INDEX.md`](docs/PROJECT_INDEX.md) — فهرس المشروع ونقطة البداية للتوثيق
+- [`PROJECT_STATE.md`](PROJECT_STATE.md) — الحالة الحالية وآخر نتائج التدقيق
 - [`docs/ANALYSIS.md`](docs/ANALYSIS.md) — تحليل المشروع المرجعي ومقارنة الحالة
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — الطبقات والقواعد المعمارية
 - [`docs/PERMISSIONS.md`](docs/PERMISSIONS.md) — نظام الصلاحيات والأدوار
