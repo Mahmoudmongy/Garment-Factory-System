@@ -14,6 +14,8 @@ const end = db.indexOf('\n  window.OB = {', start);
 assert.notEqual(start, -1, 'report adapter must exist in db.js');
 assert.notEqual(end, -1, 'report adapter must be exported after its definition');
 assert.ok(db.slice(end).includes('reportRows'), 'reportRows must be exposed through OB');
+assert.ok(db.includes("if (target !== 'rpc_report' && target !== 'rpc_analytics') invalidate();"),
+  'read-only report and analytics RPCs must not invalidate the data cache');
 assert.ok(ui.includes('OB.reportRows(key, from, to)'),
   'renderReport must use the shared data-layer adapter');
 
