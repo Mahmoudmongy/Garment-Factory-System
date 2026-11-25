@@ -328,7 +328,7 @@ const NAV = [
 const SCREEN_PERM = {
   home: 'screen.home.view', 'my-work': 'screen.my_work.view',
   foreman: 'screen.foreman.view', orders: 'screen.orders.view',
-  'order-new': 'screen.orders.view', templates: 'screen.orders.view',
+  'order-new': 'screen.orders.view', order: 'screen.orders.view', templates: 'screen.orders.view',
   warehouse: 'screen.warehouse.view', supplies: 'screen.supplies.view',
   'supplies-admin': 'screen.supplies.view', customers: 'screen.customers.view',
   customer: 'screen.customers.view', suppliers: 'screen.suppliers.view',
