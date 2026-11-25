@@ -10,7 +10,7 @@
 ملف `wrangler.jsonc` هو مصدر إعداد النشر:
 
 - اسم Worker الإنتاج: `garment-factory-system` (نشر يدوي فقط).
-- اسم Worker المعاينة المشترك بعد الدمج: `garment-factory-system-preview`.
+- اسم Worker الإنتاج بعد الدمج إلى `main`: `garment-factory-system`.
 - اسم Worker مستقل لكل Pull Request: `garment-factory-system-pr-<رقم PR>`.
 - مجلد الملفات: `./dist`
 - Workers.dev مفعّل.
@@ -57,16 +57,16 @@
 5. نشر معاينة مستقلة باسم `garment-factory-system-pr-<رقم PR>`.
 6. تشغيل `tools/smoke_test.py` على رابط المعاينة، ويختبر الملفات الأساسية واتصال Supabase.
 
-عند الدمج إلى `main`، تنفذ الخطوات نفسها وتنشر تلقائيًا Worker المعاينة المشترك
-`garment-factory-system-preview` ثم تختبره. لا يتم تحديث Worker الإنتاج عند الدمج،
-وبالتالي تقدر تراجع النسخة الجديدة دون التأثير على المستخدمين الحاليين.
+عند الدمج إلى `main`، تنفذ الخطوات نفسها وتنشر تلقائيًا ملفات التطبيق الثابتة مباشرة
+إلى Worker الإنتاج `garment-factory-system` ثم تختبر رابط الإنتاج. لذلك لا تدمج إلى
+`main` إلا بعد نجاح مراجعة PR ومعاينته؛ كل دمج ناجح يصبح إصدار الإنتاج.
 
 ### نشر الإنتاج بعد اعتماد المعاينة
 
 من GitHub → Actions → Deploy to Cloudflare Workers → Run workflow:
 1. اختر فرع `main`.
-2. في `Deployment target` اختر `production` بدل القيمة الافتراضية `preview`.
-3. شغّل الـ workflow وانتظر نجاح اختبارات البناء والنشر والفحص.
+2. في `Deployment target` اختر `production` للنشر اليدوي، أو `preview` لإنشاء نسخة مراجعة منفصلة.
+3. شغّل الـ workflow وانتظر نجاح اختبارات البناء والنشر والفحص. الدمج إلى `main` ينشر الإنتاج تلقائيًا.
 
 اختيار `preview` هو الافتراضي والآمن. لا تختَر `production` إلا بعد اعتماد النسخة.
 
