@@ -1,18 +1,26 @@
 name: Create the first admin login
 
-# Runs tools/create_admin.py against the live project. Needs two secrets:
-#   SUPABASE_SERVICE_ROLE_KEY      creates the auth user through the Admin API
-#   DATABASE_PASSWORD              the admin password, and the profile write
+# Runs tools/create_admin.py against the live project.
+# Required GitHub Actions secrets:
+#   SUPABASE_SERVICE_ROLE_KEY
+#   DATABASE_PASSWORD
+#   ADMIN_PASSWORD
+# Optional repository variable:
+#   SUPABASE_URL
 
 on:
   workflow_dispatch:
     inputs:
       username:
         description: 'اسم المستخدم'
+        required: true
         default: 'admin'
+        type: string
       display:
         description: 'الاسم المعروض'
+        required: true
         default: 'المدير'
+        type: string
 
 concurrency:
   group: create-admin
@@ -31,6 +39,18 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Validate required secrets
+        env:
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.DATABASE_PASSWORD }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_SERVICE_ROLE_KEY" || { echo "::error::Missing SUPABASE_SERVICE_ROLE_KEY secret"; exit 1; }
+          test -n "$SUPABASE_DB_PASSWORD" || { echo "::error::Missing DATABASE_PASSWORD secret"; exit 1; }
+          test -n "$ADMIN_PASSWORD" || { echo "::error::Missing ADMIN_PASSWORD secret"; exit 1; }
+          test "${#ADMIN_PASSWORD}" -ge 12 || { echo "::error::ADMIN_PASSWORD must contain at least 12 characters"; exit 1; }
+
       - name: Install psycopg
         run: pip install 'psycopg[binary]'
 
@@ -38,9 +58,11 @@ jobs:
         env:
           SUPABASE_URL: ${{ vars.SUPABASE_URL || 'https://xfttxitgwqvqztssbxra.supabase.co' }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
           SUPABASE_DB_PASSWORD: ${{ secrets.DATABASE_PASSWORD }}
-          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD || 'Aseel-2014' }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          ADMIN_USERNAME: ${{ inputs.username }}
+          ADMIN_DISPLAY: ${{ inputs.display }}
         run: |
-          python3 tools/create_admin.py \
-            --username "${{ inputs.username }}" \
-            --display "${{ inputs.display }}"
+          set -euo pipefail
+          python3 tools/create_admin.py --username "$ADMIN_USERNAME" --display "$ADMIN_DISPLAY"
