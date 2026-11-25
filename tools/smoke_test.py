@@ -27,6 +27,8 @@ TIMEOUT = 20
 # ينتشر على الـ edge. الفحص كان بيحاول مرة واحدة، فالنشر السليم كان بيطلع أحمر.
 # الأكواد دي معناها "المسار لسه مش جاهز" مش "الموقع واقع"، فبتستاهل إعادة محاولة.
 TRANSIENT = {0, 408, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524}
+# A newly-created workers.dev hostname can briefly return 404 while its route propagates.
+# Retry this only for the first readiness asset; later 404s indicate genuinely missing files.
 RETRIES = 6
 BACKOFF = 5.0
 
@@ -48,11 +50,11 @@ def _attempt(url, data=None, headers=None, method=None):
         return 0, str(exc.reason)
 
 
-def _with_retry(url, data=None, headers=None, method=None):
+def _with_retry(url, data=None, headers=None, method=None, retry_404=False):
     """Retries only the statuses that mean "not ready yet", never a real answer."""
     status, body = _attempt(url, data, headers, method)
     for n in range(RETRIES):
-        if status not in TRANSIENT:
+        if status not in TRANSIENT and not (retry_404 and status == 404):
             return status, body
         wait = BACKOFF * (n + 1)
         print(f"        retry {n + 1}/{RETRIES} in {wait:.0f}s — {url} returned {status or 'no response'}")
@@ -61,8 +63,8 @@ def _with_retry(url, data=None, headers=None, method=None):
     return status, body
 
 
-def get(url, headers=None):
-    return _with_retry(url, headers=headers)
+def get(url, headers=None, retry_404=False):
+    return _with_retry(url, headers=headers, retry_404=retry_404)
 
 
 def post(url, payload, headers=None):
@@ -85,8 +87,12 @@ def main():
 
     print(f"smoke test: {base}\n")
 
-    status, body = get(base + "/healthz")
-    check("/healthz returns ok", status == 200 and body.strip() == "ok", f"status={status}")
+    status, body = get(base + "/healthz", retry_404=True)
+    health_ok = status == 200 and body.strip() == "ok"
+    check("/healthz returns ok", health_ok, f"status={status}")
+    if not health_ok:
+        print("\nWorker is not ready: stopping smoke checks before reporting secondary 404s.")
+        return 1
 
     # The service worker is what makes the app open offline. If it 404s the
     # browser silently degrades to online-only, so check it explicitly.

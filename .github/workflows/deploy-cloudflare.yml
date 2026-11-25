@@ -158,6 +158,8 @@ jobs:
         timeout-minutes: 10
         run: |
           URL="https://${WORKER_NAME}.${WORKER_SUBDOMAIN}.workers.dev"
+          # Give the workers.dev hostname a moment to propagate after first creation.
+          sleep 10
           echo "Testing $URL"
           python3 tools/smoke_test.py "$URL"
           echo "url=$URL" >> "$GITHUB_OUTPUT"
@@ -170,7 +172,7 @@ jobs:
             echo "### Build and deployment"
             echo ""
             if [ "${{ steps.creds.outputs.ready }}" = "true" ] && [ "${{ steps.access.outputs.can_deploy }}" = "true" ]; then
-              echo "Worker target: `$WORKER_NAME`"
+              echo "Worker target: $WORKER_NAME"
               echo ""
               echo "URL: https://${WORKER_NAME}.${WORKER_SUBDOMAIN}.workers.dev"
               echo ""
