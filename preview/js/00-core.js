@@ -340,6 +340,24 @@ const SCREEN_PERM = {
   audit: 'screen.audit.view', errors: 'screen.errors.view', help: 'screen.help.view',
 };
 
+// Keep PR previews compatible with the current database until the screen
+// permission migration is applied. Once the permission exists, it becomes the
+// authoritative per-user screen gate; the legacy permission remains a second
+// data/action gate in the router.
+const SCREEN_FALLBACK = {
+  home: 'dashboard.view', 'my-work': 'production.self_assign',
+  foreman: 'production.assignment.create', orders: 'production.order.view',
+  'order-new': 'production.order.create', order: 'production.order.view',
+  templates: 'production.order.view', warehouse: 'inventory.view',
+  supplies: 'inventory.view', 'supplies-admin': 'inventory.item.manage',
+  customers: 'customer.view', customer: 'customer.view',
+  suppliers: 'supplier.view', workers: 'employee.view', worker: 'employee.view',
+  accounts: 'account.view', expenses: 'expense.view', machines: 'machine.view',
+  machine: 'machine.view', analytics: 'reports.view', reports: 'reports.view',
+  users: 'system.user.manage', import: 'system.user.manage',
+  audit: 'audit.view', errors: 'audit.view',
+};
+
 const TABS = [
   ['home', 'الرئيسية', 'home', 'dashboard.view'],
   ['my-work', 'شغلي', 'users', 'production.self_assign'],
@@ -356,6 +374,13 @@ let META = { stages: [], accounts: [], permissions: [], roles: [] };
 function can(code) {
   if (PROFILE?.is_superuser || META?.is_superuser) return true;
   return (META.granted || []).includes(code);
+}
+
+function canScreen(key) {
+  const permission = SCREEN_PERM[key];
+  if (!permission) return true;
+  const catalogued = (META.permissions || []).some((p) => (p.code || p) === permission);
+  return catalogued ? can(permission) : (SCREEN_FALLBACK[key] ? can(SCREEN_FALLBACK[key]) : true);
 }
 
 /* لينك محتاج صلاحية. */
@@ -378,7 +403,7 @@ function renderShell(activeKey) {
     <div class="sb-nav">
     ${NAV.map((g) => {
       const items = g.items.filter((i) => (!i.perm || can(i.perm))
-        && (!SCREEN_PERM[i.key] || can(SCREEN_PERM[i.key]))
+        && canScreen(i.key)
         && !(i.hideFor && can(i.hideFor)));
       if (!items.length) return '';
       return `<div class="sb-group">${esc(g.group)}</div>
@@ -399,7 +424,7 @@ function renderShell(activeKey) {
 
   $('#tabbar').innerHTML = TABS
     .filter(([key, , , perm]) => (!perm || can(perm))
-      && (!SCREEN_PERM[key] || can(SCREEN_PERM[key]))
+      && canScreen(key)
       && (key !== 'my-work' || !!PROFILE?.employee_id))
     .map(([k, label, ic]) => k === 'more'
       ? `<button type="button" data-menu-open aria-label="فتح القائمة الجانبية">${icon(ic, 20)}${label}</button>`
