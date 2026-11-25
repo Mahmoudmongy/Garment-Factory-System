@@ -29,6 +29,7 @@ async function pageMachines() {
           <div>
             <span class="mach-name">${esc(m.name)}</span>
             <div class="mach-code">${esc(m.code)}${m.model ? ' · ' + esc(m.model) : ''}</div>
+            ${m.commissioned_on ? `<div class="mach-code">دخلت الخدمة: ${dateAr(m.commissioned_on)}</div>` : ''}
           </div>
           <span class="chip ${m.is_active ? 'chip-done' : 'chip-idle'}">${m.is_active ? 'شغال' : 'موقوف'}</span>
         </div>
@@ -55,13 +56,16 @@ async function pageMachines() {
     const v = await formDialog('ماكينة جديدة', [
       { key: 'name', label: 'الاسم', required: true },
       { key: 'model', label: 'النوع', hint: 'مثلاً: سنجر، أوفر، مكوة' },
+      { key: 'date', label: 'تاريخ دخول الماكينة للخدمة', type: 'dmy',
+        value: todayISO(), hint: 'تقدر تدخل تاريخ قديم حتى لو قبل تشغيل البرنامج.' },
       { key: 'place', label: 'المكان' },
       { key: 'notes', label: 'ملاحظات' },
     ]);
     if (!v || !v.name) return;
     try {
       await rpc('rpc_create_machine', {
-        p_name: v.name, p_model: v.model || null, p_purchased_on: v.date || null });
+        p_name: v.name, p_model: v.model || null,
+        p_commissioned_on: parseDmy(v.date), p_location: v.place || null, p_notes: v.notes || null });
       pageMachines();
     } catch (e) { notifyErr(humanError(e)); }
   };
@@ -79,7 +83,7 @@ async function pageMachine(id) {
 
   app.innerHTML = `
     <a class="link" href="#machines">${icon('chevron', 14)} كل الماكينات</a>
-    ${pageHead(esc(m.name), `<span class="mono">${esc(m.code)}</span>${m.kind ? ' · ' + esc(m.kind) : ''}${m.location ? ' · ' + esc(m.location) : ''}`, `
+    ${pageHead(esc(m.name), `<span class="mono">${esc(m.code)}</span>${m.kind ? ' · ' + esc(m.kind) : ''}${m.location ? ' · ' + esc(m.location) : ''}${m.commissioned_on ? ' · دخلت الخدمة ' + dateAr(m.commissioned_on) : ''}`, `
       <button class="btn ${m.is_active ? 'btn-danger' : 'btn-primary'}" id="mToggle">${m.is_active ? 'إيقاف الماكينة' : 'تشغيل الماكينة'}</button>
       <button class="btn btn-ghost" id="mEdit">${btnIcon('edit', 'تعديل')}</button>`)}
 
