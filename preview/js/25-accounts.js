@@ -16,7 +16,7 @@ async function pageAccounts() {
         data-acct="${esc(a.id)}">
         <div class="acct-top">
           <span class="acct-name">${esc(a.name)}</span>
-          <span class="chip">${a.kind === 'bank' ? 'بنك' : 'كاش'}</span>
+          <span class="chip">${(a.kind || a.account_type) === 'bank' ? 'بنك' : (a.kind || a.account_type) === 'wallet' ? 'محفظة إلكترونية' : (a.kind || a.account_type) === 'other' ? 'أخرى' : 'كاش'}</span>
         </div>
         <div class="acct-val">${money(a.balance)}</div>
       </button>`).join('') || '<div class="empty">مفيش حسابات لسه</div>'}
@@ -101,7 +101,8 @@ async function pageAccounts() {
     const v = await formDialog('حساب جديد', [
       { key: 'name', label: 'الاسم', placeholder: 'خزنة فرعية', required: true },
       { key: 'kind', label: 'النوع', value: 'cash', options: [
-        { value: 'cash', label: 'خزنة' }, { value: 'bank', label: 'بنك' }] },
+        { value: 'cash', label: 'خزنة' }, { value: 'bank', label: 'بنك' },
+        { value: 'wallet', label: 'محفظة إلكترونية' }, { value: 'other', label: 'أخرى' }] },
       { key: 'opening', label: 'رصيد افتتاحي', type: 'number', value: '0' },
     ]);
     if (!v || !v.name) return;

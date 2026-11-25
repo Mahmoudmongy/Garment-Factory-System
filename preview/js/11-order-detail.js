@@ -425,7 +425,7 @@ async function pageOrder(id, tab) {
               دمج المحدد (<span id="mergeCount">0</span>)
             </button>
             <button class="btn btn-primary btn-sm" id="printAllLabels">${btnIcon('printer', 'طباعة كل الليبلات')}</button>
-            <button class="btn btn-ghost btn-sm" id="labelSetup">إعداد الطابعة (ورق A4 · 50×30)</button>` : ''}
+            ${can('system.settings.manage') ? `<button class="btn btn-ghost btn-sm" id="labelSetup">${btnIcon('cog', 'إعدادات الليبل')}</button>` : ''}` : ''}
         </div>
         ${liveBundles.length ? `<p class="hint" style="margin:-4px 0 10px" id="mergeHint" hidden>
           الدمج لشنطتين أو أكتر من نفس اللون والمقاس، ومالهمش شغل.
@@ -538,19 +538,7 @@ async function pageOrder(id, tab) {
   if (printAll) printAll.onclick = () => printAllLabels(o, bundles);
 
   const setup = $('#labelSetup');
-  if (setup) setup.onclick = () => printDoc('إعداد الطابعة', `
-    ${docHeader('إعداد الطابعة', 'ورق A4 · ليبل 50×30 مم')}
-    <p class="hint">اضبط إعدادات الطباعة كده عشان الليبلات تطلع على قد الورق بالظبط:</p>
-    <table>
-      <tbody>
-        <tr><th>حجم الورق</th><td>A4</td></tr>
-        <tr><th>الهوامش</th><td>بدون هوامش (None)</td></tr>
-        <tr><th>المقاس</th><td>100% — مش «ملاءمة الصفحة»</td></tr>
-        <tr><th>عدد الليبلات في الصف</th><td>3 ليبلات × 50×30 مم</td></tr>
-        <tr><th>الاتجاه</th><td>طولي (Portrait)</td></tr>
-      </tbody>
-    </table>
-    <p class="hint">بعد الطباعة الأولى، قيس الليبل بالمسطرة — لو الفرق أكبر من 2 مم غيّر «المقاس» بنسبة بسيطة.</p>`);
+  if (setup) setup.onclick = () => openLabelSettingsDialog();
 
   app.querySelectorAll('[data-split]').forEach((b) => {
     b.onclick = async () => {
@@ -1345,6 +1333,19 @@ async function labelSettings() {
   const rows = await OB.view('label_settings').catch(() => []);
   LABEL_DEFAULTS_CACHE = Object.assign(fallback, (rows && rows[0]) || {});
   return LABEL_DEFAULTS_CACHE;
+}
+
+async function openLabelSettingsDialog() {
+  const cfg=await labelSettings(), keys=['model','customer','colour','quantity','order'], labels=['الموديل','العميل','اللون','العدد','أمر التشغيل'];
+  const v=await formDialog('إعدادات ليبل الشنط',[
+    ...[['width','العرض (مم)',cfg.label_w_mm,20],['height','الارتفاع (مم)',cfg.label_h_mm,10],['perRow','عدد الليبلات في الصف',cfg.per_row,1],['barcodeHeight','ارتفاع الباركود',cfg.barcode_height,20]].map(([key,label,value,min])=>({key,label,type:'number',value:String(value),min,step:1,half:true})),
+    {key:'show',label:'البيانات اللي تظهر على الليبل',type:'chips',value:keys.filter(k=>cfg['show_'+k]!==false),options:keys.map((value,i)=>({value,label:labels[i]}))},
+  ]);
+  if(!v)return;
+  const w=+v.width,h=+v.height,r=+v.perRow,b=+v.barcodeHeight;
+  if(w<20||w>210||h<10||h>297||r<1||r>6||b<20||b>120){notifyErr('راجع المقاسات وعدد الليبلات — القيم خارج الحدود المسموحة');return;}
+  try{await rpc('rpc_save_label_settings',{p_patch:{label_w_mm:w,label_h_mm:h,per_row:r,barcode_height:b,...Object.fromEntries(keys.map(k=>['show_'+k,v.show.includes(k)]))}});LABEL_DEFAULTS_CACHE=null;await labelSettings();notify('اتحفظت إعدادات الليبل');}
+  catch(err){notifyErr(humanError(err));}
 }
 
 /* The label body is shared by the single-bundle preview and the sheet, so the

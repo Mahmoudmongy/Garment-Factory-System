@@ -118,8 +118,8 @@ function termAmount(t) {
 /* خيارات الصنعة بتتبني من كل مراحل كل القوالب، والمراحل المختارة بتيجي
    معلّمة. نفس القائمة بتستخدمها نافذة الإضافة والتعديل عشان مايفضلش تعديل
    من غير صنعة زي ما كان. */
-function craftChips(selected) {
-  const opts = META.stages || [];
+function craftChips(selected, stages = META.stages) {
+  const opts = stages || [];
   if (!opts.length) return '';
   const on = new Set(Array.isArray(selected) ? selected : []);
   return `<div class="field">
@@ -137,7 +137,14 @@ function readCraft(root) {
   return [...root.querySelectorAll('#emStages input:checked')].map((i) => i.value);
 }
 
-function employeeDialog(onDone) {
+async function currentCraftStages() {
+  const rows = await view('template_stages').catch(() => []);
+  const map = new Map(rows.map((s) => [s.code || s.stage_code, s]).filter(([k]) => k));
+  return map.size ? [...map].map(([code, s]) => ({ code, name_ar: s.name_ar || code })) : (META.stages || []);
+}
+
+async function employeeDialog(onDone) {
+  const craftStages = await currentCraftStages();
   const today = new Date().toISOString().slice(0, 10);
   const mask = document.createElement('div');
   mask.className = 'mask';
@@ -151,7 +158,7 @@ function employeeDialog(onDone) {
       <label class="label" for="emJob">الوظيفة</label>
       <input class="input" id="emJob" name="job" placeholder="خياط، قصاص، أوفر…">
     </div>
-    ${craftChips([])}
+    ${craftChips([], craftStages)}
     <div class="grid g2">
       <div class="field">
         <label class="label" for="emPhone">تليفون أساسي</label>
@@ -382,12 +389,13 @@ async function pageWorkers() {
   app.querySelectorAll('[data-emp]').forEach((b) => {
     b.onclick = async () => {
       const w = workers.find((x) => x.id === b.dataset.emp);
+      const craftStages = await currentCraftStages();
       const v = await formDialog('تعديل الصنايعي', [
         { key: 'name', label: 'اسم الصنايعي', value: w.name },
         { key: 'job', label: 'الوظيفة', value: w.job_title || '' },
         { key: 'craft', label: 'الصنعة (المراحل اللي بيشتغلها)', type: 'chips',
           value: w.craft_stages || [],
-          options: (META.stages || []).map((s) => ({ value: s.code, label: s.name_ar })),
+          options: craftStages.map((s) => ({ value: s.code, label: s.name_ar })),
           hint: 'لو مااخترتش حاجة هيشوف شغل كل المراحل' },
         { key: 'phone', label: 'تليفون أساسي', value: w.phone || '', dir: 'ltr' },
         { key: 'phone2', label: 'تليفون تاني', value: w.phone2 || '', dir: 'ltr' },

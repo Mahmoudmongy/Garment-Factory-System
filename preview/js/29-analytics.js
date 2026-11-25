@@ -157,11 +157,12 @@ async function pageAnalytics() {
   app.innerHTML = `
     ${pageHead('لوحة المدير', `من ${dateAr(from)} لحد ${dateAr(to)}`)}
 
-    <section class="card">
-      <div class="period-btns">
+    <section class="card analytics-filter-card">
+      <div class="card-head"><h2>الفترة الزمنية</h2><span class="hint">اختار الفترة اللي عايز تراجع أداء المصنع خلالها</span></div>
+      <div class="period-btns" role="group" aria-label="اختيار فترة التقرير">
         ${ANALYTICS_PERIODS.map(([k, l]) =>
     `<button type="button" class="btn ${k === period ? 'btn-primary' : 'btn-ghost'}"
-          data-period="${esc(k)}">${esc(l)}</button>`).join('')}
+          data-period="${esc(k)}" aria-pressed="${k === period ? 'true' : 'false'}">${esc(l)}</button>`).join('')}
       </div>
       ${period === 'custom' ? `<div class="period-dates">
         <label class="block"><span class="label">من</span>

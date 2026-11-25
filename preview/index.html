@@ -712,6 +712,57 @@ body.auth-locked .topbar,body.auth-locked .tabbar{display:none}
 .login-btn:hover{background:var(--brand-dark)}
 .login-btn:disabled{opacity:.65;cursor:progress}
 .login-foot{position:relative;margin:14px 0 0;text-align:center;font-size:.8rem;color:var(--ink-faint)}
+
+/* ---------- تحسينات الترتيب والتباين ---------- */
+/* مؤشرات الرئيسية: كل رقم داخل بطاقة مستقلة بحد واضح بدل المربعات المفتوحة. */
+.kpis{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px;
+  background:transparent;border:0;border-radius:0;box-shadow:none;overflow:visible;
+}
+.kpis .kpi{
+  min-width:0;padding:15px 17px;border:1px solid var(--paper-line);
+  border-radius:var(--radius);background:#fff;box-shadow:var(--shadow-card);
+}
+.kpis .kpi:first-child{border-inline-start:1px solid var(--paper-line)}
+@media(max-width:639px){
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .kpis .kpi{padding:12px}
+  .kpis .kpi:nth-child(odd){border-inline-start:1px solid var(--paper-line)}
+  .kpis .kpi:nth-child(n+3){border-top:1px solid var(--paper-line)}
+}
+
+/* لوحة المدير: أزرار الفترات موحدة، واضحة، وتلتف بدون تزاحم على الهاتف. */
+.period-btns{
+  display:flex;flex-wrap:wrap;align-items:center;gap:8px;
+  padding:10px;border:1px solid var(--paper-line);border-radius:10px;background:var(--bg-soft)
+}
+.period-btns .btn{
+  min-width:112px;min-height:42px;padding:8px 14px;border:1px solid var(--paper-line);
+  border-radius:8px;background:#fff;color:var(--ink-soft);font-size:.9rem;
+  box-shadow:0 1px 1px rgba(28,36,48,.03)
+}
+.period-btns .btn-primary{
+  border-color:var(--brand);background:var(--brand);color:#fff;
+  box-shadow:0 2px 5px rgba(15,92,80,.16)
+}
+.period-btns .btn-ghost:hover{border-color:var(--brand);background:var(--brand-soft);color:var(--brand)}
+@media(max-width:639px){
+  .period-btns{gap:6px;padding:8px}
+  .period-btns .btn{flex:1 1 calc(50% - 6px);min-width:0;padding:7px 8px;font-size:.82rem}
+}
+
+/* نافذة إعدادات الليبل */
+.label-settings-checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;
+  padding:10px;border:1px solid var(--paper-line);border-radius:9px;background:var(--bg-soft)}
+.label-settings-checks label{display:flex;align-items:center;gap:7px;font-size:.9rem}
+.label-settings-checks input{accent-color:var(--brand);width:16px;height:16px}
+
+/* الاستلام السريع */
+.quick-receive-card{border-color:var(--brand);background:linear-gradient(135deg,#fff,var(--brand-soft))}
+.quick-receive-card .btn{min-height:46px}
+
+/* تاريخ دخول الخدمة يظهر كسطر مستقل تحت كود الماكينة */
+.mach-code+.mach-code{margin-top:3px;color:var(--ink-faint)}
 </style>
 </head>
 <body>

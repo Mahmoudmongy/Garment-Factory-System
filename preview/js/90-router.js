@@ -28,7 +28,7 @@ const ROUTE_PERM = {
   templates: 'production.order.view',
   warehouse: 'inventory.view',
   supplies: 'inventory.view',
-  'supplies-admin': 'inventory.view',
+  'supplies-admin': 'inventory.item.manage',
   'my-work': 'production.self_assign',
   customers: 'customer.view',
   customer: 'customer.view',
@@ -230,6 +230,13 @@ $('#scrim').onclick = () => {
   $('#sidebar').classList.remove('open');
   $('#scrim').classList.remove('on');
 };
+
+/* On touch screens, a horizontal swipe from the right edge opens the RTL
+   drawer; swiping it back toward the edge closes it. Vertical scrolling stays
+   untouched, and the gesture only starts in the narrow screen-edge zone. */
+let drawerTouchStart = null;
+document.addEventListener('touchstart',e=>{const t=e.touches?.length===1?e.touches[0]:null;drawerTouchStart=t?{x:t.clientX,y:t.clientY}:null;},{passive:true});
+document.addEventListener('touchend',e=>{const s=drawerTouchStart,t=e.changedTouches?.[0];drawerTouchStart=null;if(!s||!t||innerWidth>1023)return;const dx=t.clientX-s.x,dy=t.clientY-s.y;if(Math.abs(dx)<64||Math.abs(dx)<Math.abs(dy)*1.35)return;const sb=$('#sidebar'),sc=$('#scrim'),open=sb?.classList.contains('open');if(!sb||!sc)return;if(!open&&s.x>=innerWidth-24&&dx<0){sb.classList.add('open');sc.classList.add('on')}else if(open&&dx>0){sb.classList.remove('open');sc.classList.remove('on')}},{passive:true});
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-menu-open]')) {
     $('#sidebar').classList.add('open');
@@ -251,9 +258,8 @@ const boot = async () => {
     ]);
     PROFILE = m.profile || null;
     META = {
-      stages: m.stages || [], accounts: m.accounts || [],
-      permissions: m.permissions || [], roles: m.roles || [],
-      granted: p || [],
+      stages: m.stages || [], accounts: m.accounts || [], permissions: m.permissions || [], roles: m.roles || [],
+      granted: p || [], is_superuser: !!m.is_superuser,
     };
     STAGE_NAMES = Object.fromEntries(META.stages.map((x) => [x.code, x.name_ar]));
     document.body.classList.remove('auth-locked');

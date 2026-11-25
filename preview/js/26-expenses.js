@@ -15,6 +15,10 @@ async function pageExpenses() {
     ...(catRows || []).filter((c) => c.is_active !== false).map((c) => c.name_ar),
     ...EXPENSE_NAMES, ...used,
   ])];
+  /* البنود القديمة تفضل ظاهرة في الفلاتر والسجل، لكن لا تظهر كاختيارات
+     لمصروف جديد بعد إيقافها من أنواع المصروفات. */
+  const retiredExpenseCats = new Set(['كهربا', 'عربيات']);
+  const entryCats = cats.filter((name) => !retiredExpenseCats.has(normCat(name)));
 
   const inRange = (d) => {
     const day = String(d || '').slice(0, 10);
@@ -76,7 +80,7 @@ async function pageExpenses() {
     <section class="card">
       <div class="card-head"><h2>بنود المصروفات</h2></div>
       <div class="cat-chips">
-        ${cats.map((c) => `<span class="chip chip-idle">${esc(catLabel(c))}</span>`).join('')}
+        ${entryCats.map((c) => `<span class="chip chip-idle">${esc(catLabel(c))}</span>`).join('')}
       </div>
     </section>`;
 
@@ -92,7 +96,7 @@ async function pageExpenses() {
   });
 
   $('#xNew').onclick = () => openExpenseForm({
-    cats, orders, accounts: META.accounts || [], machines: machines || [],
+    cats: entryCats, orders, accounts: META.accounts || [], machines: machines || [],
     presetCat: f.cat, onDone: () => pageExpenses(),
   });
 }
