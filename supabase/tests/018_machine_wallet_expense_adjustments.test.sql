@@ -2,8 +2,13 @@
 begin;
 select plan(7);
 
-select has_column(
-  'public', 'machines', 'commissioned_on',
+select ok(
+  exists (
+    select 1 from information_schema.columns
+     where table_schema = 'public'
+       and table_name = 'machines'
+       and column_name = 'commissioned_on'
+  ),
   'machines store the historical date they entered service'
 );
 
