@@ -24,7 +24,7 @@ MIGRATIONS = sorted((ROOT / "supabase/migrations").glob("*.sql"))
 
 # Screens every signed-in user may open. Listed rather than inferred, so adding a
 # route forces a decision: gate it, or declare it public on purpose.
-OPEN_ROUTES = {"home", "help"}
+OPEN_ROUTES = {"help"}
 
 # Detail screens are not in ROUTES: route() dispatches them by hand as
 # `#order/<id>`, `#customer/<id>`, `#worker/<id>`. They still need a guard, so
@@ -113,15 +113,22 @@ def main():
 
     routes = js_object(source, "ROUTES")
     perms = js_object(source, "ROUTE_PERM")
+    screens = js_object(source, "SCREEN_PERM")
     if routes is None:
         print("ROUTE PERM CHECK: ROUTES not found in preview/app.js")
         return 1
     if perms is None:
         print("ROUTE PERM CHECK: ROUTE_PERM not found in preview/app.js")
         return 1
+    if screens is None:
+        print("ROUTE PERM CHECK: SCREEN_PERM not found in preview/app.js")
+        return 1
 
     route_set = route_keys(routes) | DETAIL_ROUTES
     perm_map = perm_keys(perms)
+    screen_map = perm_keys(screens)
+    for r in sorted(route_set - set(screen_map) - OPEN_ROUTES):
+        problems.append(f"route '{r}' has no SCREEN_PERM entry — add explicit screen visibility")
 
     for r in sorted(route_set - set(perm_map) - OPEN_ROUTES):
         problems.append(
@@ -134,7 +141,7 @@ def main():
 
     known = known_permissions()
     if known:
-        used = set(perm_map.values()) | nav_perms(source)
+        used = set(perm_map.values()) | set(screen_map.values()) | nav_perms(source)
         for p in sorted(used - known):
             problems.append(
                 f"permission '{p}' is used in the UI but never granted by any "
