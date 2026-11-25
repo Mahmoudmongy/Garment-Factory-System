@@ -375,7 +375,7 @@ function renderShell(activeKey) {
     </div>`;
 
   $('#tabbar').innerHTML = TABS
-    .filter(([, , , perm]) => !perm || can(perm))
+    .filter(([key, , , perm]) => (!perm || can(perm)) && (key !== 'my-work' || !!PROFILE?.employee_id))
     .map(([k, label, ic]) => k === 'more'
       ? `<button type="button" data-menu-open aria-label="فتح القائمة الجانبية">${icon(ic, 20)}${label}</button>`
       : `<button data-go="${k}" class="${k === activeKey ? 'active' : ''}">
