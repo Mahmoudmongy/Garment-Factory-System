@@ -10,6 +10,7 @@ async function pageUsers() {
   const users = await view('users');
   const roles = (META.roles || []).filter((r) => r.key !== 'super_admin');
   const roleName = Object.fromEntries(roles.map((r) => [r.key, r.name_ar]));
+  roleName.super_admin = 'Super Admin';
   /* الحسابات اللي مربوطة بموظف بتتعلّم، والباقي بيتاخد من قايمة الموظفين
      اللي لسه بلا حساب — البديهي إن الأدمن يختار من قايمة جاهزة مش يكتب اسم. */
   const employees = await view('workers').catch(() => []);
@@ -41,8 +42,9 @@ async function pageUsers() {
             ? '<span style="color:var(--good)">شغّال</span>'
             : '<span style="color:var(--bad)">موقوف</span>' },
         { label: 'اتعمل في', render: (r) => `<span class="hint">${esc(dateAr(r.created_at))}</span>` },
-        { label: '', render: (r) =>
-          `<button class="btn btn-sm btn-ghost" data-manage="${esc(r.id)}">إدارة</button>` },
+        { label: '', render: (r) => (r.roles || []).includes('super_admin')
+          ? '<span class="chip">حساب Super Admin محمي</span>'
+          : `<button class="btn btn-sm btn-ghost" data-manage="${esc(r.id)}">إدارة</button>` },
       ], users, 'مفيش مستخدمين')}
     </section>
 
