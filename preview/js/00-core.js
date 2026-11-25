@@ -319,8 +319,12 @@ const NAV = [
   ]},
 ];
 const TABS = [
-  ['home', 'الرئيسية', 'home'], ['foreman', 'التسليم', 'package'],
-  ['orders', 'الأوامر', 'scissors'], ['customers', 'العملاء', 'users'], ['more', 'المزيد', 'menu'],
+  ['home', 'الرئيسية', 'home', 'dashboard.view'],
+  ['my-work', 'شغلي', 'users', 'production.self_assign'],
+  ['foreman', 'التسليم', 'package', 'production.assignment.create'],
+  ['orders', 'الأوامر', 'scissors', 'production.order.view'],
+  ['customers', 'العملاء', 'users', 'customer.view'],
+  ['more', 'المزيد', 'menu', null],
 ];
 
 let PROFILE = null;
@@ -367,12 +371,14 @@ function renderShell(activeKey) {
         <div class="sb-user">${esc(PROFILE?.display_name || 'المدير')}</div>
         <div class="sb-role">${esc(PROFILE?.is_superuser ? 'مدير النظام' : 'مستخدم')}</div>
       </div>
-      <button class="sb-out" id="sbOut" title="خروج">${icon('logout', 15)}</button>
+      <button class="sb-out" id="sbOut" type="button" aria-label="تسجيل الخروج" title="تسجيل الخروج">${icon('logout', 15)}<span>خروج</span></button>
     </div>`;
 
-  $('#tabbar').innerHTML = TABS.map(([k, label, ic]) =>
-    `<button data-go="${k}" class="${k === activeKey ? 'active' : ''}">
-       ${icon(ic, 20)}${label}</button>`).join('');
+  $('#tabbar').innerHTML = TABS
+    .filter(([, , , perm]) => !perm || can(perm))
+    .map(([k, label, ic]) =>
+      `<button data-go="${k}" class="${k === activeKey ? 'active' : ''}">
+         ${icon(ic, 20)}${label}</button>`).join('');
 
   const out = $('#sbOut');
   if (out) out.onclick = signOut;

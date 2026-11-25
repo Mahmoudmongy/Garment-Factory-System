@@ -20,6 +20,7 @@ const NAV_KEYS = new Set(NAV.flatMap((g) => g.items.map((i) => i.key)));
    being hidden is not a permission check. Screens reached from another screen
    inherit that screen's permission, so they are listed here too. */
 const ROUTE_PERM = {
+  home: 'dashboard.view',
   foreman: 'production.assignment.create',
   orders: 'production.order.view',
   'order-new': 'production.order.create',
@@ -59,6 +60,12 @@ function route() {
   stopScan();
   const hash = (location.hash || '#home').slice(1);
   const [key, param, sub] = hash.split('/');
+
+  // العامل الذي لا يملك لوحة المدير يبدأ مباشرةً من شاشة شغله الشخصية.
+  if (key === 'home' && !can('dashboard.view') && can('production.self_assign')) {
+    location.replace('#my-work');
+    return;
+  }
 
   let navKey = key;
   if (key === 'order' || key === 'order-new' || key === 'templates') navKey = 'orders';
