@@ -137,22 +137,14 @@ function readCraft(root) {
   return [...root.querySelectorAll('#emStages input:checked')].map((i) => i.value);
 }
 
-/* اقرأ مراحل كل القوالب وقت فتح نموذج الموظف، مش من نسخة الدخول القديمة.
-   كده أي مرحلة جديدة اتضافت لقالب هتظهر فورًا في الصنعة. */
 async function currentCraftStages() {
-  try {
-    const templates = (await table('workflow_templates')).filter((t) => t.is_active !== false);
-    const groups = await Promise.all(templates.map((t) =>
-      view('template_stages', { template_id: t.id }).catch(() => [])));
-    const byCode = new Map();
-    groups.flat().sort((a, b) => Number(a.seq || 0) - Number(b.seq || 0)).forEach((s) => {
-      const code = s.code || s.stage_code;
-      if (code && !byCode.has(code)) byCode.set(code, { code, name_ar: s.name_ar || code });
-    });
-    return byCode.size ? [...byCode.values()] : (META.stages || []);
-  } catch (e) {
-    return META.stages || [];
-  }
+  const rows = await view('template_stages').catch(() => []);
+  const map = new Map();
+  rows.sort((a, b) => Number(a.seq || 0) - Number(b.seq || 0)).forEach((s) => {
+    const code = s.code || s.stage_code;
+    if (code && !map.has(code)) map.set(code, { code, name_ar: s.name_ar || code });
+  });
+  return map.size ? [...map.values()] : (META.stages || []);
 }
 
 async function employeeDialog(onDone) {
