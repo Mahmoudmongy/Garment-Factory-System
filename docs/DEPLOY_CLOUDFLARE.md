@@ -1,125 +1,97 @@
-# النشر على Cloudflare Pages
+# النشر على Cloudflare Workers + Static Assets
 
-التطبيق كله ملفات ثابتة: `preview/` بيتقدّم زي ما هو، والمتصفح بيكلم Supabase
-مباشرة. مفيش سيرفر Node في المسار ده، فمفيش cold start ومفيش سيرفر يقف.
+التطبيق ملفات ثابتة بالكامل: `preview/` بيتحوّل إلى `dist/` بواسطة
+`npm run build`، والمتصفح بيتصل بـ Supabase مباشرة. مفيش API runtime داخل Worker
+حاليًا، لذلك نستخدم Worker من غير كود خادمي مع Static Assets فقط. ده أبسط مسار
+وأقل عرضة لأخطاء التشغيل، مع الاحتفاظ بإمكانية إضافة Worker handler لاحقًا.
 
-## ليه ده آمن مع إن المفتاح في ملف ثابت
+## إعداد Wrangler
 
-`preview/config.js` فيه `sb_publishable_...`. المفتاح ده مش سر — Supabase
-بتبعت نفس النوع للمتصفح في أي تطبيق، والحماية بتيجي من الصلاحيات مش من
-إخفاء المفتاح.
+ملف `wrangler.jsonc` هو مصدر إعداد النشر:
 
-اتأكدنا من ده بالفعل على المشروع الفعلي: دور `anon` بياخد **401** على القراءة
-والكتابة في كل جدول (`42501` = صلاحيات ناقصة)، و`/auth/v1/admin/users` كذلك.
-يعني حتى لو حد لقي المفتاح، مش هيقدر يقرأ صف واحد من غير جلسة مستخدم حقيقية.
+- اسم Worker الإنتاج: `garment-factory-system` (نشر يدوي فقط).
+- اسم Worker المعاينة المشترك بعد الدمج: `garment-factory-system-preview`.
+- اسم Worker مستقل لكل Pull Request: `garment-factory-system-pr-<رقم PR>`.
+- مجلد الملفات: `./dist`
+- Workers.dev مفعّل.
+- لا توجد bindings أو أسرار مطلوبة في Cloudflare؛ مفتاح Supabase الموجود في
+  `preview/config.js` هو Publishable Key مخصص للمتصفح، وليس Service Role.
 
-**متحطّ في الريبو أبدًا:** `service_role` key أو كلمة سر القاعدة. دول بيتخطّوا
-RLS بالكامل.
+## عنوان الموقع
 
-## النشر — الطريقة الأولى: ربط GitHub
+حساب Cloudflare الحالي يستخدم workers.dev subdomain باسم `msfactory`، وبالتالي
+رابط المعاينة الثابت الذي يتحدث تلقائيًا بعد كل دمج على `main` هو:
 
-أسهل طريقة، ومناسبة لو عايز كل push ينشر لوحده.
+`https://garment-factory-system-preview.msfactory.workers.dev`
 
-1. ادخل [dash.cloudflare.com](https://dash.cloudflare.com) → **Workers & Pages** → **Create**.
-2. اختار **Pages** → **Connect to Git**.
-3. اختار ريبو `Garment-Factory-System` والفرع اللي عايز تنشر منه.
-4. في إعدادات البناء:
+رابط Worker الإنتاج (لا يتغير تلقائيًا عند الدمج):
 
-| الحقل | القيمة |
-|---|---|
-| Framework preset | **None** |
-| Build command | `npm run build` |
-| Build output directory | `dist` |
+`https://garment-factory-system.msfactory.workers.dev`
 
-5. **Save and Deploy**.
+عنوان Pages القديم `https://garment-factory.pages.dev` لا ينتقل تلقائيًا إلى Worker؛
+سيظل متاحًا كنسخة رجوع إلى أن يتم التحقق من Worker. لو مطلوب الاحتفاظ بنفس اسم النطاق
+للمستخدمين، يلزم نطاق مملوك لك ومضاف إلى Cloudflare DNS ثم ربطه كـ Custom Domain
+بالـ Worker.
 
-الـ build مجرد نسخ: `tools/build-static.js` بينقل `preview/` لـ `dist/`،
-وبيفشل لو أي ملف أساسي ناقص. مفيش تحويل ولا تحزيم، فبيخلص في أقل من ثانية.
+## إعداد GitHub Actions
 
-## لو ظهر خطأ `Failed: error occurred while running deploy command`
-
-السبب الأشهر: Cloudflare بيلاقي `package.json` فيشغّل `npm run build` تلقائياً،
-ولو الريبو مش فيه سكربت اسمه `build` بيفشل فوراً. السكربت موجود دلوقتي،
-والـ `package-lock.json` اتولّد من جديد لأنه كان لسه شايل تبعيات Next.js من
-نسخة قديمة من المشروع — تعارض بين `package.json` والـ lock بيوقّف `npm ci`.
-
-لو الخطأ فضل، شوف اللوج في **Deployments → آخر نشر → View build log**.
-أول سطر خطأ هو المهم، والباقي غالباً تبعات.
-
-## النشر — الطريقة الثانية: أمر واحد من الطرفية
-
-محتاج توكن واحد بس:
-
-1. [dash.cloudflare.com](https://dash.cloudflare.com) → أيقونة الحساب → **My Profile**
-   → **API Tokens** → **Create Token**.
-2. اختار **Custom token** وحط الصلاحية:
-   `Account` → `Cloudflare Pages` → **Edit**.
-3. انسخ التوكن (بيظهر مرة واحدة) وحطه كـ secret اسمه `CLOUDFLARE_API_TOKEN`.
-
-بعد كده:
-
-```bash
-bash tools/deploy-cloudflare.sh
-```
-
-السكربت بيتحقق من التوكن، بيبني `dist/`، بيعمل المشروع لو مش موجود،
-بيرفع، وبعدها بيشغّل `smoke_test.py` على الرابط المنشور. لو أي خطوة فشلت
-بيوقف ويقول السبب — مش بيقول "تم" وهو فاشل.
-
-`Account ID` مش محتاج تحدده، السكربت بيجيبه من التوكن. لو عندك أكتر من حساب
-حدده في `CLOUDFLARE_ACCOUNT_ID`.
-
-**مهم:** التوكن ده بيدير حسابك عند Cloudflare. متحطّهوش في الريبو ولا في
-أي ملف متعقّب في git — secret في البيئة بس.
-
-## النشر — الطريقة الثالثة: GitHub Actions (المفضّلة)
-
-بعد ما تحط الـ secrets، كل push على `main` بينشر لوحده. مفيش توكن على جهاز
-حد، ومفيش خطوة يدوية تنسى تعملها.
-
-**الـ secrets المطلوبة** — Settings → Secrets and variables → Actions:
+من GitHub → المستودع → Settings → Secrets and variables → Actions، تأكد من وجود:
 
 | الاسم | القيمة |
 |---|---|
-| `CLOUDFLARE_API_TOKEN` | التوكن (صلاحية Cloudflare Pages: Edit) |
+| `CLOUDFLARE_API_TOKEN` | API Token بصلاحية Account → Workers Scripts → Edit |
 | `CLOUDFLARE_ACCOUNT_ID` | `d6d9e923e57e3b039156162fc231617e` |
 
-الـ workflow في `.github/workflows/deploy-cloudflare.yml` بيعمل:
-`npm ci` → `npm run build` → فحص SQL → رفع → `smoke_test.py` على الرابط
-المنشور. لو الفحص فشل، الـ job بيفشل — يعني النشر المكسور بيبان أحمر،
-مش أخضر.
+التوكن يحتاج صلاحية قراءة/كتابة Workers Scripts. لا تستخدم توكن Pages فقط؛
+التوكن القديم الذي يحمل Cloudflare Pages: Edit وحدها لن يكفي للنشر الجديد.
+لا تضع التوكن داخل ملفات المشروع أو في Git.
 
-كل pull request بيطلع رابط معاينة منفصل، فتقدر تجرب قبل الدمج.
+## مسار النشر والاختبار
 
-## التحقق بعد النشر
+عند فتح Pull Request إلى `main`:
 
-الـ `/healthz` هنا ملف ثابت بيرجع `ok`، فهو **مش** بيفحص Supabase. النشر
-الأخضر مش دليل إن الداتابيز متوصلة. الاختبار الحقيقي:
+1. `npm ci` ثم `npm run build`.
+2. تشغيل اختبارات SQL/RPC والسلوك ومطابقة الواجهة وفحوصات JavaScript.
+3. فحص حجم الملفات الناتجة.
+4. فحص إعداد Wrangler والـ Static Assets باستخدام `wrangler deploy --dry-run`.
+5. نشر معاينة مستقلة باسم `garment-factory-system-pr-<رقم PR>`.
+6. تشغيل `tools/smoke_test.py` على رابط المعاينة، ويختبر الملفات الأساسية واتصال Supabase.
+
+عند الدمج إلى `main`، تنفذ الخطوات نفسها وتنشر تلقائيًا Worker المعاينة المشترك
+`garment-factory-system-preview` ثم تختبره. لا يتم تحديث Worker الإنتاج عند الدمج،
+وبالتالي تقدر تراجع النسخة الجديدة دون التأثير على المستخدمين الحاليين.
+
+### نشر الإنتاج بعد اعتماد المعاينة
+
+من GitHub → Actions → Deploy to Cloudflare Workers → Run workflow:
+1. اختر فرع `main`.
+2. في `Deployment target` اختر `production` بدل القيمة الافتراضية `preview`.
+3. شغّل الـ workflow وانتظر نجاح اختبارات البناء والنشر والفحص.
+
+اختيار `preview` هو الافتراضي والآمن. لا تختَر `production` إلا بعد اعتماد النسخة.
+
+## نشر يدوي اختياري
+
+بعد ضبط متغيري البيئة أعلاه:
 
 ```bash
-python3 tools/smoke_test.py https://<project>.pages.dev
+npm ci
+bash tools/deploy-cloudflare.sh
 ```
 
-بعدين افتح الموقع وسجّل دخول. لو الدخول نجح، يبقى الاتصال بـ Supabase سليم.
+## التراجع الآمن
 
-## إيه اللي بيتغيّر عن تشغيل Node
+لا تحذف مشروع Pages ولا توقفه بمجرد نجاح رفع Worker. اختبر تسجيل الدخول،
+إدارة المستخدمين، الشاشات، والـ PWA على رابط Workers أولًا. Pages يظل متاحًا
+للرجوع إليه حتى اعتماد Worker. لا يحتاج هذا النقل إلى أي تعديل في Supabase
+أو migrations أو Edge Functions.
 
-`server.js` فضل موجود وبيشتغل على Railway أو أي استضافة فيها Node. الفرق إنه
-بيولّد `/config.js` من متغيرات البيئة وقت الطلب، بينما على Cloudflare الملف
-ثابت. الاتنين بيصدّروا نفس المتغيرين (`window.OB_SUPABASE_URL` و
-`window.OB_SUPABASE_KEY`)، فالواجهة مش بتفرّق.
+## الرؤوس والكاش
 
-| | Node (`server.js`) | Cloudflare Pages |
-|---|---|---|
-| `config.js` | بيتولّد وقت الطلب من env | ملف ثابت في الريبو |
-| تغيير مشروع Supabase | غيّر env واعمل restart | عدّل الملف واعمل push |
-| الرؤوس الأمنية | في الكود | `preview/_headers` |
-| `/healthz` | بيرد `ok` من السيرفر | ملف ثابت فيه `ok` |
+ملف `preview/_headers` ينتقل إلى `dist/_headers` مع البناء، وWorkers Static Assets
+يدعم ملف `_headers` مباشرة. ملفات HTML وJavaScript تظل قابلة لإعادة التحقق،
+والـ Service Worker يحدّث نسخة الواجهة بناءً على بصمة المحتوى التي ينشئها build script.
 
-## حاجات لسه ناقصة
-
-- **الـ service worker بيغطي الواجهة بس.** التطبيق بيفتح offline، بس
-  البيانات لازم نت لأنها بتيجي من Supabase مباشرة. ده مقصود: عرض أرقام قديمة
-  للمستخدم في المصنع أخطر من رسالة "مفيش نت".
-- **`/healthz` مش بيفحص حاجة** على Cloudflare. لو عايز مراقبة حقيقية، استخدم
-  Cloudflare Health Checks أو ping لـ Supabase REST مباشرة.
+المراجع الرسمية:
+- https://developers.cloudflare.com/workers/static-assets/
+- https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/

@@ -11,7 +11,7 @@
 | البيانات | Supabase (PostgREST + Auth + PostgreSQL 15) |
 | المنطق | دوال `rpc_*` في القاعدة — كل كتابة بتعدي من دالة مخولة |
 | الأمان | RLS: قراءة فقط للجداول، وكل كتابة عبر `rpc_*` |
-| التشغيل | Cloudflare Pages (ملفات ثابتة) أو `server.js` على Railway |
+| التشغيل | Cloudflare Workers + Static Assets أو `server.js` على Railway |
 
 **القاعدة هي مصدر الحقيقة الوحيد.** مفيش رصيد مخزّن: كل رصيد بيتحسب من صفوف الـ ledger
 وقت القراءة.
@@ -26,7 +26,12 @@ npm start        # http://localhost:3000
 
 الإعداد الكامل من الصفر (الجداول، أول أدمن، النشر): [`docs/SETUP.md`](docs/SETUP.md).
 
-النشر على Cloudflare Pages: [`docs/DEPLOY_CLOUDFLARE.md`](docs/DEPLOY_CLOUDFLARE.md).
+## النشر
+
+النشر يتم على **Cloudflare Workers مع Static Assets** باستخدام `wrangler.jsonc`
+وGitHub Actions. كل Pull Request له معاينة مستقلة، وكل دمج على `main` يحدّث رابط
+المعاينة الثابت تلقائيًا دون لمس الإنتاج. نشر الإنتاج يدوي بعد اعتماد المعاينة.
+الدليل الكامل: [`docs/DEPLOY_CLOUDFLARE.md`](docs/DEPLOY_CLOUDFLARE.md).
 
 ## الاختبارات
 

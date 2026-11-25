@@ -1,25 +1,33 @@
-name: Deploy to Cloudflare Pages
+name: Deploy to Cloudflare Workers
 
-# كل push على main بينشر نسخة الإنتاج.
-# كل pull request بيطلع رابط معاينة منفصل، عشان تراجع قبل الدمج.
-
+# Pull requests get isolated previews; merges to main update the shared preview Worker.
+# Production is deployed only by an explicit manual workflow dispatch.
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      target:
+        description: "Deployment target (production requires an explicit manual selection)"
+        required: true
+        type: choice
+        default: preview
+        options:
+          - preview
+          - production
 
 concurrency:
-  # push جديد بيلغي النشر اللي قبله بدل ما يتنافسوا على نفس الملفات.
-  group: pages-${{ github.ref }}
+  group: workers-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 env:
-  PAGES_PROJECT: garment-factory
+  WORKER_NAME: ${{ github.event_name == 'pull_request' && format('garment-factory-system-pr-{0}', github.event.number) || (github.event_name == 'workflow_dispatch' && inputs.target == 'production' && 'garment-factory-system' || 'garment-factory-system-preview') }}
+  WORKER_SUBDOMAIN: msfactory
 
 jobs:
   deploy:
@@ -41,10 +49,7 @@ jobs:
           python3 tools/static_sql_check.py
           python3 tools/check_code_maps.py
 
-      # The static checks read the SQL as text. This runs it: every migration is
-      # applied to a throwaway Postgres and every RPC is called as a real
-      # authenticated user, so a broken migration fails here instead of in
-      # production.
+      # Apply every migration to disposable Postgres and exercise the RPC contract.
       - name: Run the migrations and the RPC contract
         run: |
           docker run -d --name gfspg -p 127.0.0.1:55432:5432 \
@@ -56,32 +61,19 @@ jobs:
           docker exec gfspg pg_isready -h 127.0.0.1 -U postgres
           python3 tools/test_rpc_contract.py
 
-      # The contract test proves the RPCs are callable. These suites prove they
-      # behave: money rules, stock movements, the production tree. They rebuild
-      # the database first because the contract test leaves it mutated — it
-      # deactivates the default workflow template, and the suites assert
-      # invariants of a freshly migrated database.
       - name: Run the behaviour suites
         run: python3 tools/run_sql_tests.py --container gfspg --db gf3 --rebuild
 
       - name: Test concurrent customer returns
         run: python3 tools/test_concurrent_returns.py --container gfspg --db gf3
 
-      # These two read the migrated schema against the screens, so they run
-      # after the database is built and before anything is published.
       - name: Check the UI against the database
         run: |
           python3 tools/check_ui_contract.py --container gfspg --db gf3
           python3 tools/check_view_columns.py --container gfspg --db gf3
-          # Reads the select= lists in db.js against the schema. A select that
-          # omits a single-column primary key returns rows the client cannot key
-          # on, and PostgREST reports nothing — that shipped once already.
           python3 tools/check_select_columns.py --self-test
           python3 tools/check_select_columns.py --container gfspg --db gf3
 
-      # These need no database: they read the source. They ran only by hand
-      # before, so a broken allowlist could reach production while the CI was
-      # green — which is exactly how the error log screen shipped dead.
       - name: Check the source against itself
         run: |
           python3 tools/static_sql_check.py
@@ -95,18 +87,13 @@ jobs:
           python3 tools/check_dates.py
           node tools/test_realtime.js
 
-      # The perf budget compares dist/ against fixed ceilings, so a new library
-      # or a careless copy-paste shows up as a failed build instead of a slow
-      # app the owner discovers on a phone.
       - name: Check the bundle budget
         run: |
           pip install brotli --quiet
           node tools/build-static.js
           python3 tools/perf_check.py
 
-      # A fork or a repo without the secrets still gets a green build; only the
-      # publishing step is skipped, so the check results stay trustworthy.
-      - name: Look for deployment credentials
+      - name: Determine deployment credentials
         id: creds
         env:
           TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -114,139 +101,92 @@ jobs:
         run: |
           if [ -z "$TOKEN" ]; then
             echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::CLOUDFLARE_API_TOKEN is not set — skipping the deploy."
+            echo "::warning::CLOUDFLARE_API_TOKEN is not set — skipping deployment."
             exit 0
           fi
-          # The token knows which accounts it can reach, so the account id only
-          # has to be set by hand when the token spans more than one account.
           if [ -z "$ACCOUNT" ]; then
-            ACCOUNT=$(curl -sS -H "Authorization: Bearer $TOKEN" \
+            ACCOUNT=$(curl -fsS -H "Authorization: Bearer $TOKEN" \
               https://api.cloudflare.com/client/v4/accounts \
               | python3 -c 'import json,sys; d=json.load(sys.stdin).get("result") or []; print(d[0]["id"] if len(d)==1 else "")')
           fi
           if [ -z "$ACCOUNT" ]; then
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Could not determine the Cloudflare account — set CLOUDFLARE_ACCOUNT_ID."
-            exit 0
+            echo "::error::Set CLOUDFLARE_ACCOUNT_ID; account could not be determined."
+            exit 1
           fi
           echo "account=$ACCOUNT" >> "$GITHUB_OUTPUT"
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
-      - name: Inspect Cloudflare access
+      - name: Verify Workers API access
         id: access
         if: steps.creds.outputs.ready == 'true'
-        continue-on-error: true
         env:
           TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           ACCOUNT: ${{ steps.creds.outputs.account }}
         run: |
           python3 - <<'PY'
           import json, os, urllib.request, urllib.error
-
-          token, account = os.environ["TOKEN"], os.environ["ACCOUNT"]
-
-          def get(path):
-              req = urllib.request.Request(
-                  "https://api.cloudflare.com/client/v4" + path,
-                  headers={"Authorization": "Bearer " + token},
-              )
-              try:
-                  with urllib.request.urlopen(req, timeout=20) as r:
-                      return json.load(r)
-              except urllib.error.HTTPError as exc:
-                  raw = exc.read()[:300].decode("utf8", "replace")
-                  return {"success": False, "status": exc.code, "body": raw}
-              except Exception as exc:
-                  return {"success": False, "body": str(exc)}
-
-          verify = get("/user/tokens/verify")
-          print("token verify:", verify.get("result", {}).get("status") if verify.get("success") else verify)
-
-          projects = get("/accounts/%s/pages/projects" % account)
-          if projects.get("success"):
-              names = [p["name"] for p in (projects.get("result") or [])]
-              print("pages projects:", names or "(none)")
-              with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-                  out.write("can_deploy=true\n")
-          else:
-              print("pages projects: DENIED —", projects.get("status"), projects.get("body"))
-              accounts = get("/accounts")
-              if accounts.get("success") and not accounts.get("result"):
-                  print(
-                      "The token verifies but cannot list accounts, so it carries no "
-                      "account-level permission. Create a token with "
-                      "Account > Cloudflare Pages > Edit and replace "
-                      "CLOUDFLARE_API_TOKEN."
-                  )
-              with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-                  out.write("can_deploy=false\n")
+          url = "https://api.cloudflare.com/client/v4/accounts/%s/workers/scripts" % os.environ["ACCOUNT"]
+          req = urllib.request.Request(url, headers={"Authorization": "Bearer " + os.environ["TOKEN"]})
+          try:
+              with urllib.request.urlopen(req, timeout=30) as response:
+                  data = json.load(response)
+          except urllib.error.HTTPError as exc:
+              print("Workers API access failed:", exc.code, exc.read()[:500].decode("utf8", "replace"))
+              raise SystemExit(1)
+          if not data.get("success"):
+              print("Workers API access denied:", data.get("errors"))
+              raise SystemExit(1)
+          print("Workers Scripts API is reachable.")
           PY
+          echo "can_deploy=true" >> "$GITHUB_OUTPUT"
 
-      # A green run that published nothing is worse than a red one, so this
-      # fails when a token exists but cannot reach Pages.
-      - name: Fail when the token cannot publish
+      - name: Explain missing Workers permission
         if: steps.creds.outputs.ready == 'true' && steps.access.outputs.can_deploy != 'true'
         run: |
-          echo "::error::CLOUDFLARE_API_TOKEN verifies but cannot reach Cloudflare Pages."
-          echo "It lists no accounts, so it carries no account-level permission."
-          echo "Create a token with Account -> Cloudflare Pages -> Edit and replace the secret."
+          echo "::error::Cloudflare token needs Account -> Workers Scripts -> Edit (and read) permission."
+          echo "Update CLOUDFLARE_API_TOKEN in GitHub repository secrets."
           exit 1
 
-      - name: Verify the Pages project exists
-        if: steps.access.outputs.can_deploy == 'true'
-        env:
-          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          ACCOUNT: ${{ steps.creds.outputs.account }}
-          PROJECT: ${{ env.PAGES_PROJECT }}
-        run: |
-          curl -fsS \
-            "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT/pages/projects/$PROJECT" \
-            -H "Authorization: Bearer $TOKEN" \
-            | python3 -c 'import json,os,sys; d=json.load(sys.stdin); assert d.get("success") and d.get("result",{}).get("name") == os.environ["PROJECT"]; print("Pages project exists:", d["result"]["name"])'
+      # Validate the Wrangler config and the complete static asset manifest before upload.
+      - name: Validate Worker configuration
+        if: steps.creds.outputs.ready == 'true'
+        run: npx --yes wrangler@4.166.0 deploy --dry-run --config wrangler.jsonc --name "$WORKER_NAME"
 
-      - name: Deploy
+      - name: Deploy Worker and Static Assets
         id: deploy
-        if: steps.access.outputs.can_deploy == 'true'
+        if: steps.creds.outputs.ready == 'true'
         uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ steps.creds.outputs.account }}
           wranglerVersion: "4.166.0"
-          command: >-
-            pages deploy dist
-            --project-name ${{ env.PAGES_PROJECT }}
-            --branch ${{ github.head_ref || github.ref_name }}
-            --commit-dirty=true
+          command: deploy --config wrangler.jsonc --name ${{ env.WORKER_NAME }}
 
-      # A freshly published deployment answers 522 for a few seconds while the
-      # route propagates to the edge. smoke_test.py retries those transient
-      # statuses, so a healthy deploy is no longer reported as a failure.
-      - name: Verify the deployment
-        if: steps.access.outputs.can_deploy == 'true'
+      - name: Verify deployed Worker and Supabase connectivity
+        if: steps.creds.outputs.ready == 'true'
         timeout-minutes: 10
         run: |
-          python3 tools/smoke_test.py "${{ steps.deploy.outputs.deployment-url }}"
+          URL="https://${WORKER_NAME}.${WORKER_SUBDOMAIN}.workers.dev"
+          # Give the workers.dev hostname a moment to propagate after first creation.
+          sleep 10
+          echo "Testing $URL"
+          python3 tools/smoke_test.py "$URL"
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+        id: smoke
 
       - name: Summarize
+        if: always()
         run: |
           {
-            echo "### Build"
+            echo "### Build and deployment"
             echo ""
-            echo "Static checks passed."
-            echo ""
-            if [ "${{ steps.access.outputs.can_deploy }}" = "true" ]; then
-              echo "### Deployed"
+            if [ "${{ steps.creds.outputs.ready }}" = "true" ] && [ "${{ steps.access.outputs.can_deploy }}" = "true" ]; then
+              echo "Worker target: $WORKER_NAME"
               echo ""
-              echo "${{ steps.deploy.outputs.deployment-url }}"
-            elif [ "${{ steps.creds.outputs.ready }}" = "true" ]; then
-              echo "### Not published"
+              echo "URL: https://${WORKER_NAME}.${WORKER_SUBDOMAIN}.workers.dev"
               echo ""
-              echo "The token verifies but cannot reach Cloudflare Pages. Create a token"
-              echo "with Account -> Cloudflare Pages -> Edit and replace the"
-              echo "CLOUDFLARE_API_TOKEN secret."
+              echo "Worker config validation and deployed smoke test are required to pass."
             else
-              echo "### Deploy skipped"
-              echo ""
-              echo "Add \`CLOUDFLARE_API_TOKEN\` to the repository secrets to publish from CI."
+              echo "Static and database checks ran. Deployment was skipped because Cloudflare credentials are not configured."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
