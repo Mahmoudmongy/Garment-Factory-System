@@ -95,7 +95,7 @@ def connect():
             return conn
         except Exception as exc:
             errors.append(f"  {host}: {str(exc).strip().splitlines()[0][:110]}")
-    sys.exit("could not reach the database:\\n" + "\\n".join(errors))
+    sys.exit("could not reach the database:\n" + "\n".join(errors))
 
 
 def ensure_auth_user(url, key, email, password):
@@ -212,7 +212,7 @@ def main():
     if not row.get("is_active"):
         sys.exit(f"profile is not active: {row}")
     print(f"permissions verified: username={row['username']} active={row['is_active']}")
-    print(f"\\nlog in with username '{username}' and the password you set.")
+    print(f"\nlog in with username '{username}' and the password you set.")
 
 
 if __name__ == "__main__":
