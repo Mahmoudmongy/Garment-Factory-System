@@ -8,7 +8,7 @@ async function pageUsers() {
     return;
   }
   const users = await view('users');
-  const roles = META.roles || [];
+  const roles = (META.roles || []).filter((r) => r.key !== 'super_admin');
   const roleName = Object.fromEntries(roles.map((r) => [r.key, r.name_ar]));
   /* الحسابات اللي مربوطة بموظف بتتعلّم، والباقي بيتاخد من قايمة الموظفين
      اللي لسه بلا حساب — البديهي إن الأدمن يختار من قايمة جاهزة مش يكتب اسم. */
