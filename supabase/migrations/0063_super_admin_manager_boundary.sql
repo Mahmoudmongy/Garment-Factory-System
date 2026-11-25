@@ -194,6 +194,14 @@ create policy read_profiles on public.profiles
     )
   );
 
+drop policy if exists read_roles on public.roles;
+create policy read_roles on public.roles
+  for select to authenticated
+  using (
+    public.has_permission('system.user.view')
+    and (public.is_super_admin() or code <> 'super_admin')
+  );
+
 -- A non-root manager can manage ordinary accounts, but cannot create, assign,
 -- revoke, deactivate, or edit a Super Admin account or grant permissions they
 -- do not personally possess.
