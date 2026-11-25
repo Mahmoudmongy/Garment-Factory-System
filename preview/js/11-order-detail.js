@@ -1339,76 +1339,38 @@ async function labelSettings() {
    المستخدمين والصلاحيات علشان يغيّر مقاس الورق. */
 async function openLabelSettingsDialog() {
   const cfg = await labelSettings();
-  const mask = document.createElement('div');
-  mask.className = 'mask';
-  mask.innerHTML = `<form class="modal modal-wide" id="labelSettingsForm">
-    <div class="modal-head">
-      <h3>إعدادات ليبل الشنط</h3>
-      <button type="button" class="modal-x" data-cancel aria-label="إغلاق">✕</button>
-    </div>
-    <p class="hint">المقاسات دي بتتطبق على طباعة الليبلات في كل أوامر التشغيل.</p>
-    <div class="modal-grid two">
-      <div class="field"><label class="label" for="lw">العرض (مم)</label>
-        <input class="input" id="lw" type="number" min="20" max="210" step="1" value="${cfg.label_w_mm}" required></div>
-      <div class="field"><label class="label" for="lh">الارتفاع (مم)</label>
-        <input class="input" id="lh" type="number" min="10" max="297" step="1" value="${cfg.label_h_mm}" required></div>
-      <div class="field"><label class="label" for="pr">عدد الليبلات في الصف</label>
-        <input class="input" id="pr" type="number" min="1" max="6" step="1" value="${cfg.per_row}" required></div>
-      <div class="field"><label class="label" for="bh">ارتفاع الباركود</label>
-        <input class="input" id="bh" type="number" min="20" max="120" step="1" value="${cfg.barcode_height}" required></div>
-    </div>
-    <div class="field">
-      <label class="label">البيانات اللي تظهر على الليبل</label>
-      <div class="label-settings-checks">
-        ${[['show_model', 'الموديل'], ['show_customer', 'العميل'], ['show_colour', 'اللون'],
-          ['show_quantity', 'العدد'], ['show_order', 'أمر التشغيل']]
-          .map(([key, label]) => `<label><input type="checkbox" id="${key}" ${cfg[key] !== false ? 'checked' : ''}> ${label}</label>`).join('')}
-      </div>
-    </div>
-    <div class="acts">
-      <button type="submit" class="btn btn-primary">حفظ الإعدادات</button>
-      <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
-    </div>
-  </form>`;
-  document.body.appendChild(mask);
-  const close = () => mask.remove();
-  mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = close; });
-  mask.onclick = (e) => { if (e.target === mask) close(); };
-  mask.onkeydown = (e) => { if (e.key === 'Escape') close(); };
-  mask.querySelector('form').onsubmit = async (e) => {
-    e.preventDefault();
-    const form = e.currentTarget;
-    const submit = form.querySelector('[type="submit"]');
-    const value = (id) => form.querySelector('#' + id);
-    const width = Number(value('lw').value);
-    const height = Number(value('lh').value);
-    const perRow = Number(value('pr').value);
-    const barcodeHeight = Number(value('bh').value);
-    if (width < 20 || width > 210 || height < 10 || height > 297
-      || perRow < 1 || perRow > 6 || barcodeHeight < 20 || barcodeHeight > 120) {
-      notifyErr('راجع المقاسات وعدد الليبلات — القيم خارج الحدود المسموحة');
-      return;
-    }
-    submit.disabled = true;
-    try {
-      await rpc('rpc_save_label_settings', { p_patch: {
-        label_w_mm: width, label_h_mm: height, per_row: perRow,
-        barcode_height: barcodeHeight,
-        show_model: value('show_model').checked,
-        show_customer: value('show_customer').checked,
-        show_colour: value('show_colour').checked,
-        show_quantity: value('show_quantity').checked,
-        show_order: value('show_order').checked,
-      } });
-      LABEL_DEFAULTS_CACHE = null;
-      await labelSettings();
-      close();
-      notify('اتحفظت إعدادات الليبل');
-    } catch (err) {
-      submit.disabled = false;
-      notifyErr(humanError(err));
-    }
-  };
+  const selected = ['model','customer','colour','quantity','order']
+    .filter((k) => cfg['show_' + k] !== false);
+  const v = await formDialog('إعدادات ليبل الشنط', [
+    { key: 'width', label: 'العرض (مم)', type: 'number', value: String(cfg.label_w_mm), min: 20, step: 1, half: true },
+    { key: 'height', label: 'الارتفاع (مم)', type: 'number', value: String(cfg.label_h_mm), min: 10, step: 1, half: true },
+    { key: 'perRow', label: 'عدد الليبلات في الصف', type: 'number', value: String(cfg.per_row), min: 1, step: 1, half: true },
+    { key: 'barcodeHeight', label: 'ارتفاع الباركود', type: 'number', value: String(cfg.barcode_height), min: 20, step: 1, half: true },
+    { key: 'show', label: 'البيانات اللي تظهر على الليبل', type: 'chips', value: selected, options: [
+      { value: 'model', label: 'الموديل' }, { value: 'customer', label: 'العميل' },
+      { value: 'colour', label: 'اللون' }, { value: 'quantity', label: 'العدد' },
+      { value: 'order', label: 'أمر التشغيل' },
+    ] },
+  ]);
+  if (!v) return;
+  const width = Number(v.width), height = Number(v.height);
+  const perRow = Number(v.perRow), barcodeHeight = Number(v.barcodeHeight);
+  if (width < 20 || width > 210 || height < 10 || height > 297
+    || perRow < 1 || perRow > 6 || barcodeHeight < 20 || barcodeHeight > 120) {
+    notifyErr('راجع المقاسات وعدد الليبلات — القيم خارج الحدود المسموحة');
+    return;
+  }
+  try {
+    await rpc('rpc_save_label_settings', { p_patch: {
+      label_w_mm: width, label_h_mm: height, per_row: perRow, barcode_height: barcodeHeight,
+      show_model: v.show.includes('model'), show_customer: v.show.includes('customer'),
+      show_colour: v.show.includes('colour'), show_quantity: v.show.includes('quantity'),
+      show_order: v.show.includes('order'),
+    } });
+    LABEL_DEFAULTS_CACHE = null;
+    await labelSettings();
+    notify('اتحفظت إعدادات الليبل');
+  } catch (err) { notifyErr(humanError(err)); }
 }
 
 /* The label body is shared by the single-bundle preview and the sheet, so the
