@@ -472,13 +472,17 @@ async function pageWorkers() {
 
 async function pageWorker(id) {
   loading();
-  const [workers, assignments, cash, rates, payments] = await Promise.all([
+  const [workers, assignments, cash, rates, payments, users] = await Promise.all([
     view('workers'), view('assignments'), view('cash', { employee_id: id }),
     table('employee_pay_terms', { employee_id: id, order: 'effective_from.desc' }),
     table('worker_payments', { employee_id: id, order: 'payment_date.desc' }),
+    can('system.user.manage') ? view('users').catch(() => []) : Promise.resolve([]),
   ]);
   const w = workers.find((x) => x.id === id);
   if (!w) { app.innerHTML = '<div class="err">الصنايعي مش موجود</div>'; return; }
+  const linkedAccount = users.find((u) => u.employee_id === id);
+  const hasLogin = Boolean(w.has_login || linkedAccount);
+  const loginUsername = w.login_username || linkedAccount?.username || '';
   const mine = assignments.filter((a) => a.employee_id === id);
   const myCash = cash.filter((t) => t.employee_id === id);
 
@@ -500,12 +504,12 @@ async function pageWorker(id) {
         <div>
           <b>حساب الدخول</b>
           <p class="hint" style="margin:2px 0 0">
-            ${w.has_login
-              ? `عنده حساب باسم <code class="mono">${esc(w.login_username || '')}</code> — يشوف شغله وقبضه هو بس.`
+            ${hasLogin
+              ? `عنده حساب باسم <code class="mono">${esc(loginUsername)}</code> — يشوف شغله وقبضه هو بس.`
               : 'مفيش حساب دخول للصنايعي ده. اعمل له حساب عشان يشوف شغله وقبضه من الموبايل.'}
           </p>
         </div>
-        ${w.has_login
+        ${hasLogin
           ? gate('system.user.manage',
             '<a class="btn btn-ghost btn-sm" href="#users">إدارة الحسابات</a>')
           : `<button class="btn btn-primary btn-sm" id="mkLogin">+ إنشاء حساب دخول</button>`}
