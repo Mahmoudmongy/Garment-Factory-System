@@ -88,6 +88,7 @@ jobs:
           python3 tools/check_js_syntax.py
           python3 tools/check_dates.py
           node tools/test_realtime.js
+          node tools/test_local_dates.js
 
       - name: Check the bundle budget
         run: |
