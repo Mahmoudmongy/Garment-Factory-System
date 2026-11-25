@@ -185,12 +185,8 @@ async function receiveAssignment(assignmentId, suggestedQty) {
 function quickReceive() {
   QUICK_RECEIVE_MODE = !QUICK_RECEIVE_MODE;
   const b = $('#fQuick');
-  if (b) {
-    b.classList.toggle('btn-primary', QUICK_RECEIVE_MODE);
-    b.classList.toggle('btn-ghost', !QUICK_RECEIVE_MODE);
-    b.setAttribute('aria-pressed', String(QUICK_RECEIVE_MODE));
-    b.innerHTML = btnIcon('check', QUICK_RECEIVE_MODE ? 'إيقاف الاستلام السريع' : 'تشغيل الاستلام السريع');
-  }
+  if (b) { b.classList.toggle('btn-primary', QUICK_RECEIVE_MODE); b.classList.toggle('btn-ghost', !QUICK_RECEIVE_MODE);
+    b.setAttribute('aria-pressed', String(QUICK_RECEIVE_MODE)); b.innerHTML = btnIcon('check', QUICK_RECEIVE_MODE ? 'إيقاف الاستلام السريع' : 'تشغيل الاستلام السريع'); }
   notify(QUICK_RECEIVE_MODE ? 'الاستلام السريع شغّال — تأكيد واحد يقبل كامل الكمية' : 'الاستلام السريع اتوقف — الاستلام التفصيلي متاح');
 }
 
@@ -367,15 +363,10 @@ function renderReceive(b) {
   const qty = Number(b.quantity);
   if (QUICK_RECEIVE_MODE) {
     box.innerHTML = `<div class="card quick-receive-card"><h2>استلام سريع</h2><p class="hint">قبول كامل الكمية: <b>${num(qty)}</b> قطعة. لو فيه مرفوض أو إعادة أوقف الوضع السريع.</p><button class="btn btn-primary" id="rQuickGo">تأكيد استلام كامل الكمية</button></div>`;
-    $('#rQuickGo').onclick = async () => {
-      const btn = $('#rQuickGo'); if (btn.disabled) return; btn.disabled = true;
-      try {
-        const a = (await view('assignments', { bundle_id: b.id })).find((r) => !r.received_at);
-        if (!a) throw new Error('E_ASSIGNMENT_OPEN_NOT_FOUND');
-        await rpc('rpc_receive_work', { p_assignment: a.id, p_accepted: qty, p_rejected: 0, p_rework: 0 });
-        resetForNextBag('اتسجل الاستلام السريع — كامل الكمية مقبول');
-      } catch (e) { btn.disabled = false; notifyErr(humanError(e)); }
-    };
+    $('#rQuickGo').onclick = async () => { const btn=$('#rQuickGo'); if(btn.disabled)return; btn.disabled=true;
+      try { const a=(await view('assignments',{bundle_id:b.id})).find(r=>!r.received_at); if(!a)throw new Error('E_ASSIGNMENT_OPEN_NOT_FOUND');
+        await rpc('rpc_receive_work',{p_assignment:a.id,p_accepted:qty,p_rejected:0,p_rework:0}); resetForNextBag('اتسجل الاستلام السريع — كامل الكمية مقبول');
+      } catch(e) { btn.disabled=false; notifyErr(humanError(e)); } };
     return;
   }
   box.innerHTML = `
