@@ -29,8 +29,9 @@ npm start        # http://localhost:3000
 ## النشر
 
 النشر يتم على **Cloudflare Workers مع Static Assets** باستخدام `wrangler.jsonc`
-وGitHub Actions. كل Pull Request له معاينة مستقلة، وكل دمج على `main` يحدّث رابط
-المعاينة الثابت تلقائيًا دون لمس الإنتاج. نشر الإنتاج يدوي بعد اعتماد المعاينة.
+وGitHub Actions. كل Pull Request له Worker معاينة مستقل. أي دمج ناجح إلى `main` ينشر تلقائيًا
+على Worker الإنتاج `garment-factory-system` بعد نجاح الاختبارات. النشر اليدوي
+يدعم أيضًا اختيار `preview` أو `production` من GitHub Actions.
 الدليل الكامل: [`docs/DEPLOY_CLOUDFLARE.md`](docs/DEPLOY_CLOUDFLARE.md).
 
 ## الاختبارات
