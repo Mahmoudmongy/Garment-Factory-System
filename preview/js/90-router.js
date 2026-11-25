@@ -28,7 +28,7 @@ const ROUTE_PERM = {
   templates: 'production.order.view',
   warehouse: 'inventory.view',
   supplies: 'inventory.view',
-  'supplies-admin': 'inventory.view',
+  'supplies-admin': 'inventory.item.manage',
   'my-work': 'production.self_assign',
   customers: 'customer.view',
   customer: 'customer.view',
