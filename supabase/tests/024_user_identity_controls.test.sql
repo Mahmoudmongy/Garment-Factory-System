@@ -1,6 +1,6 @@
 -- Username alphabet, Super Admin visibility boundary, and account deletion guard.
 begin;
-select plan(9);
+select plan(10);
 
 insert into auth.users (id, email)
 values ('a2000000-0000-0000-0000-000000000001', 'root-two@factory.internal'),
@@ -61,6 +61,17 @@ select is(
     'remove duplicate root identity'
   ) ->> 'is_super_admin')::boolean),
   true, 'root can authorize deletion of a duplicate Super Admin identity');
+
+reset role;
+set local request.jwt.claims = '{"sub":"a2000000-0000-0000-0000-000000000001","role":"authenticated"}';
+set local role authenticated;
+
+select throws_ok(
+  $ select public.rpc_prepare_user_deletion(
+       '11111111-1111-1111-1111-111111111111', 'noncanonical root delete attempt'
+     ) $,
+  'P0001', 'Super Admin account is protected',
+  'a second Super Admin cannot delete the canonical owner account');
 
 reset role;
 set local request.jwt.claims = '{"sub":"a2000000-0000-0000-0000-000000000002","role":"authenticated"}';
