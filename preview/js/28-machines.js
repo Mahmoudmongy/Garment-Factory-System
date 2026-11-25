@@ -62,11 +62,8 @@ async function pageMachines() {
       { key: 'notes', label: 'ملاحظات' },
     ]);
     if (!v || !v.name) return;
-    const commissionedOn = parseDmy(v.date);
-    if (String(v.date || '').trim() && !commissionedOn) {
-      notifyErr('تاريخ دخول الماكينة للخدمة غير صحيح — اكتبه يوم/شهر/سنة');
-      return;
-    }
+    /* formDialog بيرجع حقول dmy بصيغة ISO بعد التحقق منها. */
+    const commissionedOn = v.date || null;
     try {
       await rpc('rpc_create_machine', {
         p_name: v.name, p_model: v.model || null,
