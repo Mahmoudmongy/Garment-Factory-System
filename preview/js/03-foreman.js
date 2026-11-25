@@ -185,8 +185,7 @@ async function receiveAssignment(assignmentId, suggestedQty) {
 function quickReceive() {
   QUICK_RECEIVE_MODE = !QUICK_RECEIVE_MODE;
   const b = $('#fQuick');
-  if (b) { b.classList.toggle('btn-primary', QUICK_RECEIVE_MODE); b.classList.toggle('btn-ghost', !QUICK_RECEIVE_MODE);
-    b.setAttribute('aria-pressed', String(QUICK_RECEIVE_MODE)); b.innerHTML = btnIcon('check', QUICK_RECEIVE_MODE ? 'إيقاف الاستلام السريع' : 'تشغيل الاستلام السريع'); }
+  if (b) { b.className = 'btn ' + (QUICK_RECEIVE_MODE ? 'btn-primary' : 'btn-ghost'); b.setAttribute('aria-pressed', String(QUICK_RECEIVE_MODE)); b.innerHTML = btnIcon('check', QUICK_RECEIVE_MODE ? 'إيقاف الاستلام السريع' : 'تشغيل الاستلام السريع'); }
   notify(QUICK_RECEIVE_MODE ? 'الاستلام السريع شغّال — تأكيد واحد يقبل كامل الكمية' : 'الاستلام السريع اتوقف — الاستلام التفصيلي متاح');
 }
 
