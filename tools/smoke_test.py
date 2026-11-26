@@ -129,9 +129,35 @@ def main():
     else:
         sb_url = sb_key = ""
 
-    for asset in ("/", "/app.js", "/db.js"):
-        status, _ = get(base + asset)
+    def get_asset(url):
+        """Read the response body and MIME type; HTTP 200 alone can be an HTML fallback."""
+        req = urllib.request.Request(url, headers={"User-Agent": UA})
+        try:
+            with urllib.request.urlopen(req, timeout=TIMEOUT) as res:
+                return res.status, res.read().decode("utf-8", "replace"), res.headers.get_content_type()
+        except urllib.error.HTTPError as exc:
+            return exc.code, exc.read().decode("utf-8", "replace"), exc.headers.get_content_type()
+        except urllib.error.URLError as exc:
+            return 0, str(exc.reason), ""
+
+    assets = [
+        ("/", "text/html", ('id="app"', 'src="/app.js', 'src="/js/40-paging.js')),
+        ("/app.js", "javascript", ("const $ =", "boot();")),
+        ("/db.js", "javascript", ("window.OB = {", "OB_SUPABASE_URL")),
+        ("/js/30-reports.js", "javascript", ("async function pageReports", "reportRows")),
+        ("/js/40-paging.js", "javascript", ("const viewPage", "viewAllPages")),
+    ]
+    for asset, expected_type, markers in assets:
+        status, body, content_type = get_asset(base + asset)
         check(f"{asset} is served", status == 200, f"status={status}")
+        if status != 200:
+            continue
+        type_ok = content_type == expected_type if expected_type == "text/html" else "javascript" in content_type
+        check(f"{asset} has the expected content type", type_ok, f"content-type={content_type}")
+        if expected_type != "text/html":
+            check(f"{asset} is not an HTML fallback", not body.lstrip().lower().startswith("<!doctype html"))
+        for marker in markers:
+            check(f"{asset} contains {marker}", marker in body)
 
     if sb_url and sb_key:
         status, body = post(

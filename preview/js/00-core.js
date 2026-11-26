@@ -547,18 +547,28 @@ function bindPassword(input, mount) {
   paint();
 }
 
-function tbl(cols, rows, emptyText, emptyIcon, foot) {
+function tblRowHtml(cols, rows) {
+  return (rows || []).map((r) => `<tr>${cols.map((c) => {
+    const v = c.render ? c.render(r) : esc(r[c.key] == null ? '—' : r[c.key]);
+    return `<td data-label="${esc(c.label)}" class="${c.num ? 'num' : ''}${c.wrap ? ' wrap' : ''}">${v}</td>`;
+  }).join('')}</tr>`).join('');
+}
+
+function tblAppendRows(tbody, cols, rows) {
+  if (!tbody || !rows || !rows.length) return;
+  tbody.insertAdjacentHTML('beforeend', tblRowHtml(cols, rows));
+}
+
+function tbl(cols, rows, emptyText, emptyIcon, foot, options = {}) {
   if (!rows || !rows.length) {
     return `<div class="tbl-wrap">${emptyIcon
       ? emptyState(emptyIcon, emptyText || 'مفيش بيانات')
       : `<div class="empty">${esc(emptyText || 'مفيش بيانات')}</div>`}</div>`;
   }
+  const bodyId = options.tbodyId ? ` id="${esc(options.tbodyId)}"` : '';
   return `<div class="tbl-wrap"><table class="rtable">
     <thead><tr>${cols.map((c) => `<th class="${c.num ? 'th-num' : ''}">${esc(c.label)}</th>`).join('')}</tr></thead>
-    <tbody>${rows.map((r) => `<tr>${cols.map((c) => {
-      const v = c.render ? c.render(r) : esc(r[c.key] == null ? '—' : r[c.key]);
-      return `<td data-label="${esc(c.label)}" class="${c.num ? 'num' : ''}${c.wrap ? ' wrap' : ''}">${v}</td>`;
-    }).join('')}</tr>`).join('')}</tbody>
+    <tbody${bodyId}>${tblRowHtml(cols, rows)}</tbody>
     ${foot && foot.length ? `<tfoot>${foot.map((cells) => `<tr>${cells.map((v, i) =>
       `<td class="${cols[i] && cols[i].num ? 'num' : ''}">${v}</td>`).join('')}</tr>`).join('')}</tfoot>` : ''}
   </table></div>`;

@@ -1,12 +1,6 @@
 'use strict';
 
-/* ============================================================================
-   طبقة الاتصال بـ Supabase — تحل محل tools/preview_server.py
-
-   نفس الدوال اللي الواجهة بتناديها (api / view / table / rpc) بنفس التوقيع،
-   عشان app.js يفضل زي ما هو. الفرق إن النداءات بتروح لـ PostgREST بجلسة
-   المستخدم الحقيقي (JWT)، فـ RLS بيتقيّم على اللي داخل مش على مالك الجدول.
-   ========================================================================== */
+/* Supabase REST/RPC adapter; protected reads use the signed-in JWT and RLS. */
 
 /* ملف واحد بيصدّر window.OB بس — عشان app.js ما يتعارضش معاه في الأسماء. */
 (() => {
@@ -34,22 +28,64 @@
 
   const accessToken = () => (SESSION && SESSION.access_token) || SUPABASE_KEY;
 
-  /* ---------------------------------------------------------------- REST */
+  let refreshPromise = null;
+  const refreshIfNeeded = async (force = false, rejected = null) => {
+    if (!SESSION || !SESSION.refresh_token) return;
+    if (rejected && SESSION.access_token !== rejected) return;
+    if (!force && SESSION.expires_at && Date.now() < SESSION.expires_at - 60000) return;
+    if (refreshPromise) return refreshPromise;
+    refreshPromise = (async () => {
+      try {
+        let stored;
+        try { stored = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch (_) {}
+        if (stored && stored.refresh_token && stored.refresh_token !== SESSION.refresh_token) {
+          saveSession(stored);
+          if (!force && stored.expires_at && Date.now() < stored.expires_at - 60000) return;
+          if (rejected && stored.access_token !== rejected) return;
+        }
+        const response = await fetch(SUPABASE_URL + '/auth/v1/token?grant_type=refresh_token', {
+          method: 'POST', headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refresh_token: SESSION.refresh_token }),
+        });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok || !body.access_token || !body.refresh_token) {
+          const error = new Error('E_NO_SESSION'); error.status = response.status || 401; throw error;
+        }
+        saveSession({ access_token: body.access_token, refresh_token: body.refresh_token,
+          user: body.user || SESSION.user, expires_at: Date.now() + (body.expires_in || 3600) * 1000 });
+      } catch (error) {
+        if (error && (error.status === 400 || error.status === 401 || error.message === 'E_NO_SESSION')) {
+          saveSession(null);
+          window.dispatchEvent(new CustomEvent('ob:session-expired'));
+          const expired = new Error('E_NO_SESSION'); expired.status = 401; throw expired;
+        }
+        throw error;
+      }
+    })().finally(() => { refreshPromise = null; });
+    return refreshPromise;
+  };
+  const authenticatedFetch = async (url, init, retryAuth = true) => {
+    await refreshIfNeeded();
+    const send = () => fetch(url, { ...init, headers: Object.assign({}, init && init.headers || {},
+      { Authorization: 'Bearer ' + accessToken() }) });
+    let response = await send();
+    if (response.status === 401 && retryAuth && SESSION) {
+      const rejected = SESSION.access_token;
+      await refreshIfNeeded(true, rejected);
+      if (SESSION && SESSION.access_token !== rejected) response = await send();
+    }
+    return response;
+  };
   const rest = (path, opts) => {
     const o = opts || {};
-    return fetch(SUPABASE_URL + '/rest/v1/' + path, {
+    return authenticatedFetch(SUPABASE_URL + '/rest/v1/' + path, {
       method: o.method || 'GET',
-      headers: Object.assign({
-        apikey: SUPABASE_KEY,
-        Authorization: 'Bearer ' + accessToken(),
-        'Content-Type': 'application/json',
-      }, o.headers || {}),
+      headers: Object.assign({ apikey: SUPABASE_KEY, 'Content-Type': 'application/json' }, o.headers || {}),
       body: o.body,
     });
   };
 
-  /* PostgREST بيرجّع الخطأ في جسم الرد مش في كود الحالة بس. */
-  const unwrap = async (res) => {
+    const unwrap = async (res) => {
     const text = await res.text();
     let body = null;
     if (text) { try { body = JSON.parse(text); } catch (e) { body = text; } }
@@ -81,35 +117,34 @@
   /* كل خطأ بيتسجّل على السرفر أول ما يحصل، عشان المالك يراجعه كل يوم بدل ما
      المستخدمين يقولوا «ظهر خطأ» وخلاص. التسجيل نفسه ما بيرميش خطأ أبداً:
      لو فشل، العملية اللي المستخدم بيعملها تكمّل عادي. */
-  let logQueue = [];
-  let logTimer = null;
-
-  const flushErrors = () => {
-    const batch = logQueue;
-    logQueue = [];
-    logTimer = null;
-    batch.forEach((e) => {
-      fetch(SUPABASE_URL + '/rest/v1/rpc/rpc_log_app_error', {
-        method: 'POST',
-        headers: {
-          apikey: SUPABASE_KEY,
-          Authorization: 'Bearer ' + accessToken(),
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(e),
-      }).catch(() => { /* الشبكة قطعت — مش هنعيد المحاولة للأبد */ });
-    });
+  let logQueue = [], logTimer = null;
+  const loggedRecently = new Map();
+  const flushErrors = async () => {
+    const batch = logQueue; logQueue = []; logTimer = null;
+    if (!batch.length || !SESSION) return;
+    try {
+      await refreshIfNeeded();
+      const unique = new Map(batch.map((e) => [[e.p_code, e.p_screen, e.p_operation].join('|'), e]));
+      for (const item of unique.values()) {
+        const response = await authenticatedFetch(SUPABASE_URL + '/rest/v1/rpc/rpc_log_app_error', {
+          method: 'POST', headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify(item),
+        });
+        if (!response.ok) break;
+      }
+    } catch (_) {}
   };
-
   const logError = (code, screen, operation, messageAr) => {
     if (!SESSION) return;
-    logQueue.push({
-      p_code: String(code || 'E_UNKNOWN'),
-      p_screen: screen ? String(screen) : null,
-      p_operation: operation ? String(operation) : null,
-      p_message_ar: messageAr ? String(messageAr) : null,
-    });
-    /* بنجمّع نص ثانية: الشاشة الواحدة ممكن ترمي نفس الخطأ ٥ مرات في رسمة. */
+    const item = {
+      p_code: String(code || 'E_UNKNOWN'), p_screen: screen ? String(screen) : null,
+      p_operation: operation ? String(operation) : null, p_message_ar: messageAr ? String(messageAr) : null,
+    };
+    const key = [item.p_code, item.p_screen, item.p_operation].join('|'), now = Date.now();
+    if (now - (loggedRecently.get(key) || 0) < 30000) return;
+    loggedRecently.set(key, now);
+    if (loggedRecently.size > 200) loggedRecently.clear();
+    logQueue.push(item);
     if (!logTimer) logTimer = setTimeout(flushErrors, 1000);
   };
 
@@ -182,25 +217,12 @@
     return out;
   };
 
-  /* ------------------------------------------------------------------ كاش
-     شاشات كتير بتقرا نفس الـview أكتر من مرة في الرسمة الواحدة (التقارير
-     بتقرا orders تلات مرات). الكاش ده بيمسك القراءة لمدة قصيرة جداً (5 ثواني)
-     عشان التنقل بين الشاشات ما يعملش نفس الطلب تاني، وبيتمسح بالكامل مع أي
-     كتابة — فالبيانات ما تبقاش قديمة.
-
-     مش cache-control: الكاش في الذاكرة بس، وعمره قصير، وبيتمسح عند أي rpc.
-     ------------------------------------------------------------------------- */
+  /* Short in-memory read cache; all writes invalidate it. */
   const CACHE_TTL_MS = 5000;
   const cache = new Map();
   let cacheGen = 0;
 
-  /* سقف الصفوف. بنطلب سقف+1 عشان نعرف إن فيه صفوف زيادة، بدل ما الصف الزايد
-     يختفي من غير ما حد يحس. النداء اللي بيحصل مرة واحدة بيرفع علم، والواجهة
-     بتقول للمستخدم إن القايمة مقطوعة.
-
-     2000 مش 500: أوامر التشغيل وصلت 402 في قاعدة تجريبية، ومصنع شغال بيعدّي
-     500 في أول شهرين — وده يخلي الشاشة تقول «مقطوعة» في الاستخدام العادي.
-     السقف موجود عشان الموبايل ما يقعش، مش عشان يحدّ من العمل. */
+  /* Legacy list reads are capped; cursor pages handle larger lists. */
   const VIEW_LIMIT = 2000;
   const TABLE_LIMIT = 2000;
   let truncated = null;
@@ -222,14 +244,29 @@
     return hit.value;
   };
 
-  const cachePut = (key, value) => {
-    /* سقف بسيط: لو الكاش كبر، نفضّيه بدل ما نستهلك ذاكرة الموبايل. */
+  const cachePut = (key, value, generation = cacheGen) => {
+    if (generation !== cacheGen) return;
     if (cache.size > 60) cache.clear();
-    cache.set(key, { value, exp: Date.now() + CACHE_TTL_MS, gen: cacheGen });
+    cache.set(key, { value, exp: Date.now() + CACHE_TTL_MS, gen: generation });
+  };
+  const inflight = new Map();
+  const readThrough = (key, loader) => {
+    const cached = cacheGet(key);
+    if (cached !== null) return Promise.resolve(cached);
+    if (inflight.has(key)) return inflight.get(key);
+    const generation = cacheGen;
+    const pending = Promise.resolve().then(loader).then((value) => {
+      cachePut(key, value, generation);
+      return value;
+    }).finally(() => {
+      if (inflight.get(key) === pending) inflight.delete(key);
+    });
+    inflight.set(key, pending);
+    return pending;
   };
 
   /* أي كتابة بتبطل كل القراءات — أضمن من تتبع أي view اتأثر. */
-  const invalidate = () => { cacheGen += 1; cache.clear(); };
+  const invalidate = () => { cacheGen += 1; cache.clear(); inflight.clear(); };
 
   /* الكتابة من تاب أو جهاز تاني مش بتمر من هنا، فالكاش ما بيعرفش عنها.
      الرجوع للتاب أو إعادة التركيز على النافذة هي اللحظة اللي المستخدم بيتوقع
@@ -267,38 +304,38 @@
     const tableName = VIEWS[name];
     if (!tableName) throw new Error('E_UNKNOWN_VIEW|' + name);
     const key = cacheKey('v', name, params);
-    const hit = cacheGet(key);
-    if (hit) return hit;
-
-    const allow = new Set(VIEW_FILTER_COLS[name] || BASE_FILTER_COLS);
-    const parts = buildFilters(params, allow);
-    parts.push('limit=' + (VIEW_LIMIT + 1));
-    const res = await rest(tableName + '?' + parts.join('&'));
-    const rows = cap((await unwrap(res)) || [], VIEW_LIMIT, 'view', name);
-    cachePut(key, rows);
-    return rows;
+    return readThrough(key, async () => {
+      const allow = new Set(VIEW_FILTER_COLS[name] || BASE_FILTER_COLS);
+      const parts = buildFilters(params, allow);
+      parts.push('limit=' + (VIEW_LIMIT + 1));
+      const res = await rest(tableName + '?' + parts.join('&'));
+      return cap((await unwrap(res)) || [], VIEW_LIMIT, 'view', name);
+    });
   };
-
   const table = async (name, params) => {
     if (!TABLES.has(name)) throw new Error('E_UNKNOWN_TABLE|' + name);
     const key = cacheKey('t', name, params);
-    const hit = cacheGet(key);
-    if (hit) return hit;
+    return readThrough(key, async () => {
+      const parts = buildFilters(params, FILTER_COLS);
+      parts.push('limit=' + (TABLE_LIMIT + 1));
+      const res = await rest(name + '?' + parts.join('&'));
+      return cap((await unwrap(res)) || [], TABLE_LIMIT, 'table', name);
+    });
+  };
 
-    const parts = buildFilters(params, FILTER_COLS);
-    parts.push('limit=' + (TABLE_LIMIT + 1));
-    const res = await rest(name + '?' + parts.join('&'));
-    const rows = cap((await unwrap(res)) || [], TABLE_LIMIT, 'table', name);
-    cachePut(key, rows);
-    return rows;
+  /* Shared cached read seam for the separately loaded keyset pager. */
+  const readViewQuery = async (name, query, keyParts) => {
+    const tableName = VIEWS[name];
+    if (!tableName) throw new Error('E_UNKNOWN_VIEW|' + name);
+    const key = cacheKey('vp', name, keyParts);
+    return readThrough(key, async () => {
+      const response = await rest(tableName + '?' + query);
+      return (await unwrap(response)) || [];
+    });
   };
 
   /* ---------------------------------------------------------------- كتابة */
-  /* أسماء النداءات القديمة -> أسماء القاعدة الحقيقية. الواجهة لسه بتنادي
-     بالأسماء القديمة في بعض الشاشات، والخريطة دي بتوصلها بالدالة الصح بنفس
-     الشكل اللي بترجعه. اللي مالوش مقابل حقيقي بيفشل برسالة واضحة بدل ما
-  /* أسماء النداءات القديمة -> أسماء القاعدة الحقيقية.
-     دي بس اللي ليها مقابل حقيقي في النظام المرجعي وبنفس شكل الوسائط. */
+  /* Translate legacy UI RPC calls to the current v2 signatures. */
   const RPC_ALIASES = {
     rpc_create_account: 'rpc_create_financial_account',
     rpc_create_expense: 'rpc_record_expense',
@@ -317,19 +354,9 @@
   };
 
   /* النداءات اللي بتغيّر شكل الوسائط أثناء الترجمة. */
-  /* ---------------------------------------------------------------------------
-     v2 collapsed most write RPCs to (p jsonb, p_key text). The screens were
-     written against v1's one-parameter-per-field signatures, so every call here
-     would otherwise fail with "function ... does not exist". Translating in one
-     place keeps the 26 call sites readable and puts the contract in a single
-     spot a test can check.
-     --------------------------------------------------------------------------- */
+  /* Adapt legacy screen arguments to v2 JSONB RPC payloads. */
   const ARG_FIXUPS = {
-    /* The fabric screen collects a list of colour/type lines; the RPC takes the
-       same data as a jsonb array. Sending p_lines straight through would fail
-       with "function ... does not exist" if a caller passed one colour.
-       A single-line payload (p_colour/p_quantity) still works, so callers that
-       predate multi-line receipts keep posting. */
+    /* Normalize one- and multi-line fabric receipts for the v2 RPC. */
     rpc_receive_fabric: (a) => ({
       p_customer: a.p_customer,
       p_date: a.p_date || new Date().toISOString().slice(0, 10),
@@ -525,7 +552,7 @@
     try {
       const out = await unwrap(res);
       /* دوال التقارير والتحليلات قراءة فقط؛ لا تمسح كاش الشاشات بسببها. */
-      if (target !== 'rpc_report' && target !== 'rpc_analytics') invalidate();
+      if (!['rpc_report', 'rpc_report_page', 'rpc_analytics'].includes(target)) invalidate();
       return out;
     } catch (e) {
       /* الشاشة اللي طلبت العملية بتتسجّل مع الخطأ، فالسجل بيقول «فين» مش
@@ -543,13 +570,9 @@
     await refreshIfNeeded();
     let res;
     try {
-      res = await fetch(SUPABASE_URL + '/functions/v1/admin-create-user', {
+      res = await authenticatedFetch(SUPABASE_URL + '/functions/v1/admin-create-user', {
         method: 'POST',
-        headers: {
-          apikey: SUPABASE_KEY,
-          Authorization: 'Bearer ' + accessToken(),
-          'Content-Type': 'application/json',
-        },
+        headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
         body: JSON.stringify(payload || {}),
       });
     } catch (e) {
@@ -601,25 +624,10 @@
     return body.user;
   };
 
-  /* التوكن بيعيش ساعة؛ بنجدده قبل ما ينتهي بدل ما كل نداء يفشل. */
-  const refreshIfNeeded = async () => {
-    if (!SESSION || !SESSION.refresh_token) return;
-    if (SESSION.expires_at && Date.now() < SESSION.expires_at - 60000) return;
-    try {
-      const res = await fetch(SUPABASE_URL + '/auth/v1/token?grant_type=refresh_token', {
-        method: 'POST',
-        headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refresh_token: SESSION.refresh_token }),
-      });
-      const body = await unwrap(res);
-      saveSession({ access_token: body.access_token, refresh_token: body.refresh_token,
-                    user: body.user, expires_at: Date.now() + (body.expires_in || 3600) * 1000 });
-    } catch (e) {
-      saveSession(null);
-    }
-  };
+
 
   const signOut = async () => {
+    if (window.OB && window.OB.realtime) window.OB.realtime.stop();
     try {
       if (SESSION && SESSION.access_token) {
         await fetch(SUPABASE_URL + '/auth/v1/logout', {
@@ -714,20 +722,16 @@
     const path = `${folder || 'new'}/${stamp}.${ext}`;
     const url = SUPABASE_URL + '/storage/v1/object/' + bucket + '/'
       + encodeURIComponent(path).replace(/%2F/g, '/');
-    const send = () => {
+    const send = async () => {
       const ctl = new AbortController();
       const timer = setTimeout(() => ctl.abort(), UPLOAD_TIMEOUT_MS);
-      return fetch(url, {
-        method: 'POST',
-        headers: {
-          apikey: SUPABASE_KEY,
-          Authorization: 'Bearer ' + accessToken(),
-          'Content-Type': file.type || 'application/octet-stream',
-          'x-upsert': 'false',
-        },
-        body: file,
-        signal: ctl.signal,
-      }).finally(() => clearTimeout(timer));
+      try {
+        return await authenticatedFetch(url, {
+          method: 'POST',
+          headers: { apikey: SUPABASE_KEY, 'Content-Type': file.type || 'application/octet-stream', 'x-upsert': 'false' },
+          body: file, signal: ctl.signal,
+        });
+      } finally { clearTimeout(timer); }
     };
     let res;
     for (let i = 0; i < 2; i += 1) {
@@ -749,14 +753,10 @@
   /* رابط موقّع لعرض الصورة — الـ bucket مش عام. */
   const signedDocumentUrl = async (path, seconds = 300) => {
     if (!path) return null;
-    const res = await fetch(SUPABASE_URL + '/storage/v1/object/sign/employee-documents/'
+    const res = await authenticatedFetch(SUPABASE_URL + '/storage/v1/object/sign/employee-documents/'
       + encodeURIComponent(path).replace(/%2F/g, '/'), {
       method: 'POST',
-      headers: {
-        apikey: SUPABASE_KEY,
-        Authorization: 'Bearer ' + accessToken(),
-        'Content-Type': 'application/json',
-      },
+      headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify({ expiresIn: seconds }),
     });
     const body = await unwrap(res);
@@ -797,14 +797,10 @@
 
   const signedOrderImageUrl = async (path, seconds = 300) => {
     if (!path) return null;
-    const res = await fetch(SUPABASE_URL + '/storage/v1/object/sign/order-models/'
+    const res = await authenticatedFetch(SUPABASE_URL + '/storage/v1/object/sign/order-models/'
       + encodeURIComponent(path).replace(/%2F/g, '/'), {
       method: 'POST',
-      headers: {
-        apikey: SUPABASE_KEY,
-        Authorization: 'Bearer ' + accessToken(),
-        'Content-Type': 'application/json',
-      },
+      headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify({ expiresIn: seconds }),
     });
     const body = await unwrap(res);
@@ -813,42 +809,45 @@
 
   const removeOrderModelImage = async (path) => {
     if (!path) return;
-    const res = await fetch(SUPABASE_URL + '/storage/v1/object/order-models/'
+    const res = await authenticatedFetch(SUPABASE_URL + '/storage/v1/object/order-models/'
       + encodeURIComponent(path).replace(/%2F/g, '/'), {
-      method: 'DELETE',
-      headers: {
-        apikey: SUPABASE_KEY,
-        Authorization: 'Bearer ' + accessToken(),
-      },
+      method: 'DELETE', headers: { apikey: SUPABASE_KEY },
     });
     await unwrap(res);
   };
 
-  /* Read adapter for report RPCs whose semantics match the current screens. */
+  /* Read adapter for cursor-paginated report RPCs with verified screen parity. */
   const REPORT_RPC_KINDS = {
     orders: 'orders',
     cost: 'profitability',
     customer_collect: 'customer_payments',
   };
 
-  const reportRows = async (key, from, to) => {
+  const reportRows = async (key, from, to, limit = 50, cursor = null, direction = 'next') => {
     const kind = REPORT_RPC_KINDS[key];
     if (!kind) return null;
-    const rows = await rpc('rpc_report', { p_kind: kind, p_from: from, p_to: to });
-    if (!Array.isArray(rows)) throw new Error('E_REPORT_RESPONSE|شكل بيانات التقرير غير متوقع');
-    if (key === 'orders') return rows.map((r) => ({
+    const page = await rpc('rpc_report_page', {
+      p_kind: kind, p_from: from, p_to: to,
+      p_limit: limit, p_cursor: cursor, p_direction: direction,
+    });
+    if (!page || !Array.isArray(page.rows) || !Number.isFinite(Number(page.total_count))) {
+      throw new Error('E_REPORT_RESPONSE|شكل بيانات التقرير غير متوقع');
+    }
+    let rows;
+    if (key === 'orders') rows = page.rows.map((r) => ({
       ...r, customer_name: r.customer, model_name: r.model,
       quantity: r.ordered, cut_quantity: r.cut,
     }));
-    if (key === 'cost') return rows.map((r) => ({ ...r, profit: r.actual_profit }));
-    return rows.map((r) => ({
+    else if (key === 'cost') rows = page.rows.map((r) => ({ ...r, profit: r.actual_profit }));
+    else rows = page.rows.map((r) => ({
       ...r, txn_date: r.date, customer_name: r.customer,
       description: 'تحصيل من عميل: ' + r.code,
     }));
+    return { ...page, rows, total_count: Number(page.total_count) };
   };
 
   window.OB = {
-    view, table, rpc, reportRows, meta, adminCreateUser, adminSetPassword, adminDeleteUser,
+    view, table, readViewQuery, rpc, reportRows, meta, adminCreateUser, adminSetPassword, adminDeleteUser,
     uploadEmployeeDocument, signedDocumentUrl,
     uploadOrderModelImage, signedOrderImageUrl, removeOrderModelImage, shrinkImage,
     signIn, signOut, currentUser, refreshIfNeeded, logError, invalidate,

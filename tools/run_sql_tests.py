@@ -112,10 +112,26 @@ def check_suite(path, psql):
 
     if "ERROR" in r.stderr:
         print(f"FAIL {path.name}: the suite errored before finishing")
-        error_lines = (r.stdout + r.stderr).strip().splitlines()
-        sample = error_lines[:12] + (["      ..."] if len(error_lines) > 24 else []) + error_lines[-12:]
-        for line in sample:
-            print(f"      {line}")
+        stderr_lines = r.stderr.strip().splitlines()
+        error_indexes = [i for i, line in enumerate(stderr_lines) if "ERROR:" in line]
+        failed_assertions = [line for line in r.stdout.splitlines() if line.strip().startswith("not ok")]
+        tap_details = [line for line in r.stdout.splitlines()
+                       if line.strip()[:1].isdigit() and "|" in line]
+        for line in failed_assertions + tap_details:
+            print(f"      {line.strip()}")
+        if error_indexes:
+            for index in error_indexes[:3]:
+                start = max(0, index - 3)
+                end = min(len(stderr_lines), index + 5)
+                for line in stderr_lines[start:end]:
+                    print(f"      {line}")
+                if index != error_indexes[min(2, len(error_indexes) - 1)]:
+                    print("      ...")
+        else:
+            error_lines = (r.stdout + r.stderr).strip().splitlines()
+            sample = error_lines[:12] + (["      ..."] if len(error_lines) > 24 else []) + error_lines[-12:]
+            for line in sample:
+                print(f"      {line}")
         return False
 
     m = re.search(r"# (\d+) of (\d+) assertions failed", out)
