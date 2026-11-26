@@ -26,6 +26,7 @@
   const WATCHED = ['floor_signals'];
 
   let socket = null;
+  let connecting = false;
   let ref = 0;
   let heartbeat = null;
   let reconnectTimer = null;
@@ -81,7 +82,13 @@
     stopHeartbeat();
     heartbeat = setInterval(() => {
       if (!socket || socket.readyState !== 1) return;
-      send('heartbeat', {});
+      const before = accessToken();
+      Promise.resolve(OB.refreshIfNeeded ? OB.refreshIfNeeded() : null).then(() => {
+        if (!socket || socket.readyState !== 1) return;
+        const token = accessToken();
+        if (token !== before) send('access_token', { access_token: token });
+        send('heartbeat', {});
+      }).catch(() => { try { socket && socket.close(); } catch (_) {} });
     }, 25000);
   };
 
@@ -111,15 +118,23 @@
     retryMs = Math.min(retryMs * 2, 30000);
   };
 
-  const connect = () => {
-    if (stopped || !OB.supabaseUrl || !OB.supabaseKey) return;
+  const connect = async () => {
+    if (stopped || connecting || !OB.supabaseUrl || !OB.supabaseKey) return;
     if (typeof WebSocket === 'undefined') return;
     if (socket && (socket.readyState === 0 || socket.readyState === 1)) return;
-
+    connecting = true;
+    try { if (OB.refreshIfNeeded) await OB.refreshIfNeeded(); }
+    catch (e) {
+      connecting = false;
+      OB.logError && OB.logError('E_REALTIME_AUTH', 'realtime', topic, String(e.message || e));
+      scheduleReconnect();
+      return;
+    }
+    connecting = false;
+    if (stopped || (socket && (socket.readyState === 0 || socket.readyState === 1))) return;
     let current;
-    try {
-      current = new WebSocket(url());
-    } catch (e) {
+    try { current = new WebSocket(url()); }
+    catch (e) {
       OB.logError && OB.logError('E_REALTIME_SOCKET', 'realtime', topic, String(e.message || e));
       scheduleReconnect();
       return;
