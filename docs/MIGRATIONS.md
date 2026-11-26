@@ -1,21 +1,35 @@
-# Migration Sources and Deployment Rules
+# مصدر الترحيلات وقواعد النشر
 
-## Production snapshot verified on 2026-11-24
+> **آخر مراجعة للحالة:** 2026-11-26
 
-- Repository `main` contains 60 SQL migration files, ending at `0060_customer_is_active.sql`.
-- `public.schema_migrations` is an application-owned tracking table with columns `filename`, `checksum`, and `applied_at`. It contained 60 rows; the latest row was `0060_customer_is_active.sql`, applied at 2026-11-24 16:35:20 UTC.
-- The Supabase CLI history schema/table `supabase_migrations.schema_migrations` was not present in this project at the time of inspection. The Supabase migration-list API consequently returned an empty list. That empty CLI history is not evidence that the SQL files were not applied.
-- The source of truth for this project is the ordered SQL files in `supabase/migrations/` plus the application's `public.schema_migrations` tracking records. These two must be compared by filename and checksum during every release.
+## لقطة الحالة الحالية
 
-## Acceptance remediation branch
+- يحتوي `main` على **67 ملف SQL** داخل `supabase/migrations/`.
+- أعلى رقم migration هو `0066`، وآخر ملف معروف: `0066_worker_deactivation_screen_permissions.sql`.
+- آخر تدقيق مباشر للمشروع سجّل **67 migration مطبقة** في قاعدة Supabase.
+- جدول التتبع المخصص للتطبيق هو `public.schema_migrations`، ويحتوي اسم الملف وchecksum وتاريخ التطبيق. يجب مطابقة الاسم والـchecksum، وليس الاسم وحده.
+- لا تعتبر غياب سجل Supabase CLI دليلًا على أن الترحيلات لم تطبق؛ المشروع يستخدم سجل التطبيق المخصص.
 
-This branch adds:
+## قواعد إلزامية
 
-- `0061_rpc_execution_hardening.sql`
-- `0062_customer_garment_returns.sql`
+1. لا تعدّل أو تعِد تسمية migration سبق تطبيقها؛ ذلك يغيّر checksum وقد يسبب mismatch أو إعادة تنفيذ غير مقصودة.
+2. لا تنفذ `db push` أو SQL يدويًا على الإنتاج قبل مقارنة ملفات المستودع بسجل `public.schema_migrations`.
+3. لا تستخدم رقم migration سبق استعماله. يوجد رقمان بالاسم `0063` لملفين مختلفين؛ هذه حالة تاريخية يجب إبقاؤها كما هي.
+4. أي تعديل جديد يكون بملف migration جديد، ويجب أن يكون قابلًا للتطبيق على قاعدة نظيفة ضمن تسلسل CI.
+5. لا تخلط تهيئة تاريخ Supabase CLI مع جدول التتبع المخصص دون خطة مستقلة ومراجعة.
+6. اختبر rollback/الفشل والمعاملات والصلاحيات في قاعدة اختبار معزولة؛ لا تختبر على بيانات الإنتاج.
+7. سجل في PR اسم الملف ورقم الترحيل وسبب التغيير ونتائج الاختبارات، ثم حدّث هذا المستند و[PROJECT_STATE.md](../PROJECT_STATE.md).
 
-They are **not applied to production**. The GitHub Actions SQL runner rebuilds an isolated PostgreSQL database from the repository migrations and is the first validation gate for these files. The PR must remain unmerged until the SQL suite, behaviour suites, UI/database contract checks and build all pass.
+## التحقق قبل أي إصدار
 
-## Release rule
+- مقارنة قائمة الملفات مع سجل `public.schema_migrations`.
+- مقارنة checksum لكل ملف سبق تطبيقه.
+- تشغيل migrations من الصفر على PostgreSQL 15 في CI.
+- تشغيل اختبارات SQL والسلوك والتزامن.
+- تشغيل فحوص تطابق الواجهة والـRPC والـviews.
+- مراجعة RLS وGRANTs وامتيازات تنفيذ الدوال المتأثرة.
+- عدم تطبيق أي migration إنتاجية يدويًا من SQL Editor كاختصار لمسار الإصدار.
 
-Do not apply the new migrations manually to production from the SQL editor. After owner review and PR approval, use the repository's approved migration deployment workflow. The release must record the exact commit and migration filenames/checksums. Do not mix Supabase CLI history initialization with the existing custom tracking table without a separately reviewed migration-history plan.
+## تاريخ الترحيلات
+
+الملفات في `supabase/migrations/` هي المصدر البرمجي المرتب. مجلد `supabase/legacy/migrations_v1` تاريخي ولا يدخل ضمن glob التلقائي لتشغيل migrations الحالية. لا تنقل ملفات بين المجلدين دون تغيير مقصود ومراجع.

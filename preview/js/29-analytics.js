@@ -12,7 +12,7 @@ const ANALYTICS_PERIODS = [
 function analyticsRange(key, from, to) {
   if (key === 'custom' && from && to) return [from, to];
   const today = new Date();
-  const iso = (d) => d.toISOString().slice(0, 10);
+  const iso = (d) => localDateIso(d);
   const back = (n) => { const x = new Date(today); x.setDate(x.getDate() - n); return iso(x); };
   if (key === 'last30') return [back(29), iso(today)];
   if (key === 'last90') return [back(89), iso(today)];
@@ -96,7 +96,7 @@ async function pageAnalytics() {
   const end = new Date(to + 'T00:00:00');
   let guard = 0;
   while (cursor <= end && guard < 400) {
-    const key = cursor.toISOString().slice(0, 10);
+    const key = localDateIso(cursor);
     const row = byDay[key] || { accepted: 0, rejected: 0 };
     dayList.push({ label: dateAr(key), tick: key.slice(8, 10) + '/' + key.slice(5, 7), ...row });
     cursor.setDate(cursor.getDate() + 1);
@@ -139,8 +139,8 @@ async function pageAnalytics() {
     const stop = new Date(wCursor);
     stop.setDate(stop.getDate() + (6 - ((start.getDay() + 1) % 7)));
     if (stop > wEnd) stop.setTime(wEnd.getTime());
-    const s = start.toISOString().slice(0, 10);
-    const e = stop.toISOString().slice(0, 10);
+    const s = localDateIso(start);
+    const e = localDateIso(stop);
     const dayCount = Math.round((stop - start) / 86400000) + 1;
     const wReady = bundles
       .filter((b) => b.status === 'finished' || b.status === 'delivered')

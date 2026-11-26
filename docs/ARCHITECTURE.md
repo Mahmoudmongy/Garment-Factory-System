@@ -1,199 +1,132 @@
-# Architecture — Garment Factory (CMT) System
+# معمارية Garment Factory System
 
-> Status: **implemented and verified against PostgreSQL 15.** Every table, view,
-> function and column named below exists in `supabase/migrations/` and is exercised
-> by the pgTAP suites in `supabase/tests/`. See `PROJECT_STATE.md` for current test
-> counts and `docs/LOCAL_VERIFICATION.md` for how to reproduce them.
+> **آخر مراجعة:** 2026-11-26  
+> **الحالة:** وصف للمعمارية الحالية، وليس للنموذج الأولي القديم. الأسماء النهائية يجب مطابقتها مع `supabase/migrations/` وقاعدة البيانات.
 
-## 1. Layers
+## 1. الصورة العامة
 
 ```
-Frontend (PWA, Arabic RTL)      — presentation only; holds no financial/stock/permission rules
-   ↓  JSON over HTTP
-API layer (preview/db.js)       — PostgREST over HTTPS; one public.rpc_* per action
-   ↓  Supabase Auth JWT → role `authenticated` + `sub` claim
-RLS (SELECT-only policies)      — every write goes through an rpc_* function
-   ↓
-PostgreSQL 15                   — constraints, CHECKs, code_counters, triggers
-   ↓
-Ledgers (append-only)           financial_transactions · inventory_transactions
-                                work_assignments · customer_fabric_movements
-                                (corrections are reversal rows; balances are views)
-   ↓
-Audit layer                     audit_log (append-only, filled by row triggers)
+المتصفح / PWA (preview/)
+        │
+        ├── preview/js/*.js  ← وحدات الواجهة
+        └── preview/db.js    ← جلسة Supabase + PostgREST + RPC
+                    │
+                    ▼
+          Supabase Auth / PostgREST
+                    │ JWT
+                    ▼
+       PostgreSQL + RLS + RPC functions
+                    │
+          views / ledgers / audit
 ```
 
-Rules that follow from this:
+- الواجهة HTML/CSS/JavaScript عربية RTL، بدون framework واجهة.
+- `preview/js/` هو مصدر وحدات JavaScript. أداة `tools/build-static.js` تجمعها بترتيب أسماء الملفات إلى `dist/app.js` للنشر.
+- `preview/db.js` يدير اتصال PostgREST، خرائط أسماء الـviews والجداول المسموح قراءتها، فلاتر الأعمدة، كاشًا قصير العمر، وحدودًا لحجم القراءة.
+- المتصفح يستخدم Supabase Auth وجلسة المستخدم؛ لا يجب وضع service-role key أو كلمة مرور قاعدة البيانات في ملفات المتصفح.
+- Cloudflare Worker الحالي يقدم Static Assets؛ لا يفترض وجود منطق أعمال خادمي داخل Worker.
 
-1. The database is the single source of truth. No balances are stored; every balance
-   is computed by a view over ledger rows.
-2. The `authenticated` role has **SELECT-only policies**. There are no INSERT/UPDATE/
-   DELETE policies on any table, so a direct write fails with
-   `new row violates row-level security policy` even though a table-level GRANT exists.
-   All writes go through `rpc_*`.
-3. `rpc_*` functions are `security definer`, so they write with owner rights and are
-   the only write path.
-4. Each `rpc_*` starts with `fn_require_permission(...)`, which raises `E_PERM`.
+## 2. حدود المسؤوليات
 
-## 2. Tables (all in `public`)
+### الواجهة
 
-Master data:
+مسؤولة عن العرض، إدخال البيانات، التحقق الشكلي، إظهار رسائل الخطأ، وإخفاء عناصر لا يملك المستخدم صلاحية رؤيتها. لا تعتبر الواجهة مصدرًا نهائيًا لتطبيق صلاحية أو رصيد أو كمية مخزون.
 
-| Table | PK | Key columns |
-|---|---|---|
-| `customers` | `id` | `code CUSxxxx`, `operating_letter` (unique A–Z), `name`, `phone`, `notes`, `is_active` |
-| `employees` | `id` | `code EMPxxxx`, `name`, `kind worker\|operations`, `job_title`, `phone`, `hired_on`, `is_active` |
-| `employee_pay_terms` | `id` | `employee_id`, `stage_key` (null = default), `piece_rate`, `monthly_salary`, `effective_from` |
-| `items` | `id` | `code ITMxxxx`, `name`, `category`, `base_unit`, `is_active` |
-| `warehouses` | `id` | `code WHxxxx`, `name`, `kind`, `is_active` |
-| `financial_accounts` | `id` | `code ACCxxxx`, `name`, `kind cash\|bank`, `opening_balance`, `is_active` |
-| `machines` | `id` | `code MCHxxxx`, `name`, `model`, `purchased_on`, `is_active` |
-| `machine_maintenance` | `id` | `machine_id`, `done_on`, `cost`, `description` |
+### طبقة البيانات — `preview/db.js`
 
-Production:
+مسؤولة عن:
+- حصر أسماء الـviews والجداول التي يجوز للواجهة قراءتها.
+- حصر مفاتيح الفلاتر المسموح بها لكل view.
+- تنفيذ القراءة باستخدام جلسة المستخدم.
+- تنفيذ الكتابة عبر RPC فقط.
+- إبطال الكاش بعد الكتابة وعند عودة التبويب للواجهة.
+- إظهار تنبيه عند بلوغ حد الصفوف بدل إخفاء الاقتطاع بصمت.
 
-| Table | PK | Key columns |
-|---|---|---|
-| `stage_templates` | `id` | `name_ar`, `is_default` |
-| `stage_template_stages` | `id` | `template_id`, `seq`, `name_ar`, `code`, `piece_price`, `depends_on[]`, `is_operations`, `is_final` |
-| `production_orders` | `id` | `code POxxxx`, `customer_id`, `model_name`, `quantity`, `piece_price`, `order_date`, `due_date`, `status`, `closed_at`, `cancel_reason` |
-| `production_order_stages` | `id` | `order_id`, `seq`, `name_ar`, `code`, `piece_price`, `depends_on[]`, `is_operations`, `is_final`, `due_date` |
-| `cut_lines` | `id` | `order_id`, `colour`, `size`, `quantity`, `fabric_metres`, `cut_date`, `idempotency_key` |
-| `bundles` | `id` | `code BNDxxxx`, `barcode`, `order_id`, `cut_line_id`, `size`, `colour`, `quantity`, `status`, `cut_date` |
-| `work_assignments` | `id` | `bundle_id`, `order_id`, `stage_code`, `employee_id`, `quantity`, `assigned_at`, `received_at`, `accepted_qty`, `rejected_qty`, `rework_qty`, `reject_reason`, `piece_rate`, `wage_amount`, `idempotency_key` |
-| `deliveries` / `delivery_lines` | `id` | `code DLVxxxx`, `order_id`, `delivered_on`, `notes` / `delivery_id`, `colour`, `size`, `quantity` |
-| `customer_returns` | `id` | `code RETxxxx`, `order_id`, `colour`, `size`, `quantity`, `reason`, `disposition rework\|scrap`, `returned_on` |
+أي تغيير في اسم view أو عمود أو RPC يجب أن يراجع في المنتجين معًا: SQL والواجهة، وأن يغطيه فحص العقد.
 
-Ledgers (append-only):
+### قاعدة البيانات
 
-| Table | PK | Key columns |
-|---|---|---|
-| `financial_transactions` | `id` | `seq`, `account_id`, `amount` (±), `category`, `description`, `txn_date`, `customer_id`, `employee_id`, `production_order_id`, `idempotency_key` (unique), `reverses_id` (unique) |
-| `inventory_transactions` | `id` | `seq`, `item_id`, `warehouse_id`, `quantity`, `ownership factory\|customer`, `customer_id`, `production_order_id`, `movement`, `unit_cost`, `txn_date`, `notes`, `idempotency_key`, `reverses_id` |
-| `customer_fabric_movements` | `id` | `customer_id`, `colour`, `quantity`, `movement`, `production_order_id`, `txn_date`, `notes`, `idempotency_key` |
-| `expenses` | `id` | `account_id`, `category`, `description`, `amount`, `expense_date`, `production_order_id`, `idempotency_key`, `reverses_id` |
+مسؤولة عن القيود والعلاقات والـtransactions والتزامن ومنع التكرار وحساب الأرصدة والصلاحيات وسجل التدقيق. كل عملية كتابة حساسة يجب أن تتحقق من صلاحية المستخدم داخل قاعدة البيانات نفسها.
 
-Identity and access:
+## 3. المصطلحات المعتمدة
 
-| Table | PK | Key columns |
-|---|---|---|
-| `profiles` | `id` (= auth user id) | `employee_id`, `username` (unique), `display_name`, `is_active`, `is_superuser`, `last_login_at` |
-| `roles` | `key` | `name_ar`, `is_system` |
-| `permissions` | `code` | `group_ar`, `name_ar`, `sort_order` |
-| `role_permissions` | `(role_key, perm_code)` | |
-| `user_roles` | `(profile_id, role_key)` | |
-| `user_permissions` | `(profile_id, perm_code)` | `granted bool` — a deny wins |
-| `audit_log` | `id` | `actor_id`, `table_name`, `row_pk`, `action`, `diff jsonb`, `created_at` |
+استخدم الأسماء الحالية التالية عند كتابة كود أو توثيق جديد:
 
-Counters: `code_counters(prefix, last_value)` and
-`operational_code_counters(letter, size, last_value)`. Both are bumped with an atomic
-upsert, so codes are gap-free and race-free.
+| المفهوم | الاسم الحالي |
+|---|---|
+| قوالب سير العمل | `workflow_templates` |
+| مراحل قوالب سير العمل | `workflow_template_stages` |
+| سجل التدقيق | `audit_events` |
+| التحقق من الصلاحية في RPC | `fn_require` |
+| حركات قماش العميل | `fabric_movements` و`fabric_movement_lines` |
+| نوع الحساب المالي | `financial_accounts.account_type` |
+| حركات المخزون | `inventory_transactions` |
+| حركات الحسابات المالية | `financial_transactions` |
+| قراءة المستخدمين | `v_ui_users` |
 
-`operational_codes` registers `code = letter + size + serial`, unique system-wide and
-never reused. **Operational code ≠ bundle code (BND) ≠ barcode**; the barcode only
-encodes a lookup key and is never the source of truth.
+الأسماء القديمة مثل `stage_templates` و`stage_template_stages` و`audit_log` و`fn_require_permission` و`customer_fabric_movements` وعمود `financial_accounts.kind` لا تستخدم في كود جديد. إذا ظهرت في مستند تاريخي، اعتبرها اسمًا قديمًا حتى يثبت خلاف ذلك من migrations الحالية.
 
-## 3. Views (all `security_invoker`)
+## 4. الهوية والصلاحيات
 
-`v_account_balances`, `v_stock_balances`, `v_bundles`, `v_bundle_queue`,
-`v_customer_fabric_balances`, `v_customers`, `v_order_costing`, `v_order_stages`,
-`v_order_timeline`, `v_production_orders`, `v_workers`.
+- هوية الدخول من Supabase Auth ويرتبط بها profile.
+- الصلاحيات موزعة على أدوار وصلاحيات مستخدم مباشرة، مع قواعد منع/سماح حسب التنفيذ الحالي.
+- توجد صلاحيات منفصلة لرؤية الشاشات `screen.*.view` بجانب صلاحيات البيانات والإجراءات؛ رؤية الشاشة وحدها لا تمنح حق قراءة أو كتابة بياناتها.
+- Super Admin حد أمني مستقل لا يجوز تحويله إلى دور مدير عادي أو إظهاره/تعديله من حسابات غير مخولة.
+- حذف العامل في واجهة الإدارة هو إيقاف/أرشفة آمنة للحساب والسجل، وليس حذفًا لسجلات التشغيل أو الأجور أو الحسابات.
+- كل RPC حساس يجب أن يفرض الصلاحية في الخادم، لا أن يعتمد على إخفاء الزر فقط.
 
-Balances live only here. Nothing stores a running total.
+## 5. البيانات المالية والتشغيلية
 
-## 4. Relationships
+- الأرصدة تُشتق من الحركات والـviews، ولا تُعامل كأرقام مستقلة قابلة للتعديل من الواجهة.
+- المخزون يتحرك عبر مستندات وحركات مرتبطة بالصنف والمخزن والملكية وأمر التشغيل عند انطباقه.
+- الأجر يتأثر بنوع الأجر وتاريخ السريان والمرحلة، ويجب حفظ لقطة السعر/المبلغ في حركة الاستحقاق حتى لا يعيد تغيير سعر اليوم كتابة التاريخ.
+- التصحيح يجب أن يمر عبر آلية عكس أو تسوية معتمدة مع السبب والتدقيق، وليس تعديل الحركة التاريخية.
+- يجب اختبار التزامن ومفاتيح idempotency لكل مسار مالي أو مخزني قابل للتكرار.
 
-`profiles.id → auth.users.id` · `profiles.employee_id → employees.id` ·
-`user_roles → profiles, roles` · `role_permissions → roles, permissions` ·
-`user_permissions → profiles, permissions` · `employee_pay_terms.employee_id → employees` ·
-`operational_codes.customer_id → customers` · `financial_transactions.account_id →
-financial_accounts` · `inventory_transactions → items, warehouses, customers` ·
-`work_assignments → bundles, production_orders, employees` · `bundles.order_id →
-production_orders` · `cut_lines.order_id → production_orders` ·
-`delivery_lines.delivery_id → deliveries` · `customer_returns.order_id → production_orders` ·
-`machine_maintenance.machine_id → machines`.
+## 6. سجل التدقيق
 
-Self-references: `reverses_id` on the three ledgers. Polymorphic columns have no FK by
-design: each module must create its document and its ledger row in the same transaction.
+سجل التدقيق جزء من طبقة البيانات، وليس مجرد سجل واجهة. يستخدم لتتبع التغييرات الحساسة وهو append-only وفق قواعد المشروع. أي تغيير على سياسات القراءة أو كتابة الأحداث يجب أن يراجع مع صلاحيات RLS وRPC والاختبارات.
 
-## 5. Codes
+## 7. البناء والنشر
 
-`fn_next_code(prefix)` → `CUS0001 EMP0001 PO0001 MCH0001 ITM0001 WH0001 ACC0001
-BND0001 DLV0001 RET0001`. Operational codes use a separate counter keyed by
-`(letter, size)`. Gaps are impossible because the counter row is bumped inside the same
-transaction that inserts the document.
+- التطوير يتم على وحدات `preview/js/`، ولا تعدّل `dist/` يدويًا لأنه ناتج بناء.
+- `npm run build` ينشئ `dist/` ويجمع الوحدات في `app.js` ويحدّث بصمة Service Worker.
+- GitHub Actions يبني التطبيق ويشغل اختبارات SQL/RPC والسلوك وعقود الواجهة وفحوص المصدر والحجم.
+- كل Pull Request يحصل على Worker معاينة منفصل.
+- أي دمج ناجح إلى `main` ينشر Worker الإنتاج تلقائيًا. هذه نقطة تشغيلية حرجة.
+- Pages القديم يبقى مسار رجوع منفصلًا إلى أن يتم إيقافه بقرار مستقل.
 
-## 6. Authentication
+## 8. الأداء وحدود القراءة
 
-`profiles` holds the login identity; `username` is unique and `is_active` gates access.
-The preview server issues a session for the seeded admin. `has_permission(code)`
-returns false for an inactive profile, so a deactivated user loses access even while
-their token is still valid.
+توجد حدود قراءة في `preview/db.js` لحماية ذاكرة المتصفح. بعض الشاشات الحالية تجلب بيانات ثم تصفيها في العميل، ما قد يؤدي إلى اقتطاع النتائج عند تجاوز السقف أو إلى زيادة كلفة المعالجة.
 
-## 7. Permissions
+يوجد بالفعل في قاعدة البيانات `rpc_report(p_kind, p_from, p_to)` لأنواع التقارير، و`rpc_analytics(p_from, p_to)` لملخص لوحة المدير. بعض الواجهات الحالية لا تستخدمهما وتقرأ views/tables ثم تجمع في المتصفح؛ لا تنشئ دوالًا بديلة قبل مقارنة النتائج الحالية بهذه العقود.
 
-`has_permission(code)` = active profile AND (superuser OR ((role grant OR user grant)
-AND NOT user deny)). Enforced in three places: the frontend hides controls, the RLS
-SELECT policies filter rows, and every `rpc_*` calls `fn_require_permission` first.
+بدأ نقل التقارير التي تطابق عقد RPC دون تغيير معنى النتائج: تقرير أوامر التشغيل يستخدم `rpc_report('orders')`، والتكلفة يستخدم `rpc_report('profitability')`، وتحصيلات العملاء تستخدم `rpc_report('customer_payments')`. تُحوّل أسماء الحقول فقط إلى أسماء أعمدة الجدول الحالي. تقرير التحصيلات كان يفلتر قيمة تصنيف قديمة لا تُكتب في دفتر النقدية؛ المصدر الفعلي هو `customer_payments` و`source_type='customer_payment'`. محول القراءة موجود في `preview/db.js`، ودوال القراءة `rpc_report` و`rpc_analytics` لا تبطل كاش الشاشات.
 
-The catalog lives in `permissions` (64 codes in 9 groups) — it is data, not code, so a
-new permission is an INSERT plus a grant, never a schema change.
+بقية التقارير تظل على مسارها الحالي حتى تتم مطابقة قواعدها. لا تستخدم `rpc_report('customer_balances')` بديلًا مباشرًا لتقرير الرصيد القديم قبل اعتماد اختلاف طريقة احتساب المستحقات والفترة، ولا تستخدم ملخص `rpc_report('cash')` بدل كشف حركات الخزنة.
 
-## 8. RPC surface (31 functions)
+المسار المستهدف للتحسين:
+1. إعادة استخدام RPCs الموجودة حيث تطابق سلوك الشاشة، وفلاتر تاريخ/بحث/حالة/ترتيب تنفذ في PostgREST أو RPC/Views مناسبة.
+2. Pagination صريحة مع count/has-more بدل الاعتماد على حد أقصى ثابت.
+3. التقارير التجميعية تستخدم SQL views أو RPC تجميعية حتى لا تحسب النتائج على عينة مقتطعة.
+4. اختبارات تثبت تطابق إجماليات التقرير قبل وبعد النقل إلى الخادم.
+5. قياس متصفح حقيقي على بيانات اختبار كبيرة قبل إعلان تحسن الأداء.
 
-Master data: `rpc_create_customer`, `rpc_update_customer`, `rpc_create_employee`,
-`rpc_update_employee`, `rpc_set_piece_rate`, `rpc_create_item`, `rpc_update_item`,
-`rpc_create_warehouse`, `rpc_update_warehouse`, `rpc_create_machine`,
-`rpc_update_machine`, `rpc_log_maintenance`, `rpc_create_account`, `rpc_update_account`.
+لا تضف indexes أو تغيّر RLS لمجرد ظهور تحذير آلي؛ اربط كل تعديل باستعلام فعلي واختبار صلاحيات وقياس.
 
-Orders and production: `rpc_create_production_order`, `rpc_cancel_production_order`,
-`rpc_save_stage_template`, `rpc_execute_cutting`, `rpc_assign_bundle`,
-`rpc_claim_bundle`, `rpc_receive_work`.
+## 9. فحوص الاتساق
 
-Supplies and stock: `rpc_purchase_supplies`, `rpc_receive_customer_supplies`,
-`rpc_issue_supplies`, `rpc_move_stock`, `rpc_receive_fabric`.
+الفحوص الآلية المهمة تشمل:
+- `tools/check_route_perms.py`
+- `tools/check_table_calls.py`
+- `tools/check_view_filters.py`
+- `tools/check_view_columns.py`
+- `tools/check_select_columns.py`
+- `tools/check_imports.py`
+- `tools/check_error_contract.py`
+- `tools/check_dates.py`
+- `tools/check_js_syntax.py`
+- `tools/perf_check.py`
 
-Money and delivery: `rpc_post_cash`, `rpc_reverse_cash`, `rpc_create_expense`,
-`rpc_create_delivery`, `rpc_create_customer_return`.
-
-Not yet built: there is no RPC to create a user, assign a role or change a grant.
-`profiles`, `user_roles` and `user_permissions` are readable, and the users screen
-lists the permission catalog, but changing them today requires SQL. That is the
-largest remaining gap in the identity module.
-
-## 9. Idempotency, reversal, concurrency
-
-- Posting RPCs accept a client `idempotency_key`. The same key with the same payload
-  returns the original row (`replayed: true`). The key is taken with
-  `fn_idempotency_lock`, so concurrent duplicates serialise instead of double-posting.
-- Stock issue locks the (item, owner) pair with a transaction-scoped advisory lock
-  before reading the balance, so a race can never drive a balance negative; the
-  loser gets `E_INSUFFICIENT_STOCK`. A row lock is not enough here: the balance is a
-  sum over many movement rows, so there is no single row that represents it.
-- Invoicing locks the invoice row `FOR UPDATE` before comparing a credit note or a
-  payment allocation against what is still owed, so concurrent documents cannot
-  credit or allocate the same money twice.
-- Corrections are reversal rows (`reverses_id`, mirrored amount/direction, once only,
-  reason mandatory). Originals are never updated or deleted.
-- Transfers write two legs under one deterministic group id inside a single call.
-
-`tools/run_concurrency_local.sh` drives the stock race (20 issues of 10 against 100 on
-hand) and the credit-note race (8 credits of 100 against 100 still owed) and asserts the
-exact expected split. Both were real defects: without the locks the stock ended at -70
-and the invoice at 300 credited.
-
-## 10. Audit
-
-Row triggers on `customers`, `employees`, `items`, `warehouses`, `machines`,
-`financial_accounts` and `production_orders` write old/new JSON to `audit_log`.
-`fn_audit_row` is `security definer`, so the insert succeeds even though the caller has
-no direct privilege on `audit_log`. Migration 0013 added the four master-data tables
-that previously had no trail.
-
-## 11. Costing and payroll
-
-`employee_pay_terms` gives each worker a piece rate per stage (or a default), effective
-from a date. `work_assignments` records the rate and computed `wage_amount` at the
-moment work is received, so a later rate change cannot rewrite history.
-`v_order_costing` and `v_workers` derive cost and outstanding pay from those rows.
-No cost constant lives in code.
+المصدر التنفيذي للأوامر هو `package.json` وملف `.github/workflows/deploy-cloudflare.yml`. إذا أضيف فحص إلى `npm run check:all` فيجب إضافته أيضًا إلى Workflow المناسب، أو توثيق سبب اختلاف التغطية.

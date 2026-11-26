@@ -1,97 +1,57 @@
 # النشر على Cloudflare Workers + Static Assets
 
-التطبيق ملفات ثابتة بالكامل: `preview/` بيتحوّل إلى `dist/` بواسطة
-`npm run build`، والمتصفح بيتصل بـ Supabase مباشرة. مفيش API runtime داخل Worker
-حاليًا، لذلك نستخدم Worker من غير كود خادمي مع Static Assets فقط. ده أبسط مسار
-وأقل عرضة لأخطاء التشغيل، مع الاحتفاظ بإمكانية إضافة Worker handler لاحقًا.
+> **آخر مراجعة:** 2026-11-26
+
+التطبيق الثابت يُبنى من `preview/` إلى `dist/` بواسطة `npm run build`. Worker الحالي يقدم Static Assets؛ المتصفح يتصل بـ Supabase مباشرة باستخدام جلسة المستخدم وpublishable key.
 
 ## إعداد Wrangler
 
 ملف `wrangler.jsonc` هو مصدر إعداد النشر:
+- Worker الإنتاج: `garment-factory-system`.
+- Worker معاينة PR: `garment-factory-system-pr-<رقم PR>`.
+- النشر اليدوي إلى preview يستخدم Worker معاينة مشتركًا: `garment-factory-system-preview`.
+- مجلد الملفات: `./dist`.
+- Workers.dev subdomain: `msfactory`.
 
-- اسم Worker الإنتاج: `garment-factory-system` (نشر يدوي فقط).
-- اسم Worker الإنتاج بعد الدمج إلى `main`: `garment-factory-system`.
-- اسم Worker مستقل لكل Pull Request: `garment-factory-system-pr-<رقم PR>`.
-- مجلد الملفات: `./dist`
-- Workers.dev مفعّل.
-- لا توجد bindings أو أسرار مطلوبة في Cloudflare؛ مفتاح Supabase الموجود في
-  `preview/config.js` هو Publishable Key مخصص للمتصفح، وليس Service Role.
+## الروابط
 
-## عنوان الموقع
+- الإنتاج: `https://garment-factory-system.msfactory.workers.dev`
+- Pages القديم: `https://garment-factory.pages.dev` (مسار رجوع منفصل، لا يتحدث مع Worker تلقائيًا).
 
-حساب Cloudflare الحالي يستخدم workers.dev subdomain باسم `msfactory`، وبالتالي
-رابط المعاينة الثابت الذي يتحدث تلقائيًا بعد كل دمج على `main` هو:
+## أسرار GitHub Actions
 
-`https://garment-factory-system-preview.msfactory.workers.dev`
+من GitHub → Settings → Secrets and variables → Actions:
+- `CLOUDFLARE_API_TOKEN`: توكن بصلاحية Workers Scripts Edit المناسبة للحساب.
+- `CLOUDFLARE_ACCOUNT_ID`: معرّف حساب Cloudflare.
 
-رابط Worker الإنتاج (لا يتغير تلقائيًا عند الدمج):
+لا تضع التوكن في ملفات المشروع أو في المتصفح أو في Git. مفتاح Supabase publishable مخصص للمتصفح وليس بديلًا عن service-role key.
 
-`https://garment-factory-system.msfactory.workers.dev`
+## متى يتم النشر؟
 
-عنوان Pages القديم `https://garment-factory.pages.dev` لا ينتقل تلقائيًا إلى Worker؛
-سيظل متاحًا كنسخة رجوع إلى أن يتم التحقق من Worker. لو مطلوب الاحتفاظ بنفس اسم النطاق
-للمستخدمين، يلزم نطاق مملوك لك ومضاف إلى Cloudflare DNS ثم ربطه كـ Custom Domain
-بالـ Worker.
-
-## إعداد GitHub Actions
-
-من GitHub → المستودع → Settings → Secrets and variables → Actions، تأكد من وجود:
-
-| الاسم | القيمة |
+| الحدث | الهدف |
 |---|---|
-| `CLOUDFLARE_API_TOKEN` | API Token بصلاحية Account → Workers Scripts → Edit |
-| `CLOUDFLARE_ACCOUNT_ID` | `d6d9e923e57e3b039156162fc231617e` |
+| فتح/تحديث Pull Request إلى `main` | Worker معاينة مستقل للـPR |
+| Push أو merge إلى `main` | **Worker الإنتاج تلقائيًا** |
+| تشغيل Workflow يدويًا واختيار `preview` | Worker المعاينة المشترك |
+| تشغيل Workflow يدويًا واختيار `production` | Worker الإنتاج |
 
-التوكن يحتاج صلاحية قراءة/كتابة Workers Scripts. لا تستخدم توكن Pages فقط؛
-التوكن القديم الذي يحمل Cloudflare Pages: Edit وحدها لن يكفي للنشر الجديد.
-لا تضع التوكن داخل ملفات المشروع أو في Git.
+**تحذير:** الدمج إلى `main` ينشر الإنتاج تلقائيًا. لا تدمج PR على افتراض أنه سيحدّث المعاينة فقط. راجع المعاينة والاختبارات ووافق على النشر قبل الدمج.
 
-## مسار النشر والاختبار
+## بوابة النشر
 
-عند فتح Pull Request إلى `main`:
+Workflow: `.github/workflows/deploy-cloudflare.yml`.
 
-1. `npm ci` ثم `npm run build`.
-2. تشغيل اختبارات SQL/RPC والسلوك ومطابقة الواجهة وفحوصات JavaScript.
-3. فحص حجم الملفات الناتجة.
-4. فحص إعداد Wrangler والـ Static Assets باستخدام `wrangler deploy --dry-run`.
-5. نشر معاينة مستقلة باسم `garment-factory-system-pr-<رقم PR>`.
-6. تشغيل `tools/smoke_test.py` على رابط المعاينة، ويختبر الملفات الأساسية واتصال Supabase.
+يتضمن البناء، migrations وRPC contract، اختبارات السلوك والتزامن، فحوص توافق الواجهة مع قاعدة البيانات، فحوص المصدر، ميزانية الحزمة، التحقق من Wrangler، ثم النشر وsmoke test واتصال Supabase عند توافر الأسرار.
 
-عند الدمج إلى `main`، تنفذ الخطوات نفسها وتنشر تلقائيًا ملفات التطبيق الثابتة مباشرة
-إلى Worker الإنتاج `garment-factory-system` ثم تختبر رابط الإنتاج. لذلك لا تدمج إلى
-`main` إلا بعد نجاح مراجعة PR ومعاينته؛ كل دمج ناجح يصبح إصدار الإنتاج.
-
-### نشر الإنتاج بعد اعتماد المعاينة
-
-من GitHub → Actions → Deploy to Cloudflare Workers → Run workflow:
-1. اختر فرع `main`.
-2. في `Deployment target` اختر `production` للنشر اليدوي، أو `preview` لإنشاء نسخة مراجعة منفصلة.
-3. شغّل الـ workflow وانتظر نجاح اختبارات البناء والنشر والفحص. الدمج إلى `main` ينشر الإنتاج تلقائيًا.
-
-اختيار `preview` هو الافتراضي والآمن. لا تختَر `production` إلا بعد اعتماد النسخة.
+إذا لم تتوفر أسرار Cloudflare، يمكن أن تنجح اختبارات المصدر بينما يتم تخطي خطوة النشر؛ اقرأ ملخص الـWorkflow ولا تعتبر نجاح البناء وحده دليلًا على تحديث Worker.
 
 ## نشر يدوي اختياري
-
-بعد ضبط متغيري البيئة أعلاه:
 
 ```bash
 npm ci
 bash tools/deploy-cloudflare.sh
 ```
 
-## التراجع الآمن
+## التراجع
 
-لا تحذف مشروع Pages ولا توقفه بمجرد نجاح رفع Worker. اختبر تسجيل الدخول،
-إدارة المستخدمين، الشاشات، والـ PWA على رابط Workers أولًا. Pages يظل متاحًا
-للرجوع إليه حتى اعتماد Worker. لا يحتاج هذا النقل إلى أي تعديل في Supabase
-أو migrations أو Edge Functions.
-
-## الرؤوس والكاش
-
-ملف `preview/_headers` ينتقل إلى `dist/_headers` مع البناء، وWorkers Static Assets
-يدعم ملف `_headers` مباشرة. ملفات HTML وJavaScript تظل قابلة لإعادة التحقق،
-والـ Service Worker يحدّث نسخة الواجهة بناءً على بصمة المحتوى التي ينشئها build script.
-
-المراجع الرسمية:
-- https://developers.cloudflare.com/workers/static-assets/
-- https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/
+احتفظ بنسخة Pages إلى أن يكتمل اختبار قبول Worker. لا توقف Pages ولا تغيّر DNS أو Supabase كجزء من إصلاحات التطبيق دون قرار منفصل. التراجع عن Worker يجب أن يتم عبر نشر commit معروف سليم ومراجعته، لا بتعديل ملفات الإنتاج يدويًا.

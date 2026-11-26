@@ -112,10 +112,17 @@ const onDateFilter = (sel, apply) => {
 };
 
 /* تاريخ اليوم ISO بالتوقيت المحلي، مش UTC — عشان الحدود الزمنية تتحسب صح. */
-const todayIso = () => {
-  const d = new Date();
+const localDateIso = (date = new Date()) => {
   const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}`;
+};
+const todayIso = () => localDateIso();
+
+/* مقارنة تاريخ YYYY-MM-DD بدون تحويله إلى UTC؛ يحافظ على يوم المصنع المحلي. */
+const inRange = (value, from, to) => {
+  if (!value) return false;
+  const day = String(value).slice(0, 10);
+  return (!from || day >= from) && (!to || day <= to);
 };
 
 /* وقت واسم جدول بالعربي — سجل التعديلات بيعرضهم للمستخدم مش للمطوّر. */
@@ -244,6 +251,9 @@ const ERRORS = {
   E_LETTER_NOT_LATIN: 'حرف التشغيل لازم يكون حرف إنجليزي (A–Z) — الباركود مش بيقرا العربي',
   E_IMAGE_TOO_BIG: 'الصورة كبيرة أوي — صوّرها تاني بجودة أقل',
   E_UPLOAD_TIMEOUT: 'الرفع خد وقت طويل والنت قطع — جرّب تاني على نت أحسن',
+  E_LEGACY_DELIVERY_UNALLOCATED: 'فيه إذن تسليم قديم غير موزع على اللون والمقاس. لازم مسؤول النظام يراجع بياناته قبل تسجيل تسليم أو مرتجع جديد',
+  E_RETURN_EXCEEDS_DELIVERY: 'كمية المرتجع أكبر من الكمية المتبقية في إذن التسليم الأصلي',
+  E_RETURN_ALREADY_USED: 'لا يمكن إلغاء المرتجع؛ كمية المخزون المرتجعة استُخدمت في تسليم لاحق',
 };
 /* المستخدم في المصنع مش لازم يشوف إنجليزي ولا أسماء جداول ولا أكواد.
    القاعدة بترمي رسايل إنجليزي (this category already exists) وأخطاء PostgREST
