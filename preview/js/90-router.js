@@ -224,6 +224,16 @@ window.addEventListener('error', (ev) => {
   notifyErr(known ? humanError(e) : 'حصل خطأ غير متوقع. حدّث الصفحة وحاول تاني');
 });
 
+/* انتهاء refresh token يعني إن الجلسة لم تعد قابلة للاستعادة. أوقف الاتصال
+   الفوري وأعد المستخدم لشاشة الدخول بدل ترك الشاشات في حالة نصف متصلة. */
+window.addEventListener('ob:session-expired', () => {
+  if (OB.realtime) OB.realtime.stop();
+  PROFILE = null;
+  META = { stages: [], accounts: [], permissions: [], roles: [], granted: [], is_superuser: false };
+  document.body.classList.add('auth-locked');
+  renderLogin();
+});
+
 $('#menuBtn').onclick = () => {
   $('#sidebar').classList.add('open');
   $('#scrim').classList.add('on');
