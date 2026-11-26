@@ -34,7 +34,6 @@ def main():
             (bundled, "app.js (bundled)"),
             (ROOT / "preview" / "db.js", "db.js"),
             (ROOT / "preview" / "js" / "30-reports.js", "30-reports.js"),
-            (ROOT / "preview" / "js" / "90-router.js", "90-router.js"),
             (ROOT / "preview" / "js" / "95-realtime.js", "95-realtime.js"),
         ]
         for path, name in entries:
