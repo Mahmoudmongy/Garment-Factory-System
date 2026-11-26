@@ -86,3 +86,10 @@ The three report reads moved to `rpc_report` remove the browser's 2,000-row cap 
 ## Report cursor pagination — feature branch
 
 Migration `0067_report_cursor_pagination.sql` adds `rpc_report_page` as a guarded `SECURITY DEFINER` read RPC. It accepts only the three report kinds already matched to the UI, enforces the same `reports.view` / `customer.financial.view` checks as the legacy report path, bounds page size to 1–100, validates cursor payloads, and grants execution only to `authenticated` and `service_role`. The SQL suite checks anon denial, worker denial, invalid arguments, legacy-result parity, deterministic next-page behavior, and full-period customer receipt totals. The migration remains unapplied to production until its PR is accepted and the migration workflow succeeds.
+
+
+## Keyset pagination for operational lists
+
+The PR's list pager does not use a service-role credential or bypass RLS. OB.readViewQuery calls the existing authenticated REST path with the current user's JWT; the standalone 40-paging.js module only builds allow-listed filters, search expressions, deterministic keyset cursors, and bounded page sizes (maximum 100).
+
+Current sources are v_ui_orders, v_ui_customers, v_ui_workers, v_ui_stock, and v_ui_cash. Cash uses a composite txn_date DESC, id DESC cursor; the other lists use their unique UUID key in ascending order. No RLS policy or grant was changed for this work. Tests assert the authenticated bearer token is forwarded, and deployed smoke checks verify the separate paging asset is served. Cache invalidation remains coupled to the existing write and Realtime invalidation paths.
