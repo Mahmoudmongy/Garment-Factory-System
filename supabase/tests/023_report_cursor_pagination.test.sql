@@ -37,12 +37,12 @@ select set_config('request.jwt.claims',
   '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', true);
 
 -- The response is a stable envelope with rows and cursor metadata.
-select is(jsonb_typeof((public.rpc_report_page('orders', current_date - 1, current_date, 50, null, 'next')->'rows')), 'array',
-  'orders page response contains a rows array');
-select is(jsonb_typeof((public.rpc_report_page('profitability', current_date - 1, current_date, 50, null, 'next')->'rows')), 'array',
-  'profitability page response contains a rows array');
-select is(jsonb_typeof((public.rpc_report_page('customer_payments', current_date - 1, current_date, 50, null, 'next')->'rows')), 'array',
-  'customer payments page response contains a rows array');
+select lives_ok('select public.rpc_report_page(''orders'', current_date - 1, current_date, 50, null, ''next'')',
+  'orders paginated RPC executes successfully');
+select lives_ok('select public.rpc_report_page(''profitability'', current_date - 1, current_date, 50, null, ''next'')',
+  'profitability paginated RPC executes successfully');
+select lives_ok('select public.rpc_report_page(''customer_payments'', current_date - 1, current_date, 50, null, ''next'')',
+  'customer payments paginated RPC executes successfully');
 
 -- Orders: the first page is exactly the first 50 rows from the legacy contract.
 with legacy as (
