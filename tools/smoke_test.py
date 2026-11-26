@@ -144,7 +144,7 @@ def main():
         ("/", "text/html", ('id="app"', 'src="/app.js')),
         ("/app.js", "javascript", ("const $ =", "boot();")),
         ("/db.js", "javascript", ("window.OB = {", "OB_SUPABASE_URL")),
-        ("/js/30-reports.js", "javascript", ("async function pageReports", "rpc_report_page")),
+        ("/js/30-reports.js", "javascript", ("async function pageReports", "reportRows")),
     ]
     for asset, expected_type, markers in assets:
         status, body, content_type = get_asset(base + asset)
