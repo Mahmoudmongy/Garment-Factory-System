@@ -141,10 +141,11 @@ def main():
             return 0, str(exc.reason), ""
 
     assets = [
-        ("/", "text/html", ('id="app"', 'src="/app.js')),
+        ("/", "text/html", ('id="app"', 'src="/app.js', 'src="/js/40-paging.js')),
         ("/app.js", "javascript", ("const $ =", "boot();")),
         ("/db.js", "javascript", ("window.OB = {", "OB_SUPABASE_URL")),
         ("/js/30-reports.js", "javascript", ("async function pageReports", "reportRows")),
+        ("/js/40-paging.js", "javascript", ("const viewPage", "viewAllPages")),
     ]
     for asset, expected_type, markers in assets:
         status, body, content_type = get_asset(base + asset)

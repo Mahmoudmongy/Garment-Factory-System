@@ -15,9 +15,18 @@ const window = { OB_SUPABASE_URL: 'https://qa.example.supabase.co', OB_SUPABASE_
 class CustomEvent { constructor(type, init) { this.type = type; this.detail = init && init.detail; } }
 const fetch = async (url, init = {}) => {
   const parsed = new URL(String(url)); calls.push({ url: parsed, init });
-  let rows = parsed.pathname.endsWith('/v_ui_orders') ? orders : parsed.pathname.endsWith('/v_ui_customers') ? customers : [];
+  let rows = parsed.pathname.endsWith('/v_ui_orders') ? orders
+    : parsed.pathname.endsWith('/v_ui_customers') ? customers
+      : parsed.pathname.endsWith('/v_ui_cash') ? cash : [];
   const status = parsed.searchParams.get('status');
   if (status && status.startsWith('eq.')) rows = rows.filter((row) => row.status === status.slice(3));
+  const account = parsed.searchParams.get('account_id');
+  if (account && account.startsWith('eq.')) rows = rows.filter((row) => row.account_id === account.slice(3));
+  if (parsed.pathname.endsWith('/v_ui_cash')) {
+    rows = rows.slice().sort((a, b) => b.txn_date.localeCompare(a.txn_date) || b.id.localeCompare(a.id));
+  }
+  const cashCursor = parsed.searchParams.get('or');
+  if (cashCursor && cashCursor.includes('txn_date.lt.')) rows = rows.slice(50);
   for (const col of ['id', 'customer_id']) {
     const value = parsed.searchParams.get(col);
     if (value && value.startsWith('gt.')) rows = rows.filter((row) => row[col] > value.slice(3));
@@ -44,6 +53,20 @@ const OB = window.OB;
   await OB.viewPage('customers', {}, { limit: 50, search: { value: 'Mahmoud', columns: ['name', 'code', 'phone'] } });
   assert.match(calls.at(-1).url.searchParams.get('or'), /name\.ilike\.\*Mahmoud\*/);
   assert.match(calls.at(-1).url.searchParams.get('or'), /code\.ilike\.\*Mahmoud\*/);
+  const cashFirst = await OB.viewPage('cash', { account_id: id(888) }, { limit: 50 });
+  assert.equal(cashFirst.rows.length, 50);
+  assert.equal(cashFirst.hasMore, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(cashFirst.nextCursor)), {
+    date: cashFirst.rows[49].txn_date, id: cashFirst.rows[49].id,
+  });
+  assert.equal(calls.at(-1).url.searchParams.get('account_id'), 'eq.' + id(888));
+  assert.equal(calls.at(-1).url.searchParams.get('order'), 'txn_date.desc,id.desc');
+  const cashSecond = await OB.viewPage('cash', { account_id: id(888) }, {
+    limit: 50, cursor: cashFirst.nextCursor,
+  });
+  assert.equal(cashSecond.rows.length, 50);
+  assert.match(calls.at(-1).url.searchParams.get('or'), /txn_date\.lt\./);
+  assert.match(calls.at(-1).url.searchParams.get('or'), /id\.lt\./);
   OB.invalidate();
   const allOrders = await OB.viewAllPages('orders', { status: 'open' }, { limit: 100 });
   assert.equal(allOrders.length, 103); assert.equal(new Set(allOrders.map((row) => row.id)).size, 103);

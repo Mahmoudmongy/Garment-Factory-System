@@ -2,8 +2,14 @@
 /* Keyset pagination for high-volume operational lists. */
 (() => {
   const API = window.OB;
-  const CURSOR_COLS = { orders: 'id', customers: 'id', workers: 'id', stock: 'item_id' };
-  const FILTER_COLS = { orders: ['status'] };
+  const CURSOR_COLS = {
+    orders: { key: 'id', order: 'asc', type: 'uuid' },
+    customers: { key: 'id', order: 'asc', type: 'uuid' },
+    workers: { key: 'id', order: 'asc', type: 'uuid' },
+    stock: { key: 'item_id', order: 'asc', type: 'uuid' },
+    cash: { key: 'txn_date', tie: 'id', order: 'desc', type: 'date_uuid' },
+  };
+  const FILTER_COLS = { orders: ['status'], cash: ['account_id'] };
   const SEARCH_COLS = {
     customers: ['name', 'code', 'phone'],
     workers: ['code', 'name', 'phone'],
@@ -12,18 +18,27 @@
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
   const viewPage = async (name, params = {}, options = {}) => {
-    const key = CURSOR_COLS[name];
-    if (!key) throw new Error('E_PAGING_UNSUPPORTED|' + name);
+    const spec = CURSOR_COLS[name];
+    if (!spec) throw new Error('E_PAGING_UNSUPPORTED|' + name);
+    const key = spec.key;
     const size = Math.max(1, Math.min(100, Math.floor(Number(options.limit) || 100)));
     const cursor = options.cursor || null;
-    if (cursor && !UUID.test(String(cursor))) throw new Error('E_PAGING_CURSOR');
+    if (cursor && (spec.type === 'date_uuid'
+      ? (!/^\d{4}-\d{2}-\d{2}$/.test(String(cursor.date || '')) || !UUID.test(String(cursor.id || '')))
+      : !UUID.test(String(cursor)))) throw new Error('E_PAGING_CURSOR');
     const query = [];
     Object.entries(params || {}).forEach(([col, value]) => {
       if ((FILTER_COLS[name] || []).includes(col) && value !== '' && value != null) {
         query.push(encodeURIComponent(col) + '=eq.' + encodeURIComponent(value));
       }
     });
-    if (cursor) query.push(encodeURIComponent(key) + '=gt.' + encodeURIComponent(cursor));
+    if (cursor) {
+      if (spec.type === 'date_uuid') {
+        const expr = '(' + key + '.lt.' + cursor.date + ',and(' + key + '.eq.' + cursor.date
+          + ',' + spec.tie + '.lt.' + cursor.id + '))';
+        query.push('or=' + encodeURIComponent(expr));
+      } else query.push(encodeURIComponent(key) + '=gt.' + encodeURIComponent(cursor));
+    }
     const rawSearch = options.search && String(options.search.value || '').trim().slice(0, 100);
     if (rawSearch) {
       const allowed = SEARCH_COLS[name] || [];
@@ -35,17 +50,25 @@
           + columns.map((col) => col + '.ilike.*' + term + '*').join(',') + ')'));
       }
     }
-    query.push('order=' + encodeURIComponent(key + '.asc'));
+    const ordering = key + '.' + spec.order + (spec.tie ? ',' + spec.tie + '.' + spec.order : '');
+    query.push('order=' + encodeURIComponent(ordering));
     query.push('limit=' + (size + 1));
     const received = await API.readViewQuery(name, query.join('&'), {
       params, cursor, size, search: options.search || null,
     });
     const hasMore = received.length > size;
     const rows = hasMore ? received.slice(0, size) : received;
-    const nextCursor = hasMore && rows.length ? rows[rows.length - 1][key] : null;
-    if (hasMore && !nextCursor) throw new Error('E_PAGING_CURSOR_MISSING|' + name);
-    if (cursor && nextCursor && String(nextCursor) <= String(cursor)) {
-      throw new Error('E_PAGING_CURSOR_STALLED|' + name);
+    const last = rows[rows.length - 1];
+    const nextCursor = hasMore && last
+      ? (spec.type === 'date_uuid' ? { date: last[key], id: last[spec.tie] } : last[key]) : null;
+    if (hasMore && (!nextCursor || (spec.tie && (!nextCursor.date || !nextCursor.id)))) {
+      throw new Error('E_PAGING_CURSOR_MISSING|' + name);
+    }
+    if (cursor && nextCursor) {
+      const advanced = spec.type === 'date_uuid'
+        ? (nextCursor.date < cursor.date || (nextCursor.date === cursor.date && nextCursor.id < cursor.id))
+        : String(nextCursor) > String(cursor);
+      if (!advanced) throw new Error('E_PAGING_CURSOR_STALLED|' + name);
     }
     return { rows, hasMore, nextCursor, pageSize: size };
   };

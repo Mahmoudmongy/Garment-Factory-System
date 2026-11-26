@@ -2,10 +2,24 @@
    ========================================================================== */
 async function pageAccounts() {
   loading();
-  const [accounts, txns] = await Promise.all([view('accounts'), view('cash')]);
+  const accounts = await view('accounts');
   const sel = window.__acctSel || (accounts[0] && accounts[0].id) || '';
   const cur = accounts.find((a) => a.id === sel) || accounts[0];
-  const mine = txns.filter((t) => t.account_id === sel);
+  const firstPage = cur
+    ? await OB.viewPage('cash', { account_id: sel }, { limit: 100 })
+    : { rows: [], nextCursor: null, hasMore: false };
+  const mine = firstPage.rows.slice();
+  let cursor = firstPage.nextCursor;
+  let hasMore = firstPage.hasMore;
+  let loadingMore = false;
+  const cashCols = [
+    { label: 'التاريخ', render: (r) => dateAr(r.txn_date) },
+    { label: 'البيان', render: (r) => esc(r.description || txnCategoryAr(r.category)) },
+    { label: 'المبلغ', num: true, render: (r) =>
+      `<span style="color:${Number(r.amount) < 0 ? 'var(--bad)' : 'var(--good)'}">${money(r.amount)}</span>` },
+    { label: '', render: (r) => (r.reverses_id ? '<span class="chip chip-idle">عكس</span>'
+      : `<button class="btn btn-sm btn-ghost" data-rev="${esc(r.id)}">عكس</button>`) },
+  ];
 
   app.innerHTML = `
     ${pageHead('الخزنة والبنوك', '',
@@ -45,14 +59,10 @@ async function pageAccounts() {
 
     <section class="card">
       <div class="card-head"><h2>حركات ${esc(cur.name)}</h2></div>
-      ${tbl([
-      { label: 'التاريخ', render: (r) => dateAr(r.txn_date) },
-      { label: 'البيان', render: (r) => esc(r.description || txnCategoryAr(r.category)) },
-      { label: 'المبلغ', num: true, render: (r) =>
-        `<span style="color:${Number(r.amount) < 0 ? 'var(--bad)' : 'var(--good)'}">${money(r.amount)}</span>` },
-      { label: '', render: (r) => (r.reverses_id ? '<span class="chip chip-idle">عكس</span>'
-        : `<button class="btn btn-sm btn-ghost" data-rev="${esc(r.id)}">عكس</button>`) },
-    ], mine.slice(0, 60), 'مفيش حركات')}
+      ${tbl(cashCols, mine, 'مفيش حركات', null, null, { tbodyId: 'cashRows' })}
+      <div style="display:flex;justify-content:center;margin-top:12px">
+        <button class="btn btn-ghost" id="cashMore" ${hasMore ? '' : 'hidden'}>تحميل المزيد</button>
+      </div>
     </section>` : ''}`;
 
   let dir = 'in';
@@ -85,7 +95,7 @@ async function pageAccounts() {
     };
   }
 
-  app.querySelectorAll('[data-rev]').forEach((b) => {
+  const bindReverseButtons = () => app.querySelectorAll('[data-rev]').forEach((b) => {
     b.onclick = async () => {
       const v = await formDialog('عكس الحركة', [
         { key: 'why', label: 'سبب العكس', required: true,
@@ -96,6 +106,32 @@ async function pageAccounts() {
       catch (err) { notifyErr(humanError(err)); }
     };
   });
+  bindReverseButtons();
+
+  const cashMore = $('#cashMore');
+  if (cashMore) cashMore.onclick = async () => {
+    if (loadingMore || !hasMore) return;
+    loadingMore = true;
+    cashMore.disabled = true;
+    cashMore.textContent = 'بيحمّل…';
+    try {
+      const next = await OB.viewPage('cash', { account_id: sel }, { limit: 100, cursor });
+      mine.push(...next.rows);
+      cursor = next.nextCursor;
+      hasMore = next.hasMore;
+      tblAppendRows($('#cashRows'), cashCols, next.rows);
+      bindReverseButtons();
+      cashMore.hidden = !hasMore;
+    } catch (error) {
+      notifyErr(humanError(error));
+    } finally {
+      loadingMore = false;
+      if ($('#cashMore')) {
+        $('#cashMore').disabled = false;
+        $('#cashMore').textContent = 'تحميل المزيد';
+      }
+    }
+  };
 
   $('#aNew').onclick = async () => {
     const v = await formDialog('حساب جديد', [
