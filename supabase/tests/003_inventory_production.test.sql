@@ -5,7 +5,7 @@
 -- Where the behaviour is a gap rather than a rule, the assertion says so in its
 -- label and the suite records it as a known defect instead of enshrining it.
 begin;
-select plan(31);
+select plan(37);
 
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 
@@ -21,6 +21,15 @@ insert into public.items (id, code, name, category, base_unit, default_cost, min
 values ('30000000-0000-0000-0000-000000000001', 'TST_ITEM', 'خيط اختبار', 'thread', 'kilo', 10, 5)
 on conflict (code) do update set min_quantity = excluded.min_quantity;
 
+-- A transfer must start from a real ledger balance in its source warehouse.
+insert into public.inventory_transactions
+  (transaction_date, txn_type, direction, item_id, warehouse_id, quantity, unit,
+   ownership, source_type, notes, created_by)
+values
+  (current_date, 'receipt', 'in', '30000000-0000-0000-0000-000000000001',
+   '20000000-0000-0000-0000-000000000001', 40, 'kilo',
+   'factory', 'purchase', 'TST opening receipt', auth.uid());
+
 -- ---------------------------------------------------------------- derived stock
 -- Stock is a sum over movement rows. The item row has no quantity column, and
 -- that is the invariant worth asserting: if someone adds one, the two sources
@@ -34,7 +43,7 @@ select is(
 select is(
   (select coalesce(quantity, 0)::text from public.v_ui_stock
     where code = 'TST_ITEM'),
-  '0', 'an item with no movements shows zero on hand');
+  '40.000', 'an item balance is derived from its receipt movement');
 
 -- rpc_move_stock transfers between two warehouses. It is not a receipt: both
 -- ends are required, and a null source hits a NOT NULL constraint.
@@ -48,8 +57,9 @@ select lives_ok(
 
 select is(
   (select count(*) from public.inventory_transactions
-    where item_id = '30000000-0000-0000-0000-000000000001'),
-  2::bigint, 'a transfer writes exactly two rows');
+    where item_id = '30000000-0000-0000-0000-000000000001'
+      and txn_type = 'transfer'),
+  2::bigint, 'a transfer writes exactly two ledger rows');
 
 select is(
   (select count(distinct transfer_group_id) from public.inventory_transactions
@@ -57,15 +67,31 @@ select is(
   1::bigint, 'both halves share one group id, so they can be found together');
 
 select is(
+  (public.rpc_move_stock(
+    '30000000-0000-0000-0000-000000000001',
+    '20000000-0000-0000-0000-000000000001',
+    '20000000-0000-0000-0000-000000000002',
+    40, current_date, 'TST transfer', 'test_mv_1')->>'transfer_group_id'),
+  (select transfer_group_id::text from public.inventory_transactions
+    where item_id = '30000000-0000-0000-0000-000000000001'
+      and txn_type = 'transfer' and direction = 'out' limit 1),
+  'retrying a transfer with the same key returns the original group');
+
+select is(
+  (select count(*) from public.inventory_transactions
+    where item_id = '30000000-0000-0000-0000-000000000001'
+      and txn_type = 'transfer'),
+  2::bigint, 'a replay does not duplicate either transfer row');
+
+select is(
   (select sum(case when direction = 'in' then quantity else -quantity end)::text
      from public.inventory_transactions
     where item_id = '30000000-0000-0000-0000-000000000001'),
-  '0.000', 'a transfer moves stock without creating or destroying any');
+  '40.000', 'a transfer preserves the original stock quantity');
 
--- The issue path is the guarded one. The warehouse holds nothing at this point
--- (the transfer above moved stock out and back, netting to zero), so issuing must
--- fail with E_INSUFFICIENT_STOCK — the code the UI turns into a readable message.
--- Asserting the exact message keeps this from passing on an unrelated error.
+-- The item still has 40 units in TST_SEC, but the configured issue warehouse
+-- (factory_consumables) has no balance. The issue path must not consume stock
+-- from another warehouse just because the global item total is positive.
 select throws_ok(
   format($q$ select public.rpc_issue_supplies(
     null, current_date,
@@ -75,24 +101,24 @@ select throws_ok(
   'P0001', 'requested quantity of خيط اختبار is more than the balance',
   'issuing more stock than is on hand is refused by name');
 
--- KNOWN GAP, narrow: rpc_move_stock is a pure relocation and does not check the
--- source balance, so a transfer can drive a warehouse negative. The issue path
--- (rpc_issue_supplies) does check, and that guard is asserted below. Transfers
--- are the gap, not stock control as a whole.
-select lives_ok(
+-- A transfer cannot take more than the source warehouse actually holds.
+select throws_ok(
   format($q$ select public.rpc_move_stock(
     '30000000-0000-0000-0000-000000000001',
-    '20000000-0000-0000-0000-000000000002',
     '20000000-0000-0000-0000-000000000001',
+    '20000000-0000-0000-0000-000000000002',
     9999, current_date, 'TST overdraw', 'test_mv_2') $q$),
-  'KNOWN GAP: a transfer may exceed the source balance (issue path does check)');
+  'P0001', 'requested quantity exceeds source warehouse balance',
+  'transferring more than the source warehouse balance is refused');
 
--- Put the warehouse back where the rest of the suite expects it.
-select public.rpc_move_stock(
-  '30000000-0000-0000-0000-000000000001',
-  '20000000-0000-0000-0000-000000000001',
-  '20000000-0000-0000-0000-000000000002',
-  9999, current_date, 'TST rebalance', 'test_mv_2b');
+select throws_ok(
+  format($q$ select public.rpc_move_stock(
+    '30000000-0000-0000-0000-000000000001',
+    public.fn_warehouse_for('customer_fabric'),
+    '20000000-0000-0000-0000-000000000002',
+    1, current_date, 'TST wrong ownership', 'test_mv_kind') $q$),
+  'P0001', 'factory stock can only be transferred between factory warehouses',
+  'customer-owned warehouse cannot be used for factory stock transfers');
 
 -- ---------------------------------------------------------------- guards
 select throws_ok(
@@ -121,6 +147,47 @@ select throws_ok(
     5, current_date, 'TST ghost', 'test_mv_5') $q$),
   'P0001', 'item not found',
   'moving an unknown item reports a clean error');
+
+-- Customer stock has its own warehouse and owner balance; returning it must
+-- consume that exact balance, not factory stock or another customer's stock.
+insert into public.customers (id, code, name, op_letter)
+values ('40000000-0000-0000-0000-000000000001', 'TST_CUS', 'عميل اختبار', 'T')
+on conflict (code) do nothing;
+
+insert into public.inventory_transactions
+  (transaction_date, txn_type, direction, item_id, warehouse_id, quantity, unit,
+   ownership, customer_id, source_type, notes, created_by)
+values
+  (current_date, 'receipt', 'in', '30000000-0000-0000-0000-000000000001',
+   public.fn_warehouse_for('customer_fabric'), 5, 'kilo',
+   'customer', '40000000-0000-0000-0000-000000000001',
+   'customer_receipt', 'TST customer receipt', auth.uid());
+
+select lives_ok(
+  format($q$ select public.rpc_return_customer_fabric(
+    '40000000-0000-0000-0000-000000000001', current_date,
+    jsonb_build_array(jsonb_build_object(
+      'item_id', '30000000-0000-0000-0000-000000000001', 'quantity', 3)),
+    'TST customer return', 'test_return_1') $q$),
+  'returning customer stock consumes the customer-owned warehouse balance');
+
+select throws_ok(
+  format($q$ select public.rpc_return_customer_fabric(
+    '40000000-0000-0000-0000-000000000001', current_date,
+    jsonb_build_array(jsonb_build_object(
+      'item_id', '30000000-0000-0000-0000-000000000001', 'quantity', 3)),
+    'TST customer over-return', 'test_return_2') $q$),
+  'P0001', 'the customer does not have that much خيط اختبار',
+  'returning more customer stock than remains is refused');
+
+select is(
+  (select coalesce(sum(case when direction = 'in' then quantity else -quantity end), 0)::text
+     from public.inventory_transactions
+    where item_id = '30000000-0000-0000-0000-000000000001'
+      and warehouse_id = public.fn_warehouse_for('customer_fabric')
+      and ownership = 'customer'
+      and customer_id = '40000000-0000-0000-0000-000000000001'),
+  '2.000', 'customer return leaves the correct remaining customer balance');
 
 -- ---------------------------------------------------------------- production
 -- The order tree is order -> bundles -> assignments. Each level is created by its

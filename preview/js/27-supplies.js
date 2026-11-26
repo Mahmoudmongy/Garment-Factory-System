@@ -622,24 +622,43 @@ async function pageSuppliesAdmin() {
   const optList = (rows, label) => rows.map((r) =>
     `<option value="${esc(r.id)}">${esc(label(r))}</option>`).join('');
   $('#trItem').innerHTML = optList(items, (i) => i.name);
-  $('#trFrom').innerHTML = optList(warehouses, (w) => w.name);
-  $('#trTo').innerHTML = optList(warehouses, (w) => w.name);
-  if (warehouses.length > 1) $('#trTo').selectedIndex = 1;
+  /* Transfers move factory-owned stock only; customer-fabric stock has its own receipt/return cycle. */
+  const transferWarehouses = warehouses.filter((w) =>
+    ['factory_consumables', 'finished_goods'].includes(w.kind));
+  $('#trFrom').innerHTML = optList(transferWarehouses, (w) => w.name);
+  $('#trTo').innerHTML = optList(transferWarehouses, (w) => w.name);
+  if (transferWarehouses.length > 1) $('#trTo').selectedIndex = 1;
+
+  let transferKey = null;
+  const resetTransferKey = () => { transferKey = null; };
+  ['#trItem', '#trFrom', '#trTo'].forEach((selector) =>
+    $(selector).addEventListener('change', resetTransferKey));
+  $('#trQty').addEventListener('input', resetTransferKey);
 
   $('#trGo').onclick = async () => {
+    const button = $('#trGo');
+    if (button.disabled) return;
     const qty = Number($('#trQty').value || 0);
     const from = $('#trFrom').value;
     const to = $('#trTo').value;
     if (!qty || qty <= 0) { notify('اكتب كمية صحيحة'); return; }
     if (from === to) { notify('اختار مخزنين مختلفين'); return; }
+    if (!transferKey) {
+      transferKey = 'wh-transfer-' + (crypto.randomUUID
+        ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2));
+    }
+    button.disabled = true;
     try {
-      /* One call moves both sides atomically; v2 writes the two ledger rows itself. */
+      /* One call moves both sides atomically; the server checks source balance and replays retries. */
       await rpc('rpc_move_stock', {
         p_item: $('#trItem').value, p_from: from, p_to: to,
         p_quantity: qty, p_date: new Date().toISOString().slice(0, 10),
+        p_key: transferKey,
       });
+      transferKey = null;
       pageSuppliesAdmin();
     } catch (e) { notifyErr(humanError(e)); }
+    finally { if (button.isConnected) button.disabled = false; }
   };
 }
 
