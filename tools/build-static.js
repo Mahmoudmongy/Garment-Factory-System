@@ -41,7 +41,7 @@ if (!fs.existsSync(jsDir)) {
   process.exit(1);
 }
 const modules = fs.readdirSync(jsDir)
-  .filter((f) => f.endsWith('.js') && f !== '30-reports.js')
+  .filter((f) => f.endsWith('.js') && f !== '30-reports.js' && f !== '40-paging.js')
   .sort();
 if (!modules.length) {
   console.error('preview/js/ فاضي');
@@ -57,7 +57,7 @@ fs.writeFileSync(
    يرفعه يدوياً، وده بيتنسى. بنحسبه من محتوى الملفات نفسها. */
 const crypto = require('crypto');
 
-const shellFiles = ['index.html', 'app.js', 'db.js', 'config.js', 'js/30-reports.js'];
+const shellFiles = ['index.html', 'app.js', 'db.js', 'config.js', 'js/30-reports.js', 'js/40-paging.js'];
 const hash = crypto.createHash('sha256');
 for (const name of shellFiles) {
   hash.update(fs.readFileSync(path.join(out, name)));

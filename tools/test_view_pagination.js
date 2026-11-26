@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '..', 'preview', 'db.js'), 'utf8');
+const paging = fs.readFileSync(path.join(__dirname, '..', 'preview', 'js', '40-paging.js'), 'utf8');
 const id = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
 const orders = Array.from({ length: 205 }, (_, i) => ({ id: id(i + 1), code: 'PO' + (i + 1), status: i % 2 ? 'completed' : 'open' }));
 const customers = Array.from({ length: 205 }, (_, i) => ({ id: id(i + 1001), code: 'C' + (i + 1), name: i === 0 ? 'Mahmoud Test' : 'Customer ' + (i + 1), phone: '01000000000' }));
@@ -26,6 +27,7 @@ const fetch = async (url, init = {}) => {
 };
 const context = { window, localStorage, fetch, CustomEvent, Date, Map, Set, Promise, JSON, Object, Array, String, Number, Math, URL, encodeURIComponent, setTimeout, clearTimeout, AbortController, File: global.File, document: { addEventListener: () => {}, body: { innerHTML: '' } }, console: { error: () => {}, log: () => {} } };
 vm.runInNewContext(source, context, { filename: 'db.js' });
+vm.runInNewContext(paging, context, { filename: '40-paging.js' });
 const OB = window.OB;
 (async () => {
   const first = await OB.viewPage('orders', { status: 'open' }, { limit: 100 });

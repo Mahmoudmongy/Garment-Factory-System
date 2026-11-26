@@ -15,7 +15,7 @@ const PORT = Number(process.env.PORT || 3000);
    التقارير 30-reports.js والترقيم 40-paging.js يُقدّمان كملفين منفصلين. */
 const appJs = () => {
   const files = fs.readdirSync(JS_DIR)
-    .filter((f) => f.endsWith('.js') && f !== '30-reports.js')
+    .filter((f) => f.endsWith('.js') && f !== '30-reports.js' && f !== '40-paging.js')
     .sort();
   if (!files.length) return null;
   return files.map((f) => fs.readFileSync(path.join(JS_DIR, f), 'utf8')).join('');
