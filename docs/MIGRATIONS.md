@@ -4,9 +4,9 @@
 
 ## لقطة الحالة الحالية
 
-- يحتوي `main` على **68 ملف SQL** داخل `supabase/migrations/`.
-- آخر migration مطبقة في الإنتاج: `0067_report_cursor_pagination.sql` (68 سجلًا في `public.schema_migrations`، بسبب ملفي `0063` التاريخيين)، وتم التحقق من سجل التطبيق في 2026-11-26.
-- فرع العمل `fix/restore-default-warehouses-20261127` يضيف `0068_restore_required_warehouses.sql` و`0069_warehouse_movement_integrity.sql`؛ الهجرتان **غير مطبقتين على الإنتاج** وتنتظران CI ومراجعة PR.
+- يحتوي `main` على **70 ملف SQL** داخل `supabase/migrations/`.
+- آخر migration مطبقة في الإنتاج: `0069_warehouse_movement_integrity.sql` (70 سجلًا في `public.schema_migrations`، بسبب ملفي `0063` التاريخيين)، وتم التحقق من سجل التطبيق في 2026-11-27.
+- PR #43 دُمج في `main` عند `5c292b00ce17fd4bed2c5c38dbf863d11fba9583`؛ migration `0068_restore_required_warehouses.sql` و`0069_warehouse_movement_integrity.sql` طُبقتا بنجاح في الإنتاج بتاريخ 2026-11-26 23:18:08Z. آخر سجلين يحملان checksum `7fa8e158a4431409` و`0ed13a9996157a24` على الترتيب.
 - جدول التتبع المخصص للتطبيق هو `public.schema_migrations`، ويحتوي اسم الملف وchecksum وتاريخ التطبيق. يجب مطابقة الاسم والـchecksum، وليس الاسم وحده.
 - لا تعتبر غياب سجل Supabase CLI دليلًا على أن الترحيلات لم تطبق؛ المشروع يستخدم سجل التطبيق المخصص.
 
