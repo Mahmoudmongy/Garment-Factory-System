@@ -1,6 +1,6 @@
 -- Cursor pagination must match the existing full report exactly.
 begin;
-select plan(26);
+select plan(29);
 
 select ok(
   not has_function_privilege('anon',
@@ -85,6 +85,18 @@ select ok(jsonb_array_length(page1.data->'rows') = 0 or
     from legacy, jsonb_array_elements(legacy.rows) with ordinality as x(value, ord)
    where x.ord > 50 and x.ord <= 100),
   'orders next cursor returns the next legacy slice');
+with legacy as (
+  select public.rpc_report('orders', current_date - 400, current_date) as rows
+), page1 as (
+  select public.rpc_report_page('orders', current_date - 400, current_date, 50, null, 'next') as data
+), page2 as (
+  select public.rpc_report_page('orders', current_date - 400, current_date, 50, page1.data->'last_cursor', 'next') as data
+)
+select ok(case when jsonb_array_length(page2.data->'rows') = 0 then true
+  else (public.rpc_report_page('orders', current_date - 400, current_date, 50,
+        page2.data->'first_cursor', 'prev')->'rows') = page1.data->'rows'
+  end,
+  'orders previous cursor returns the prior page');
 
 -- Profitability: reuse the production fn_order_costs contract, including its
 -- monthly overhead allocation and return handling; do not copy old migration SQL.
@@ -128,6 +140,18 @@ select ok(jsonb_array_length(page1.data->'rows') = 0 or
     from legacy, jsonb_array_elements(legacy.rows) with ordinality as x(value, ord)
    where x.ord > 50 and x.ord <= 100),
   'profitability next cursor returns the next legacy slice');
+with legacy as (
+  select public.rpc_report('profitability', current_date - 400, current_date) as rows
+), page1 as (
+  select public.rpc_report_page('profitability', current_date - 400, current_date, 50, null, 'next') as data
+), page2 as (
+  select public.rpc_report_page('profitability', current_date - 400, current_date, 50, page1.data->'last_cursor', 'next') as data
+)
+select ok(case when jsonb_array_length(page2.data->'rows') = 0 then true
+  else (public.rpc_report_page('profitability', current_date - 400, current_date, 50,
+        page2.data->'first_cursor', 'prev')->'rows') = page1.data->'rows'
+  end,
+  'profitability previous cursor returns the prior page');
 
 -- Customer receipts: stable ordering is date DESC, code ASC, then row id.
 with legacy as (
@@ -170,6 +194,18 @@ select ok(jsonb_array_length(page1.data->'rows') = 0 or
     from legacy, jsonb_array_elements(legacy.rows) with ordinality as x(value, ord)
    where x.ord > 50 and x.ord <= 100),
   'customer payments next cursor returns the next legacy slice');
+with legacy as (
+  select public.rpc_report('customer_payments', current_date - 400, current_date) as rows
+), page1 as (
+  select public.rpc_report_page('customer_payments', current_date - 400, current_date, 50, null, 'next') as data
+), page2 as (
+  select public.rpc_report_page('customer_payments', current_date - 400, current_date, 50, page1.data->'last_cursor', 'next') as data
+)
+select ok(case when jsonb_array_length(page2.data->'rows') = 0 then true
+  else (public.rpc_report_page('customer_payments', current_date - 400, current_date, 50,
+        page2.data->'first_cursor', 'prev')->'rows') = page1.data->'rows'
+  end,
+  'customer payments previous cursor returns the prior page');
 with legacy as (
   select public.rpc_report('customer_payments', current_date - 400, current_date) as rows
 ), page as (
