@@ -51,6 +51,11 @@ begin
     perform public.fn_require('reports.view');
   end if;
 
+  -- Treat JSON null the same as SQL NULL; PostgREST clients may send either.
+  if p_cursor = 'null'::jsonb then
+    p_cursor := null;
+  end if;
+
   if p_cursor is not null then
     if jsonb_typeof(p_cursor) <> 'object' then
       perform public.fn_raise('E_INVALID', 'invalid report cursor');
