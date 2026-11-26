@@ -83,33 +83,45 @@
      لو فشل، العملية اللي المستخدم بيعملها تكمّل عادي. */
   let logQueue = [];
   let logTimer = null;
-
-  const flushErrors = () => {
-    const batch = logQueue;
-    logQueue = [];
-    logTimer = null;
-    batch.forEach((e) => {
-      fetch(SUPABASE_URL + '/rest/v1/rpc/rpc_log_app_error', {
-        method: 'POST',
-        headers: {
-          apikey: SUPABASE_KEY,
-          Authorization: 'Bearer ' + accessToken(),
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(e),
-      }).catch(() => { /* الشبكة قطعت — مش هنعيد المحاولة للأبد */ });
-    });
+  const loggedRecently = new Map();
+  const flushErrors = async () => {
+    const batch = logQueue; logQueue = []; logTimer = null;
+    if (!batch.length || !SESSION) return;
+    try {
+      await refreshIfNeeded();
+      const unique = new Map();
+      batch.forEach((item) => {
+        const key = [item.p_code, item.p_screen, item.p_operation].join('|');
+        if (!unique.has(key)) unique.set(key, item);
+      });
+      for (const item of unique.values()) {
+        try {
+          const response = await authenticatedFetch(SUPABASE_URL + '/rest/v1/rpc/rpc_log_app_error', {
+            method: 'POST',
+            headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
+            body: JSON.stringify(item),
+          });
+          if (!response.ok) break;
+        } catch (_) { break; }
+      }
+    } catch (_) { /* Telemetry must never interfere with the user's operation. */ }
   };
-
   const logError = (code, screen, operation, messageAr) => {
     if (!SESSION) return;
-    logQueue.push({
+    const item = {
       p_code: String(code || 'E_UNKNOWN'),
       p_screen: screen ? String(screen) : null,
       p_operation: operation ? String(operation) : null,
       p_message_ar: messageAr ? String(messageAr) : null,
-    });
-    /* بنجمّع نص ثانية: الشاشة الواحدة ممكن ترمي نفس الخطأ ٥ مرات في رسمة. */
+    };
+    const key = [item.p_code, item.p_screen, item.p_operation].join('|');
+    const now = Date.now();
+    if (loggedRecently.has(key) && now - loggedRecently.get(key) < 30000) return;
+    loggedRecently.set(key, now);
+    if (loggedRecently.size > 200) {
+      for (const [k, at] of loggedRecently) if (now - at >= 30000) loggedRecently.delete(k);
+    }
+    logQueue.push(item);
     if (!logTimer) logTimer = setTimeout(flushErrors, 1000);
   };
 
@@ -222,10 +234,25 @@
     return hit.value;
   };
 
-  const cachePut = (key, value) => {
-    /* سقف بسيط: لو الكاش كبر، نفضّيه بدل ما نستهلك ذاكرة الموبايل. */
+  const cachePut = (key, value, generation = cacheGen) => {
+    if (generation !== cacheGen) return;
     if (cache.size > 60) cache.clear();
-    cache.set(key, { value, exp: Date.now() + CACHE_TTL_MS, gen: cacheGen });
+    cache.set(key, { value, exp: Date.now() + CACHE_TTL_MS, gen: generation });
+  };
+  const inflight = new Map();
+  const readThrough = (key, loader) => {
+    const cached = cacheGet(key);
+    if (cached !== null) return Promise.resolve(cached);
+    if (inflight.has(key)) return inflight.get(key);
+    const generation = cacheGen;
+    const pending = Promise.resolve().then(loader).then((value) => {
+      cachePut(key, value, generation);
+      return value;
+    }).finally(() => {
+      if (inflight.get(key) === pending) inflight.delete(key);
+    });
+    inflight.set(key, pending);
+    return pending;
   };
 
   /* أي كتابة بتبطل كل القراءات — أضمن من تتبع أي view اتأثر. */
@@ -267,30 +294,23 @@
     const tableName = VIEWS[name];
     if (!tableName) throw new Error('E_UNKNOWN_VIEW|' + name);
     const key = cacheKey('v', name, params);
-    const hit = cacheGet(key);
-    if (hit) return hit;
-
-    const allow = new Set(VIEW_FILTER_COLS[name] || BASE_FILTER_COLS);
-    const parts = buildFilters(params, allow);
-    parts.push('limit=' + (VIEW_LIMIT + 1));
-    const res = await rest(tableName + '?' + parts.join('&'));
-    const rows = cap((await unwrap(res)) || [], VIEW_LIMIT, 'view', name);
-    cachePut(key, rows);
-    return rows;
+    return readThrough(key, async () => {
+      const allow = new Set(VIEW_FILTER_COLS[name] || BASE_FILTER_COLS);
+      const parts = buildFilters(params, allow);
+      parts.push('limit=' + (VIEW_LIMIT + 1));
+      const res = await rest(tableName + '?' + parts.join('&'));
+      return cap((await unwrap(res)) || [], VIEW_LIMIT, 'view', name);
+    });
   };
-
   const table = async (name, params) => {
     if (!TABLES.has(name)) throw new Error('E_UNKNOWN_TABLE|' + name);
     const key = cacheKey('t', name, params);
-    const hit = cacheGet(key);
-    if (hit) return hit;
-
-    const parts = buildFilters(params, FILTER_COLS);
-    parts.push('limit=' + (TABLE_LIMIT + 1));
-    const res = await rest(name + '?' + parts.join('&'));
-    const rows = cap((await unwrap(res)) || [], TABLE_LIMIT, 'table', name);
-    cachePut(key, rows);
-    return rows;
+    return readThrough(key, async () => {
+      const parts = buildFilters(params, FILTER_COLS);
+      parts.push('limit=' + (TABLE_LIMIT + 1));
+      const res = await rest(name + '?' + parts.join('&'));
+      return cap((await unwrap(res)) || [], TABLE_LIMIT, 'table', name);
+    });
   };
 
   /* ---------------------------------------------------------------- كتابة */
@@ -597,23 +617,7 @@
     return body.user;
   };
 
-  /* التوكن بيعيش ساعة؛ بنجدده قبل ما ينتهي بدل ما كل نداء يفشل. */
-  const refreshIfNeeded = async () => {
-    if (!SESSION || !SESSION.refresh_token) return;
-    if (SESSION.expires_at && Date.now() < SESSION.expires_at - 60000) return;
-    try {
-      const res = await fetch(SUPABASE_URL + '/auth/v1/token?grant_type=refresh_token', {
-        method: 'POST',
-        headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refresh_token: SESSION.refresh_token }),
-      });
-      const body = await unwrap(res);
-      saveSession({ access_token: body.access_token, refresh_token: body.refresh_token,
-                    user: body.user, expires_at: Date.now() + (body.expires_in || 3600) * 1000 });
-    } catch (e) {
-      saveSession(null);
-    }
-  };
+
 
   const signOut = async () => {
     if (window.OB && window.OB.realtime) window.OB.realtime.stop();
@@ -711,20 +715,16 @@
     const path = `${folder || 'new'}/${stamp}.${ext}`;
     const url = SUPABASE_URL + '/storage/v1/object/' + bucket + '/'
       + encodeURIComponent(path).replace(/%2F/g, '/');
-    const send = () => {
+    const send = async () => {
       const ctl = new AbortController();
       const timer = setTimeout(() => ctl.abort(), UPLOAD_TIMEOUT_MS);
-      return fetch(url, {
-        method: 'POST',
-        headers: {
-          apikey: SUPABASE_KEY,
-          Authorization: 'Bearer ' + accessToken(),
-          'Content-Type': file.type || 'application/octet-stream',
-          'x-upsert': 'false',
-        },
-        body: file,
-        signal: ctl.signal,
-      }).finally(() => clearTimeout(timer));
+      try {
+        return await authenticatedFetch(url, {
+          method: 'POST',
+          headers: { apikey: SUPABASE_KEY, 'Content-Type': file.type || 'application/octet-stream', 'x-upsert': 'false' },
+          body: file, signal: ctl.signal,
+        });
+      } finally { clearTimeout(timer); }
     };
     let res;
     for (let i = 0; i < 2; i += 1) {
@@ -746,14 +746,10 @@
   /* رابط موقّع لعرض الصورة — الـ bucket مش عام. */
   const signedDocumentUrl = async (path, seconds = 300) => {
     if (!path) return null;
-    const res = await fetch(SUPABASE_URL + '/storage/v1/object/sign/employee-documents/'
+    const res = await authenticatedFetch(SUPABASE_URL + '/storage/v1/object/sign/employee-documents/'
       + encodeURIComponent(path).replace(/%2F/g, '/'), {
       method: 'POST',
-      headers: {
-        apikey: SUPABASE_KEY,
-        Authorization: 'Bearer ' + accessToken(),
-        'Content-Type': 'application/json',
-      },
+      headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify({ expiresIn: seconds }),
     });
     const body = await unwrap(res);
@@ -794,14 +790,10 @@
 
   const signedOrderImageUrl = async (path, seconds = 300) => {
     if (!path) return null;
-    const res = await fetch(SUPABASE_URL + '/storage/v1/object/sign/order-models/'
+    const res = await authenticatedFetch(SUPABASE_URL + '/storage/v1/object/sign/order-models/'
       + encodeURIComponent(path).replace(/%2F/g, '/'), {
       method: 'POST',
-      headers: {
-        apikey: SUPABASE_KEY,
-        Authorization: 'Bearer ' + accessToken(),
-        'Content-Type': 'application/json',
-      },
+      headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify({ expiresIn: seconds }),
     });
     const body = await unwrap(res);
@@ -810,13 +802,9 @@
 
   const removeOrderModelImage = async (path) => {
     if (!path) return;
-    const res = await fetch(SUPABASE_URL + '/storage/v1/object/order-models/'
+    const res = await authenticatedFetch(SUPABASE_URL + '/storage/v1/object/order-models/'
       + encodeURIComponent(path).replace(/%2F/g, '/'), {
-      method: 'DELETE',
-      headers: {
-        apikey: SUPABASE_KEY,
-        Authorization: 'Bearer ' + accessToken(),
-      },
+      method: 'DELETE', headers: { apikey: SUPABASE_KEY },
     });
     await unwrap(res);
   };
