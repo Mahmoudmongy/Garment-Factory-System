@@ -30,12 +30,13 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         bundled = Path(tmp) / "app.js"
         bundled.write_text(bundle, encoding="utf-8")
-        for path in [bundled, ROOT / "preview" / "db.js"]:
+        for path in [bundled, ROOT / "preview" / "db.js", ROOT / "preview" / "js" / "30-reports.js"]:
             res = subprocess.run(
                 [node, "--check", str(path)], capture_output=True, text=True
             )
             if res.returncode != 0:
-                name = "app.js (bundled)" if path == bundled else "db.js"
+                name = ("app.js (bundled)" if path == bundled else
+                        "db.js" if path.name == "db.js" else "30-reports.js")
                 failures.append((name, res.stderr.strip()))
 
     if failures:
@@ -46,7 +47,7 @@ def main():
                 print("    " + line)
         sys.exit(1)
 
-    print("SYNTAX CHECK: app.js (bundled from preview/js/) and db.js parse")
+    print("SYNTAX CHECK: app.js (bundled), db.js, and 30-reports.js parse")
 
 
 if __name__ == "__main__":
