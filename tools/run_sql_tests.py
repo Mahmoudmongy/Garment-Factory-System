@@ -114,6 +114,9 @@ def check_suite(path, psql):
         print(f"FAIL {path.name}: the suite errored before finishing")
         stderr_lines = r.stderr.strip().splitlines()
         error_indexes = [i for i, line in enumerate(stderr_lines) if "ERROR:" in line]
+        failed_assertions = [line for line in r.stdout.splitlines() if line.strip().startswith("not ok")]
+        for line in failed_assertions:
+            print(f"      {line.strip()}")
         if error_indexes:
             for index in error_indexes[:3]:
                 start = max(0, index - 3)
