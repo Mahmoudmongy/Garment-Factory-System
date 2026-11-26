@@ -43,3 +43,41 @@ Read-only inspection found `temporary-admin-password-reset` in production Supaba
 The function is not part of the repository's normal function deployment set. It was not deleted or modified because the prior administrator password-reset attempt had not been proven successful, and this remediation is prohibited from changing production services or secrets.
 
 **Required owner action before production re-review:** once the administrator login is recovered and verified, remove this one-shot function and its dedicated secret from production, then confirm the function no longer appears in the deployed function list. Do not paste the secret into tickets, chat, logs, or source control. If the reset is still required, replace the endpoint with an authenticated, permission-checked, rate-limited admin workflow instead of leaving a secret-only unauthenticated endpoint active.
+
+## Live production re-audit — 2026-11-26
+
+Read-only check against the linked production project (PostgreSQL 17.12.0.000). No DDL, DML, Auth configuration, or production deployment was performed.
+
+| Metric | Current result |
+|---|---:|
+| Public tables / views | 52 / 38 |
+| Public functions | 145 |
+| SECURITY DEFINER functions | 103 |
+| SECURITY DEFINER functions effectively executable by anon | 0 |
+| SECURITY DEFINER functions effectively executable by authenticated | 88 |
+| Of the 88: RPCs / non-RPC helpers | 83 / 5 |
+| anon USAGE on public schema | false |
+| authenticated USAGE on public schema | true |
+
+The 83 authenticated SECURITY DEFINER RPCs were checked for an authorization boundary. 77 contain `fn_require`, 7 contain `has_permission`, and 55 reference `auth.uid()` (these groups overlap); no RPC in this set lacked all three markers. This is a source-level guard inventory, not a replacement for per-role behavior tests.
+
+The five non-RPC helpers are `fn_order_costs`, `has_permission`, `is_super_admin`, `is_super_admin_profile`, and `is_super_admin_role`. The live `fn_order_costs` body explicitly requires `account.view` or `reports.view`; the broad Advisor warning therefore does not establish an unguarded costing leak. The identity and Super Admin helpers are used by RLS policies and must not have EXECUTE revoked without moving them to a non-exposed schema, updating those policies, and testing every role.
+
+Three tables have RLS enabled and no policies: `code_counters`, `rpc_idempotency`, and `schema_migrations`. This is default deny for API roles and is appropriate for internal bookkeeping tables.
+
+### Current Advisor findings
+
+- 28 unindexed foreign-key columns. No blanket indexes were added: current production data is very small (largest observed public table about 255 rows; most operational tables are empty), so there is no workload evidence for a blanket change.
+- 6 `auth_rls_initplan` warnings. Candidate fix is to wrap row-independent auth lookups as `(select auth.uid())` in a new migration, then run role-by-role RLS tests.
+- 2 multiple-permissive-policy warnings: `employee_pay_terms` (self-read plus payroll-view access) and `label_settings` (public-to-authenticated read plus an ALL policy). Their intended OR semantics must be preserved.
+- 25 unused indexes. No index was dropped; low table activity makes the Advisor signal insufficient.
+- One `pg_trgm` extension-in-public warning. No extension move was attempted because dependent indexes and schema references need a dedicated migration.
+- Leaked password protection is disabled in Auth. This requires an Auth security setting change; it was not changed during this code-only review.
+
+The Advisor's 88-function warning is a broad executable-SECURITY-DEFINER signal, not by itself proof of privilege escalation. The live ACL check found zero anon execution, and the RPC guard inventory above found an authorization boundary for all 83 RPCs. The arbitrary-UUID Super Admin helper functions remain a hardening review item because authenticated callers can invoke them directly; consider moving them to a private, non-Data-API schema while preserving policy execution.
+
+### Performance conclusion
+
+No indexes were added or removed because current production row counts do not support meaningful plan comparisons. Use `EXPLAIN (ANALYZE, BUFFERS)` on representative populated data before changing indexes.
+
+The three report reads moved to `rpc_report` remove the browser's 2,000-row cap for those reports, but still return the full period in one JSON response. True page-by-page pagination remains unfinished and requires a new paginated RPC contract plus UI paging/loading behavior and parity tests. No existing report was silently switched to a semantically different query.
