@@ -1,6 +1,7 @@
 'use strict';
 /* Keyset pagination for high-volume operational lists. */
 (() => {
+  const API = window.OB;
   const CURSOR_COLS = { orders: 'id', customers: 'id', workers: 'id', stock: 'item_id' };
   const FILTER_COLS = { orders: ['status'] };
   const SEARCH_COLS = {
@@ -36,7 +37,7 @@
     }
     query.push('order=' + encodeURIComponent(key + '.asc'));
     query.push('limit=' + (size + 1));
-    const received = await OB.readViewQuery(name, query.join('&'), {
+    const received = await API.readViewQuery(name, query.join('&'), {
       params, cursor, size, search: options.search || null,
     });
     const hasMore = received.length > size;
@@ -64,6 +65,6 @@
     }
     return rows;
   };
-  OB.viewPage = viewPage;
-  OB.viewAllPages = viewAllPages;
+  API.viewPage = viewPage;
+  API.viewAllPages = viewAllPages;
 })();
