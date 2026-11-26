@@ -52,6 +52,7 @@ python3 tools/static_sql_check.py  # فحص SQL بدون قاعدة بيانات
 - [`docs/FINANCIAL_SCOPE.md`](docs/FINANCIAL_SCOPE.md) — حدود التكلفة والمحاسبة والمرتجعات
 - [`docs/OPEN_BUSINESS_DECISIONS.md`](docs/OPEN_BUSINESS_DECISIONS.md) — القرارات التي تحتاج اعتماد صاحب المصنع والمحاسب
 - [`docs/MIGRATIONS.md`](docs/MIGRATIONS.md) — سجل الترحيلات ومصدر الحقيقة
+- [`docs/WAREHOUSE_RECEIVING_AUDIT.md`](docs/WAREHOUSE_RECEIVING_AUDIT.md) — تشخيص استلام العميل ودورة المخازن
 - [`docs/SECURITY_HARDENING.md`](docs/SECURITY_HARDENING.md) — تدقيق صلاحيات RPC ومخاطر الدالة المؤقتة
 - [`tools/rpc_acl_audit.sql`](tools/rpc_acl_audit.sql) — استعلام قراءة فقط لجرد صلاحيات الدوال
 
