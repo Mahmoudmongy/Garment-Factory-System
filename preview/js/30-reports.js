@@ -16,6 +16,8 @@ const REPORTS = [
 ];
 
 /* الفترات الجاهزة. الأسبوع بيبدأ السبت، زي ما المصنع بيشتغل هنا. */
+const REPORT_PAGE_SIZE = 50;
+
 const PERIODS = [
   ['today', 'النهارده'],
   ['yesterday', 'امبارح'],
@@ -145,46 +147,110 @@ async function pageReports() {
     <div id="rBody"><div class="card report-loading"><span class="spin"></span> جاري تجهيز التقرير…</div></div>`;
 
   app.querySelectorAll('[data-rep]').forEach((b) => {
-    b.onclick = () => { window.__report = b.dataset.rep; pageReports(); };
+    b.onclick = () => {
+      window.__reportPageNumber = 0;
+      window.__reportPageState = null;
+      window.__report = b.dataset.rep;
+      pageReports();
+    };
   });
   app.querySelectorAll('[data-per]').forEach((b) => {
     b.onclick = () => {
       window.__repPeriod = b.dataset.per;
+      window.__reportPageNumber = 0;
+      window.__reportPageState = null;
       window.__repFrom = null;
       window.__repTo = null;
       pageReports();
     };
   });
-  onDateFilter('#repFrom', (v) => { window.__repFrom = v; pageReports(); });
-  onDateFilter('#repTo', (v) => { window.__repTo = v; pageReports(); });
+  onDateFilter('#repFrom', (v) => {
+    window.__reportPageNumber = 0;
+    window.__reportPageState = null;
+    window.__repFrom = v;
+    pageReports();
+  });
+  onDateFilter('#repTo', (v) => {
+    window.__reportPageNumber = 0;
+    window.__reportPageState = null;
+    window.__repTo = v;
+    pageReports();
+  });
   $('#repPrint').onclick = () => window.print();
   $('#repXls').onclick = () => exportTableCsv();
 
-  renderReport(sel, from, to);
+  renderReport(sel, from, to, { pageNumber: window.__reportPageNumber || 0 });
 }
 
-/* التصدير بياخد الجدول المعروض زي ما هو، فمهما كان التقرير المختار بيطلع صح. */
-function exportTableCsv() {
+/* التقارير ذات الـRPC تصدّر كل الصفحات، وليس الصفحة المفتوحة فقط. */
+async function exportTableCsv() {
+  const key = window.__report || 'worker';
+  if (Object.prototype.hasOwnProperty.call(REPORT_RPC_COLUMNS, key)) {
+    const [defaultFrom, defaultTo] = periodRange(window.__repPeriod || 'this_month');
+    const from = window.__repFrom || defaultFrom;
+    const to = window.__repTo || defaultTo;
+    const rows = [];
+    let cursor = null;
+    let hasMore = true;
+    try {
+      notify('جاري تجهيز كل صفحات التقرير للتصدير…');
+      while (hasMore && rows.length < 100000) {
+        const page = await OB.reportRows(key, from, to, 100, cursor, 'next');
+        rows.push(...page.rows);
+        cursor = page.last_cursor;
+        hasMore = page.has_next;
+      }
+      if (hasMore) {
+        notify('التقرير أكبر من حد التصدير الآمن (100000 صف). قلّل الفترة ثم أعد التصدير.');
+        return;
+      }
+      const csvCell = (value) => `"${String(value == null ? '' : value).replace(/"/g, '""')}"`;
+      const columns = REPORT_RPC_COLUMNS[key];
+      const values = rows.map((row) => columns.map((column) => {
+        if (!column.render) return csvCell(row[column.key]);
+        const node = document.createElement('span');
+        node.innerHTML = column.render(row);
+        return csvCell(node.textContent || '');
+      }).join(','));
+      const lines = [columns.map((column) => csvCell(column.label)).join(','), ...values];
+      const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `تقرير-${key}-${localDateIso(new Date())}.csv`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      notify(`تم تجهيز التقرير بعدد ${num(rows.length)} صف`);
+      return;
+    } catch (e) {
+      notify(humanError(e));
+      return;
+    }
+  }
+
   const table = document.querySelector('#rBody table');
   if (!table) { notify('مفيش جدول للتصدير'); return; }
-
   const lines = [...table.querySelectorAll('tr')].map((tr) =>
-    [...tr.querySelectorAll('th,td')].map((cell) => {
-      const t = cell.innerText.replace(/\s+/g, ' ').trim().replace(/"/g, '""');
-      return `"${t}"`;
-    }).join(','));
+    [...tr.querySelectorAll('th,td')].map((cell) => csvCellText(cell.innerText)).join(','));
   const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = `تقرير-${localDateIso(new Date())}.csv`;
   a.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-async function renderReport(key, from, to) {
+function csvCellText(value) {
+  return `"${String(value == null ? '' : value).replace(/\s+/g, ' ').trim().replace(/"/g, '""')}"`;
+}
+
+async function renderReport(key, from, to, pageRequest) {
   const body = $('#rBody');
   if (!body) return;
+  const requestId = (window.__reportRenderToken || 0) + 1;
+  window.__reportRenderToken = requestId;
+  const paging = pageRequest || { pageNumber: 0, cursor: null, direction: 'next' };
   body.innerHTML = '<div class="empty">بيحمّل…</div>';
   const title = (REPORTS.find(([k]) => k === key) || [, key])[1];
   const head = `<section class="card">
@@ -195,15 +261,41 @@ async function renderReport(key, from, to) {
   const tail = '</section>';
 
   try {
-    const serverRows = await OB.reportRows(key, from, to);
-    if (serverRows !== null) {
-      const total = key === 'customer_collect'
-        ? serverRows.reduce((sum, r) => sum + Number(r.amount || 0), 0) : null;
+    const serverPage = await OB.reportRows(
+      key, from, to, REPORT_PAGE_SIZE, paging.cursor || null, paging.direction || 'next');
+    if (requestId !== window.__reportRenderToken) return;
+    if (serverPage !== null) {
+      const rows = serverPage.rows;
+      const total = Number(serverPage.total_count || 0);
+      const pageNumber = Number(paging.pageNumber || 0);
+      window.__reportPageNumber = pageNumber;
+      window.__reportPageState = { ...serverPage, pageNumber, key, from, to };
       const footer = key === 'customer_collect'
-        ? [['الإجمالي', '', '', money(total)]] : null;
+        ? [['الإجمالي', '', '', money(serverPage.total_amount || 0)]] : null;
+      const first = total ? (pageNumber * REPORT_PAGE_SIZE) + 1 : 0;
+      const last = Math.min((pageNumber + 1) * REPORT_PAGE_SIZE, total);
+      const pages = Math.max(1, Math.ceil(total / REPORT_PAGE_SIZE));
+      const pagingBar = `<div class="card-head report-pagination">
+        <span class="hint">عرض ${num(first)}–${num(last)} من ${num(total)} — صفحة ${num(pageNumber + 1)} من ${num(pages)}</span>
+        <div>
+          <button type="button" class="btn btn-sm btn-ghost" id="repPagePrev"
+            ${serverPage.has_previous ? '' : 'disabled'}>السابق</button>
+          <button type="button" class="btn btn-sm btn-ghost" id="repPageNext"
+            ${serverPage.has_next ? '' : 'disabled'}>التالي</button>
+        </div>
+      </div>`;
       body.innerHTML = head + tbl(
-        REPORT_RPC_COLUMNS[key], serverRows, REPORT_RPC_EMPTY[key], null, footer);
-      body.insertAdjacentHTML('beforeend', tail);
+        REPORT_RPC_COLUMNS[key], rows, REPORT_RPC_EMPTY[key], null, footer)
+        + pagingBar + tail;
+      const prev = $('#repPagePrev');
+      const next = $('#repPageNext');
+      if (prev) prev.onclick = () => renderReport(key, from, to, {
+        cursor: serverPage.first_cursor, direction: 'prev',
+        pageNumber: Math.max(0, pageNumber - 1),
+      });
+      if (next) next.onclick = () => renderReport(key, from, to, {
+        cursor: serverPage.last_cursor, direction: 'next', pageNumber: pageNumber + 1,
+      });
       return;
     }
     if (key === 'worker') {
@@ -358,7 +450,7 @@ async function renderReport(key, from, to) {
       [['الإجمالي', '', '', money(inn), money(out)]]);
     }
     body.insertAdjacentHTML('beforeend', tail);
-  } catch (e) { body.innerHTML = `<div class="err">${esc(humanError(e))}</div>`; }
+  } catch (e) { if (requestId === window.__reportRenderToken) body.innerHTML = `<div class="err">${esc(humanError(e))}</div>`; }
 }
 
 /* ============================================================================

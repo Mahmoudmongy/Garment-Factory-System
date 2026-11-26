@@ -824,27 +824,34 @@
     await unwrap(res);
   };
 
-  /* Read adapter for report RPCs whose semantics match the current screens. */
+  /* Read adapter for cursor-paginated report RPCs with verified screen parity. */
   const REPORT_RPC_KINDS = {
     orders: 'orders',
     cost: 'profitability',
     customer_collect: 'customer_payments',
   };
 
-  const reportRows = async (key, from, to) => {
+  const reportRows = async (key, from, to, limit = 50, cursor = null, direction = 'next') => {
     const kind = REPORT_RPC_KINDS[key];
     if (!kind) return null;
-    const rows = await rpc('rpc_report', { p_kind: kind, p_from: from, p_to: to });
-    if (!Array.isArray(rows)) throw new Error('E_REPORT_RESPONSE|شكل بيانات التقرير غير متوقع');
-    if (key === 'orders') return rows.map((r) => ({
+    const page = await rpc('rpc_report_page', {
+      p_kind: kind, p_from: from, p_to: to,
+      p_limit: limit, p_cursor: cursor, p_direction: direction,
+    });
+    if (!page || !Array.isArray(page.rows) || !Number.isFinite(Number(page.total_count))) {
+      throw new Error('E_REPORT_RESPONSE|شكل بيانات التقرير غير متوقع');
+    }
+    let rows;
+    if (key === 'orders') rows = page.rows.map((r) => ({
       ...r, customer_name: r.customer, model_name: r.model,
       quantity: r.ordered, cut_quantity: r.cut,
     }));
-    if (key === 'cost') return rows.map((r) => ({ ...r, profit: r.actual_profit }));
-    return rows.map((r) => ({
+    else if (key === 'cost') rows = page.rows.map((r) => ({ ...r, profit: r.actual_profit }));
+    else rows = page.rows.map((r) => ({
       ...r, txn_date: r.date, customer_name: r.customer,
       description: 'تحصيل من عميل: ' + r.code,
     }));
+    return { ...page, rows, total_count: Number(page.total_count) };
   };
 
   window.OB = {

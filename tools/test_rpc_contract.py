@@ -551,6 +551,13 @@ def main():
               lambda k=kind: call("rpc_report",
                                   {"p_kind": k, "p_from": p_from, "p_to": p_to}))
 
+    for kind in ["orders", "profitability", "customer_payments"]:
+        check(f"rpc_report_page({kind})",
+              lambda k=kind: call("rpc_report_page",
+                                  {"p_kind": k, "p_from": p_from, "p_to": p_to,
+                                   "p_limit": 50, "p_cursor": None,
+                                   "p_direction": "next"}))
+
     expect_error("400-day cap is enforced",
                  lambda: call("rpc_report",
                               {"p_kind": "orders", "p_from": "2024-01-01",

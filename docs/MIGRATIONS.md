@@ -5,8 +5,8 @@
 ## لقطة الحالة الحالية
 
 - يحتوي `main` على **67 ملف SQL** داخل `supabase/migrations/`.
-- أعلى رقم migration هو `0066`، وآخر ملف معروف: `0066_worker_deactivation_screen_permissions.sql`.
-- آخر تدقيق مباشر للمشروع سجّل **67 migration مطبقة** في قاعدة Supabase.
+- آخر migration مطبقة في الإنتاج: `0066_worker_deactivation_screen_permissions.sql` (67 سجلًا في `public.schema_migrations`، بسبب ملفي `0063` التاريخيين).
+- فرع العمل `feat/server-report-pagination` يضيف `0067_report_cursor_pagination.sql`؛ هذه الهجرة **غير مطبقة على الإنتاج** وتنتظر نجاح CI ومراجعة PR.
 - جدول التتبع المخصص للتطبيق هو `public.schema_migrations`، ويحتوي اسم الملف وchecksum وتاريخ التطبيق. يجب مطابقة الاسم والـchecksum، وليس الاسم وحده.
 - لا تعتبر غياب سجل Supabase CLI دليلًا على أن الترحيلات لم تطبق؛ المشروع يستخدم سجل التطبيق المخصص.
 

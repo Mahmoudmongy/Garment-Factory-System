@@ -81,3 +81,8 @@ The Advisor's 88-function warning is a broad executable-SECURITY-DEFINER signal,
 No indexes were added or removed because current production row counts do not support meaningful plan comparisons. Use `EXPLAIN (ANALYZE, BUFFERS)` on representative populated data before changing indexes.
 
 The three report reads moved to `rpc_report` remove the browser's 2,000-row cap for those reports, but still return the full period in one JSON response. True page-by-page pagination remains unfinished and requires a new paginated RPC contract plus UI paging/loading behavior and parity tests. No existing report was silently switched to a semantically different query.
+
+
+## Report cursor pagination — feature branch
+
+Migration `0067_report_cursor_pagination.sql` adds `rpc_report_page` as a guarded `SECURITY DEFINER` read RPC. It accepts only the three report kinds already matched to the UI, enforces the same `reports.view` / `customer.financial.view` checks as the legacy report path, bounds page size to 1–100, validates cursor payloads, and grants execution only to `authenticated` and `service_role`. The SQL suite checks anon denial, worker denial, invalid arguments, legacy-result parity, deterministic next-page behavior, and full-period customer receipt totals. The migration remains unapplied to production until its PR is accepted and the migration workflow succeeds.
