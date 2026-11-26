@@ -224,7 +224,7 @@ with legacy as (
   select public.rpc_report_page('customer_payments', current_date - 400, current_date, 50, null, 'next') as data
 )
 select is((select (data->>'total_amount')::numeric from page),
-  (select coalesce(sum((x.value->>'amount')::numeric), 0)
+  (select public.fn_money(coalesce(sum((x.value->>'amount')::numeric), 0))
      from legacy, jsonb_array_elements(legacy.rows) as x(value)),
   'customer payments total amount includes every page');
 
