@@ -79,12 +79,14 @@ with legacy as (
   select public.rpc_report_page('orders', current_date - 400, current_date, 50, null, 'next') as data
 ), page2 as (
   select public.rpc_report_page('orders', current_date - 400, current_date, 50, page1.data->'last_cursor', 'next') as data
+  from page1
 )
 select ok(jsonb_array_length(page1.data->'rows') = 0 or
   page2.data->'rows' = (select coalesce(jsonb_agg(x.value order by x.ord), '[]'::jsonb)
     from legacy, jsonb_array_elements(legacy.rows) with ordinality as x(value, ord)
    where x.ord > 50 and x.ord <= 100),
-  'orders next cursor returns the next legacy slice');
+  'orders next cursor returns the next legacy slice')
+from page1, page2;
 with legacy as (
   select public.rpc_report('orders', current_date - 400, current_date) as rows
 ), page1 as (
@@ -96,7 +98,8 @@ select ok(case when jsonb_array_length(page2.data->'rows') = 0 then true
   else (public.rpc_report_page('orders', current_date - 400, current_date, 50,
         page2.data->'first_cursor', 'prev')->'rows') = page1.data->'rows'
   end,
-  'orders previous cursor returns the prior page');
+  'orders previous cursor returns the prior page')
+from page1, page2;
 
 -- Profitability: reuse the production fn_order_costs contract, including its
 -- monthly overhead allocation and return handling; do not copy old migration SQL.
@@ -134,12 +137,14 @@ with legacy as (
   select public.rpc_report_page('profitability', current_date - 400, current_date, 50, null, 'next') as data
 ), page2 as (
   select public.rpc_report_page('profitability', current_date - 400, current_date, 50, page1.data->'last_cursor', 'next') as data
+  from page1
 )
 select ok(jsonb_array_length(page1.data->'rows') = 0 or
   page2.data->'rows' = (select coalesce(jsonb_agg(x.value order by x.ord), '[]'::jsonb)
     from legacy, jsonb_array_elements(legacy.rows) with ordinality as x(value, ord)
    where x.ord > 50 and x.ord <= 100),
-  'profitability next cursor returns the next legacy slice');
+  'profitability next cursor returns the next legacy slice')
+from page1, page2;
 with legacy as (
   select public.rpc_report('profitability', current_date - 400, current_date) as rows
 ), page1 as (
@@ -151,7 +156,8 @@ select ok(case when jsonb_array_length(page2.data->'rows') = 0 then true
   else (public.rpc_report_page('profitability', current_date - 400, current_date, 50,
         page2.data->'first_cursor', 'prev')->'rows') = page1.data->'rows'
   end,
-  'profitability previous cursor returns the prior page');
+  'profitability previous cursor returns the prior page')
+from page1, page2;
 
 -- Customer receipts: stable ordering is date DESC, code ASC, then row id.
 with legacy as (
@@ -188,12 +194,14 @@ with legacy as (
   select public.rpc_report_page('customer_payments', current_date - 400, current_date, 50, null, 'next') as data
 ), page2 as (
   select public.rpc_report_page('customer_payments', current_date - 400, current_date, 50, page1.data->'last_cursor', 'next') as data
+  from page1
 )
 select ok(jsonb_array_length(page1.data->'rows') = 0 or
   page2.data->'rows' = (select coalesce(jsonb_agg(x.value order by x.ord), '[]'::jsonb)
     from legacy, jsonb_array_elements(legacy.rows) with ordinality as x(value, ord)
    where x.ord > 50 and x.ord <= 100),
-  'customer payments next cursor returns the next legacy slice');
+  'customer payments next cursor returns the next legacy slice')
+from page1, page2;
 with legacy as (
   select public.rpc_report('customer_payments', current_date - 400, current_date) as rows
 ), page1 as (
@@ -205,7 +213,8 @@ select ok(case when jsonb_array_length(page2.data->'rows') = 0 then true
   else (public.rpc_report_page('customer_payments', current_date - 400, current_date, 50,
         page2.data->'first_cursor', 'prev')->'rows') = page1.data->'rows'
   end,
-  'customer payments previous cursor returns the prior page');
+  'customer payments previous cursor returns the prior page')
+from page1, page2;
 with legacy as (
   select public.rpc_report('customer_payments', current_date - 400, current_date) as rows
 ), page as (
