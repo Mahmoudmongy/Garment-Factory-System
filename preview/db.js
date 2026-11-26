@@ -342,6 +342,97 @@
     });
   };
 
+  /* Cursor pages for large operational lists. Each supported source has a
+     unique UUID key, and every page uses the same ascending key order. */
+  const VIEW_CURSOR_COLS = {
+    orders: 'id', customers: 'id', workers: 'id', stock: 'item_id',
+    customer_accounts: 'customer_id',
+  };
+  const VIEW_SEARCH_COLS = {
+    customers: ['name', 'code', 'phone'],
+    workers: ['name', 'code', 'phone'],
+    stock: ['name', 'code'],
+  };
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+  const viewPage = async (name, params = {}, options = {}) => {
+    const tableName = VIEWS[name];
+    const cursorCol = VIEW_CURSOR_COLS[name];
+    if (!tableName || !cursorCol) throw new Error('E_PAGING_UNSUPPORTED|' + name);
+    const requested = Number(options.limit || 100);
+    const limit = Number.isFinite(requested) ? Math.max(1, Math.min(100, Math.floor(requested))) : 100;
+    const cursor = options.cursor || null;
+    if (cursor && !UUID_RE.test(String(cursor))) throw new Error('E_PAGING_CURSOR');
+    const key = cacheKey('vp', name, { params, limit, cursor, search: options.search || null });
+    return readThrough(key, async () => {
+      const allow = new Set(VIEW_FILTER_COLS[name] || BASE_FILTER_COLS);
+      if (name === 'orders') allow.add('status');
+      const parts = buildFilters(params, allow);
+      if (cursor) parts.push(encodeURIComponent(cursorCol) + '=gt.' + encodeURIComponent(cursor));
+      const search = options.search && String(options.search.value || '').trim().slice(0, 100);
+      if (search) {
+        const allowedSearch = VIEW_SEARCH_COLS[name] || [];
+        const requestedCols = Array.isArray(options.search.columns) ? options.search.columns : allowedSearch;
+        const cols = requestedCols.filter((col) => allowedSearch.includes(col));
+        if (cols.length) {
+          const term = search.replace(/[,*()]/g, ' ').replace(/\s+/g, ' ').trim();
+          if (term) {
+            const expression = '(' + cols.map((col) => col + '.ilike.*' + term + '*').join(',') + ')';
+            parts.push('or=' + encodeURIComponent(expression));
+          }
+        }
+      }
+      parts.push('order=' + encodeURIComponent(cursorCol + '.asc'));
+      parts.push('limit=' + (limit + 1));
+      const response = await rest(tableName + '?' + parts.join('&'));
+      const received = (await unwrap(response)) || [];
+      const hasMore = received.length > limit;
+      const rows = hasMore ? received.slice(0, limit) : received;
+      return {
+        rows,
+        hasMore,
+        nextCursor: hasMore && rows.length ? rows[rows.length - 1][cursorCol] : null,
+        pageSize: limit,
+      };
+    });
+  };
+
+  const viewByIds = async (name, column, ids) => {
+    const tableName = VIEWS[name];
+    const allowed = {
+      customer_accounts: ['customer_id'],
+    };
+    if (!tableName || !(allowed[name] || []).includes(column)) {
+      throw new Error('E_VIEW_IN_FILTER|' + name);
+    }
+    const values = [...new Set((ids || []).map(String))];
+    if (values.some((id) => !UUID_RE.test(id))) throw new Error('E_VIEW_IN_FILTER');
+    if (!values.length) return [];
+    if (values.length > 100) throw new Error('E_VIEW_IN_FILTER_LIMIT');
+    const key = cacheKey('vi', name, { column, values });
+    return readThrough(key, async () => {
+      const filter = encodeURIComponent(column) + '=in.(' + values.map(encodeURIComponent).join(',') + ')';
+      const response = await rest(tableName + '?' + filter + '&limit=100');
+      return (await unwrap(response)) || [];
+    });
+  };
+
+  const viewAllPages = async (name, params = {}, options = {}) => {
+    const pageSize = Math.max(1, Math.min(100, Number(options.limit) || 100));
+    const maxRows = Math.max(pageSize, Number(options.maxRows) || 100000);
+    const rows = [];
+    let cursor = null;
+    while (rows.length < maxRows) {
+      const page = await viewPage(name, params, {
+        ...options, limit: pageSize, cursor,
+      });
+      rows.push(...page.rows);
+      if (!page.hasMore || !page.nextCursor || !page.rows.length) break;
+      cursor = page.nextCursor;
+    }
+    return rows;
+  };
+
   /* ---------------------------------------------------------------- كتابة */
   /* أسماء النداءات القديمة -> أسماء القاعدة الحقيقية. الواجهة لسه بتنادي
      بالأسماء القديمة في بعض الشاشات، والخريطة دي بتوصلها بالدالة الصح بنفس
@@ -869,7 +960,7 @@
   };
 
   window.OB = {
-    view, table, rpc, reportRows, meta, adminCreateUser, adminSetPassword, adminDeleteUser,
+    view, table, viewPage, viewByIds, viewAllPages, rpc, reportRows, meta, adminCreateUser, adminSetPassword, adminDeleteUser,
     uploadEmployeeDocument, signedDocumentUrl,
     uploadOrderModelImage, signedOrderImageUrl, removeOrderModelImage, shrinkImage,
     signIn, signOut, currentUser, refreshIfNeeded, logError, invalidate,
