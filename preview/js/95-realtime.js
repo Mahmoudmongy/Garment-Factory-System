@@ -120,6 +120,7 @@
 
   const connect = async () => {
     if (stopped || connecting || !OB.supabaseUrl || !OB.supabaseKey) return;
+    if (OB.currentUser && !OB.currentUser()) return;
     if (typeof WebSocket === 'undefined') return;
     if (socket && (socket.readyState === 0 || socket.readyState === 1)) return;
     connecting = true;
