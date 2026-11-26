@@ -4,7 +4,7 @@
 > **الفرع المرجعي:** `main`  
 > **آخر commit على main:** `07f9e28b0a0088af8c170ef38f75317d2a7267bb` (PR #42 مدمج)  
 > **فرع العمل الحالي:** `fix/restore-default-warehouses-20261127`  
-> **حالة العمل الحالي:** تشخيص وإصلاح فقد سجلات المخازن الافتراضية؛ migration `0068` واختبارها على فرع مستقل، دون تعديل قاعدة الإنتاج أو نشر Worker حتى اعتماد PR.
+> **حالة العمل الحالي:** تشخيص وإصلاح فقد سجلات المخازن الافتراضية؛ migration `0068` و`0069` واختباراتهما على فرع مستقل، دون تعديل قاعدة الإنتاج أو نشر Worker حتى اعتماد PR.
 
 هذا الملف هو نقطة البداية لمعرفة الحالة الحالية. فهرس المستندات ومسؤولية كل ملف موجود في [docs/PROJECT_INDEX.md](docs/PROJECT_INDEX.md). عند التعارض، تكون ملفات التطبيق والترحيلات المطبقة ونتائج CI/قاعدة البيانات أحدث من أي وصف تاريخي.
 
@@ -209,6 +209,6 @@ Garment Factory تطبيق ويب عربي RTL لإدارة مصنع ملابس 
 - سجل PostgreSQL حدد العمود بدقة: `inventory_transactions.warehouse_id` وصل بقيمة `NULL`، وليس هناك حقل مستخدم تركه فارغًا.
 - الاستعلام المباشر أثبت أن `public.warehouses` كان يحتوي صفر صفوف؛ ودالة `fn_warehouse_for('customer_fabric')` لم تجد مخزنًا نشطًا.
 - مسارات أخرى تستخدم نفس resolver: استلام مستلزمات العميل، مرتجع خامة العميل، صرف المستلزمات، وشراء مستلزمات المصنع.
-- فرع `fix/restore-default-warehouses-20261127` يضيف migration `0068_restore_required_warehouses.sql` لإعادة أنواع المخازن الافتراضية المفقودة فقط، ويضيف خطأ واضحًا عند غياب مخزن نشط، مع ترجمة عربية واختبار `022_warehouse_recovery.test.sql`.
+- فرع `fix/restore-default-warehouses-20261127` يضيف migration `0068_restore_required_warehouses.sql` لإعادة أنواع المخازن الافتراضية المفقودة فقط، وmigration `0069_warehouse_movement_integrity.sql` لحماية التحويل والصرف والمرتجع على مستوى المخزن، مع رسائل عربية واختبارات `003_inventory_production.test.sql` و`022_warehouse_recovery.test.sql`.
 - migration 0068 **غير مطبقة على الإنتاج** حتى اكتمال CI ومراجعة PR والموافقة على الدمج.
 - التفاصيل في [مراجعة الاستلامات والمخازن](docs/WAREHOUSE_RECEIVING_AUDIT.md).
