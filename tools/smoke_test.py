@@ -153,7 +153,8 @@ def main():
             continue
         type_ok = content_type == expected_type if expected_type == "text/html" else "javascript" in content_type
         check(f"{asset} has the expected content type", type_ok, f"content-type={content_type}")
-        check(f"{asset} is not an HTML fallback", not body.lstrip().lower().startswith("<!doctype html"))
+        if expected_type != "text/html":
+            check(f"{asset} is not an HTML fallback", not body.lstrip().lower().startswith("<!doctype html"))
         for marker in markers:
             check(f"{asset} contains {marker}", marker in body)
 
