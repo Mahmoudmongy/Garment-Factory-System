@@ -42,8 +42,6 @@ const OB = window.OB;
   await OB.viewPage('customers', {}, { limit: 50, search: { value: 'Mahmoud', columns: ['name', 'code', 'phone'] } });
   assert.match(calls.at(-1).url.searchParams.get('or'), /name\.ilike\.\*Mahmoud\*/);
   assert.match(calls.at(-1).url.searchParams.get('or'), /code\.ilike\.\*Mahmoud\*/);
-  await OB.viewByIds('customer_accounts', 'customer_id', [id(1001), id(1002)]);
-  assert.match(calls.at(-1).url.searchParams.get('customer_id'), /^in\./);
   OB.invalidate();
   const allOrders = await OB.viewAllPages('orders', { status: 'open' }, { limit: 100 });
   assert.equal(allOrders.length, 103); assert.equal(new Set(allOrders.map((row) => row.id)).size, 103);

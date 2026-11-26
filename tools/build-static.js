@@ -33,8 +33,8 @@ for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
   count += 1;
 }
 
-/* الواجهة مقسّمة موديولات. كل الوحدات تُلصق في app.js، ما عدا شاشة التقارير
-   30-reports.js التي تُقدّم كملف منفصل للحفاظ على سقف حجم app.js. */
+/* الواجهة مقسّمة موديولات. التقارير 30-reports.js والترقيم 40-paging.js
+   يظلان ملفين منفصلين، وباقي الوحدات تُلصق في app.js. */
 const jsDir = path.join(out, 'js');
 if (!fs.existsSync(jsDir)) {
   console.error('preview/js/ مش موجود — الواجهة مفيهاش موديولات');

@@ -12,7 +12,7 @@ const JS_DIR = path.join(ROOT, 'js');
 const PORT = Number(process.env.PORT || 3000);
 
 /* الواجهة مقسّمة موديولات في preview/js/؛ أغلبها يتلصق في app.js.
-   شاشة التقارير 30-reports.js تُقدّم منفصلة للحفاظ على سقف حجم app.js. */
+   التقارير 30-reports.js والترقيم 40-paging.js يُقدّمان كملفين منفصلين. */
 const appJs = () => {
   const files = fs.readdirSync(JS_DIR)
     .filter((f) => f.endsWith('.js') && f !== '30-reports.js')

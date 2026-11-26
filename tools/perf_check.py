@@ -22,6 +22,7 @@ DIST = ROOT / 'dist'
 BUDGETS = {
     'app.js': (435, 105),
     'js/30-reports.js': (24, 8),
+    'js/40-paging.js': (8, 3),
     'db.js': (40, 13),
     'index.html': (45, 14),
 }
