@@ -11,13 +11,11 @@ const ROOT = path.join(__dirname, 'preview');
 const JS_DIR = path.join(ROOT, 'js');
 const PORT = Number(process.env.PORT || 3000);
 
-/* الواجهة مقسّمة موديولات في preview/js/ عشان الملف الواحد ما يوصلش 8 آلاف
-   سطر، وبتتلزق هنا ملف واحد وقت الطلب. السبب إن اللفة على 4G في مصر بتخسر
-   أكتر من 200ms لكل طلب زيادة، و23 موديول = 23 طلب. المتصفح والكاش
-   وservice worker لسه بيشوفوا `/app.js` واحد زي الأول. */
+/* الواجهة مقسّمة موديولات في preview/js/؛ أغلبها يتلصق في app.js.
+   شاشة التقارير 30-reports.js تُقدّم منفصلة للحفاظ على سقف حجم app.js. */
 const appJs = () => {
   const files = fs.readdirSync(JS_DIR)
-    .filter((f) => f.endsWith('.js'))
+    .filter((f) => f.endsWith('.js') && f !== '30-reports.js')
     .sort();
   if (!files.length) return null;
   return files.map((f) => fs.readFileSync(path.join(JS_DIR, f), 'utf8')).join('');

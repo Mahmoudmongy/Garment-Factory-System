@@ -17,6 +17,19 @@ assert.ok(db.slice(end).includes('reportRows'), 'reportRows must be exposed thro
 assert.ok(db.includes("if (!['rpc_report', 'rpc_report_page', 'rpc_analytics'].includes(target)) invalidate();"),
   'read-only report, paginated report and analytics RPCs must not invalidate the data cache');
 assert.ok(ui.includes('OB.reportRows('), 'renderReport and export must use the shared adapter');
+const indexHtml = fs.readFileSync(path.join(root, 'preview/index.html'), 'utf8');
+assert.ok(indexHtml.indexOf('/js/30-reports.js') < indexHtml.indexOf('/app.js'),
+  'the report module must load before app.js so report routes are defined');
+const buildScript = fs.readFileSync(path.join(root, 'tools/build-static.js'), 'utf8');
+const serverScript = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+const serviceWorker = fs.readFileSync(path.join(root, 'preview/sw.js'), 'utf8');
+const perfCheck = fs.readFileSync(path.join(root, 'tools/perf_check.py'), 'utf8');
+assert.ok(buildScript.includes("f !== '30-reports.js'") && serverScript.includes("f !== '30-reports.js'"),
+  'the report module must stay outside the main app.js bundle in production and local server');
+assert.ok(serviceWorker.includes("'/js/30-reports.js'"),
+  'the separate report module must be precached for offline use');
+assert.ok(perfCheck.includes("'js/30-reports.js': (24, 8)"),
+  'the separate report module must have its own size budget and count toward first-open bytes');
 assert.ok(ui.includes('serverPage.first_cursor') && ui.includes('serverPage.last_cursor'),
   'the UI must navigate with stable first/last cursors');
 assert.ok(ui.includes('while (hasMore && rows.length < 100000)'),

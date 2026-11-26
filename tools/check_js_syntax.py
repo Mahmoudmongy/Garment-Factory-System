@@ -12,7 +12,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from app_source import app_js_text
+from app_source import app_bundle_text
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -23,9 +23,9 @@ def main():
         print("SYNTAX CHECK: node not found — install Node.js to run this check")
         sys.exit(1)
 
-    # الواجهة موديولات بتتلزق في ملف واحد، فأي `const` متكرر بين موديولين
-    # بيبان بس في الناتج الملزوق — فحص كل موديول لوحده كان هيفوّته.
-    bundle = app_js_text()
+    # الواجهة الأساسية بتتلزق في app.js؛ شاشة التقارير ملف منفصل. نفحص
+    # الناتج الفعلي ثم نفحص وحدة التقارير المنفصلة أيضًا.
+    bundle = app_bundle_text()
     failures = []
     with tempfile.TemporaryDirectory() as tmp:
         bundled = Path(tmp) / "app.js"

@@ -129,7 +129,7 @@ def main():
     else:
         sb_url = sb_key = ""
 
-    for asset in ("/", "/app.js", "/db.js"):
+    for asset in ("/", "/app.js", "/db.js", "/js/30-reports.js"):
         status, _ = get(base + asset)
         check(f"{asset} is served", status == 200, f"status={status}")
 
