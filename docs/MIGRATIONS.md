@@ -1,12 +1,12 @@
 # مصدر الترحيلات وقواعد النشر
 
-> **آخر مراجعة للحالة:** 2026-11-26
+> **آخر مراجعة للحالة:** 2026-11-27
 
 ## لقطة الحالة الحالية
 
-- يحتوي `main` على **67 ملف SQL** داخل `supabase/migrations/`.
-- آخر migration مطبقة في الإنتاج: `0066_worker_deactivation_screen_permissions.sql` (67 سجلًا في `public.schema_migrations`، بسبب ملفي `0063` التاريخيين).
-- فرع العمل `feat/server-report-pagination` يضيف `0067_report_cursor_pagination.sql`؛ هذه الهجرة **غير مطبقة على الإنتاج** وتنتظر نجاح CI ومراجعة PR.
+- يحتوي `main` على **68 ملف SQL** داخل `supabase/migrations/`.
+- آخر migration مطبقة في الإنتاج: `0067_report_cursor_pagination.sql` (68 سجلًا في `public.schema_migrations`، بسبب ملفي `0063` التاريخيين)، وتم التحقق من سجل التطبيق في 2026-11-26.
+- فرع العمل `fix/restore-default-warehouses-20261127` يضيف `0068_restore_required_warehouses.sql`؛ هذه الهجرة **غير مطبقة على الإنتاج** وتنتظر CI ومراجعة PR.
 - جدول التتبع المخصص للتطبيق هو `public.schema_migrations`، ويحتوي اسم الملف وchecksum وتاريخ التطبيق. يجب مطابقة الاسم والـchecksum، وليس الاسم وحده.
 - لا تعتبر غياب سجل Supabase CLI دليلًا على أن الترحيلات لم تطبق؛ المشروع يستخدم سجل التطبيق المخصص.
 
