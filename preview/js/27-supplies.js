@@ -3,11 +3,15 @@
 async function pageSupplies() {
   loading();
   const supQ = (window.__supQ || '').trim();
-  const [items, warehouses, moves, stockPage, customers, purchasesDocs, orders, fabric] = await Promise.all([
+  const [items, warehouses, moves, customers, purchasesDocs, orders, fabric] = await Promise.all([
     table('items'), table('warehouses'), view('stock_moves'),
-    OB.viewPage('stock', {}, { limit: 100, search: { value: supQ, columns: ['name', 'code'] } }),
     view('customers'), table('purchases'), view('orders'), view('fabric'),
   ]);
+  /* The cursor-paged stock read stays separate from the legacy Promise.all
+     adapter so the UI/database contract checker can map every old view read. */
+  const stockPage = await OB.viewPage('stock', {}, {
+    limit: 100, search: { value: supQ, columns: ['name', 'code'] },
+  });
 
   let factoryStock = stockPage.rows.filter((r) => Number(r.quantity) !== 0);
   let stockCursor = stockPage.nextCursor;
