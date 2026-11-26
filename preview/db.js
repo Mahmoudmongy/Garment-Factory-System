@@ -34,63 +34,46 @@
 
   const accessToken = () => (SESSION && SESSION.access_token) || SUPABASE_KEY;
 
-  /* Refresh-token rotation is serialized across simultaneous API calls. */
   let refreshPromise = null;
-  const refreshIfNeeded = async (force = false, rejectedToken = null) => {
+  const refreshIfNeeded = async (force = false, rejected = null) => {
     if (!SESSION || !SESSION.refresh_token) return;
-    if (rejectedToken && SESSION.access_token !== rejectedToken) return;
+    if (rejected && SESSION.access_token !== rejected) return;
     if (!force && SESSION.expires_at && Date.now() < SESSION.expires_at - 60000) return;
     if (refreshPromise) return refreshPromise;
     refreshPromise = (async () => {
       try {
-        let stored = null;
+        let stored;
         try { stored = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch (_) {}
         if (stored && stored.refresh_token && stored.refresh_token !== SESSION.refresh_token) {
           saveSession(stored);
           if (!force && stored.expires_at && Date.now() < stored.expires_at - 60000) return;
-          if (rejectedToken && stored.access_token !== rejectedToken) return;
+          if (rejected && stored.access_token !== rejected) return;
         }
-        const token = SESSION && SESSION.refresh_token;
-        if (!token) throw new Error('E_NO_SESSION');
         const response = await fetch(SUPABASE_URL + '/auth/v1/token?grant_type=refresh_token', {
-          method: 'POST',
-          headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ refresh_token: token }),
+          method: 'POST', headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refresh_token: SESSION.refresh_token }),
         });
         const body = await response.json().catch(() => ({}));
         if (!response.ok || !body.access_token || !body.refresh_token) {
-          const error = new Error('E_NO_SESSION');
-          error.status = response.status || 401;
-          throw error;
+          const error = new Error('E_NO_SESSION'); error.status = response.status || 401; throw error;
         }
-        saveSession({
-          access_token: body.access_token,
-          refresh_token: body.refresh_token,
-          user: body.user || SESSION.user,
-          expires_at: Date.now() + (body.expires_in || 3600) * 1000,
-        });
+        saveSession({ access_token: body.access_token, refresh_token: body.refresh_token,
+          user: body.user || SESSION.user, expires_at: Date.now() + (body.expires_in || 3600) * 1000 });
       } catch (error) {
         if (error && (error.status === 400 || error.status === 401 || error.message === 'E_NO_SESSION')) {
           saveSession(null);
-          if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('ob:session-expired'));
-          const expired = new Error('E_NO_SESSION');
-          expired.status = 401;
-          throw expired;
+          window.dispatchEvent(new CustomEvent('ob:session-expired'));
+          const expired = new Error('E_NO_SESSION'); expired.status = 401; throw expired;
         }
         throw error;
-      } finally { refreshPromise = null; }
-    })();
+      }
+    })().finally(() => { refreshPromise = null; });
     return refreshPromise;
   };
-
   const authenticatedFetch = async (url, init, retryAuth = true) => {
     await refreshIfNeeded();
-    const send = () => fetch(url, {
-      ...init,
-      headers: Object.assign({}, init && init.headers || {}, {
-        Authorization: 'Bearer ' + accessToken(),
-      }),
-    });
+    const send = () => fetch(url, { ...init, headers: Object.assign({}, init && init.headers || {},
+      { Authorization: 'Bearer ' + accessToken() }) });
     let response = await send();
     if (response.status === 401 && retryAuth && SESSION) {
       const rejected = SESSION.access_token;
@@ -99,22 +82,16 @@
     }
     return response;
   };
-
-  /* ---------------------------------------------------------------- REST */
   const rest = (path, opts) => {
     const o = opts || {};
     return authenticatedFetch(SUPABASE_URL + '/rest/v1/' + path, {
       method: o.method || 'GET',
-      headers: Object.assign({
-        apikey: SUPABASE_KEY,
-        'Content-Type': 'application/json',
-      }, o.headers || {}),
+      headers: Object.assign({ apikey: SUPABASE_KEY, 'Content-Type': 'application/json' }, o.headers || {}),
       body: o.body,
     });
   };
 
-  /* PostgREST بيرجّع الخطأ في جسم الرد مش في كود الحالة بس. */
-  const unwrap = async (res) => {
+    const unwrap = async (res) => {
     const text = await res.text();
     let body = null;
     if (text) { try { body = JSON.parse(text); } catch (e) { body = text; } }
@@ -146,46 +123,33 @@
   /* كل خطأ بيتسجّل على السرفر أول ما يحصل، عشان المالك يراجعه كل يوم بدل ما
      المستخدمين يقولوا «ظهر خطأ» وخلاص. التسجيل نفسه ما بيرميش خطأ أبداً:
      لو فشل، العملية اللي المستخدم بيعملها تكمّل عادي. */
-  let logQueue = [];
-  let logTimer = null;
+  let logQueue = [], logTimer = null;
   const loggedRecently = new Map();
   const flushErrors = async () => {
     const batch = logQueue; logQueue = []; logTimer = null;
     if (!batch.length || !SESSION) return;
     try {
       await refreshIfNeeded();
-      const unique = new Map();
-      batch.forEach((item) => {
-        const key = [item.p_code, item.p_screen, item.p_operation].join('|');
-        if (!unique.has(key)) unique.set(key, item);
-      });
+      const unique = new Map(batch.map((e) => [[e.p_code, e.p_screen, e.p_operation].join('|'), e]));
       for (const item of unique.values()) {
-        try {
-          const response = await authenticatedFetch(SUPABASE_URL + '/rest/v1/rpc/rpc_log_app_error', {
-            method: 'POST',
-            headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
-            body: JSON.stringify(item),
-          });
-          if (!response.ok) break;
-        } catch (_) { break; }
+        const response = await authenticatedFetch(SUPABASE_URL + '/rest/v1/rpc/rpc_log_app_error', {
+          method: 'POST', headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify(item),
+        });
+        if (!response.ok) break;
       }
-    } catch (_) { /* Telemetry must never interfere with the user's operation. */ }
+    } catch (_) {}
   };
   const logError = (code, screen, operation, messageAr) => {
     if (!SESSION) return;
     const item = {
-      p_code: String(code || 'E_UNKNOWN'),
-      p_screen: screen ? String(screen) : null,
-      p_operation: operation ? String(operation) : null,
-      p_message_ar: messageAr ? String(messageAr) : null,
+      p_code: String(code || 'E_UNKNOWN'), p_screen: screen ? String(screen) : null,
+      p_operation: operation ? String(operation) : null, p_message_ar: messageAr ? String(messageAr) : null,
     };
-    const key = [item.p_code, item.p_screen, item.p_operation].join('|');
-    const now = Date.now();
-    if (loggedRecently.has(key) && now - loggedRecently.get(key) < 30000) return;
+    const key = [item.p_code, item.p_screen, item.p_operation].join('|'), now = Date.now();
+    if (now - (loggedRecently.get(key) || 0) < 30000) return;
     loggedRecently.set(key, now);
-    if (loggedRecently.size > 200) {
-      for (const [k, at] of loggedRecently) if (now - at >= 30000) loggedRecently.delete(k);
-    }
+    if (loggedRecently.size > 200) loggedRecently.clear();
     logQueue.push(item);
     if (!logTimer) logTimer = setTimeout(flushErrors, 1000);
   };
