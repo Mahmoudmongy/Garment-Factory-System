@@ -543,13 +543,9 @@
     await refreshIfNeeded();
     let res;
     try {
-      res = await fetch(SUPABASE_URL + '/functions/v1/admin-create-user', {
+      res = await authenticatedFetch(SUPABASE_URL + '/functions/v1/admin-create-user', {
         method: 'POST',
-        headers: {
-          apikey: SUPABASE_KEY,
-          Authorization: 'Bearer ' + accessToken(),
-          'Content-Type': 'application/json',
-        },
+        headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
         body: JSON.stringify(payload || {}),
       });
     } catch (e) {
@@ -620,6 +616,7 @@
   };
 
   const signOut = async () => {
+    if (window.OB && window.OB.realtime) window.OB.realtime.stop();
     try {
       if (SESSION && SESSION.access_token) {
         await fetch(SUPABASE_URL + '/auth/v1/logout', {
