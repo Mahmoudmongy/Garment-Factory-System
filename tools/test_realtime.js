@@ -92,11 +92,13 @@ function createHarness(currentUser = true) {
   };
 }
 
+(async () => {
 // Starting twice must not create duplicate sockets. The join must carry the
 // authenticated user's access token, and a successful join triggers one resync.
 {
   const h = createHarness(true);
   h.OB.realtime.start();
+  await Promise.resolve();
   assert.equal(h.FakeWebSocket.instances.length, 1, 'start is idempotent');
   const socket = h.FakeWebSocket.instances[0];
   socket.open();
@@ -126,8 +128,9 @@ function createHarness(currentUser = true) {
 // A failed join closes the dead socket and retries with bounded exponential
 // backoff. Stopping during backoff cancels the retry.
 {
-  const h = createHarness(false);
+  const h = createHarness(true);
   h.OB.realtime.start();
+  await Promise.resolve();
   const first = h.FakeWebSocket.instances[0];
   first.open();
   const firstJoin = first.sent.find((message) => message.event === 'phx_join');
@@ -159,3 +162,4 @@ function createHarness(currentUser = true) {
 }
 
 console.log('Realtime client tests passed (idempotent start, auth join, coalescing, failure retry/backoff, stop cleanup).');
+})().catch((error) => { console.error(error); process.exitCode = 1; });
