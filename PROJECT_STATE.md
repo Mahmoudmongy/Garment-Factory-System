@@ -1,10 +1,10 @@
 # حالة المشروع — Garment Factory System
 
-> **آخر تحديث:** 2026-11-26  
+> **آخر تحديث:** 2026-11-27  
 > **الفرع المرجعي:** `main`  
-> **آخر commit على main:** `5d74a72d47dfc5acc15bd0a303edc859483e9ea4` (PR #40 مدمج)  
-> **فرع العمل الحالي:** `feat/server-report-pagination`  
-> **حالة العمل الحالي:** تنفيذ Pagination على فرع مستقل؛ لا يوجد دمج أو تغيير في قاعدة بيانات/Worker الإنتاج.
+> **آخر commit على main:** `07f9e28b0a0088af8c170ef38f75317d2a7267bb` (PR #42 مدمج)  
+> **فرع العمل الحالي:** `fix/restore-default-warehouses-20261127`  
+> **حالة العمل الحالي:** تشخيص وإصلاح فقد سجلات المخازن الافتراضية؛ migration `0068` واختبارها على فرع مستقل، دون تعديل قاعدة الإنتاج أو نشر Worker حتى اعتماد PR.
 
 هذا الملف هو نقطة البداية لمعرفة الحالة الحالية. فهرس المستندات ومسؤولية كل ملف موجود في [docs/PROJECT_INDEX.md](docs/PROJECT_INDEX.md). عند التعارض، تكون ملفات التطبيق والترحيلات المطبقة ونتائج CI/قاعدة البيانات أحدث من أي وصف تاريخي.
 
@@ -21,13 +21,13 @@ Garment Factory تطبيق ويب عربي RTL لإدارة مصنع ملابس 
 
 ## 2. لقطة قاعدة البيانات
 
-آخر تدقيق مباشر موثق في سياق المشروع بتاريخ 2026-11-26:
+آخر تدقيق مباشر موثق في سياق المشروع بتاريخ 2026-11-27:
 
 | العنصر | الحالة |
 |---|---:|
-| ملفات SQL في `supabase/migrations/` | 67 ملفًا |
-| أعلى رقم migration | 0066 |
-| آخر migration | `0066_worker_deactivation_screen_permissions.sql` |
+| ملفات SQL في `supabase/migrations/` على main | 68 ملفًا |
+| أعلى رقم migration مطبق | 0067 |
+| آخر migration مطبقة | `0067_report_cursor_pagination.sql` |
 | جداول public الأساسية | 52 |
 | Views | 38 |
 | RLS | مفعّل على الجداول التي شملها التدقيق |
@@ -122,16 +122,13 @@ Garment Factory تطبيق ويب عربي RTL لإدارة مصنع ملابس 
 - مشروع Supabase الإنتاجي `xfttxitgwqvqztssbxra` حالته `ACTIVE_HEALTHY`؛ جدول `public.schema_migrations` به 67 سجلًا وآخر ملف مطبق `0066_worker_deactivation_screen_permissions.sql`.
 - البريد المرتبط بحساب Cloudflare/Supabase لهذا المشروع: `m.mongy.hr@gmail.com`.
 
-## 10. فرع Pagination الجاري
+## 10. PR #42 — Pagination وتحسين الجلسات (مدمج)
 
-- الفرع: `feat/server-report-pagination`، مبني من `main` عند `5d74a72d47dfc5acc15bd0a303edc859483e9ea4`.
-- Migration جديدة: `0067_report_cursor_pagination.sql`، تضيف `rpc_report_page` دون تعديل RPC القديمة أو دالة حساب التكلفة الفعلية.
-- النطاق: أوامر التشغيل، التكلفة والربحية، وتحصيلات العملاء فقط؛ هذه هي التقارير الثلاثة التي ثبت تطابق مصادرها مع الشاشة الحالية.
-- التصفح يستخدم cursors مستقرة (التالي/السابق)، مع إجمالي عدد النتائج وإجمالي تحصيلات الفترة، وتصدير CSV يمر على الصفحات بدل تصدير الصفحة المفتوحة فقط.
-- للحفاظ على سقف `app.js` البالغ 435KB، تُقدّم وحدة شاشة التقارير `/js/30-reports.js` كملف منفصل قبل `app.js`؛ أضيفت إلى Precache الخاص بالعمل دون اتصال، ويقيس فحص الأداء حجمها ضمن إجمالي أول فتح.
-- أضيفت اختبارات SQL لمطابقة الصفحات مع `rpc_report` القديم، واختبارات JavaScript لعقد cursor والواجهة. CI run #380 نجح: 24/24 SQL suites، و82/82 RPC checks، واختبارات السلوك والتزامن وعقد الواجهة والمصدر وحجم الحزمة كلها ناجحة.
-- معاينة Cloudflare: `https://garment-factory-system-pr-42.msfactory.workers.dev/`؛ Smoke Test أكد `/healthz` و`/app.js` و`/db.js` و`/js/30-reports.js` وSupabase connectivity وعدم شحن `service_role`.
-- فحص الأسرار run #132 نجح. لم تُطبق Migration على الإنتاج ولم يُنشر Worker الإنتاج. الدمج إلى `main` سيؤدي إلى تشغيل مساري migration وWorker تلقائيًا.
+- PR #42 دُمج في `main` عند commit `07f9e28b0a0088af8c170ef38f75317d2a7267bb`.
+- Migration `0067_report_cursor_pagination.sql` طُبقت بنجاح في الإنتاج بواسطة Workflow #41 / run `45816304311` بتاريخ 2026-11-26 12:06:35Z.
+- Worker الإنتاج نُشر وتحقق اتصال Supabase بنجاح بواسطة Workflow #417 / run `45816304249` بتاريخ 2026-11-26 12:06:10Z.
+- روابط التحقق: [Migration workflow](https://github.com/Mahmoudmongy/Garment-Factory-System/actions/runs/45816304311) · [Production deploy workflow](https://github.com/Mahmoudmongy/Garment-Factory-System/actions/runs/45816304249).
+- لا تزال فجوتا اختبار RLS end-to-end بين مستخدمين حقيقيين واختبار المتصفح البصري التفاعلي غير مغطاتين بمجرد نجاح CI؛ لا تُعدّان مثبتتين دون اختبار مستقل.
 
 ## 11. تدقيق Supabase المباشر — 2026-11-26
 
@@ -140,7 +137,7 @@ Garment Factory تطبيق ويب عربي RTL لإدارة مصنع ملابس 
 ### لقطة الحجم الفعلية
 - PostgreSQL: `17.12.0.000`، المشروع `ACTIVE_HEALTHY`.
 - `public`: 52 جدولًا أساسيًا و38 view و145 دالة.
-- `public.schema_migrations`: 67 migration مطبقة، وآخرها `0066_worker_deactivation_screen_permissions.sql`.
+- `public.schema_migrations`: 68 migration مطبقة، وآخرها `0067_report_cursor_pagination.sql` (تم التحقق من سجل التطبيق بعد PR #42).
 - بيانات التشغيل ما زالت صغيرة جدًا: أكبر الجداول المرصودة `role_permissions` بنحو 255 صفًا و`permissions` بنحو 92؛ `employees` صف واحد، ومعظم جداول التشغيل فارغة حاليًا. الأرقام من إحصاءات PostgreSQL التقريبية وليست عدًّا دقيقًا لكل جدول.
 
 ### تدقيق الصلاحيات والدوال
@@ -205,3 +202,13 @@ Garment Factory تطبيق ويب عربي RTL لإدارة مصنع ملابس 
 - CI على commit 10b74f28faf95c923de4ae083e96e9dda21ab278: Workflow #413 وSecret scan = success. Preview Worker نُشر وفحصه نجح، بما في ذلك تقديم /js/40-paging.js واتصال Supabase.
 - قياس الحزمة في CI: app.js 84KB مضغوط، db.js 10KB، 40-paging.js 1KB، وإجمالي أول فتح 110KB مقابل سقف 135KB.
 - لا migration إضافية لهذه القوائم، ولا تغيير في سياسات RLS أو بيانات Supabase. لم يُدمج PR بعد ولم يتغير Worker الإنتاج.
+
+## 12. تدقيق استلام العميل ودورة المخازن — 2026-11-27
+
+- سجل التطبيق في الإنتاج وثّق أخطاء `23502` من `rpc_receive_customer_fabric` على شاشتي المخزن والعملاء.
+- سجل PostgreSQL حدد العمود بدقة: `inventory_transactions.warehouse_id` وصل بقيمة `NULL`، وليس هناك حقل مستخدم تركه فارغًا.
+- الاستعلام المباشر أثبت أن `public.warehouses` كان يحتوي صفر صفوف؛ ودالة `fn_warehouse_for('customer_fabric')` لم تجد مخزنًا نشطًا.
+- مسارات أخرى تستخدم نفس resolver: استلام مستلزمات العميل، مرتجع خامة العميل، صرف المستلزمات، وشراء مستلزمات المصنع.
+- فرع `fix/restore-default-warehouses-20261127` يضيف migration `0068_restore_required_warehouses.sql` لإعادة أنواع المخازن الافتراضية المفقودة فقط، ويضيف خطأ واضحًا عند غياب مخزن نشط، مع ترجمة عربية واختبار `022_warehouse_recovery.test.sql`.
+- migration 0068 **غير مطبقة على الإنتاج** حتى اكتمال CI ومراجعة PR والموافقة على الدمج.
+- التفاصيل في [مراجعة الاستلامات والمخازن](docs/WAREHOUSE_RECEIVING_AUDIT.md).
