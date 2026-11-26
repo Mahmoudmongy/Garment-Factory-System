@@ -93,6 +93,7 @@ with legacy as (
   select public.rpc_report_page('orders', current_date - 400, current_date, 50, null, 'next') as data
 ), page2 as (
   select public.rpc_report_page('orders', current_date - 400, current_date, 50, page1.data->'last_cursor', 'next') as data
+  from page1
 )
 select ok(case when jsonb_array_length(page2.data->'rows') = 0 then true
   else (public.rpc_report_page('orders', current_date - 400, current_date, 50,
@@ -151,6 +152,7 @@ with legacy as (
   select public.rpc_report_page('profitability', current_date - 400, current_date, 50, null, 'next') as data
 ), page2 as (
   select public.rpc_report_page('profitability', current_date - 400, current_date, 50, page1.data->'last_cursor', 'next') as data
+  from page1
 )
 select ok(case when jsonb_array_length(page2.data->'rows') = 0 then true
   else (public.rpc_report_page('profitability', current_date - 400, current_date, 50,
@@ -208,6 +210,7 @@ with legacy as (
   select public.rpc_report_page('customer_payments', current_date - 400, current_date, 50, null, 'next') as data
 ), page2 as (
   select public.rpc_report_page('customer_payments', current_date - 400, current_date, 50, page1.data->'last_cursor', 'next') as data
+  from page1
 )
 select ok(case when jsonb_array_length(page2.data->'rows') = 0 then true
   else (public.rpc_report_page('customer_payments', current_date - 400, current_date, 50,
