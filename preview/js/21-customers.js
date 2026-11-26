@@ -2,21 +2,38 @@
    ========================================================================== */
 async function pageCustomers() {
   loading();
-  const [customers, accounts] = await Promise.all([
-    view('customers'), view('customer_accounts').catch(() => []),
-  ]);
-  /* الأرصدة في view منفصل، فبنلزّقها بالعميل بدل ما نعمل استعلام لكل صف. */
-  const byCustomer = new Map(accounts.map((a) => [a.customer_id, a]));
-  const withMoney = customers.map((c) => ({ ...c, ...(byCustomer.get(c.id) || {}) }));
   const q = (window.__custQ || '').trim();
-  const filtered = q
-    ? withMoney.filter((c) => `${c.name} ${c.code} ${c.phone || ''}`.includes(q))
-    : withMoney;
+  const page = await OB.viewPage('customers', {}, {
+    limit: 100, search: { value: q, columns: ['name', 'code', 'phone'] },
+  });
+  let rows = page.rows.slice();
+  let cursor = page.nextCursor;
+  let hasMore = page.hasMore;
+  let busy = false;
+
+  const cardHtml = (list) => list.map((c) => `
+    <div class="cust-row">
+      <a class="btn btn-ghost btn-sm cust-open" href="#customer/${esc(c.id)}">فتح الحساب</a>
+      <div class="cust-money">
+        <div><span class="cust-lbl">إجمالي الفواتير</span><b>${money(c.invoiced_total || 0)}</b></div>
+        <div><span class="cust-lbl">المدفوع</span><b>${money(c.paid_total || 0)}</b></div>
+        <div><span class="cust-lbl">المتبقي</span>
+          <b class="${Number(c.outstanding_total || 0) > 0 ? 'cust-due' : ''}">${money(c.outstanding_total || 0)}</b></div>
+      </div>
+      <div class="cust-who">
+        <div class="cust-name">${esc(c.name)}</div>
+        <div class="cust-meta">
+          <span class="mono">${esc(c.code)}</span>
+          ${c.operating_letter ? `<span class="chip chip-open mono">${esc(c.operating_letter)}</span>` : ''}
+          ${c.phone ? `<span dir="ltr">${esc(c.phone)}</span>` : ''}
+          ${c.is_active ? '' : '<span class="chip chip-bad">موقوف</span>'}
+        </div>
+      </div>
+    </div>`).join('');
 
   app.innerHTML = `
-    ${pageHead('العملاء', `${num(customers.length)} عميل`,
+    ${pageHead('العملاء', `عرض ${num(rows.length)} عميل`,
       `<button class="btn btn-primary" id="newCust">${btnIcon('plus', 'عميل جديد')}</button>`)}
-
     <section class="card">
       <div class="card-head">
         <h2>كل العملاء</h2>
@@ -24,35 +41,46 @@ async function pageCustomers() {
                placeholder="بالاسم أو الكود أو التليفون"
                value="${esc(q)}" autocomplete="off">
       </div>
-      ${filtered.length ? `<div class="cust-list">${filtered.map((c) => `
-        <div class="cust-row">
-          <a class="btn btn-ghost btn-sm cust-open" href="#customer/${esc(c.id)}">فتح الحساب</a>
-          <div class="cust-money">
-            <div><span class="cust-lbl">إجمالي الفواتير</span><b>${money(c.invoiced_total || 0)}</b></div>
-            <div><span class="cust-lbl">المدفوع</span><b>${money(c.paid_total || 0)}</b></div>
-            <div><span class="cust-lbl">المتبقي</span>
-              <b class="${Number(c.outstanding_total || 0) > 0 ? 'cust-due' : ''}">${money(c.outstanding_total || 0)}</b></div>
-          </div>
-          <div class="cust-who">
-            <div class="cust-name">${esc(c.name)}</div>
-            <div class="cust-meta">
-              <span class="mono">${esc(c.code)}</span>
-              ${c.operating_letter ? `<span class="chip chip-open mono">${esc(c.operating_letter)}</span>` : ''}
-              ${c.phone ? `<span dir="ltr">${esc(c.phone)}</span>` : ''}
-              ${c.is_active ? '' : '<span class="chip chip-bad">موقوف</span>'}
-            </div>
-          </div>
-        </div>`).join('')}</div>` : `<div class="empty">${q ? 'مفيش عميل بالاسم ده' : 'مفيش عملاء لسه'}</div>`}
+      <div class="cust-list" id="custRows">${rows.length ? cardHtml(rows) : `<div class="empty">${q ? 'مفيش عميل بالاسم ده' : 'مفيش عملاء لسه'}</div>`}</div>
+      <div style="display:flex;justify-content:center;margin-top:12px">
+        <button class="btn btn-ghost" id="custMore" ${hasMore ? '' : 'hidden'}>تحميل المزيد</button>
+      </div>
     </section>`;
+
+  const loadMore = async () => {
+    if (busy || !hasMore) return;
+    busy = true;
+    const button = $('#custMore');
+    button.disabled = true;
+    button.textContent = 'بيحمّل…';
+    try {
+      const next = await OB.viewPage('customers', {}, {
+        limit: 100, cursor, search: { value: q, columns: ['name', 'code', 'phone'] },
+      });
+      rows.push(...next.rows);
+      cursor = next.nextCursor;
+      hasMore = next.hasMore;
+      const box = $('#custRows');
+      if (box.querySelector('.empty')) box.innerHTML = '';
+      box.insertAdjacentHTML('beforeend', cardHtml(next.rows));
+      button.hidden = !hasMore;
+    } catch (error) {
+      notifyErr(humanError(error));
+    } finally {
+      busy = false;
+      if ($('#custMore')) {
+        $('#custMore').disabled = false;
+        $('#custMore').textContent = 'تحميل المزيد';
+      }
+    }
+  };
+  $('#custMore').onclick = loadMore;
 
   const search = $('#custSearch');
   search.oninput = () => {
     window.__custQ = search.value;
-    const caret = search.value;
-    pageCustomers().then(() => {
-      const el = $('#custSearch');
-      if (el) { el.focus(); el.setSelectionRange(caret.length, caret.length); }
-    });
+    clearTimeout(window.__custSearchTimer);
+    window.__custSearchTimer = setTimeout(() => pageCustomers(), 250);
   };
 
   $('#newCust').onclick = async () => {
@@ -76,5 +104,4 @@ async function pageCustomers() {
     } catch (e) { notifyErr(humanError(e)); }
   };
 }
-
 /* ============================================================================

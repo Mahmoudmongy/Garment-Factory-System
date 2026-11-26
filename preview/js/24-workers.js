@@ -337,59 +337,82 @@ async function employeeDialog(onDone) {
   mask.onkeydown = (e) => { if (e.key === 'Escape') close(); };
 }
 
-async function pageWorkers() {
-  loading();
-  const workers = await view('workers');
-  const seePay = can('worker.financial.view');
+async function pageWorkers(loadMore = false) {
+  if (!loadMore) {
+    loading();
+    window.__workerRows = [];
+    window.__workerCursor = null;
+    window.__workerHasMore = false;
+  }
+  const workers = window.__workerRows || (window.__workerRows = []);
   const q = String(window.__workerQ || '').trim().toLowerCase();
-  const digits = q.replace(/\s/g, '');
-  const rows = q
-    ? workers.filter((w) => String(w.code || '').toLowerCase().includes(q)
-        || String(w.name || '').toLowerCase().includes(q)
-        || (digits && String(w.phone || '').includes(digits)))
-    : workers;
-
-  app.innerHTML = `
-    ${pageHead('الصنايعية والحسابات', '',
-      `${seePay ? `<button class="btn btn-ghost" id="payrollBtn">${btnIcon('wallet', 'تسجيل مرتبات الشهر')}</button>` : ''}
-       ${can('employee.create') ? `<button class="btn btn-primary" id="newEmp">${btnIcon('plus', 'إضافة موظف جديد')}</button>` : ''}`)}
-    <div class="card tight" style="margin-bottom:12px">
-      <input id="wSearch" class="input" placeholder="دوّر بالكود أو الاسم أو التليفون"
-        value="${esc(window.__workerQ || '')}">
-    </div>
-    <section class="card" style="padding:8px 16px">
-      ${tbl([
-        { label: 'الكود', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
-        { label: 'الاسم', render: (r) => `<a class="link" href="#worker/${r.id}">${esc(r.name)}</a>` },
-        { label: 'الوظيفة', render: (r) => esc(r.job_title || '—') },
-        { label: 'التليفون', render: (r) => `<span class="mono" dir="ltr">${esc(r.phone || '—')}</span>` },
-        { label: 'الحالة', render: (r) => (r.is_active ? '<span class="chip chip-done">شغال</span>'
+  const page = await OB.viewPage('workers', {}, {
+    limit: 100, cursor: window.__workerCursor,
+    search: { value: q, columns: ['code', 'name', 'phone'] },
+  });
+  workers.push(...page.rows);
+  window.__workerCursor = page.nextCursor;
+  window.__workerHasMore = page.hasMore;
+  const seePay = can('worker.financial.view');
+  const workerCols = [
+    { label: 'الكود', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
+    { label: 'الاسم', render: (r) => `<a class="link" href="#worker/${r.id}">${esc(r.name)}</a>` },
+    { label: 'الوظيفة', render: (r) => esc(r.job_title || '—') },
+    { label: 'التليفون', render: (r) => `<span class="mono" dir="ltr">${esc(r.phone || '—')}</span>` },
+    { label: 'الحالة', render: (r) => (r.is_active ? '<span class="chip chip-done">شغال</span>'
       : '<span class="chip">موقوف</span>') },
-        ...(seePay ? [{ label: 'المتبقي له', num: true,
-          render: (r) => `<b>${amount(r.remaining_due)}</b>` }] : []),
-        { label: '', render: (r) => `
-          ${seePay && Number(r.remaining_due) > 0 ? `<button class="btn btn-sm btn-ghost" data-pay="${esc(r.id)}"
-            data-name="${esc(r.name)}" data-due="${esc(r.remaining_due)}">صرف</button>` : ''}
-          ${can('employee.edit') ? `<button class="btn btn-sm btn-ghost" data-emp="${esc(r.id)}"
-            data-job="${esc(r.job_title || '')}">تعديل</button>` : ''}
-          ${can('employee.deactivate') && r.is_active ? `<button class="btn btn-sm btn-danger" data-delete-emp="${esc(r.id)}">حذف</button>` : ''}` },
-      ], rows, q ? 'مفيش نتايج للبحث ده' : 'مفيش صنايعية لسه')}
-    </section>`;
+    ...(seePay ? [{ label: 'المتبقي له', num: true,
+      render: (r) => `<b>${amount(r.remaining_due)}</b>` }] : []),
+    { label: '', render: (r) => `
+      ${seePay && Number(r.remaining_due) > 0 ? `<button class="btn btn-sm btn-ghost" data-pay="${esc(r.id)}"
+        data-name="${esc(r.name)}" data-due="${esc(r.remaining_due)}">صرف</button>` : ''}
+      ${can('employee.edit') ? `<button class="btn btn-sm btn-ghost" data-emp="${esc(r.id)}"
+        data-job="${esc(r.job_title || '')}">تعديل</button>` : ''}
+      ${can('employee.deactivate') && r.is_active ? `<button class="btn btn-sm btn-danger" data-delete-emp="${esc(r.id)}">حذف</button>` : ''}` },
+  ];
+
+  if (!loadMore) {
+    app.innerHTML = `
+      ${pageHead('الصنايعية والحسابات', '',
+        `${seePay ? `<button class="btn btn-ghost" id="payrollBtn">${btnIcon('wallet', 'تسجيل مرتبات الشهر')}</button>` : ''}
+         ${can('employee.create') ? `<button class="btn btn-primary" id="newEmp">${btnIcon('plus', 'إضافة موظف جديد')}</button>` : ''}`)}
+      <div class="card tight" style="margin-bottom:12px">
+        <input id="wSearch" class="input" placeholder="دوّر بالكود أو الاسم أو التليفون"
+          value="${esc(window.__workerQ || '')}">
+      </div>
+      <section class="card" style="padding:8px 16px">
+        ${tbl(workerCols, workers, q ? 'مفيش نتايج للبحث ده' : 'مفيش صنايعية لسه',
+          null, null, { tbodyId: 'workersRows' })}
+        <div style="display:flex;justify-content:center;margin-top:12px">
+          <button class="btn btn-ghost" id="workersMore" ${page.hasMore ? '' : 'hidden'}>تحميل المزيد</button>
+        </div>
+      </section>`;
+  } else {
+    tblAppendRows($('#workersRows'), workerCols, page.rows);
+    const more = $('#workersMore');
+    if (more) more.hidden = !page.hasMore;
+  }
+
+  const moreButton = $('#workersMore');
+  if (moreButton) {
+    moreButton.onclick = () => pageWorkers(true);
+    moreButton.disabled = false;
+    moreButton.textContent = 'تحميل المزيد';
+  }
 
   const search = $('#wSearch');
-  search.oninput = () => {
-    window.__workerQ = search.value;
-    /* إعادة الرسم بتفقد التركيز، فبنرجّعه لآخر مكان كان فيه المؤشر. */
-    const caret = search.selectionStart;
-    pageWorkers().then(() => {
-      const again = $('#wSearch');
-      if (again) { again.focus(); again.setSelectionRange(caret, caret); }
-    });
-  };
+  if (search) {
+    search.oninput = () => {
+      window.__workerQ = search.value;
+      clearTimeout(window.__workerSearchTimer);
+      window.__workerSearchTimer = setTimeout(() => pageWorkers(), 250);
+    };
+  }
 
   app.querySelectorAll('[data-emp]').forEach((b) => {
     b.onclick = async () => {
       const w = workers.find((x) => x.id === b.dataset.emp);
+      if (!w) return;
       const craftStages = await currentCraftStages();
       const v = await formDialog('تعديل الصنايعي', [
         { key: 'name', label: 'اسم الصنايعي', value: w.name },
@@ -404,11 +427,8 @@ async function pageWorkers() {
       if (!v) return;
       try {
         await rpc('rpc_update_employee', {
-          p_id: w.id,
-          p_name: v.name,
-          p_job_title: v.job || null,
-          p_craft_stages: v.craft,
-          p_phone: v.phone || null,
+          p_id: w.id, p_name: v.name, p_job_title: v.job || null,
+          p_craft_stages: v.craft, p_phone: v.phone || null,
           p_patch: { phone2: v.phone2 || null },
         });
         pageWorkers();
@@ -443,7 +463,14 @@ async function pageWorkers() {
   if (newEmp) newEmp.onclick = () => employeeDialog(() => pageWorkers());
 
   const payrollBtn = $('#payrollBtn');
-  if (payrollBtn) payrollBtn.onclick = () => openPayroll(workers);
+  if (payrollBtn) payrollBtn.onclick = async () => {
+    payrollBtn.disabled = true;
+    try {
+      const allWorkers = await OB.viewAllPages('workers');
+      openPayroll(allWorkers);
+    } catch (error) { notifyErr(humanError(error)); }
+    finally { payrollBtn.disabled = false; }
+  };
 
   app.querySelectorAll('[data-pay]').forEach((btn) => {
     btn.onclick = async () => {
@@ -469,7 +496,6 @@ async function pageWorkers() {
     };
   });
 }
-
 async function pageWorker(id) {
   loading();
   const [workers, assignments, cash, rates, payments, users] = await Promise.all([

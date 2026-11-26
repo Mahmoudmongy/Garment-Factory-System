@@ -2,15 +2,22 @@
    ========================================================================== */
 async function pageSupplies() {
   loading();
-  const [items, warehouses, moves, stock, customers, purchasesDocs, orders, fabric] = await Promise.all([
+  const supQ = (window.__supQ || '').trim();
+  const [items, warehouses, moves, stockPage, customers, purchasesDocs, orders, fabric] = await Promise.all([
     table('items'), table('warehouses'), view('stock_moves'),
-    view('stock'), view('customers'), table('purchases'), view('orders'), view('fabric'),
+    OB.viewPage('stock', {}, { limit: 100, search: { value: supQ, columns: ['name', 'code'] } }),
+    view('customers'), table('purchases'), view('orders'), view('fabric'),
   ]);
 
-  const supQ = (window.__supQ || '').trim();
-  const factoryStock = stock
-    .filter((r) => Number(r.quantity) !== 0)
-    .filter((r) => !supQ || String(r.name || r.item_name || '').includes(supQ));
+  let factoryStock = stockPage.rows.filter((r) => Number(r.quantity) !== 0);
+  let stockCursor = stockPage.nextCursor;
+  let stockHasMore = stockPage.hasMore;
+  let stockBusy = false;
+  const factoryStockCols = [
+    { label: 'الصنف', render: (r) => `<div>${esc(r.name || r.item_name || '—')}</div>
+      ${r.code ? `<div class="hint mono">${esc(r.code)}</div>` : ''}` },
+    { label: 'الرصيد', num: true, render: (r) => `${num(r.quantity)}<span class="cur">${esc(r.base_unit || '')}</span>` },
+  ];
   const customerStock = fabric.filter((r) => Number(r.quantity) !== 0);
   const itemName = (id) => items.find((i) => i.id === id)?.name || '—';
   const orderCode = (oid) => orders.find((o) => o.id === oid)?.code || '—';
@@ -36,11 +43,12 @@ async function pageSupplies() {
         <input class="input input-sm" id="sSearch" type="search"
                placeholder="دوّر على صنف…" value="${esc(window.__supQ || '')}">
       </div>
-      ${tbl([
-      { label: 'الصنف', render: (r) => `<div>${esc(r.name || r.item_name || '—')}</div>
-        ${r.code ? `<div class="hint mono">${esc(r.code)}</div>` : ''}` },
-      { label: 'الرصيد', num: true, render: (r) => `${num(r.quantity)}<span class="cur">${esc(r.base_unit || '')}</span>` },
-    ], factoryStock, 'مفيش مستلزمات لسه')}
+      <div id="factoryStockTable">
+        ${tbl(factoryStockCols, factoryStock, 'مفيش مستلزمات لسه', null, null, { tbodyId: 'factoryStockRows' })}
+      </div>
+      <div style="display:flex;justify-content:center;margin-top:12px">
+        <button class="btn btn-ghost" id="stockMore" ${stockHasMore ? '' : 'hidden'}>تحميل المزيد</button>
+      </div>
     </section>
 
     <section class="card">
@@ -76,6 +84,39 @@ async function pageSupplies() {
 
   const opts = (rows, label, blank) => (blank ? `<option value="">${esc(blank)}</option>` : '')
     + rows.map((r) => `<option value="${esc(r.id)}">${esc(label(r))}</option>`).join('');
+
+  const stockMore = $('#stockMore');
+  if (stockMore) stockMore.onclick = async () => {
+    if (stockBusy || !stockHasMore) return;
+    stockBusy = true;
+    stockMore.disabled = true;
+    stockMore.textContent = 'بيحمّل…';
+    try {
+      const next = await OB.viewPage('stock', {}, {
+        limit: 100, cursor: stockCursor,
+        search: { value: supQ, columns: ['name', 'code'] },
+      });
+      stockCursor = next.nextCursor;
+      stockHasMore = next.hasMore;
+      const visible = next.rows.filter((r) => Number(r.quantity) !== 0);
+      factoryStock.push(...visible);
+      const tbody = $('#factoryStockRows');
+      if (tbody) tblAppendRows(tbody, factoryStockCols, visible);
+      else if (visible.length) {
+        $('#factoryStockTable').innerHTML = tbl(factoryStockCols, factoryStock,
+          'مفيش مستلزمات لسه', null, null, { tbodyId: 'factoryStockRows' });
+      }
+      stockMore.hidden = !stockHasMore;
+    } catch (error) {
+      notifyErr(humanError(error));
+    } finally {
+      stockBusy = false;
+      if ($('#stockMore')) {
+        $('#stockMore').disabled = false;
+        $('#stockMore').textContent = 'تحميل المزيد';
+      }
+    }
+  };
 
   const supSearch = $('#sSearch');
   if (supSearch) {

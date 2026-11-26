@@ -1,43 +1,78 @@
    أوامر التشغيل
    ========================================================================== */
 async function pageOrders() {
-  loading();
-  const orders = await view('orders');
   const filter = window.__orderFilter || 'open';
-  const rows = filter === 'all' ? orders : orders.filter((o) => o.status === filter);
+  const cols = [
+    { label: 'الكود', render: (r) => `<a class="link mono" href="#order/${r.id}">${esc(r.code)}</a>` },
+    { label: 'العميل', key: 'customer_name' },
+    { label: 'الموديل', key: 'model_name' },
+    { label: 'الكمية', num: true, render: (r) => num(r.quantity) },
+    { label: 'اتقص', num: true, render: (r) => num(r.cut_quantity) },
+    { label: 'الشنط', num: true, render: (r) => num(r.bundle_count) },
+    { label: 'الحالة', render: (r) => chip(r.status) },
+    { label: 'ميعاد التسليم', render: (r) => dateAr(r.due_date) },
+    { label: 'التقدم', render: (r) => `<div style="display:flex;align-items:center;gap:8px">
+      <div class="bar" style="width:70px"><i style="width:${r.cut_percent}%"></i></div>
+      <span class="hint">${r.cut_percent}%</span></div>` },
+  ];
+  let rows = [];
+  let cursor = null;
+  let hasMore = false;
+  let busy = false;
 
-  app.innerHTML = `
-    ${pageHead('أوامر التشغيل', '',
-      `${gate('production.order.view',
-        `<a class="btn btn-ghost" href="#templates">${btnIcon('file', 'قوالب المراحل')}</a>`)}
-       ${gate('production.order.create',
-        `<a class="btn btn-primary" href="#order-new">${btnIcon('plus', 'أمر جديد')}</a>`)}`)}
+  const updateMore = () => {
+    const button = $('#ordersMore');
+    if (!button) return;
+    button.hidden = !hasMore;
+    button.disabled = busy;
+    button.textContent = busy ? 'بيحمّل…' : 'تحميل المزيد';
+  };
+  const loadNext = async (first = false) => {
+    if (busy || (!first && !hasMore)) return;
+    busy = true;
+    updateMore();
+    try {
+      const page = await OB.viewPage('orders', filter === 'all' ? {} : { status: filter }, {
+        limit: 100, cursor,
+      });
+      rows.push(...page.rows);
+      cursor = page.nextCursor;
+      hasMore = page.hasMore;
+      if (first) {
+        app.innerHTML = `
+          ${pageHead('أوامر التشغيل', '',
+            `${gate('production.order.view',
+              `<a class="btn btn-ghost" href="#templates">${btnIcon('file', 'قوالب المراحل')}</a>`)}
+             ${gate('production.order.create',
+              `<a class="btn btn-primary" href="#order-new">${btnIcon('plus', 'أمر جديد')}</a>`)}`)}
+          <div class="card">
+            <h2>الأوامر</h2>
+            <div style="margin-bottom:14px">
+              ${segFilter('order', [['open', 'مفتوح'], ['completed', 'مكتمل'],
+                ['cancelled', 'ملغي'], ['all', 'الكل']], filter)}
+            </div>
+            ${tbl(cols, rows, 'مفيش أوامر في التصنيف ده', null, null, { tbodyId: 'ordersRows' })}
+            <div style="display:flex;justify-content:center;margin-top:12px">
+              <button class="btn btn-ghost" id="ordersMore" ${hasMore ? '' : 'hidden'}>تحميل المزيد</button>
+            </div>
+          </div>`;
+        bindSeg('order', (v) => { window.__orderFilter = v; pageOrders(); });
+        const button = $('#ordersMore');
+        if (button) button.onclick = () => loadNext(false);
+      } else {
+        tblAppendRows($('#ordersRows'), cols, page.rows);
+      }
+    } catch (error) {
+      notifyErr(humanError(error));
+    } finally {
+      busy = false;
+      updateMore();
+    }
+  };
 
-    <div class="card">
-      <h2>الأوامر</h2>
-      <div style="margin-bottom:14px">
-        ${segFilter('order', [['open', 'مفتوح'], ['completed', 'مكتمل'],
-          ['cancelled', 'ملغي'], ['all', 'الكل']], filter)}
-      </div>
-
-      ${tbl([
-        { label: 'الكود', render: (r) => `<a class="link mono" href="#order/${r.id}">${esc(r.code)}</a>` },
-        { label: 'العميل', key: 'customer_name' },
-        { label: 'الموديل', key: 'model_name' },
-        { label: 'الكمية', num: true, render: (r) => num(r.quantity) },
-        { label: 'اتقص', num: true, render: (r) => num(r.cut_quantity) },
-        { label: 'الشنط', num: true, render: (r) => num(r.bundle_count) },
-        { label: 'الحالة', render: (r) => chip(r.status) },
-        { label: 'ميعاد التسليم', render: (r) => dateAr(r.due_date) },
-        { label: 'التقدم', render: (r) => `<div style="display:flex;align-items:center;gap:8px">
-            <div class="bar" style="width:70px"><i style="width:${r.cut_percent}%"></i></div>
-            <span class="hint">${r.cut_percent}%</span></div>` },
-      ], rows, 'مفيش أوامر في التصنيف ده')}
-    </div>`;
-
-  bindSeg('order', (v) => { window.__orderFilter = v; pageOrders(); });
+  loading();
+  await loadNext(true);
 }
-
 async function pageOrderNew() {
   loading();
   const [customers, templates, m] = await Promise.all([
