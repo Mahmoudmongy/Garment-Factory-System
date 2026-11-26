@@ -89,10 +89,9 @@ select is(
     where item_id = '30000000-0000-0000-0000-000000000001'),
   '40.000', 'a transfer preserves the original stock quantity');
 
--- The issue path is the guarded one. The warehouse holds nothing at this point
--- (the transfer above moved stock out and back, netting to zero), so issuing must
--- fail with E_INSUFFICIENT_STOCK — the code the UI turns into a readable message.
--- Asserting the exact message keeps this from passing on an unrelated error.
+-- The item still has 40 units in TST_SEC, but the configured issue warehouse
+-- (factory_consumables) has no balance. The issue path must not consume stock
+-- from another warehouse just because the global item total is positive.
 select throws_ok(
   format($q$ select public.rpc_issue_supplies(
     null, current_date,
