@@ -34,14 +34,79 @@
 
   const accessToken = () => (SESSION && SESSION.access_token) || SUPABASE_KEY;
 
+  /* Refresh-token rotation is serialized across simultaneous API calls. */
+  let refreshPromise = null;
+  const refreshIfNeeded = async (force = false, rejectedToken = null) => {
+    if (!SESSION || !SESSION.refresh_token) return;
+    if (rejectedToken && SESSION.access_token !== rejectedToken) return;
+    if (!force && SESSION.expires_at && Date.now() < SESSION.expires_at - 60000) return;
+    if (refreshPromise) return refreshPromise;
+    refreshPromise = (async () => {
+      try {
+        let stored = null;
+        try { stored = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch (_) {}
+        if (stored && stored.refresh_token && stored.refresh_token !== SESSION.refresh_token) {
+          saveSession(stored);
+          if (!force && stored.expires_at && Date.now() < stored.expires_at - 60000) return;
+          if (rejectedToken && stored.access_token !== rejectedToken) return;
+        }
+        const token = SESSION && SESSION.refresh_token;
+        if (!token) throw new Error('E_NO_SESSION');
+        const response = await fetch(SUPABASE_URL + '/auth/v1/token?grant_type=refresh_token', {
+          method: 'POST',
+          headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refresh_token: token }),
+        });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok || !body.access_token || !body.refresh_token) {
+          const error = new Error('E_NO_SESSION');
+          error.status = response.status || 401;
+          throw error;
+        }
+        saveSession({
+          access_token: body.access_token,
+          refresh_token: body.refresh_token,
+          user: body.user || SESSION.user,
+          expires_at: Date.now() + (body.expires_in || 3600) * 1000,
+        });
+      } catch (error) {
+        if (error && (error.status === 400 || error.status === 401 || error.message === 'E_NO_SESSION')) {
+          saveSession(null);
+          if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('ob:session-expired'));
+          const expired = new Error('E_NO_SESSION');
+          expired.status = 401;
+          throw expired;
+        }
+        throw error;
+      } finally { refreshPromise = null; }
+    })();
+    return refreshPromise;
+  };
+
+  const authenticatedFetch = async (url, init, retryAuth = true) => {
+    await refreshIfNeeded();
+    const send = () => fetch(url, {
+      ...init,
+      headers: Object.assign({}, init && init.headers || {}, {
+        Authorization: 'Bearer ' + accessToken(),
+      }),
+    });
+    let response = await send();
+    if (response.status === 401 && retryAuth && SESSION) {
+      const rejected = SESSION.access_token;
+      await refreshIfNeeded(true, rejected);
+      if (SESSION && SESSION.access_token !== rejected) response = await send();
+    }
+    return response;
+  };
+
   /* ---------------------------------------------------------------- REST */
   const rest = (path, opts) => {
     const o = opts || {};
-    return fetch(SUPABASE_URL + '/rest/v1/' + path, {
+    return authenticatedFetch(SUPABASE_URL + '/rest/v1/' + path, {
       method: o.method || 'GET',
       headers: Object.assign({
         apikey: SUPABASE_KEY,
-        Authorization: 'Bearer ' + accessToken(),
         'Content-Type': 'application/json',
       }, o.headers || {}),
       body: o.body,
