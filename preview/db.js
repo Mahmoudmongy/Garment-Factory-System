@@ -525,7 +525,7 @@
     try {
       const out = await unwrap(res);
       /* دوال التقارير والتحليلات قراءة فقط؛ لا تمسح كاش الشاشات بسببها. */
-      if (target !== 'rpc_report' && target !== 'rpc_analytics') invalidate();
+      if (!['rpc_report', 'rpc_report_page', 'rpc_analytics'].includes(target)) invalidate();
       return out;
     } catch (e) {
       /* الشاشة اللي طلبت العملية بتتسجّل مع الخطأ، فالسجل بيقول «فين» مش

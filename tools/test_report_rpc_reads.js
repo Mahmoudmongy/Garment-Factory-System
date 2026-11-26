@@ -14,8 +14,8 @@ const end = db.indexOf('\n  window.OB = {', start);
 assert.notEqual(start, -1, 'cursor report adapter must exist in db.js');
 assert.notEqual(end, -1, 'report adapter must be exported after its definition');
 assert.ok(db.slice(end).includes('reportRows'), 'reportRows must be exposed through OB');
-assert.ok(db.includes("if (target !== 'rpc_report' && target !== 'rpc_analytics') invalidate();"),
-  'read-only report and analytics RPCs must not invalidate the data cache');
+assert.ok(db.includes("if (!['rpc_report', 'rpc_report_page', 'rpc_analytics'].includes(target)) invalidate();"),
+  'read-only report, paginated report and analytics RPCs must not invalidate the data cache');
 assert.ok(ui.includes('OB.reportRows('), 'renderReport and export must use the shared adapter');
 assert.ok(ui.includes('serverPage.first_cursor') && ui.includes('serverPage.last_cursor'),
   'the UI must navigate with stable first/last cursors');
