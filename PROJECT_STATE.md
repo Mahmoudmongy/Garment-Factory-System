@@ -71,9 +71,8 @@ Garment Factory تطبيق ويب عربي RTL لإدارة مصنع ملابس 
 - إضافة اختبار regression لمنطقة `Africa/Cairo` عند 00:30، وإضافة ترجمات عربية لثلاثة أكواد أخطاء تشغيلية كشفها فحص عقد الأخطاء.
 - تصحيح وصف النشر في README ليطابق Workflow الفعلي: الدمج إلى `main` ينشر الإنتاج.
 
-### المرحلة التالية — قراءة التقارير من الخادم (فرع مستقل)
+### قراءة التقارير من الخادم (جزء من نفس فرع PR #40)
 
-- الفرع: `perf/server-side-report-reads`، مبني فوق `fix/project-consistency-and-date-safety`؛ لا يغيّر `main`.
 - تم نقل تقارير أوامر التشغيل والتكلفة وتحصيلات العملاء إلى `rpc_report` الموجود مسبقًا، مع تحويل أسماء الحقول إلى الشكل الذي تستخدمه نفس جداول الواجهة. محول القراءة `reportRows` موجود في `preview/db.js` ضمن طبقة Supabase، والواجهة تعرض الأعمدة من تعريفات موحدة في `30-reports.js`.
 - اكتُشف خلل مؤكد في تقرير تحصيلات العملاء: الواجهة كانت تبحث عن `category='customer_receipt'` بينما سجل دفتر النقدية الفعلي يسجل `source_type='customer_payment'`. التقرير أصبح يقرأ إيصالات التحصيل النشطة من `customer_payments` عبر RPC المخول.
 - أضيف اختبار مستقل `tools/test_report_rpc_reads.js` للتحقق من أسماء أنواع RPC وتحويل الحقول والحفاظ على المسار القديم للتقارير غير المنقولة.
@@ -118,13 +117,45 @@ Garment Factory تطبيق ويب عربي RTL لإدارة مصنع ملابس 
 
 - PR: https://github.com/Mahmoudmongy/Garment-Factory-System/pull/40 (Draft، لم يدمج).
 - فرع: `fix/project-consistency-and-date-safety`.
-- آخر commit تم اختباره بالكامل: `4b81b16adcb1a009b52fbbce89d8769dfad24732`.
-- GitHub Actions: Deploy workflow run `45722951501` / #363 = **success**، وSecret scan run `45722951433` / #97 = **success**.
-- آخر commit كامل على الفرع: `617b563e0923540ef100128ae25ef95e7c1b7f58`، اجتاز Deploy workflow #363 وSecret scan #97.
+- آخر commit كامل على الفرع: `7fa6cdd06951eeab51d5572373a3cf7f8e58bf0b`.
+- GitHub Actions: Deploy workflow run `45723148663` / #364 = **success**، وSecret scan run `45723148584` / #99 = **success**.
 - اختبارات SQL: 23/23 suites ناجحة؛ عقد RPC وUI/database ناجح؛ فحوص المصدر بما فيها `check_imports.py` و`check_error_contract.py` و`test_local_dates.js` ناجحة.
-- Worker preview: `https://garment-factory-system-pr-40.msfactory.workers.dev`؛ smoke test أكد `/healthz` وملفات PWA وSupabase config ورفض anon access المتوقع. آخر smoke test في run #357 أكد هذه العناصر على نسخة التقارير المحدثة.
+- Worker preview: `https://garment-factory-system-pr-40.msfactory.workers.dev`؛ Smoke Test في run #364 أكد `/healthz` وملفات PWA وSupabase config وعدم شحن `service_role` ورفض anon access المتوقع.
 - لا يوجد دمج إلى `main` ولا نشر للإنتاج. النشر كان على Worker معاينة خاص بالـPR فقط.
 - لم ينفذ بعد اختبار بصري يدوي على متصفح مسجل الدخول أو Lighthouse وقياس استجابة التقارير على بيانات تشغيلية كبيرة؛ CI يثبت سلامة البناء والعقود والوظائف فقط.
+
+## 9. تدقيق Supabase المباشر — 2026-11-26
+
+تمت مراجعة مشروع الإنتاج قراءة فقط؛ لم تُنفذ أي كتابة أو DDL أو تغيير إعدادات.
+
+### لقطة الحجم الفعلية
+- PostgreSQL: `17.12.0.000`، المشروع `ACTIVE_HEALTHY`.
+- `public`: 52 جدولًا أساسيًا و38 view و145 دالة.
+- `public.schema_migrations`: 67 migration مطبقة، وآخرها `0066_worker_deactivation_screen_permissions.sql`.
+- بيانات التشغيل ما زالت صغيرة جدًا: أكبر الجداول المرصودة `role_permissions` بنحو 255 صفًا و`permissions` بنحو 92؛ `employees` صف واحد، ومعظم جداول التشغيل فارغة حاليًا. الأرقام من إحصاءات PostgreSQL التقريبية وليست عدًّا دقيقًا لكل جدول.
+
+### تدقيق الصلاحيات والدوال
+- لا يوجد `EXECUTE` فعّال لدوال `SECURITY DEFINER` على دور `anon`، كما أن `anon` لا يملك `USAGE` على schema `public`.
+- 88 دالة `SECURITY DEFINER` متاحة لدور `authenticated`: 83 RPC و5 helpers.
+- مراجعة RPCs الـ83 أظهرت أن جميعها تحتوي بوابة صلاحية أو تحققًا ذاتيًا: 77 تشير إلى `fn_require`، و7 إلى `has_permission`، و55 إلى `auth.uid()` (المجموع متداخل وليس تصنيفًا حصريًا).
+- `fn_order_costs` ليست مكشوفة بلا حماية كما قد يوحي تحذير Advisor العام؛ تعريف الإنتاج الحالي يشترط `account.view` أو `reports.view`.
+- الـ5 helpers غير RPC: `fn_order_costs`, `has_permission`, `is_super_admin`, `is_super_admin_profile`, `is_super_admin_role`. الدوال الأربع الأخيرة مرتبطة بتقييم الهوية/دور Super Admin وتُستخدم في سياسات RLS؛ لا يُلغى تنفيذها دون نقلها إلى schema داخلية وتعديل السياسات واختبارها مع كل دور.
+- ثلاث جداول (`code_counters`, `rpc_idempotency`, `schema_migrations`) عليها RLS بلا policies؛ هذا يعني deny-all للمستخدمين عبر RLS، وهو مقصود للجداول الداخلية وليس فجوة سماح.
+
+### نتائج Performance/Security Advisor الحالية
+| التحذير | العدد | التقييم |
+|---|---:|---|
+| FK بلا index يغطيه | 28 | لا نضيفها دفعة واحدة؛ بيانات التشغيل الحالية صغيرة، ويلزم إثبات الاستعلام المستفيد |
+| `auth_rls_initplan` | 6 | فرصة تحسين آمنة مبدئيًا باستخدام `(select auth.uid())` بعد migration واختبارات صلاحيات |
+| Multiple permissive policies | 2 | في `employee_pay_terms` (قراءة صاحب السجل أو صاحب صلاحية الرواتب) و`label_settings` (سياسة القراءة العامة تتقاطع مع سياسة ALL)؛ يلزم دمج/فصل مدروس |
+| Unused indexes | 25 | لا تُحذف؛ القياسات الحالية على بيانات قليلة ولا تثبت أنها غير لازمة |
+| `pg_trgm` في public | 1 | لا ننقل extension دون فحص اعتماد الفهارس والتطبيق |
+| Leaked password protection معطل | 1 | إعداد Auth يحتاج تفعيله من إعدادات Supabase Auth؛ لا يوجد إجراء إعدادات موثوق متاح من هذه الأدوات |
+
+تحذير Advisor عن 88 دالة `SECURITY DEFINER` هو تنبيه واسع عن قابلية التنفيذ، وليس وحده دليل تجاوز صلاحيات: جرى التحقق من عدم وجود تنفيذ anon، ومن وجود بوابات في RPCs. تبقى مراجعة helpers ذات المعاملات الحرة (خصوصًا فحص Super Admin بالـUUID) مهمة ضمن hardening مستقل.
+
+### قرار الأداء
+لا توجد حاليًا أدلة تشغيلية كافية لتبرير إضافة 28 index أو حذف 25 index. قبل أي تغيير يلزم نمو بيانات فعلي وقياس `EXPLAIN (ANALYZE, BUFFERS)` للاستعلامات المستهدفة. كما أن تقارير RPC الثلاثة المنقولة ما زالت تعيد كامل نتائج الفترة في استجابة واحدة؛ لم تتحقق pagination حقيقية بعد، ويستلزم ذلك عقد API وواجهة صفحات/تحميل تدريجي واختبارات تطابق totals والترتيب.
 
 ## 11. أولويات العمل التالية
 
