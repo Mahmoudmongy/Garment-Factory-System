@@ -29,13 +29,10 @@ window.addEventListener('unhandledrejection',function(e){
   window.__gfErrors.push({type:'rejection',message:String(e.reason&&e.reason.stack||e.reason)});
 });
 </script>
-<script src="/config.js?v=62"></script>
-<script src="/db.js?v=62"></script>
-<script src="/js/30-reports.js?v=63"></script>
-<script src="/app.js?v=62"></script>
 <script>
-setTimeout(function(){
+function gfShowDiagnostic(stage){
   var data={
+    stage:stage,
     errors:window.__gfErrors,
     OB:typeof window.OB,
     boot:typeof boot,
@@ -46,9 +43,16 @@ setTimeout(function(){
     scripts:Array.from(document.scripts).map(function(s){return {src:s.src,ready:s.readyState};}),
     resources:performance.getEntriesByType('resource').filter(function(x){return /app\\.js|db\\.js|30-reports|config\\.js/.test(x.name);}).map(function(x){return x.name;})
   };
-  document.querySelector('#diag').textContent=JSON.stringify(data,null,2);
-},1500);
+  var target=document.querySelector('#diag');
+  if(target) target.textContent=JSON.stringify(data,null,2);
+}
+window.addEventListener('load',function(){gfShowDiagnostic('window load');});
+setTimeout(function(){gfShowDiagnostic('timer before app scripts');},1000);
 </script>
-<pre id="diag">جاري جمع بيانات التشغيل...</pre>
+<pre id="diag">جاري تشغيل أداة التشخيص...</pre>
+<script src="/config.js?v=62" onload="gfShowDiagnostic('config loaded')" onerror="gfShowDiagnostic('config failed')"></script>
+<script src="/db.js?v=62" onload="gfShowDiagnostic('db loaded')" onerror="gfShowDiagnostic('db failed')"></script>
+<script src="/js/30-reports.js?v=63" onload="gfShowDiagnostic('reports loaded')" onerror="gfShowDiagnostic('reports failed')"></script>
+<script src="/app.js?v=62" onload="gfShowDiagnostic('app loaded')" onerror="gfShowDiagnostic('app failed')"></script>
 </body>
 </html>
