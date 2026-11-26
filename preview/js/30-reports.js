@@ -454,4 +454,3 @@ async function renderReport(key, from, to, pageRequest) {
   } catch (e) { if (requestId === window.__reportRenderToken) body.innerHTML = `<div class="err">${esc(humanError(e))}</div>`; }
 }
 
-/* ============================================================================
