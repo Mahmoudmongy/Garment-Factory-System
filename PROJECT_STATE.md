@@ -184,7 +184,7 @@ Garment Factory تطبيق ويب عربي RTL لإدارة مصنع ملابس 
 - Workflow #401 (run `45792893821`) = **success**: Build، 24/24 SQL suites، behaviour/concurrency/UI/source checks، Session refresh tests، bundle budget، نشر Worker المعاينة والتحقق من اتصال Supabase. Secret scan #178 = **success**.
 - قياس الحزمة في CI بعد التعديلات: `db.js` 11KB مضغوط، وإجمالي أول فتح 110KB مقابل سقف 135KB؛ كل حدود الحزمة ناجحة.
 - قياسات ما قبل الإصلاح للـviews: متوسط `v_ui_orders` نحو 83ms و`v_ui_workers` نحو 95ms؛ لا تبرر وحدها إعادة كتابة استعلامات الشاشات. تم تنفيذ التحميل التدريجي للقوائم التشغيلية الأساسية؛ التفاصيل وقياسات CI في القسم 14.
-- آخر commit للكود التشغيلي: `10b74f28faf95c923de4ae083e96e9dda21ab278`، وآخر commit للتوثيق: `9ecd02d55d63c7656cb89266054c0290bacfbe99`. PR #42 مفتوح وغير مدمج ويحتوي 49 commit، وحالة GitHub mergeable=true.
+- آخر commit للكود التشغيلي: `10b74f28faf95c923de4ae083e96e9dda21ab278`. PR #42 مفتوح وغير مدمج، وحالة GitHub mergeable=true.
 - لم تُطبق Migration 0067 على الإنتاج ولم يتغير Worker الإنتاج؛ النشر الذي نجح هو Worker المعاينة الخاص بـ PR فقط.
 
 
