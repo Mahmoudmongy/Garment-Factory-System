@@ -395,7 +395,22 @@ async function pageWorkers(loadMore = false) {
 
   const moreButton = $('#workersMore');
   if (moreButton) {
-    moreButton.onclick = () => pageWorkers(true);
+    moreButton.onclick = async () => {
+      if (moreButton.disabled) return;
+      moreButton.disabled = true;
+      moreButton.textContent = 'بيحمّل…';
+      try {
+        await pageWorkers(true);
+      } catch (error) {
+        notifyErr(humanError(error));
+      } finally {
+        const current = $('#workersMore');
+        if (current) {
+          current.disabled = false;
+          current.textContent = 'تحميل المزيد';
+        }
+      }
+    };
     moreButton.disabled = false;
     moreButton.textContent = 'تحميل المزيد';
   }
