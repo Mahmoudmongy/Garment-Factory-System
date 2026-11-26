@@ -230,6 +230,7 @@ const ERRORS = {
      (this category already exists، the account balance is not enough …). */
   E_DUPLICATE: 'ده متسجّل قبل كده — غيّر الاسم وحاول تاني',
   E_REQUIRED: 'فيه خانة مطلوبة فاضية — كمّلها وحاول تاني',
+  E_WAREHOUSE_NOT_CONFIGURED: 'المخزن المطلوب غير مهيأ أو متوقف — كلّم مسؤول النظام',
   E_INVALID: 'البيانات اللي دخلتها مش مقبولة — راجعها وحاول تاني',
   E_FORBIDDEN: 'مالكش صلاحية للعملية دي',
   E_INSUFFICIENT_FUNDS: 'الرصيد في الحساب مش كفاية للعملية دي',
