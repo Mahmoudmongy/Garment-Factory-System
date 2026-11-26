@@ -1,12 +1,6 @@
 'use strict';
 
-/* ============================================================================
-   طبقة الاتصال بـ Supabase — تحل محل tools/preview_server.py
-
-   نفس الدوال اللي الواجهة بتناديها (api / view / table / rpc) بنفس التوقيع،
-   عشان app.js يفضل زي ما هو. الفرق إن النداءات بتروح لـ PostgREST بجلسة
-   المستخدم الحقيقي (JWT)، فـ RLS بيتقيّم على اللي داخل مش على مالك الجدول.
-   ========================================================================== */
+/* Supabase REST/RPC adapter; protected reads use the signed-in JWT and RLS. */
 
 /* ملف واحد بيصدّر window.OB بس — عشان app.js ما يتعارضش معاه في الأسماء. */
 (() => {
@@ -223,25 +217,12 @@
     return out;
   };
 
-  /* ------------------------------------------------------------------ كاش
-     شاشات كتير بتقرا نفس الـview أكتر من مرة في الرسمة الواحدة (التقارير
-     بتقرا orders تلات مرات). الكاش ده بيمسك القراءة لمدة قصيرة جداً (5 ثواني)
-     عشان التنقل بين الشاشات ما يعملش نفس الطلب تاني، وبيتمسح بالكامل مع أي
-     كتابة — فالبيانات ما تبقاش قديمة.
-
-     مش cache-control: الكاش في الذاكرة بس، وعمره قصير، وبيتمسح عند أي rpc.
-     ------------------------------------------------------------------------- */
+  /* Short in-memory read cache; all writes invalidate it. */
   const CACHE_TTL_MS = 5000;
   const cache = new Map();
   let cacheGen = 0;
 
-  /* سقف الصفوف. بنطلب سقف+1 عشان نعرف إن فيه صفوف زيادة، بدل ما الصف الزايد
-     يختفي من غير ما حد يحس. النداء اللي بيحصل مرة واحدة بيرفع علم، والواجهة
-     بتقول للمستخدم إن القايمة مقطوعة.
-
-     2000 مش 500: أوامر التشغيل وصلت 402 في قاعدة تجريبية، ومصنع شغال بيعدّي
-     500 في أول شهرين — وده يخلي الشاشة تقول «مقطوعة» في الاستخدام العادي.
-     السقف موجود عشان الموبايل ما يقعش، مش عشان يحدّ من العمل. */
+  /* Legacy list reads are capped; cursor pages handle larger lists. */
   const VIEW_LIMIT = 2000;
   const TABLE_LIMIT = 2000;
   let truncated = null;
@@ -354,11 +335,7 @@
   };
 
   /* ---------------------------------------------------------------- كتابة */
-  /* أسماء النداءات القديمة -> أسماء القاعدة الحقيقية. الواجهة لسه بتنادي
-     بالأسماء القديمة في بعض الشاشات، والخريطة دي بتوصلها بالدالة الصح بنفس
-     الشكل اللي بترجعه. اللي مالوش مقابل حقيقي بيفشل برسالة واضحة بدل ما
-  /* أسماء النداءات القديمة -> أسماء القاعدة الحقيقية.
-     دي بس اللي ليها مقابل حقيقي في النظام المرجعي وبنفس شكل الوسائط. */
+  /* Translate legacy UI RPC calls to the current v2 signatures. */
   const RPC_ALIASES = {
     rpc_create_account: 'rpc_create_financial_account',
     rpc_create_expense: 'rpc_record_expense',
@@ -377,19 +354,9 @@
   };
 
   /* النداءات اللي بتغيّر شكل الوسائط أثناء الترجمة. */
-  /* ---------------------------------------------------------------------------
-     v2 collapsed most write RPCs to (p jsonb, p_key text). The screens were
-     written against v1's one-parameter-per-field signatures, so every call here
-     would otherwise fail with "function ... does not exist". Translating in one
-     place keeps the 26 call sites readable and puts the contract in a single
-     spot a test can check.
-     --------------------------------------------------------------------------- */
+  /* Adapt legacy screen arguments to v2 JSONB RPC payloads. */
   const ARG_FIXUPS = {
-    /* The fabric screen collects a list of colour/type lines; the RPC takes the
-       same data as a jsonb array. Sending p_lines straight through would fail
-       with "function ... does not exist" if a caller passed one colour.
-       A single-line payload (p_colour/p_quantity) still works, so callers that
-       predate multi-line receipts keep posting. */
+    /* Normalize one- and multi-line fabric receipts for the v2 RPC. */
     rpc_receive_fabric: (a) => ({
       p_customer: a.p_customer,
       p_date: a.p_date || new Date().toISOString().slice(0, 10),
