@@ -8,6 +8,10 @@ const paging = fs.readFileSync(path.join(__dirname, '..', 'preview', 'js', '40-p
 const id = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
 const orders = Array.from({ length: 205 }, (_, i) => ({ id: id(i + 1), code: 'PO' + (i + 1), status: i % 2 ? 'completed' : 'open' }));
 const customers = Array.from({ length: 205 }, (_, i) => ({ id: id(i + 1001), code: 'C' + (i + 1), name: i === 0 ? 'Mahmoud Test' : 'Customer ' + (i + 1), phone: '01000000000' }));
+const cash = Array.from({ length: 105 }, (_, i) => ({
+  id: id(i + 3001), txn_date: '2026-11-' + String(26 - Math.floor(i / 10)).padStart(2, '0'),
+  account_id: id(888), amount: 100 + i,
+}));
 const calls = [];
 const storage = new Map([['ob.session', JSON.stringify({ access_token: 'test-access-token', refresh_token: 'test-refresh-token', expires_at: Date.now() + 3600000, user: { id: id(999) } })]]);
 const localStorage = { getItem: (key) => storage.get(key) || null, setItem: (key, value) => storage.set(key, value), removeItem: (key) => storage.delete(key) };
