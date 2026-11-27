@@ -170,6 +170,8 @@ const ERRORS = {
   E_QTY_POSITIVE: 'الكمية لازم تكون أكبر من صفر', E_AMOUNT_POSITIVE: 'المبلغ لازم يكون أكبر من صفر',
   E_WHOLE_PIECES: 'القطع لازم تكون أعداد صحيحة', E_COLOUR_REQUIRED: 'اكتب اللون',
   E_COLOUR_SIZE_REQUIRED: 'اللون والمقاس مطلوبين', E_NOTHING_TO_CUT: 'مفيش كميات للقص',
+  E_BUNDLE_HAS_WORK: 'الشنطة عليها شغل مسلَّم أو مستلم — مينفعش عددها يتعدّل',
+  E_OVER_ORDER_QUANTITY: 'مجموع الشنط أكبر من الكمية المتفق عليها في الأمر',
   E_OVER_CUT: 'الكمية أكبر من الباقي في الأمر', E_ORDER_NOT_OPEN: 'الأمر مش مفتوح',
   E_ORDER_NOT_FINISHED: 'لسه فيه قطع ما خلصتش — اقفل الأمر بعد ما كل الشنط تخلص',
   E_FABRIC_SHORT: 'الرصيد مش كفاية — راجع أمتار العميل للون ده',

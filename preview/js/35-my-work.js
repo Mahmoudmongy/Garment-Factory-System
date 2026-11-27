@@ -11,7 +11,14 @@ async function pageMyWork() {
   const data = await rpc('rpc_my_work');
   const available = data.available || [];
   const holding = data.holding || [];
+  const submitted = data.submitted || [];
   const basisAr = { piece: 'بالقطعة', monthly: 'شهري', weekly: 'أسبوعي' };
+  const tab = window.__myWorkTab || 'holding';
+
+  /* الأجر المقبول هو اللي بيتحسب فعلًا؛ المتوقّع بيتعرض جنبه مكتوب عليه
+     «مستني اعتماد» عشان الصنايعي يفرّق بين الرقمين قبل ما يقبض. */
+  const earnedAccepted = Number(data.earned_accepted || 0);
+  const pendingAmount = Number(data.pending_amount || 0);
 
   /* الصنايعي لازم يعرف إن الشاشة بتتحدّث لوحدها لما حد يستلم شغل، بدل ما
      يدوس «تحديث» كل شوية ويظن إن فيه حاجة بايظة. */
@@ -30,72 +37,121 @@ async function pageMyWork() {
       <button class="btn btn-ghost btn-sm" id="mwRefresh">تحديث</button>
     </div>
 
-    <div class="card" style="margin-top:12px">
-      <label class="label" for="mwCode">امسح باركود الشنطة</label>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <input id="mwCode" class="input mono" placeholder="BND0001" autocomplete="off"
-               style="flex:1;min-width:180px;font-size:18px;letter-spacing:.08em">
-        <button class="btn btn-primary" id="mwFind">بحث</button>
-        <button class="btn btn-ghost" id="mwCam">${btnIcon('camera', 'امسح بالكاميرا')}</button>
+    <div class="kpi-strip" style="margin-top:12px">
+      <div class="kpi-cell">
+        <div class="kpi-lbl">أجرك المقبول</div>
+        <div class="kpi-val">${money(earnedAccepted)}</div>
+        <p class="hint" style="margin:4px 0 0">بيتحسب على القطع اللي اتقبلت بس</p>
       </div>
-      <div id="mwScan" style="margin-top:12px"></div>
+      <div class="kpi-cell">
+        <div class="kpi-lbl">مستني اعتماد</div>
+        <div class="kpi-val">${money(pendingAmount)}</div>
+        <p class="hint" style="margin:4px 0 0">شغل سلّمته ورئيس العمال لسه ما اعتمدوش</p>
+      </div>
     </div>
 
-    <div id="mwResult"></div>
+    <div class="tabs" role="tablist" style="margin-top:14px">
+      <a role="tab" class="tab${tab === 'holding' ? ' on' : ''}" href="#my-work" id="tabHolding">
+        في إيدك (${num(holding.length)})</a>
+      <a role="tab" class="tab${tab === 'submitted' ? ' on' : ''}" href="#my-work" id="tabSubmitted">
+        اللي سلّمته (${num(submitted.length)})</a>
+    </div>
 
-    <h2 style="display:flex;align-items:center;gap:10px">شغل في إيدك
-      <span class="chip">${num(holding.length)}</span></h2>
-    ${holding.length ? holding.map((h) => {
-      /* submitted_at معناها إن الصنايعي سلّم بنفسه — الشغل بقى مستني اعتماد،
-         فالزرار بيتشال عشان مايتسلّمش مرتين. */
-      const submitted = !!h.submitted_at;
-      return `
-      <div class="card">
-        <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">
-          <div>
-            <div class="mono" style="font-weight:700">${esc(h.bundle_code)}</div>
-            <div class="hint">${esc(h.order_code)} · ${esc(h.model_name)}</div>
-          </div>
-          <div style="text-align:left">
-            <div class="hint">${esc(h.stage_name || stageAr(h.stage_code))}</div>
-            <div class="mono">${num(h.quantity)} قطعة</div>
-            <div class="hint">أجرك ${money(Number(h.piece_rate || 0) * Number(h.quantity || 0))}</div>
-          </div>
+    ${tab === 'holding' ? `
+      <div class="card" style="margin-top:12px">
+        <label class="label" for="mwCode">امسح باركود الشنطة</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <input id="mwCode" class="input mono" placeholder="BND0001" autocomplete="off"
+                 style="flex:1;min-width:180px;font-size:18px;letter-spacing:.08em">
+          <button class="btn btn-primary" id="mwFind">بحث</button>
+          <button class="btn btn-ghost" id="mwCam">${btnIcon('camera', 'امسح بالكاميرا')}</button>
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
-          ${submitted
-            ? '<span class="chip">سلّمت — مستني الاعتماد</span>'
-            : `<button class="btn btn-primary btn-sm" data-sub="${esc(h.assignment_id)}"
-                     data-qty="${esc(h.quantity)}"
-                     data-code="${esc(h.bundle_code)}"
-                     data-stage="${esc(h.stage_name || stageAr(h.stage_code))}">تسليم الشغل</button>`}
-          ${h.order_id ? gate('production.order.view',
-            `<a class="btn btn-ghost btn-sm" href="#order/${esc(h.order_id)}">تفاصيل الأمر</a>`) : ''}
-        </div>
-      </div>`;
-    }).join('') : '<div class="card"><div class="empty">مفيش شغل في إيدك دلوقتي</div></div>'}
+        <div id="mwScan" style="margin-top:12px"></div>
+      </div>
 
-    <h2>متاح ليك</h2>
-    ${tbl([
-      { label: 'الشنطة', render: (r) => `<span class="mono">${esc(r.bundle_code)}</span>` },
-      { label: 'الأمر', render: (r) => `<span class="mono hint">${esc(r.order_code)}</span>` },
-      { label: 'الموديل', key: 'model_name' },
-      { label: 'المقاس', render: (r) => esc(r.size || '—') },
-      { label: 'اللون', render: (r) => esc(colourAr(r.colour_label)) },
-      { label: 'العدد', num: true, render: (r) => num(r.quantity) },
-      { label: 'المرحلة', render: (r) => esc(r.stage_name || stageAr(r.stage_code)) },
-      { label: 'أجرك', num: true, render: (r) => money(Number(r.piece_rate) * Number(r.quantity)) },
-      { label: '', render: (r) => `<button class="btn btn-primary btn-sm"
-          data-take="${esc(r.bundle_id)}" data-stage="${esc(r.stage_code)}"
-          data-label="${esc(r.bundle_code)} · ${esc(r.stage_name || stageAr(r.stage_code))}">استلام</button>` },
-    ], available, 'مفيش شغل متاح ليك دلوقتي — بيظهر هنا الشغل اللي مرحلته من صنعتك وخلصت المرحلة اللي قبلها')}`;
+      <div id="mwResult"></div>
+
+      <h2 style="display:flex;align-items:center;gap:10px">شغل في إيدك
+        <span class="chip">${num(holding.length)}</span></h2>
+      ${holding.length ? holding.map((h) => {
+        /* submitted_at معناها إن الصنايعي سلّم بنفسه — الشغل بقى مستني اعتماد،
+           فالزرار بيتشال عشان مايتسلّمش مرتين. */
+        const isSubmitted = !!h.submitted_at;
+        const expected = Number(h.piece_rate || 0) * Number(h.quantity || 0);
+        return `
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">
+            <div>
+              <div class="mono" style="font-weight:700">${esc(h.bundle_code)}</div>
+              <div class="hint">${esc(h.order_code)} · ${esc(h.model_name)}</div>
+            </div>
+            <div style="text-align:left">
+              <div class="hint">${esc(h.stage_name || stageAr(h.stage_code))}</div>
+              <div class="mono">${num(h.quantity)} قطعة</div>
+              <div class="hint">أجر متوقّع ${money(expected)}</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+            ${isSubmitted
+              ? '<span class="chip">سلّمت — مستني الاعتماد</span>'
+              : `<button class="btn btn-primary btn-sm" data-sub="${esc(h.assignment_id)}"
+                       data-qty="${esc(h.quantity)}"
+                       data-code="${esc(h.bundle_code)}"
+                       data-stage="${esc(h.stage_name || stageAr(h.stage_code))}">تسليم الشغل</button>`}
+            ${h.order_id ? gate('production.order.view',
+              `<a class="btn btn-ghost btn-sm" href="#order/${esc(h.order_id)}">تفاصيل الأمر</a>`) : ''}
+          </div>
+        </div>`;
+      }).join('') : '<div class="card"><div class="empty">مفيش شغل في إيدك دلوقتي</div></div>'}
+
+      <h2>متاح ليك</h2>
+      ${tbl([
+        { label: 'الشنطة', render: (r) => `<span class="mono">${esc(r.bundle_code)}</span>` },
+        { label: 'الأمر', render: (r) => `<span class="mono hint">${esc(r.order_code)}</span>` },
+        { label: 'الموديل', key: 'model_name' },
+        { label: 'المقاس', render: (r) => esc(r.size || '—') },
+        { label: 'اللون', render: (r) => esc(colourAr(r.colour_label)) },
+        { label: 'العدد', num: true, render: (r) => num(r.quantity) },
+        { label: 'المرحلة', render: (r) => esc(r.stage_name || stageAr(r.stage_code)) },
+        { label: 'أجرك', num: true, render: (r) => money(Number(r.piece_rate) * Number(r.quantity)) },
+        { label: '', render: (r) => `<button class="btn btn-primary btn-sm"
+            data-take="${esc(r.bundle_id)}" data-stage="${esc(r.stage_code)}"
+            data-label="${esc(r.bundle_code)} · ${esc(r.stage_name || stageAr(r.stage_code))}">استلام</button>` },
+      ], available, 'مفيش شغل متاح ليك دلوقتي — بيظهر هنا الشغل اللي مرحلته من صنعتك وخلصت المرحلة اللي قبلها')}
+    ` : `
+      <h2 style="margin-top:16px">اللي سلّمته</h2>
+      <p class="hint" style="margin:-6px 0 10px">
+        كل شنطة سلّمتها، والقطع اللي اتقبلت واللي اترفضت، والأجر اللي اتحسب عليها.
+      </p>
+      ${tbl([
+        { label: 'الشنطة', render: (r) => `<span class="mono">${esc(r.bundle_code)}</span>` },
+        { label: 'الأمر', render: (r) => `<span class="mono hint">${esc(r.order_code)}</span>` },
+        { label: 'المرحلة', render: (r) => esc(r.stage_name || stageAr(r.stage_code)) },
+        { label: 'المقاس', render: (r) => esc(r.size || '—') },
+        { label: 'سلّمت', num: true, render: (r) => num(r.quantity) },
+        { label: 'مقبول', num: true, render: (r) => `<b>${num(r.accepted)}</b>` },
+        { label: 'مرفوض', num: true, render: (r) => (Number(r.rejected) ? num(r.rejected) : '—') },
+        { label: 'إعادة تشغيل', num: true, render: (r) => (Number(r.rework) ? num(r.rework) : '—') },
+        { label: 'السعر', num: true, render: (r) => money(Number(r.piece_rate)) },
+        { label: 'أجرك', num: true, render: (r) => `<b>${money(Number(r.amount))}</b>` },
+        { label: 'التاريخ', render: (r) => dateAr(r.receipt_date || r.approved_at) },
+      ], submitted, 'لسه ما سلّمتش شغل — كل تسليم بيتسجل هنا بأجره')}
+    `}`;
 
   $('#mwRefresh').onclick = () => pageMyWork();
-  $('#mwFind').onclick = () => scanMyWork($('#mwCode').value.trim());
-  $('#mwCode').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') scanMyWork(e.target.value.trim());
-  });
-  $('#mwCam').onclick = () => startScan('mwCode', (v) => scanMyWork(v), 'mwScan');
+  const tabH = $('#tabHolding');
+  if (tabH) tabH.onclick = (e) => { e.preventDefault(); window.__myWorkTab = 'holding'; pageMyWork(); };
+  const tabS = $('#tabSubmitted');
+  if (tabS) tabS.onclick = (e) => { e.preventDefault(); window.__myWorkTab = 'submitted'; pageMyWork(); };
+
+  const findBtn = $('#mwFind');
+  if (findBtn) {
+    findBtn.onclick = () => scanMyWork($('#mwCode').value.trim());
+    $('#mwCode').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') scanMyWork(e.target.value.trim());
+    });
+    $('#mwCam').onclick = () => startScan('mwCode', (v) => scanMyWork(v), 'mwScan');
+  }
 
   document.querySelectorAll('[data-take]').forEach((b) => {
     b.onclick = () => claimWork(b.dataset.take, b.dataset.stage, b.dataset.label);

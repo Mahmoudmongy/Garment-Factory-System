@@ -177,7 +177,7 @@ async function employeeDialog(onDone) {
     </div>
     <div class="field">
       <label class="label" for="emIdPhoto">صورة البطاقة</label>
-      <input class="input" id="emIdPhoto" type="file" accept="image/*" capture="environment">
+      <input class="input" id="emIdPhoto" type="file" accept="image/*">
       <div class="hint">صوّر البطاقة بالكاميرا أو اختار صورة من الجهاز — بتتحفظ في ملف الموظف ومحدش يشوفها غير اللي معاه صلاحية الموظفين.</div>
       <div id="emIdPreview" style="margin-top:8px"></div>
     </div>
@@ -567,7 +567,8 @@ async function pageWorker(id) {
         </div>
         ${can('employee.edit') ? `<label class="btn btn-ghost btn-sm" for="widPhoto">
           ${btnIcon('camera', w.id_document_path ? 'استبدل الصورة' : 'ارفع صورة')}</label>
-        <input id="widPhoto" type="file" accept="image/*" capture="environment" style="display:none">` : ''}
+        <input id="widPhoto" type="file" accept="image/*" style="display:none">
+        <p class="hint" style="margin:4px 0 0">صوّرها بالكاميرا أو اختار صورة محفوظة على الجهاز.</p>` : ''}
       </div>
       <div id="widPreview" style="margin-top:10px"></div>
     </div>

@@ -28,6 +28,8 @@ function bundlesTable(bundles, order) {
         <td>${chip(b.status)}</td>
         <td class="actions">
           <button class="btn btn-ghost btn-sm" data-label="${esc(b.code)}">${btnIcon('tag', 'باركود')}</button>
+          <button class="btn btn-ghost btn-sm" data-editqty="${esc(b.id)}"
+            data-qty="${esc(b.quantity)}" data-code="${esc(b.code)}">العدد</button>
           <button class="btn btn-ghost btn-sm" data-split="${esc(b.id)}"
             data-qty="${esc(b.quantity)}" data-code="${esc(b.code)}">تقسيم</button>
         </td>
@@ -549,6 +551,35 @@ async function pageOrder(id, tab) {
   const setup = $('#labelSetup');
   if (setup) setup.onclick = () => openLabelSettingsDialog();
 
+  app.querySelectorAll('[data-editqty]').forEach((b) => {
+    b.onclick = async () => {
+      if (b.dataset.busy) return;
+      const v = await formDialog(`تعديل عدد الشنطة ${b.dataset.code}`, [
+        { key: 'quantity', label: 'عدد القطع الصحيح', type: 'number', required: true,
+          value: Number(b.dataset.qty),
+          hint: `العدد المسجّل ${num(b.dataset.qty)} — عدّله للعدد اللي اتقص فعلًا` },
+        { key: 'reason', label: 'سبب التعديل', type: 'text', required: false,
+          hint: 'مثلاً: المتر طلع أقل · قطعة زيادة · عدد محسوب غلط' },
+      ]);
+      if (!v || !v.quantity) return;
+      const key = `adjqty-${b.dataset.editqty}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      b.dataset.busy = '1';
+      try {
+        const r = await rpc('rpc_adjust_bundle_quantity', {
+          p_bundle: b.dataset.editqty, p_quantity: Number(v.quantity),
+          p_reason: (v.reason || '').trim() || null, p_key: key,
+        });
+        if (r.changed) {
+          notify(`اتعدّل عدد ${r.bundle}: ${num(r.from)} → ${num(r.to)} قطعة`);
+          pageOrder(id, 'bundles');
+        } else {
+          notify('العدد زي ما هو — مفيش تغيير');
+          delete b.dataset.busy;
+        }
+      } catch (e) { notifyErr(humanError(e)); delete b.dataset.busy; }
+    };
+  });
+
   app.querySelectorAll('[data-split]').forEach((b) => {
     b.onclick = async () => {
       if (b.dataset.busy) return;
@@ -1058,8 +1089,12 @@ function renderCutForm(order, remaining, container) {
     draw();
   };
 
-  /* Fill writes values into the existing inputs instead of re-rendering, so the
-     box the operator is typing in keeps focus and the caret. */
+  /* Applying a size or colour list has to rebuild the grid: the rows that carry
+     the per-size counts do not exist until `sizes` is non-empty, so writing the
+     numbers into `qty` alone left the operator staring at "اكتب المقاسات".
+     The focus-preserving path is `sync()`, which runs on every keystroke inside
+     the grid; `fill()` only runs from the apply buttons and the per-size /
+     per-colour inputs, none of which live in the grid. */
   const fill = () => {
     const v = mode === 'colour' ? perColour() : perSize();
     if (v) {
@@ -1069,7 +1104,7 @@ function renderCutForm(order, remaining, container) {
         sizes.forEach((s) => { qty['||' + s] = v; });
       }
     }
-    sync();
+    draw();
   };
 
   const sync = () => {
@@ -1083,6 +1118,15 @@ function renderCutForm(order, remaining, container) {
         const t = sizes.reduce((u, s) => u + Number(qty[c + '||' + s] || 0), 0);
         tr.querySelector('.rowTotal').textContent = num(t);
       });
+    } else {
+      box.querySelectorAll('.sizeTotal').forEach((el) => {
+        el.textContent = num(qty['||' + el.dataset.s] || 0);
+      });
+      const grand = box.querySelector('.sizeGrand');
+      if (grand) {
+        grand.textContent = num(
+          sizes.reduce((t, s) => t + Number(qty['||' + s] || 0), 0));
+      }
     }
     updateSum();
   };
@@ -1100,10 +1144,16 @@ function renderCutForm(order, remaining, container) {
           <td><b>${esc(s)}</b></td>
           <td class="num"><input class="input qCell" data-c="" data-s="${esc(s)}" type="number"
             min="0" value="${qty['||' + s] || 0}" style="width:96px;text-align:center"></td>
+          <td class="num"><b class="sizeTotal" data-s="${esc(s)}">${num(qty['||' + s] || 0)}</b></td>
         </tr>`).join('');
+      const grand = sizes.reduce((t, s) => t + Number(qty['||' + s] || 0), 0);
       $('#cGrid').innerHTML = `<div class="tbl-wrap"><table class="rtable">
-        <thead><tr><th>المقاس</th><th class="th-num">عدد المقاس</th></tr></thead>
-        <tbody>${body}</tbody></table></div>`;
+        <thead><tr><th>المقاس</th><th class="th-num">عدد المقاس</th>
+          <th class="th-num">إجمالي المقاس</th></tr></thead>
+        <tbody>${body}
+          <tr style="background:var(--bg-soft)"><td><b>الإجمالي</b></td><td></td>
+            <td class="num"><b class="sizeGrand">${num(grand)}</b></td></tr>
+        </tbody></table></div>`;
     } else {
       const head = `<thead><tr><th>اللون</th>
           ${sizes.map((s) => `<th class="th-num">${esc(s)}</th>`).join('')}
@@ -1135,8 +1185,18 @@ function renderCutForm(order, remaining, container) {
     const per = Number($('#cBundle').value || 40);
     const bundles = total ? Math.ceil(total / per) : 0;
     const over = total > remaining;
+    /* In size-only mode the operator asked to see the count per size, so the
+       summary repeats the grid as text: each size with its pieces. Without this
+       the footer only carried the grand total, which is the number they already
+       know — the per-size split is what tells them whether the cut is right. */
+    const perSizeLine = (mode === 'size' && total)
+      ? sizes.map((s) => {
+        const n = Number(qty['||' + s] || 0);
+        return `${esc(s)}: <b>${num(n)}</b>`;
+      }).join(' · ')
+      : '';
     $('#cSum').innerHTML = total
-      ? `الإجمالي <b>${num(total)}</b> قطعة · حوالي <b>${num(bundles)}</b> شنطة`
+      ? `${perSizeLine ? `${perSizeLine} — ` : ''}الإجمالي <b>${num(total)}</b> قطعة · حوالي <b>${num(bundles)}</b> شنطة`
         + (over ? ` — <span style="color:var(--bad)">أكبر من الباقي (${num(remaining)})</span>` : '')
       : '';
   }
