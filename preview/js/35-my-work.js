@@ -15,13 +15,12 @@ async function pageMyWork() {
   const basisAr = { piece: 'بالقطعة', monthly: 'شهري', weekly: 'أسبوعي' };
   const tab = window.__myWorkTab || 'holding';
 
-  /* الأجر المقبول هو اللي بيتحسب فعلًا؛ المتوقّع بيتعرض جنبه مكتوب عليه
-     «مستني اعتماد» عشان الصنايعي يفرّق بين الرقمين قبل ما يقبض. */
+  /* Accepted is what he actually earns; pending sits next to it so the two
+     numbers are never confused before payday. */
   const earnedAccepted = Number(data.earned_accepted || 0);
   const pendingAmount = Number(data.pending_amount || 0);
 
-  /* الصنايعي لازم يعرف إن الشاشة بتتحدّث لوحدها لما حد يستلم شغل، بدل ما
-     يدوس «تحديث» كل شوية ويظن إن فيه حاجة بايظة. */
+  /* Tell him the screen is live, so he does not think it is stuck. */
   const live = window.OB && OB.realtime && OB.realtime.isConnected();
 
   app.innerHTML = `
@@ -74,8 +73,8 @@ async function pageMyWork() {
       <h2 style="display:flex;align-items:center;gap:10px">شغل في إيدك
         <span class="chip">${num(holding.length)}</span></h2>
       ${holding.length ? holding.map((h) => {
-        /* submitted_at معناها إن الصنايعي سلّم بنفسه — الشغل بقى مستني اعتماد،
-           فالزرار بيتشال عشان مايتسلّمش مرتين. */
+        /* submitted_at means he already handed it in: hide the button so the
+           same bundle is not delivered twice. */
         const isSubmitted = !!h.submitted_at;
         const expected = Number(h.piece_rate || 0) * Number(h.quantity || 0);
         return `

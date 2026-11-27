@@ -1089,12 +1089,8 @@ function renderCutForm(order, remaining, container) {
     draw();
   };
 
-  /* Applying a size or colour list has to rebuild the grid: the rows that carry
-     the per-size counts do not exist until `sizes` is non-empty, so writing the
-     numbers into `qty` alone left the operator staring at "اكتب المقاسات".
-     The focus-preserving path is `sync()`, which runs on every keystroke inside
-     the grid; `fill()` only runs from the apply buttons and the per-size /
-     per-colour inputs, none of which live in the grid. */
+  /* Apply must rebuild the grid: its rows only exist once `sizes` is set, so
+     writing into `qty` alone left the operator staring at "اكتب المقاسات". */
   const fill = () => {
     const v = mode === 'colour' ? perColour() : perSize();
     if (v) {
@@ -1119,9 +1115,6 @@ function renderCutForm(order, remaining, container) {
         tr.querySelector('.rowTotal').textContent = num(t);
       });
     } else {
-      box.querySelectorAll('.sizeTotal').forEach((el) => {
-        el.textContent = num(qty['||' + el.dataset.s] || 0);
-      });
       const grand = box.querySelector('.sizeGrand');
       if (grand) {
         grand.textContent = num(
@@ -1144,14 +1137,12 @@ function renderCutForm(order, remaining, container) {
           <td><b>${esc(s)}</b></td>
           <td class="num"><input class="input qCell" data-c="" data-s="${esc(s)}" type="number"
             min="0" value="${qty['||' + s] || 0}" style="width:96px;text-align:center"></td>
-          <td class="num"><b class="sizeTotal" data-s="${esc(s)}">${num(qty['||' + s] || 0)}</b></td>
         </tr>`).join('');
       const grand = sizes.reduce((t, s) => t + Number(qty['||' + s] || 0), 0);
       $('#cGrid').innerHTML = `<div class="tbl-wrap"><table class="rtable">
-        <thead><tr><th>المقاس</th><th class="th-num">عدد المقاس</th>
-          <th class="th-num">إجمالي المقاس</th></tr></thead>
+        <thead><tr><th>المقاس</th><th class="th-num">عدد المقاس</th></tr></thead>
         <tbody>${body}
-          <tr style="background:var(--bg-soft)"><td><b>الإجمالي</b></td><td></td>
+          <tr style="background:var(--bg-soft)"><td><b>الإجمالي</b></td>
             <td class="num"><b class="sizeGrand">${num(grand)}</b></td></tr>
         </tbody></table></div>`;
     } else {
@@ -1185,10 +1176,7 @@ function renderCutForm(order, remaining, container) {
     const per = Number($('#cBundle').value || 40);
     const bundles = total ? Math.ceil(total / per) : 0;
     const over = total > remaining;
-    /* In size-only mode the operator asked to see the count per size, so the
-       summary repeats the grid as text: each size with its pieces. Without this
-       the footer only carried the grand total, which is the number they already
-       know — the per-size split is what tells them whether the cut is right. */
+      /* Size-only mode repeats the grid as text: the split is what he checks. */
     const perSizeLine = (mode === 'size' && total)
       ? sizes.map((s) => {
         const n = Number(qty['||' + s] || 0);
