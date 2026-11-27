@@ -4,9 +4,10 @@
 
 ## لقطة الحالة الحالية
 
-- يحتوي `main` على **68 ملف SQL** داخل `supabase/migrations/`.
+- يحتوي `main` على **71 ملف SQL** داخل `supabase/migrations/`.
 - آخر migration مطبقة في الإنتاج: `0067_report_cursor_pagination.sql` (68 سجلًا في `public.schema_migrations`، بسبب ملفي `0063` التاريخيين)، وتم التحقق من سجل التطبيق في 2026-11-26.
-- فرع العمل `fix/restore-default-warehouses-20261127` يضيف `0068_restore_required_warehouses.sql` و`0069_warehouse_movement_integrity.sql`؛ الهجرتان **غير مطبقتين على الإنتاج** وتنتظران CI ومراجعة PR.
+- فرع العمل `fix/restore-default-warehouses-20261127` يضيف `0068_restore_required_warehouses.sql` و`0069_warehouse_movement_integrity.sql`؛ الهجرتان مدموجتان في `main` عبر PR #43.
+- `0070_seed_action_permission_defaults.sql` يمنح 18 صلاحية إجرائية لم تكن مسندة لأي دور منذ `0008`، فكان `fn_require` يرفض كل مستخدم غير Super Admin عند إضافة عميل أو موظف أو إلغاء مستند أو تعديل مخزون. الملف يضيف افتراضات الأدوار فقط؛ منح/حجب المستخدم الفردي يبقى مستقلًا. يحرسه `supabase/tests/026_permission_coverage.test.sql`.
 - جدول التتبع المخصص للتطبيق هو `public.schema_migrations`، ويحتوي اسم الملف وchecksum وتاريخ التطبيق. يجب مطابقة الاسم والـchecksum، وليس الاسم وحده.
 - لا تعتبر غياب سجل Supabase CLI دليلًا على أن الترحيلات لم تطبق؛ المشروع يستخدم سجل التطبيق المخصص.
 

@@ -3,9 +3,14 @@
 async function pageSupplies() {
   loading();
   const supQ = (window.__supQ || '').trim();
+  /* جدول المشتريات محمي بـexpense.view، وأمين المخزن والمراجع والمدير
+     التشغيلي معندهمش الصلاحية دي. طلبه معاهم كان بيرجّع 42501 ويفشل الشاشة
+     كلها عند الرسم، بدل ما قسم المشتريات يختفي بس. */
+  const canSeePurchases = can('expense.view');
   const [items, warehouses, moves, customers, purchasesDocs, orders, fabric] = await Promise.all([
     table('items'), table('warehouses'), view('stock_moves'),
-    view('customers'), table('purchases'), view('orders'), view('fabric'),
+    view('customers'), canSeePurchases ? table('purchases') : Promise.resolve([]),
+    view('orders'), view('fabric'),
   ]);
   /* The cursor-paged stock read stays separate from the legacy Promise.all
      adapter so the UI/database contract checker can map every old view read. */
@@ -35,9 +40,9 @@ async function pageSupplies() {
 
     <div class="toolbar">
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button class="btn btn-primary" id="sBuy">شراء مستلزمات</button>
-        <button class="btn btn-ghost" id="sRecv">استلام من عميل</button>
-        <button class="btn btn-ghost" id="sIssue">صرف مستلزمات</button>
+        ${gate('inventory.receive', '<button class="btn btn-primary" id="sBuy">شراء مستلزمات</button>')}
+        ${gate('production.fabric.receive', '<button class="btn btn-ghost" id="sRecv">استلام من عميل</button>')}
+        ${gate('inventory.issue', '<button class="btn btn-ghost" id="sIssue">صرف مستلزمات</button>')}
       </div>
     </div>
 
@@ -68,6 +73,7 @@ async function pageSupplies() {
     ], customerStock, 'مفيش مستلزمات عملاء')}
     </section>
 
+    ${canSeePurchases ? `
     <section class="card">
       <div class="card-head"><h2>آخر المشتريات</h2></div>
       ${tbl([
@@ -84,7 +90,7 @@ async function pageSupplies() {
       { label: 'الشحن', num: true, render: (r) => money(r.shipping) },
       { label: 'الحالة', render: (r) => invoiceChip(r.status) },
     ], purchases, 'مفيش مشتريات لسه')}
-    </section>`;
+    </section>` : ''}`;
 
   const opts = (rows, label, blank) => (blank ? `<option value="">${esc(blank)}</option>` : '')
     + rows.map((r) => `<option value="${esc(r.id)}">${esc(label(r))}</option>`).join('');
@@ -133,12 +139,16 @@ async function pageSupplies() {
     };
   }
 
-  $('#sBuy').onclick = () => openPurchaseForm(items, customers, () => pageSupplies());
+  /* الأزرار بتتخفي بغير الصلاحية، فالمستمعين بيتعلقوا بس لو الزر موجود. */
+  const buyBtn = $('#sBuy');
+  if (buyBtn) buyBtn.onclick = () => openPurchaseForm(items, customers, () => pageSupplies());
 
-  $('#sRecv').onclick = () => openReceiveForm({ items, warehouses, customers, orders,
+  const recvBtn = $('#sRecv');
+  if (recvBtn) recvBtn.onclick = () => openReceiveForm({ items, warehouses, customers, orders,
     onDone: () => pageSupplies() });
 
-  $('#sIssue').onclick = async () => {
+  const issueBtn = $('#sIssue');
+  if (issueBtn) issueBtn.onclick = async () => {
     const orders = await view('orders');
     const v = await formDialog('صرف مستلزمات', [
       { key: 'item', label: 'الصنف', options: items.map((i) => ({ value: i.id, label: i.name })) },

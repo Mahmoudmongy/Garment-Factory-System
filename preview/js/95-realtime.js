@@ -118,6 +118,24 @@
     retryMs = Math.min(retryMs * 2, 30000);
   };
 
+  /* رسالة الخطأ بتيجي من Phoenix في أشكال مختلفة: نص، أو {reason}, أو
+     {reason: {reason: ...}}. String() على الكائن بيرجّع [object Object]،
+     وده اللي كان بيتسجل في سجل الأخطاء بدل السبب الحقيقي. */
+  const describe = (payload) => {
+    const pick = (v) => {
+      if (v == null) return '';
+      if (typeof v === 'string') return v;
+      if (typeof v === 'object') return v.reason || v.message || JSON.stringify(v);
+      return String(v);
+    };
+    return pick(payload && (payload.response || payload.message || payload.reason)) || '';
+  };
+
+  /* التوكن المنتهي أو المرفوض مش عطل في النظام: الجلسة بتتجدد والاتصال
+     بيرجع لوحده. لو سجّلناه كخطأ، سجل الأخطاء بيتملى بضجيج الشبكة بدل
+     الأعطال الحقيقية. بنفرّق بالنص اللي بيرجّعه السرفر. */
+  const isAuthRejection = (text) => /token|jwt|expired|unauthori[sz]ed|auth/i.test(text);
+
   const connect = async () => {
     if (stopped || connecting || !OB.supabaseUrl || !OB.supabaseKey) return;
     if (OB.currentUser && !OB.currentUser()) return;
@@ -162,8 +180,13 @@
           scheduleFlush('resync');
         } else if (status === 'error') {
           joined = false;
-          OB.logError && OB.logError('E_REALTIME_JOIN', 'realtime', topic,
-            String((msg.payload && (msg.payload.response || msg.payload.message)) || 'subscription reply failed'));
+          const reason = describe(msg.payload) || 'subscription reply failed';
+          if (isAuthRejection(reason)) {
+            /* جلسة منتهية: التجديد بيحصل في connect()، فالخطأ مش عطل. */
+            if (OB.refreshIfNeeded) Promise.resolve(OB.refreshIfNeeded(true)).catch(() => {});
+          } else {
+            OB.logError && OB.logError('E_REALTIME_JOIN', 'realtime', topic, reason);
+          }
           try { current.close(); } catch (e) {}
         }
         return;
@@ -182,8 +205,12 @@
       if ((msg.event === 'system' && msg.payload && msg.payload.status === 'error')
           || msg.event === 'phx_error' || msg.event === 'phx_close') {
         joined = false;
-        OB.logError && OB.logError('E_REALTIME', 'realtime', topic,
-          String((msg.payload && (msg.payload.message || msg.payload.response)) || msg.event));
+        const reason = describe(msg.payload) || msg.event;
+        if (isAuthRejection(reason)) {
+          if (OB.refreshIfNeeded) Promise.resolve(OB.refreshIfNeeded(true)).catch(() => {});
+        } else {
+          OB.logError && OB.logError('E_REALTIME', 'realtime', topic, reason);
+        }
         try { current.close(); } catch (e) {}
       }
     };
@@ -201,6 +228,14 @@
 
     current.onerror = () => {
       if (socket !== current) return;
+      /* المتصفح بينادي onerror كمان على قطع عادي (السرفر بيعيد التشغيل،
+         الشبكة بتتبدل من واي فاي لداتا، التاب رجع للخلفية). اللي بيهمنا
+         فعلاً هو الفشل والجهاز متصل: onclose هيعيد المحاولة في كل الحالات،
+         فمن غير الشرط ده سجل الأخطاء بيتملى بضجيج الشبكة. */
+      if (stopped || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+        try { current.close(); } catch (e) {}
+        return;
+      }
       OB.logError && OB.logError('E_REALTIME_SOCKET', 'realtime', topic, 'websocket error');
       try { current.close(); } catch (e) {}
     };

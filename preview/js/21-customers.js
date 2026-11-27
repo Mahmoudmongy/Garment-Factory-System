@@ -33,7 +33,8 @@ async function pageCustomers() {
 
   app.innerHTML = `
     ${pageHead('العملاء', `عرض ${num(rows.length)} عميل`,
-      `<button class="btn btn-primary" id="newCust">${btnIcon('plus', 'عميل جديد')}</button>`)}
+      gate('customer.create',
+        `<button class="btn btn-primary" id="newCust">${btnIcon('plus', 'عميل جديد')}</button>`))}
     <section class="card">
       <div class="card-head">
         <h2>كل العملاء</h2>
@@ -83,7 +84,8 @@ async function pageCustomers() {
     window.__custSearchTimer = setTimeout(() => pageCustomers(), 250);
   };
 
-  $('#newCust').onclick = async () => {
+  const newCust = $('#newCust');
+  if (newCust) newCust.onclick = async () => {
     const v = await formDialog('عميل جديد', [
       { key: 'name', label: 'اسم العميل', required: true },
       { key: 'letter', label: 'حرف التشغيل', maxlength: 2,

@@ -119,6 +119,28 @@
      لو فشل، العملية اللي المستخدم بيعملها تكمّل عادي. */
   let logQueue = [], logTimer = null;
   const loggedRecently = new Map();
+
+  /* سجل الأخطاء ده للمالك يراجعه ويصلّح. الأكواد اللي تحت مش أعطال: دي
+     نتائج متوقعة (باركود مش موجود، صلاحية مش كفاية، كمية أكبر من المتاح)
+     والشاشة بتعرضها للمستخدم كرسالة عادية. تسجيلها كان بيغرق العطل الحقيقي
+     في ضجيج، فبقى العطل الوحيد اللي في السجل مش باين. */
+  const EXPECTED_OUTCOMES = new Set([
+    'E_NOT_FOUND', 'E_CODE_REQUIRED', 'E_REQUIRED', 'E_INVALID',
+    'E_FORBIDDEN', 'E_NOT_IN_SYSTEM', 'E_DUPLICATE', 'E_CUSTOMER_EXISTS',
+    'E_ALREADY_TAKEN', 'E_ALREADY_ASSIGNED', 'E_ALREADY_SUBMITTED',
+    'E_ALREADY_REVERSED', 'E_ALREADY_REVERSAL', 'E_ALREADY_VOID',
+    'E_OVER_DELIVERY', 'E_OVER_ISSUE', 'E_INSUFFICIENT_STOCK',
+    'E_INSUFFICIENT_FUNDS', 'E_QTY_MISMATCH', 'E_QUANTITY_MISMATCH',
+    'E_PASSWORD_SHORT', 'E_AMOUNT_NEGATIVE', 'E_PERIOD_TOO_LONG',
+    'E_STAGE_NOT_YOUR_CRAFT', 'E_NOT_YOUR_WORK', 'E_PAY_BASIS_INVALID',
+    'E_SALARY_HAS_NO_STAGE', 'E_HAS_OPEN_WORK', 'E_INVOICE_HAS_PAYMENTS',
+    'E_ASSIGNMENT_OPEN_NOT_FOUND', 'E_IDEMPOTENCY_CONFLICT',
+    'E_STAGE_NAME_REQUIRED', 'E_STAGE_DEP_UNKNOWN', 'E_STAGE_DEP_CYCLE',
+    'E_STAGE_MULTI_FINAL', 'E_STAGES_REQUIRED', 'E_ORDER_REQUIRED',
+    'E_REASON_REQUIRED', 'E_REJECT_REASON_REQUIRED', 'E_DESCRIPTION_REQUIRED',
+    'E_WAREHOUSE_NOT_CONFIGURED', 'E_WAREHOUSE_KIND_MISMATCH',
+  ]);
+
   const flushErrors = async () => {
     const batch = logQueue; logQueue = []; logTimer = null;
     if (!batch.length || !SESSION) return;
@@ -140,6 +162,7 @@
       p_code: String(code || 'E_UNKNOWN'), p_screen: screen ? String(screen) : null,
       p_operation: operation ? String(operation) : null, p_message_ar: messageAr ? String(messageAr) : null,
     };
+    if (EXPECTED_OUTCOMES.has(item.p_code)) return;
     const key = [item.p_code, item.p_screen, item.p_operation].join('|'), now = Date.now();
     if (now - (loggedRecently.get(key) || 0) < 30000) return;
     loggedRecently.set(key, now);

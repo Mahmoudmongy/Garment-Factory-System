@@ -291,14 +291,23 @@ function costDetailBlock(label, ctx) {
 
 async function pageOrder(id, tab) {
   loading();
+  /* التكلفة مصدرها v_ui_costing اللي محتاج reports.view، ونداء المصروفات
+     العامة بيقبل account.view أو reports.view. شرطين منفصلين لأن في مستخدم
+     ممكن يقرا سطور التكلفة من غير ما يقدر يقرا الـview نفسه. */
+  const canViewCosting = can('reports.view');
+  const canViewOverhead = can('account.view') || can('reports.view');
+  /* المصروفات والمشتريات محميتين بـexpense.view؛ رئيس العمال والجودة
+     والمراجع معندهمش الصلاحية دي، وطلبها كان بيرجّع 42501 ويفشل رسم
+     الأمر كله. بنسأل بس اللي المستخدم يقدر يقراه. */
+  const canSeeMoney = can('expense.view');
   const [orders, stages, bundles, deliveryReady, costing, timeline, deliveries, returns, exps, assigns, invoices, stockMoves, purchases] =
     await Promise.all([
       view('orders'), view('order_stages', { order_id: id }), view('bundles', { order_id: id }),
       view('delivery_ready', { order_id: id }), canViewCosting ? view('costing') : Promise.resolve([]), view('timeline', { order_id: id }), table('deliveries', { order_id: id }),
-      view('returns', { order_id: id }), view('expenses'),
+      view('returns', { order_id: id }), canSeeMoney ? view('expenses') : Promise.resolve([]),
       view('assignments', { order_id: id }), view('invoices', { order_id: id }),
       view('stock_moves', { production_order_id: id }),
-      table('purchases'),
+      canSeeMoney ? table('purchases') : Promise.resolve([]),
     ]);
   const o = orders.find((x) => x.id === id);
   if (!o) { app.innerHTML = '<div class="err">الأمر مش موجود</div>'; return; }
@@ -315,7 +324,7 @@ async function pageOrder(id, tab) {
   const st = stages.filter((s) => s.order_id === id);
   const tl = timeline.filter((t) => t.order_id === id);
   const cost = costing.find((c) => c.id === id || c.order_id === id) || {};
-  const overheadLines = canViewCosting ? await rpc('rpc_order_cost_overhead_lines', { p_order: id }) : [];
+  const overheadLines = canViewOverhead ? await rpc('rpc_order_cost_overhead_lines', { p_order: id }) : [];
   const remaining = Number(o.quantity) - Number(o.cut_quantity);
   const visibleTabs = ORDER_TABS.filter(([k]) => k !== 'costing' || canViewCosting);
   const active = visibleTabs.some(([k]) => k === tab) ? tab : 'production';
