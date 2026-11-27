@@ -278,9 +278,11 @@ const boot = async () => {
     PROFILE = m.profile || null;
     META = {
       stages: m.stages || [], accounts: m.accounts || [], permissions: m.permissions || [], roles: m.roles || [],
+      reasons: m.reasons || [],
       granted: p || [], is_superuser: !!m.is_superuser,
     };
     STAGE_NAMES = Object.fromEntries(META.stages.map((x) => [x.code, x.name_ar]));
+    REASON_NAMES = Object.fromEntries(META.reasons.map((x) => [x.code, x.name_ar]));
     document.body.classList.remove('auth-locked');
     route();
     /* بعد الرسم الأول، عشان لو الاتصال نجح فورًا الشاشة تكون موجودة أصلًا. */

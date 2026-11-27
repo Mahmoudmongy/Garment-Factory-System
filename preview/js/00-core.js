@@ -586,6 +586,10 @@ function tbl(cols, rows, emptyText, emptyIcon, foot, options = {}) {
 /* Stage codes live in the DB; the UI always speaks Arabic. */
 let STAGE_NAMES = {};
 const stageAr = (code) => (code ? (STAGE_NAMES[code] || code) : '—');
+
+/* أسباب الرفض بتتخزن بالكود زي المراحل. */
+let REASON_NAMES = {};
+const reasonAr = (code) => (code ? (REASON_NAMES[code] || code) : '—');
 /* أسماء المراحل اللي في نفس صفوف القالب، لأن كود المرحلة ممكن يكون اسم بديل
    (stage1) مش موجود في خريطة المراحل العامة. */
 const depListIn = (deps, rows) => {
@@ -917,6 +921,14 @@ function confirmDialog({ title, body, confirmLabel = 'تأكيد', danger = true
     const first = form.querySelector('textarea') || form.querySelector('button[type=submit]');
     if (first) first.focus();
   });
+}
+
+/* النص الحر كان بيترفض: الجدول مربوط بمفتاح خارجي على الكود. الأسباب بتيجي
+   مع الميتا، ولو مش متاحة الحقل يختفي بدل قائمة فاضية. */
+function reasonField() {
+  const opts = Object.entries(REASON_NAMES).map(([value, label]) => ({ value, label }));
+  return opts.length ? [{ key: 'reason', label: 'سبب الرفض', type: 'select', options: opts,
+    hint: 'لو فيه مرفوض' }] : [];
 }
 
 /* نموذج تعديل بسيط: بيرجّع قيم الحقول أو null لو المستخدم قفل.

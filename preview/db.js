@@ -217,6 +217,7 @@
     label_settings: 'label_settings',
     cut_orders: 'v_ui_cut_orders',
     worker_receipts: 'v_ui_worker_receipts',
+    work_submissions: 'v_ui_work_submissions',
   };
 
   /* الجداول المسموح بقراءتها مباشرة. أي كتابة بتمر عبر RPC. */
@@ -685,7 +686,8 @@
 
     /* الشكل اللي app.js مستنيه هو اللي كان بيجي من /api/meta، فبنعيد بناءه من
        الجداول الجديدة بدل ما نغيّر كل شاشة. */
-    const [permRows, profileRows, tmplRows, stageRows, acctRows, roleRows, rpRows, myRoleRows] =
+    const [permRows, profileRows, tmplRows, stageRows, acctRows, roleRows, rpRows, myRoleRows,
+           reasonRows] =
       await Promise.all([
         rest('permissions?select=key,module,description_ar&order=module,key'),
         rest('profiles?select=id,username,display_name,employee_id&id=eq.' + encodeURIComponent(meId)),
@@ -695,9 +697,10 @@
         rest('roles?select=id,code,name_ar,is_superuser&order=name_ar'),
         rest('role_permissions?select=role_id,permission_key'),
         rest('user_roles?select=role_id&profile_id=eq.' + encodeURIComponent(meId)),
+        rest('reject_reasons?select=code,name_ar&order=code'),
       ]);
-    const [perms, profiles, tmpl, stages, accts, roles, rp, myRoles] = await Promise.all(
-      [permRows, profileRows, tmplRows, stageRows, acctRows, roleRows, rpRows, myRoleRows].map(unwrap));
+    const [perms, profiles, tmpl, stages, accts, roles, rp, myRoles, reasons] = await Promise.all(
+      [permRows, profileRows, tmplRows, stageRows, acctRows, roleRows, rpRows, myRoleRows, reasonRows].map(unwrap));
 
     /* القوالب تتغيّر لكل أمر، فالصنعة لازم تختار من كل مرحلة موجودة في أي
        قالب — مش من القالب الافتراضي بس. لما كانت مقصورة على الافتراضي،
@@ -740,6 +743,7 @@
       profile,
       stages: myStages,
       accounts: accts || [],
+      reasons: (reasons || []).map((r) => ({ code: r.code, name_ar: r.name_ar })),
       roles: (roles || []).map((r) => ({
         key: r.code, name_ar: r.name_ar, perms: (byRole[r.id] || []).sort(),
       })),

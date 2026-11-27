@@ -7,12 +7,19 @@
    (ready_stages, held_by) فكانت بتفضل فاضية أو ترسم undefined — وده كان
    سبب الشاشة المكسورة.
    ========================================================================== */
+const WORK_COLS = [
+  { label: 'الشنطة', render: (r) => `<span class="mono">${esc(r.bundle_code)}</span>` },
+  { label: 'الأمر', render: (r) => `<span class="mono hint">${esc(r.order_code)}</span>` },
+  { label: 'المرحلة', render: (r) => esc(r.stage_name || stageAr(r.stage_code)) },
+];
+
 async function pageMyWork() {
   loading();
   const data = await rpc('rpc_my_work');
   const available = data.available || [];
   const holding = data.holding || [];
   const submitted = data.submitted || [];
+  const pending = data.pending || [];
   const basisAr = { piece: 'بالقطعة', monthly: 'شهري', weekly: 'أسبوعي' };
   const tab = window.__myWorkTab || 'holding';
 
@@ -53,8 +60,10 @@ async function pageMyWork() {
     <div class="tabs" role="tablist" style="margin-top:14px">
       <a role="tab" class="tab${tab === 'holding' ? ' on' : ''}" href="#my-work" id="tabHolding">
         في إيدك (${num(holding.length)})</a>
+      <a role="tab" class="tab${tab === 'pending' ? ' on' : ''}" href="#my-work" id="tabPending">
+        مستني اعتماد (${num(pending.length)})</a>
       <a role="tab" class="tab${tab === 'submitted' ? ' on' : ''}" href="#my-work" id="tabSubmitted">
-        اللي سلّمته (${num(submitted.length)})</a>
+        تم اعتماده (${num(submitted.length)})</a>
     </div>
 
     ${tab === 'holding' ? `
@@ -92,6 +101,10 @@ async function pageMyWork() {
             </div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+            ${h.reject_reason && !isSubmitted
+              ? `<div class="note" style="margin:0 0 8px;flex-basis:100%">
+                   رئيس الصنايعية رجّع الشغل: ${esc(reasonAr(h.reject_reason))}
+                 </div>` : ''}
             ${isSubmitted
               ? '<span class="chip">سلّمت — مستني الاعتماد</span>'
               : `<button class="btn btn-primary btn-sm" data-sub="${esc(h.assignment_id)}"
@@ -118,15 +131,26 @@ async function pageMyWork() {
             data-take="${esc(r.bundle_id)}" data-stage="${esc(r.stage_code)}"
             data-label="${esc(r.bundle_code)} · ${esc(r.stage_name || stageAr(r.stage_code))}">استلام</button>` },
       ], available, 'مفيش شغل متاح ليك دلوقتي — بيظهر هنا الشغل اللي مرحلته من صنعتك وخلصت المرحلة اللي قبلها')}
-    ` : `
-      <h2 style="margin-top:16px">اللي سلّمته</h2>
+    ` : tab === 'pending' ? `
+      <h2 style="margin-top:16px">مستني اعتماد</h2>
       <p class="hint" style="margin:-6px 0 10px">
-        كل شنطة سلّمتها، والقطع اللي اتقبلت واللي اترفضت، والأجر اللي اتحسب عليها.
+        سلّمته ورئيس الصنايعية لسه بيراجعه. المبلغ المتوقّع مش مضمون.
       </p>
       ${tbl([
-        { label: 'الشنطة', render: (r) => `<span class="mono">${esc(r.bundle_code)}</span>` },
-        { label: 'الأمر', render: (r) => `<span class="mono hint">${esc(r.order_code)}</span>` },
-        { label: 'المرحلة', render: (r) => esc(r.stage_name || stageAr(r.stage_code)) },
+        ...WORK_COLS,
+        { label: 'سلّمت', num: true, render: (r) => num(r.submitted_qty) },
+        { label: 'مرفوض', num: true, render: (r) => (Number(r.rejected_qty) ? num(r.rejected_qty) : '—') },
+        { label: 'إعادة', num: true, render: (r) => (Number(r.rework_qty) ? num(r.rework_qty) : '—') },
+        { label: 'متوقّع', num: true, render: (r) => money(Number(r.expected_amount)) },
+        { label: 'التاريخ', render: (r) => dateAr(r.submit_date) },
+      ], pending, 'مفيش شغل مستني اعتماد')}
+    ` : `
+      <h2 style="margin-top:16px">تم اعتماده</h2>
+      <p class="hint" style="margin:-6px 0 10px">
+        كل شنطة اعتمدها رئيس الصنايعية، والمقبول والمرفوض، والأجر.
+      </p>
+      ${tbl([
+        ...WORK_COLS,
         { label: 'المقاس', render: (r) => esc(r.size || '—') },
         { label: 'سلّمت', num: true, render: (r) => num(r.quantity) },
         { label: 'مقبول', num: true, render: (r) => `<b>${num(r.accepted)}</b>` },
@@ -141,6 +165,8 @@ async function pageMyWork() {
   $('#mwRefresh').onclick = () => pageMyWork();
   const tabH = $('#tabHolding');
   if (tabH) tabH.onclick = (e) => { e.preventDefault(); window.__myWorkTab = 'holding'; pageMyWork(); };
+  const tabP = $('#tabPending');
+  if (tabP) tabP.onclick = (e) => { e.preventDefault(); window.__myWorkTab = 'pending'; pageMyWork(); };
   const tabS = $('#tabSubmitted');
   if (tabS) tabS.onclick = (e) => { e.preventDefault(); window.__myWorkTab = 'submitted'; pageMyWork(); };
 
@@ -183,7 +209,7 @@ async function submitWork(assignmentId, qty, bundleCode, stageName) {
         value: String(qty), required: true },
       { key: 'rejected', label: 'المرفوض', type: 'number', min: 0, value: '0' },
       { key: 'rework', label: 'محتاج إعادة', type: 'number', min: 0, value: '0' },
-      { key: 'reason', label: 'سبب الرفض', hint: 'لو فيه مرفوض' },
+      ...reasonField(),
     ]);
     if (!picked) return;
     const acc = Number(picked.accepted || 0);
@@ -195,19 +221,17 @@ async function submitWork(assignmentId, qty, bundleCode, stageName) {
       notifyErr(`المقبول والمرفوض والإعادة لازم يساووا ${num(qty)} قطعة`);
       return;
     }
-    /* p_reject_reasons هو اللي الدالة بتقراه؛ p_reason مش في توقيعها وكان
-       بيتبعت ويتجاهل بصمت. */
-    const reasons = rej > 0
-      ? [{ reason_code: String(picked.reason || 'other').trim().toLowerCase().replace(/\s+/g, '_') || 'other',
-           qty: rej }]
-      : [];
+    if (rej > 0 && !picked.reason) {
+      notifyErr('اختار سبب الرفض');
+      return;
+    }
 
     await rpc('rpc_submit_work', {
       p_assignment: assignmentId,
       p_accepted: acc,
       p_rejected: rej,
       p_rework: rew,
-      p_reject_reasons: reasons,
+      p_reject_reasons: rej > 0 ? [{ reason_code: picked.reason, qty: rej }] : [],
     });
     notify('اتسلّم — مستني الاعتماد');
     pageMyWork();

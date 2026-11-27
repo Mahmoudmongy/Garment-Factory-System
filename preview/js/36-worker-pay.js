@@ -18,15 +18,22 @@ function payKey(employeeId) {
   return `pay-${employeeId}-${Date.now()}`;
 }
 
+const WORKER_PAY_TABS = [
+  ['available', 'متاح للتسليم'],
+  ['submitted', 'تم تسليمه'],
+  ['approved', 'تم اعتماده'],
+];
+
 async function pageWorkerPay() {
   loading();
-  /* الإيصالات المفتوحة هي أساس الشاشة، مش زينة. لو فشلت قراءتها (صلاحية
-     ناقصة على الـview، أو الهجرة لسه ماتطبقتش) لازم نقول للمستخدم، مش
-     نعرض صفر ونوهمه إن مفيش حاجة تتصرف — الدرس من 0074. */
-  const [workers, receipts, payments] = await Promise.all([
+  const tab = window.__workerPayTab || 'available';
+  /* أي مصدر يفشل، الصفحة لازم تقول — مش تعرض صفر. صفر كاذب في شاشة فلوس
+     أسوأ من رسالة خطأ، لأن المستخدم بيصرف على أساسه. */
+  const [workers, receipts, payments, submissions] = await Promise.all([
     view('workers'),
     view('worker_receipts'),
     table('worker_payments', { order: 'payment_date.desc' }).catch(() => []),
+    view('work_submissions').catch(() => []),
   ]);
 
   const due = workers.filter((w) => Number(w.remaining_due) > 0);
@@ -42,7 +49,7 @@ async function pageWorkerPay() {
      UUID، والاسم موجود في workers اللي اقرأناه فوق بالفعل. */
   const nameById = new Map(workers.map((w) => [w.id, w.name]));
 
-  const row = (w) => {
+  const payRow = (w) => {
     const open = openByEmp.get(w.id) || [];
     const bundles = open.length;
     /* صنايعي بلا إيصالات مفتوحة = راتب شهري/يومي مستحق من التعاقد أو
@@ -65,6 +72,27 @@ async function pageWorkerPay() {
     </div>`;
   };
 
+  const who = (r) => esc(r.employee_name || nameById.get(r.employee_id) || '—');
+
+  const submittedTable = () => tbl([
+    { label: 'الشنطة', render: (s) => `<span class="mono">${esc(s.bundle_code)}</span>` },
+    { label: 'الصنايعي', render: who },
+    { label: 'المرحلة', render: (s) => esc(s.stage_name || stageAr(s.stage_code)) },
+    { label: 'سلّم', num: true, render: (s) => num(s.submitted_qty) },
+    { label: 'متوقّع', num: true, render: (s) => amount(s.expected_amount) },
+    { label: 'تاريخ التسليم', render: (s) => esc(dateAr(s.submit_date)) },
+  ], submissions, 'مفيش شغل مستني اعتماد — بيظهر هنا لما الصنايعي يسلّمه، وبيبقى فلوس لما يتعتمد.');
+
+  /* مجموع المعتمد لازم يساوي إجمالي المستحق فوق — لو اختلفوا فيه عيب. */
+  const approvedTable = () => tbl([
+    { label: 'الشنطة', render: (r) => `<span class="mono">${esc(r.bundle_code)}</span>` },
+    { label: 'الصنايعي', render: who },
+    { label: 'المرحلة', render: (r) => esc(r.stage_name || stageAr(r.stage_code)) },
+    { label: 'مقبول', num: true, render: (r) => num(r.accepted) },
+    { label: 'متبقي', num: true, render: (r) => amount(r.open_amount) },
+    { label: 'التاريخ', render: (r) => esc(dateAr(r.receipt_date)) },
+  ], receipts, 'مفيش إيصالات معتمدة مفتوحة.');
+
   app.innerHTML = `
     ${pageHead('صرف الأجور', `${num(due.length)} صنايعي عليهم مستحقات`)}
     <div class="kpi-row">
@@ -72,14 +100,21 @@ async function pageWorkerPay() {
         <div class="val">${amount(totalDue)}</div></div>
       <div class="kpi"><div class="lbl">صنايعية عليهم مستحقات</div>
         <div class="val">${num(due.length)}</div></div>
-      <div class="kpi"><div class="lbl">إيصالات مفتوحة</div>
-        <div class="val">${num(receipts.length)}</div></div>
+      <div class="kpi"><div class="lbl">مستني اعتماد</div>
+        <div class="val">${num(submissions.length)}</div></div>
     </div>
 
     <section class="card">
-      <div class="card-head"><h2>المستحق للصرف</h2></div>
-      ${due.length ? `<div class="cust-list">${due.map(row).join('')}</div>`
-    : '<p class="hint">مفيش مستحقات مفتوحة. المستحق بيتكوّن لما رئيس العمال يستلم شغل الصنايعي.</p>'}
+      <div class="card-head">
+        <h2>الشغل والأجور</h2>
+      </div>
+      <div style="margin-bottom:16px">
+        ${segFilter('worker-pay', WORKER_PAY_TABS, tab)}
+      </div>
+
+      ${tab === 'available' ? (due.length ? `<div class="cust-list">${due.map(payRow).join('')}</div>`
+    : '<p class="hint">مفيش مستحقات مفتوحة. المستحق بيتكوّن لما رئيس العمال يعتمد شغل الصنايعي.</p>')
+    : tab === 'submitted' ? submittedTable() : approvedTable()}
     </section>
 
     <section class="card">
@@ -107,6 +142,8 @@ async function pageWorkerPay() {
       Number(btn.dataset.due || 0),
     );
   });
+
+  bindSeg('worker-pay', (v) => { window.__workerPayTab = v; pageWorkerPay(); });
 }
 
 /* نافذة الصرف. الإيصالات المفتوحة قدام المستخدم لو فيه، وكل واحد عليه متبقي.

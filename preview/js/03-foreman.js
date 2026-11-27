@@ -36,8 +36,8 @@ async function pageForeman() {
         <button class="btn btn-ghost btn-sm" id="fRefresh">تحديث</button>
       </div>
       <div style="margin-bottom:16px">
-        ${segFilter('foreman', [['available', 'المتاح للتسليم'], ['received', 'تم استلامه'],
-    ['byworker', 'بالفرد']], tab)}
+        ${segFilter('foreman', [['pending', 'مستني الاعتماد'], ['available', 'المتاح للتسليم'],
+    ['received', 'تم استلامه'], ['byworker', 'بالفرد']], tab)}
       </div>
       <div id="fQueue"><div class="empty">بيحمّل…</div></div>
     </section>
@@ -59,11 +59,12 @@ async function loadQueue(tab) {
   const box = $('#fQueue');
   if (!box) return;
   if (tab === 'byworker') { loadByWorker(box); return; }
+  if (tab === 'pending') { loadPendingApproval(box); return; }
   try {
     const rows = await view('bundle_queue');
     const picked = tab === 'received'
       ? rows.filter((r) => r.stage_done && !r.open_assignment)
-      : rows.filter((r) => r.open_assignment && r.current_holder);
+      : rows.filter((r) => r.open_assignment && r.current_holder && !r.submission_id);
     box.innerHTML = tbl([
       { label: 'الشنطة', render: (r) => `<span class="mono">${esc(r.bundle_code)}</span>` },
       { label: 'الأمر', render: (r) => `<span class="mono hint">${esc(r.order_code)}</span>` },
@@ -161,24 +162,77 @@ async function receiveAllFrom(person, list) {
   loadQueue(window.__foremanTab || 'available');
 }
 
-async function receiveAssignment(assignmentId, suggestedQty) {
+async function receiveAssignment(assignmentId, suggestedQty, approving) {
   try {
-    const picked = await formDialog('استلام الشغل', [
-      { key: 'accepted', label: 'العدد المقبول', type: 'number', min: 0, required: true,
+    const picked = await formDialog(approving ? 'اعتماد الشغل' : 'استلام الشغل', [
+      { key: 'accepted', label: approving ? 'المقبول' : 'العدد المقبول',
+        type: 'number', min: 0, required: true,
         value: suggestedQty ? String(suggestedQty) : '' },
-      { key: 'rejected', label: 'المرفوض', type: 'number', min: 0, value: '0' },
-      { key: 'reason', label: 'سبب الرفض', hint: 'لو فيه مرفوض' },
+      { key: 'rejected', label: 'المرفوض', type: 'number', min: 0, value: '0',
+        hint: 'لو فيه مرفوض، اختار السبب' },
+      ...reasonField(),
     ]);
     if (!picked) return;
+    const rejected = Number(picked.rejected || 0);
     await rpc('rpc_receive_work', {
       p_assignment: assignmentId,
       p_accepted: Number(picked.accepted || 0),
-      p_rejected: Number(picked.rejected || 0),
+      p_rejected: rejected,
       p_rework: 0,
-      p_reason: picked.reason || null,
+      p_reject_reasons: rejected > 0 ? [{ reason_code: picked.reason, qty: rejected }] : [],
     });
-    notify('اتسجل الاستلام');
-    loadQueue(window.__foremanTab || 'available');
+    notify(approving ? 'اتعتمد الشغل واستحق الأجر' : 'اتسجل الاستلام');
+    if (approving) loadPendingApproval($('#fQueue'));
+    else loadQueue(window.__foremanTab || 'available');
+  } catch (e) { notifyErr(humanError(e)); }
+}
+
+async function loadPendingApproval(box) {
+  try {
+    const rows = (await view('work_submissions'));
+    if (!rows.length) {
+      box.innerHTML = '<div class="empty">مفيش شغل مستني اعتماد. الصنايعي بيسلّم من شاشته، والشغل بيظهر هنا.</div>';
+      return;
+    }
+    box.innerHTML = tbl([
+      { label: 'الشنطة', render: (r) => `<span class="mono">${esc(r.bundle_code)}</span>` },
+      { label: 'الأمر', render: (r) => `<span class="mono hint">${esc(r.order_code)}</span>` },
+      { label: 'الصنايعي', render: (r) => esc(r.employee_name || '—') },
+      { label: 'المرحلة', render: (r) => esc(r.stage_name || stageAr(r.stage_code)) },
+      { label: 'سلّم', num: true, render: (r) => num(r.submitted_qty) },
+      { label: 'مرفوض', num: true, render: (r) => num(r.rejected_qty) },
+      { label: 'من', render: (r) => esc(dateAr(r.submit_date)) },
+      {
+        label: '',
+        render: (r) => `<button class="btn btn-primary btn-sm" data-approve="${esc(r.assignment_id)}"
+          data-qty="${esc(r.submitted_qty)}">اعتماد</button>
+          <button class="btn btn-ghost btn-sm" data-reject="${esc(r.assignment_id)}">رفض</button>`,
+      },
+    ], rows, 'مفيش شغل مستني اعتماد');
+
+    box.querySelectorAll('[data-approve]').forEach((b) => {
+      b.onclick = () => receiveAssignment(b.dataset.approve, Number(b.dataset.qty || 0), true);
+    });
+    box.querySelectorAll('[data-reject]').forEach((b) => {
+      b.onclick = () => rejectSubmission(b.dataset.reject);
+    });
+  } catch (e) { box.innerHTML = `<div class="err">${esc(humanError(e))}</div>`; }
+}
+
+/* الرفض بيرجّع الشغل زي ما هو؛ السبب إلزامي عشان الصنايعي يعرف يصلّح إيه. */
+async function rejectSubmission(assignmentId) {
+  try {
+    const fields = reasonField();
+    const picked = await formDialog('رفض التسليم',
+      fields.length ? fields : [{ key: 'reason', label: 'السبب', required: true,
+        hint: 'الصنايعي هيشوف السبب ده' }]);
+    if (!picked || !picked.reason) return;
+    await rpc('rpc_reject_submission', {
+      p_assignment: assignmentId,
+      p_reason: picked.reason,
+    });
+    notify('رجع الشغل للصنايعي');
+    loadPendingApproval($('#fQueue'));
   } catch (e) { notifyErr(humanError(e)); }
 }
 
