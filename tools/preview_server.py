@@ -27,6 +27,10 @@ DB_DSN = os.environ.get(
 )
 PREVIEW_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "preview")
 
+# Modules served as their own <script> tag, so /app.js must not include them.
+# Kept in step with server.js and tools/build-static.js.
+STANDALONE = {"12-cut-orders.js", "30-reports.js", "34-help.js", "40-paging.js"}
+
 # The preview acts as one fixed identity; the real app uses the JWT subject.
 # PREVIEW_AS lets you check what a non-admin sees without a real Supabase login.
 ADMIN_ID = "11111111-1111-1111-1111-111111111111"
@@ -162,9 +166,19 @@ class Handler(SimpleHTTPRequestHandler):
 
     def _app_js(self):
         """The UI lives in preview/js/ as modules; a browser asking for /app.js
-        still gets one file, exactly as server.js serves it in production."""
+        still gets one file, exactly as server.js serves it in production.
+
+        The standalone modules must be skipped here too. They open a block
+        comment at the top and close it at the bottom, so concatenating them
+        into app.js leaves a comment spanning the following module and the
+        whole bundle fails to parse — while dist/, which is built by
+        build-static.js, stays correct and hides the problem.
+        """
         js_dir = os.path.join(PREVIEW_DIR, "js")
-        names = sorted(n for n in os.listdir(js_dir) if n.endswith(".js"))
+        names = sorted(
+            n for n in os.listdir(js_dir)
+            if n.endswith(".js") and n not in STANDALONE
+        )
         body = "".join(
             open(os.path.join(js_dir, n), encoding="utf-8").read() for n in names
         ).encode("utf-8")

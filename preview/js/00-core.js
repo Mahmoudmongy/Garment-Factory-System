@@ -227,6 +227,7 @@ const ERRORS = {
   E_NOT_IN_SYSTEM: 'العملية دي مش موجودة في النظام',
   E_UNKNOWN_TABLE: 'الجدول مش موجود في قاعدة البيانات',
   E_UNKNOWN_VIEW: 'الشاشة دي مش مربوطة ببيانات',
+  E_SCHEMA_OUT_OF_DATE: 'قاعدة البيانات ناقصة تحديث — كلّم مدير النظام يطبّق آخر التحديثات',
 
   /* الأكواد اللي القاعدة بترميها ومالهاش ترجمة كانت بتظهر إنجليزي للمستخدم
      (this category already exists، the account balance is not enough …). */
@@ -322,6 +323,7 @@ const NAV = [
   { group: 'الحسابات', items: [
     { key: 'customers', label: 'العملاء', icon: 'users', perm: 'customer.view' },
     { key: 'workers', label: 'الصنايعية والحسابات', icon: 'worker', perm: 'employee.view' },
+    { key: 'worker-pay', label: 'صرف الأجور', icon: 'wallet', perm: 'worker.payment.create' },
     { key: 'accounts', label: 'الخزنة والبنوك', icon: 'wallet', perm: 'account.view' },
     { key: 'expenses', label: 'المصروفات', icon: 'receipt', perm: 'expense.view' },
     { key: 'suppliers', label: 'الموردين', icon: 'store', perm: 'supplier.view' },
@@ -349,6 +351,7 @@ const SCREEN_PERM = {
   'supplies-admin': 'screen.supplies.view', customers: 'screen.customers.view',
   customer: 'screen.customers.view', suppliers: 'screen.suppliers.view',
   workers: 'screen.workers.view', worker: 'screen.workers.view',
+  'worker-pay': 'screen.workers.view',
   accounts: 'screen.accounts.view', expenses: 'screen.expenses.view',
   machines: 'screen.machines.view', machine: 'screen.machines.view',
   analytics: 'screen.analytics.view', reports: 'screen.reports.view',

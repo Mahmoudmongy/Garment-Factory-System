@@ -6,6 +6,7 @@ and shipped a white screen. This parses every JS entry the way a browser would
 before anything is published.
 """
 
+import re
 import shutil
 import subprocess
 import sys
@@ -16,11 +17,44 @@ from app_source import app_bundle_text
 
 ROOT = Path(__file__).resolve().parent.parent
 
+# The modules served as their own <script> tag are listed in four places: the
+# production server, the static build, the preview server, and the analysis
+# helper. They drifted: preview_server.py kept bundling every file, and because
+# those modules open a block comment at the top, the preview bundle stopped
+# parsing while dist/ — built by the correct list — stayed green and hid it.
+def _standalone_sets():
+    """(source name, set of module names) for each place that keeps the list."""
+    found = {}
+    js = (ROOT / "server.js").read_text(encoding="utf-8")
+    m = re.search(r"const STANDALONE = new Set\(\[(.*?)\]\)", js, re.S)
+    found["server.js"] = set(re.findall(r"'([^']+)'", m.group(1))) if m else set()
+
+    js = (ROOT / "tools" / "build-static.js").read_text(encoding="utf-8")
+    m = re.search(r"const STANDALONE = new Set\(\[(.*?)\]\)", js, re.S)
+    found["tools/build-static.js"] = set(re.findall(r"'([^']+)'", m.group(1))) if m else set()
+
+    py = (ROOT / "tools" / "preview_server.py").read_text(encoding="utf-8")
+    m = re.search(r"STANDALONE = \{(.*?)\}", py, re.S)
+    found["tools/preview_server.py"] = set(re.findall(r'"([^"]+)"', m.group(1))) if m else set()
+
+    py = (ROOT / "tools" / "app_source.py").read_text(encoding="utf-8")
+    m = re.search(r'if p\.name not in \{(.*?)\}', py, re.S)
+    found["tools/app_source.py"] = set(re.findall(r'"([^"]+)"', m.group(1))) if m else set()
+    return found
+
 
 def main():
     node = shutil.which("node")
     if not node:
         print("SYNTAX CHECK: node not found — install Node.js to run this check")
+        sys.exit(1)
+
+    drift = _standalone_sets()
+    distinct = {frozenset(v) for v in drift.values()}
+    if len(distinct) != 1 or not next(iter(distinct)):
+        print("SYNTAX CHECK: the standalone module list drifted between servers")
+        for name, mods in sorted(drift.items()):
+            print(f"  {name}: {', '.join(sorted(mods)) or '(not found)'}")
         sys.exit(1)
 
     # الواجهة الأساسية بتتلزق في app.js؛ التقارير والترقيم وحدتان منفصلتان.

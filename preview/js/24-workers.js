@@ -70,10 +70,13 @@ function openPayroll(workers) {
     let ok = 0, failed = 0;
     for (const { w, amt } of rows) {
       try {
-        await rpc('rpc_post_cash', {
-          p_account: cash.id, p_amount: -Math.abs(amt),
-          p_category: 'worker_payment', p_description: 'مرتب شهر — ' + w.name,
-          p_employee: w.id,
+        /* rpc_pay_worker مش rpc_post_cash: الدفعة لازم تتسجل في worker_payments
+           عشان المستحق يقل. rpc_post_cash بيطلّع الفلوس من الخزنة بس،
+           والمستحق بيفضل زي ما هو — يعني الصرف يتكرر على نفس الشغل. */
+        await rpc('rpc_pay_worker', {
+          p_employee: w.id, p_amount: amt, p_account: cash.id,
+          p_date: todayISO(), p_receipts: [], p_notes: 'مرتب شهر — ' + w.name,
+          p_key: payKey(w.id),
         });
         ok += 1;
       } catch (err) { failed += 1; }
@@ -488,26 +491,8 @@ async function pageWorkers(loadMore = false) {
   };
 
   app.querySelectorAll('[data-pay]').forEach((btn) => {
-    btn.onclick = async () => {
-      const due = Number(btn.dataset.due);
-      if (due <= 0) { notify('مفيش مستحقات'); return; }
-      const v = await formDialog(`صرف أجر — ${btn.dataset.name}`, [
-        { key: 'amt', label: 'المبلغ (ج.م)', type: 'number', value: String(due),
-          min: '0.01', step: '0.01', required: true,
-          hint: `المستحق ${money(due)} — تقدر تصرف أقل، والمتبقي بيفضل على الحساب` },
-      ]);
-      if (!v) return;
-      const amt = Number(v.amt);
-      if (!Number.isFinite(amt) || amt <= 0) { notify('اكتب مبلغ أكبر من صفر'); return; }
-      try {
-        const cash = (META.accounts || [])[0];
-        await rpc('rpc_post_cash', {
-          p_account: cash.id, p_amount: -Math.abs(amt),
-          p_category: 'worker_payment', p_description: 'صرف أجر ' + btn.dataset.name,
-          p_employee: btn.dataset.pay,
-        });
-        pageWorkers();
-      } catch (e) { notifyErr(humanError(e)); }
+    btn.onclick = () => {
+      window.location.hash = '#worker-pay';
     };
   });
 }

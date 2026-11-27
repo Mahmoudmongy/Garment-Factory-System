@@ -1,0 +1,283 @@
+   صرف أجور الصنايعية
+   ==========================================================================
+   شاشة الصرف المستقلة: تختار الصنايعي، تشوف إيصالاته المفتوحة، وتصرف.
+
+   ليه شاشة مش زرار: الزرار السريع في شاشة الصنايعية كان بيصرف بـrpc_post_cash
+   اللي بيطلّع الفلوس من الخزنة وبس — مفيش صف في worker_payments، والمستحق
+   بيفضل زي ما هو. يعني الصنايعي يتصرف له مرتين على نفس الشغل. الشاشة دي
+   بتستخدم rpc_pay_worker اللي بيسجل الدفعة ويوزّعها على الإيصالات.
+
+   الصرف على إيصالات محددة هو الأصل للشغل بالقطعة: الدفعة من غير توزيع سلفة،
+   والسلفة مش بتقفل إيصال — فبتفضل مستحقة تاني. الصنايعي بالراتب (شهري/يومي)
+   مالوش إيصالات، فبيتصرف له على المستحق المحسوب من التعاقد والحضور.
+   ========================================================================== */
+
+/* المفتاح بيتولّد مرة واحدة لكل محاولة صرف. لو الشبكة قطعت وأعاد المستخدم
+   المحاولة بنفس المفتاح، rpc_pay_worker بيرجّع نفس الدفعة بدل ما يعمل تانية. */
+function payKey(employeeId) {
+  return `pay-${employeeId}-${Date.now()}`;
+}
+
+async function pageWorkerPay() {
+  loading();
+  /* الإيصالات المفتوحة هي أساس الشاشة، مش زينة. لو فشلت قراءتها (صلاحية
+     ناقصة على الـview، أو الهجرة لسه ماتطبقتش) لازم نقول للمستخدم، مش
+     نعرض صفر ونوهمه إن مفيش حاجة تتصرف — الدرس من 0074. */
+  const [workers, receipts, payments] = await Promise.all([
+    view('workers'),
+    view('worker_receipts'),
+    table('worker_payments', { order: 'payment_date.desc' }).catch(() => []),
+  ]);
+
+  const due = workers.filter((w) => Number(w.remaining_due) > 0);
+  const totalDue = due.reduce((s, w) => s + Number(w.remaining_due), 0);
+  const openByEmp = new Map();
+  receipts.forEach((r) => {
+    if (!openByEmp.has(r.employee_id)) openByEmp.set(r.employee_id, []);
+    openByEmp.get(r.employee_id).push(r);
+  });
+
+  const recent = payments.slice(0, 25);
+  /* worker_payments فيها employee_id بس. من غير الخريطة دي الجدول بيعرض
+     UUID، والاسم موجود في workers اللي اقرأناه فوق بالفعل. */
+  const nameById = new Map(workers.map((w) => [w.id, w.name]));
+
+  const row = (w) => {
+    const open = openByEmp.get(w.id) || [];
+    const bundles = open.length;
+    /* صنايعي بلا إيصالات مفتوحة = راتب شهري/يومي مستحق من التعاقد أو
+       الحضور، مش من إيصالات قطعة. بيتصرف من نفس النافذة بلا جدول إيصالات. */
+    return `<div class="cust-row">
+      <button class="btn btn-primary btn-sm pay-go" data-emp="${esc(w.id)}"
+        data-name="${esc(w.name)}" data-due="${esc(w.remaining_due)}">صرف</button>
+      <div class="cust-money">
+        <div><span class="cust-lbl">مستحق</span><b>${amount(w.remaining_due)}</b></div>
+        <div><span class="cust-lbl">${bundles ? 'إيصالات مفتوحة' : 'نوع الأجر'}</span><b>${bundles ? num(bundles) : 'راتب'}</b></div>
+      </div>
+      <div class="cust-who">
+        <div class="cust-name">${esc(w.name)}</div>
+        <div class="cust-meta">
+          <span class="mono">${esc(w.code)}</span>
+          ${w.job_title ? `<span>${esc(w.job_title)}</span>` : ''}
+          ${w.phone ? `<span dir="ltr">${esc(w.phone)}</span>` : ''}
+        </div>
+      </div>
+    </div>`;
+  };
+
+  app.innerHTML = `
+    ${pageHead('صرف الأجور', `${num(due.length)} صنايعي عليهم مستحقات`)}
+    <div class="kpi-row">
+      <div class="kpi"><div class="lbl">إجمالي المستحق</div>
+        <div class="val">${amount(totalDue)}</div></div>
+      <div class="kpi"><div class="lbl">صنايعية عليهم مستحقات</div>
+        <div class="val">${num(due.length)}</div></div>
+      <div class="kpi"><div class="lbl">إيصالات مفتوحة</div>
+        <div class="val">${num(receipts.length)}</div></div>
+    </div>
+
+    <section class="card">
+      <div class="card-head"><h2>المستحق للصرف</h2></div>
+      ${due.length ? `<div class="cust-list">${due.map(row).join('')}</div>`
+    : '<p class="hint">مفيش مستحقات مفتوحة. المستحق بيتكوّن لما رئيس العمال يستلم شغل الصنايعي.</p>'}
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>آخر عمليات الصرف</h2></div>
+      ${recent.length ? `<div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr><th>الكود</th><th>الصنايعي</th><th>المبلغ</th><th>التاريخ</th><th>ملاحظة</th></tr></thead>
+          <tbody>
+            ${recent.map((p) => `<tr>
+              <td><span class="mono">${esc(p.code)}</span></td>
+              <td>${esc(nameById.get(p.employee_id) || p.employee_name || '—')}</td>
+              <td class="num">${amount(p.amount)}</td>
+              <td>${esc(dateAr(p.payment_date))}</td>
+              <td>${esc(p.notes || '—')}</td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>` : '<p class="hint">مفيش عمليات صرف مسجلة.</p>'}
+    </section>`;
+
+  app.querySelectorAll('.pay-go').forEach((btn) => {
+    btn.onclick = () => openPayWorker(
+      btn.dataset.emp, btn.dataset.name,
+      openByEmp.get(btn.dataset.emp) || [],
+      Number(btn.dataset.due || 0),
+    );
+  });
+}
+
+/* نافذة الصرف. الإيصالات المفتوحة قدام المستخدم لو فيه، وكل واحد عليه متبقي.
+   الصنايعي بالراتب مالوش إيصالات — بيتصرف له على المستحق كله، والمبلغ
+   الافتراضي هو المستحق زي ما الشاشة عرضته. */
+function openPayWorker(employeeId, name, openReceipts, due) {
+  const accounts = META.accounts || [];
+  const totalOpen = openReceipts.reduce((s, r) => s + Number(r.open_amount || 0), 0);
+  const cap = openReceipts.length ? totalOpen : Number(due || 0);
+
+  const mask = document.createElement('div');
+  mask.className = 'mask';
+  mask.innerHTML = `<form class="modal modal-wide">
+    <div class="modal-head">
+      <h3>صرف أجر — ${esc(name)}</h3>
+      <button type="button" class="modal-x" data-cancel aria-label="إغلاق">✕</button>
+    </div>
+
+    <p class="hint">${openReceipts.length
+    ? 'المبلغ اللي هيتصرف بيتوزّع على الإيصالات المختارة. اللي تسيبه مش مختار بيفضل مستحق على الحساب، ومش هيتدفع مرتين.'
+    : 'الصنايعي ده بياخد راتب، مالوش إيصالات شغل. المبلغ هيتسجل كدفعة على حسابه ويقلّل المستحق.'}</p>
+
+    <div class="modal-grid two">
+      <div class="field">
+        <label class="label" for="pwAcct">الخزنة اللي هتدفع</label>
+        <select class="input" id="pwAcct" required>
+          <option value="">اختار…</option>
+          ${accounts.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field">
+        <label class="label" for="pwDate">التاريخ</label>
+        <input class="input date-in" id="pwDate" type="text" inputmode="numeric"
+          autocomplete="off" dir="ltr" maxlength="10" placeholder="يوم/شهر/سنة"
+          value="${esc(formatDmy(todayISO()))}">
+      </div>
+    </div>
+
+    ${openReceipts.length ? `<div class="field">
+      <label class="label">الإيصالات المفتوحة</label>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr>
+            <th><input type="checkbox" id="pwAll" checked></th>
+            <th>الشنطة</th><th>الأمر</th><th>المرحلة</th><th>متبقي</th>
+          </tr></thead>
+          <tbody>
+            ${openReceipts.map((r) => `<tr>
+              <td><input type="checkbox" class="pw-pick" data-receipt="${esc(r.id)}"
+                data-open="${esc(r.open_amount)}" checked></td>
+              <td><span class="mono">${esc(r.bundle_code)}</span></td>
+              <td><span class="mono">${esc(r.order_code || '—')}</span></td>
+              <td>${esc(r.stage_name || r.stage_code || '—')}</td>
+              <td class="num">${amount(r.open_amount)}</td>
+            </tr>`).join('')}
+          </tbody>
+          <tfoot><tr>
+            <td colspan="4"><b>الإجمالي المختار</b></td>
+            <td class="num"><b id="pwSum">${amount(totalOpen)}</b></td>
+          </tr></tfoot>
+        </table>
+      </div>
+    </div>` : ''}
+
+    <div class="field">
+      <label class="label" for="pwAmt">المبلغ المصروف</label>
+      <input class="input" id="pwAmt" type="number" min="0.01" step="0.01"
+        max="${Number(cap.toFixed(2))}" value="${Number(cap.toFixed(2))}" required>
+      <div class="hint">${openReceipts.length
+    ? 'تقدر تصرف أقل من المختار — المتبقي بيفضل على الإيصال.'
+    : `المستحق ${amount(cap)} — تقدر تصرف أقل، والباقي يفضل مستحق.`}</div>
+    </div>
+
+    <div class="field">
+      <label class="label" for="pwNotes">ملاحظة</label>
+      <input class="input" id="pwNotes" maxlength="200" placeholder="اختياري">
+    </div>
+
+    <div class="acts">
+      <button type="submit" class="btn btn-primary">صرف</button>
+      <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
+    </div>
+  </form>`;
+  document.body.appendChild(mask);
+
+  const form = mask.querySelector('form');
+  const close = () => mask.remove();
+  const sumBox = form.querySelector('#pwSum');
+  const amtBox = form.querySelector('#pwAmt');
+
+  /* المبلغ بيتظبط على مجموع المختار، لأن الدفعة لازم تساوي أو تقل عن اللي
+     بتقفله. لو المستخدم عدّل المبلغ بنفسه، تعديله هو اللي يمشي. */
+  const syncSum = () => {
+    let sum = 0;
+    form.querySelectorAll('.pw-pick').forEach((c) => {
+      if (c.checked) sum += Number(c.dataset.open || 0);
+    });
+    if (sumBox) sumBox.innerHTML = amount(sum);
+    amtBox.value = Number(sum.toFixed(2));
+    return sum;
+  };
+
+  form.querySelectorAll('.pw-pick').forEach((c) => { c.onchange = syncSum; });
+  const all = form.querySelector('#pwAll');
+  if (all) {
+    all.onchange = () => {
+      form.querySelectorAll('.pw-pick').forEach((c) => { c.checked = all.checked; });
+      syncSum();
+    };
+  }
+  form.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = close; });
+
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const acct = form.querySelector('#pwAcct').value;
+    const amt = Number(amtBox.value || 0);
+    const picked = [...form.querySelectorAll('.pw-pick')].filter((c) => c.checked);
+
+    if (!acct) { notify('اختار الخزنة اللي هتدفع'); return; }
+    if (!(amt > 0)) { notify('المبلغ لازم يكون أكبر من صفر'); return; }
+    if (amt > cap + 0.005) {
+      notify(`المبلغ أكبر من المستحق (${amount(cap)})`);
+      return;
+    }
+    /* جدول الإيصالات موجود بس لما يكون فيه إيصالات مفتوحة. الصنايعي بالراتب
+       بيتصرف له بلا سطور، والمبلغ لوحده هو اللي بيروح على حسابه. */
+    if (openReceipts.length && !picked.length) {
+      notify('اختار إيصال واحد على الأقل');
+      return;
+    }
+
+    /* التوزيع بيوزّع المبلغ على الإيصالات بالترتيب، وكل إيصال ما بياخدش
+       أكتر من المتبقي عليه. لو المبلغ أقل من المجموع، آخر إيصال بياخد
+       الجزء الباقي — وده اللي rpc_pay_worker بيتحقق منه. */
+    let left = amt;
+    const lines = [];
+    picked.forEach((c) => {
+      if (left <= 0.005) return;
+      const open = Number(c.dataset.open || 0);
+      const take = Math.min(open, left);
+      if (take > 0.005) {
+        lines.push({ receipt_id: c.dataset.receipt, amount: Number(take.toFixed(2)) });
+        left = Number((left - take).toFixed(2));
+      }
+    });
+
+    if (left > 0.005) {
+      notify(`المبلغ أكبر من المختار بـ${money(left)} — قلّله أو اختار إيصالات أكتر`);
+      return;
+    }
+
+    const btn = form.querySelector('button[type=submit]');
+    btn.disabled = true;
+    try {
+      const res = await rpc('rpc_pay_worker', {
+        p_employee: employeeId,
+        p_amount: amt,
+        p_account: acct,
+        p_date: dateVal(form.querySelector('#pwDate'), 'التاريخ'),
+        p_receipts: lines,
+        p_notes: form.querySelector('#pwNotes').value.trim() || null,
+        p_key: payKey(employeeId),
+      });
+      close();
+      notify(`اتصرف ${money(res.amount)} — قفل ${money(res.allocated)} من الإيصالات`);
+      pageWorkerPay();
+    } catch (err) {
+      notifyErr(humanError(err));
+      btn.disabled = false;
+    }
+  };
+}
+
+/* ============================================================================

@@ -51,7 +51,10 @@ check() { # check <label> <expected> <actual>
 # startup jitter is wide enough to hide the race otherwise.
 race() {
   local fixture=$1 session=$2 n=$3 i t0 dir
-  "${PSQL[@]}" -v ON_ERROR_STOP=1 -f "$fixture" >/dev/null || { say "fixture failed: $fixture"; exit 1; }
+  # Piped on stdin, not -f: in docker mode psql runs inside the container,
+  # where the repo is not mounted, so a path would not resolve.
+  "${PSQL[@]}" -v ON_ERROR_STOP=1 -f - < "$fixture" >/dev/null \
+    || { say "fixture failed: $fixture"; exit 1; }
   t0=$(date -d '+4 seconds' '+%Y-%m-%d %H:%M:%S.%N' 2>/dev/null || date -v+4S '+%Y-%m-%d %H:%M:%S')
   dir=$(mktemp -d)
   for i in $(seq 1 "$n"); do

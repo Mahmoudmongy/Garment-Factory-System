@@ -17,10 +17,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / 'dist'
 
-# السقف: (raw KB, wire KB). رُفع سقف app.js الخام إلى 435KB لاستيعاب صلاحيات
-# رؤية الشاشات وربط حساب الصنايعي؛ سقف النقل المضغوط لم يتغير وهو الأهم للموبايل.
+# السقف: (raw KB, wire KB). رُفع سقف app.js الخام إلى 450KB لاستيعاب شاشة
+# صرف الأجور المستقلة (36-worker-pay.js). سقف النقل المضغوط لم يتغير وهو
+# الأهم للموبايل: الشاشة الجديدة بتضيف ~4KB مضغوطة بس.
 BUDGETS = {
-    'app.js': (435, 105),
+    'app.js': (450, 105),
     'js/12-cut-orders.js': (16, 5),
     'js/30-reports.js': (24, 8),
     'js/34-help.js': (8, 3),

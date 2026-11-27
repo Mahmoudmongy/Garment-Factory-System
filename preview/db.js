@@ -104,6 +104,16 @@
         err.code = apiError.split(/[|\s]/)[0];
         throw err;
       }
+      /* 404 على مسار rest/v1 معناه الجدول أو الـview مش موجود في القاعدة —
+         الهجرة ماتطبقتش. الرسالة الخام «relation does not exist» إنجليزي
+         ومش بتقول للمستخدم يعمل إيه، والدرس من 0074 إن الـview الناقصة
+         بتوقف الشاشة من غير ما حد ياخد باله. */
+      if (res.status === 404 && /PGRST205|42P01|does not exist/i.test(text)) {
+        const err = new Error('E_SCHEMA_OUT_OF_DATE|' + (body && body.message ? body.message : text));
+        err.status = res.status;
+        err.code = 'E_SCHEMA_OUT_OF_DATE';
+        throw err;
+      }
       const msg = (body && (body.message || body.error_description || body.hint || body.error)) || ('HTTP ' + res.status);
       const err = new Error(body && body.code ? body.code + '|' + msg : msg);
       err.status = res.status;
@@ -206,6 +216,7 @@
     supplier_balances: 'v_supplier_balances',
     label_settings: 'label_settings',
     cut_orders: 'v_ui_cut_orders',
+    worker_receipts: 'v_ui_worker_receipts',
   };
 
   /* الجداول المسموح بقراءتها مباشرة. أي كتابة بتمر عبر RPC. */
