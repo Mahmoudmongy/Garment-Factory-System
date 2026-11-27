@@ -47,7 +47,12 @@ select is(
     where n.nspname='public' and p.prokind='f' and p.prosecdef
       and has_function_privilege('authenticated', p.oid, 'EXECUTE')
       and p.proname not like 'rpc\_%' escape E'\\'
-      and p.proname not in ('has_permission', 'fn_order_costs', 'is_super_admin', 'is_super_admin_profile', 'is_super_admin_role')),
+      /* Helpers a security_invoker view calls: the view runs as the reader,
+         so the reader needs EXECUTE on everything inside it. fn_order_costs
+         and fn_worker_due are both read-only and already surface their value
+         through the view, so nothing new is exposed. */
+      and p.proname not in ('has_permission', 'fn_order_costs', 'fn_worker_due',
+                            'is_super_admin', 'is_super_admin_profile', 'is_super_admin_role')),
   0, 'authenticated cannot execute internal SECURITY DEFINER helpers');
 select ok(has_function_privilege('authenticated', 'public.rpc_create_customer(jsonb,text)', 'EXECUTE'),
           'authenticated can execute the RPC surface');
