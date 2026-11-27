@@ -79,5 +79,21 @@ const OB = window.OB;
   assert.equal(end.rows.length, 0); assert.equal(end.hasMore, false); assert.equal(end.nextCursor, null);
   await assert.rejects(OB.viewPage('orders', {}, { cursor: 'not-a-uuid' }), /E_PAGING_CURSOR/);
   await assert.rejects(OB.viewPage('fabric', {}), /E_PAGING_UNSUPPORTED/);
-  console.log('View pagination tests passed (keyset ordering, filters, search, RLS JWT, empty page, invalidation and all-pages traversal).');
+  /* كل اسم بيتبعت لـviewPage لازم يكون له مقاس في CURSOR_COLS. الشاشة اللي
+     بتقرا اسم مش مسجّل بترمي E_PAGING_UNSUPPORTED، والمستخدم بيشوف «حصل خطأ»
+     على شاشة بياناتها سليمة — ده اللي حصل مع أوامر القص. */
+  const jsDir = path.join(__dirname, '..', 'preview', 'js');
+  const paged = new Set();
+  for (const file of fs.readdirSync(jsDir).filter((f) => f.endsWith('.js'))) {
+    const text = fs.readFileSync(path.join(jsDir, file), 'utf8');
+    for (const m of text.matchAll(/viewPage\(\s*'([a-z_]+)'/g)) paged.add(m[1]);
+  }
+  assert.ok(paged.size >= 5, 'expected to find viewPage call sites');
+  for (const name of paged) {
+    await OB.viewPage(name, {}, { limit: 1 }).then(
+      () => {},
+      (error) => assert.doesNotMatch(String(error), /E_PAGING_UNSUPPORTED/, `${name} has no CURSOR_COLS entry`),
+    );
+  }
+  console.log('View pagination tests passed (keyset ordering, filters, search, RLS JWT, empty page, invalidation, all-pages traversal, every viewPage name paged).');
 })().catch((error) => { console.error(error); process.exitCode = 1; });

@@ -8,12 +8,14 @@
     workers: { key: 'id', order: 'asc', type: 'uuid' },
     stock: { key: 'item_id', order: 'asc', type: 'uuid' },
     cash: { key: 'txn_date', tie: 'id', order: 'desc', type: 'date_uuid' },
+    cut_orders: { key: 'id', order: 'asc', type: 'uuid' },
   };
   const FILTER_COLS = { orders: ['status'], cash: ['account_id'] };
   const SEARCH_COLS = {
     customers: ['name', 'code', 'phone'],
     workers: ['code', 'name', 'phone'],
     stock: ['name', 'code'],
+    cut_orders: ['code', 'order_code', 'customer_name'],
   };
   const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
