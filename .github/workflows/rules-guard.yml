@@ -1,0 +1,22 @@
+name: Rules guard
+
+# Fails if the project constitution (AGENTS.md) is deleted, truncated or weakened,
+# or if the PR checklist stops covering the binding sections.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  constitution:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify AGENTS.md and the PR checklist
+        run: python3 tools/check_project_rules.py
