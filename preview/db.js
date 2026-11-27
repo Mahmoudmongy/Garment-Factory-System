@@ -205,6 +205,7 @@
     suppliers: 'v_ui_suppliers',
     supplier_balances: 'v_supplier_balances',
     label_settings: 'label_settings',
+    cut_orders: 'v_ui_cut_orders',
   };
 
   /* الجداول المسموح بقراءتها مباشرة. أي كتابة بتمر عبر RPC. */

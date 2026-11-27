@@ -430,6 +430,7 @@ async function pageOrder(id, tab) {
       ${active === 'bundles' ? `
         <div class="phead-acts" style="margin-bottom:10px">
           <h2 style="margin:0">الشنط والأكواد</h2>
+          <a class="btn btn-ghost btn-sm" href="#cut-orders">أوامر القص</a>
           <span style="flex:1"></span>
           ${liveBundles.length ? `
             <button class="btn btn-primary btn-sm" id="mergeBundles" hidden>
@@ -1063,6 +1064,9 @@ function renderCutForm(order, remaining, container) {
           <p class="hint" style="margin:4px 0 0">عدد القطع لكل مقاس</p></div>
         <div><label class="label">قطع في الشنطة</label>
           <input id="cBundle" class="input" type="number" min="1" value="40"></div>
+        <div><label class="label">العدد اللي اتقص</label>
+          <input id="cDeclared" class="input" type="number" min="0" placeholder="لو فاضي = مجموع الشنط">
+          <p class="hint" style="margin:4px 0 0">الفرق بينه وبين الشنط هو الفاقد</p></div>
       </div>
 
       <div id="cGrid" style="margin-top:14px"></div>
@@ -1234,10 +1238,11 @@ function renderCutForm(order, remaining, container) {
       }
     });
     try {
+      const declared = Number($('#cDeclared').value || 0) || null;
       const r = await rpc('rpc_execute_cutting', {
-        p_order: order.id, p_bundles: bundles,
+        p_order: order.id, p_bundles: bundles, p_declared_qty: declared,
       });
-      notify(`اتعمل ${r.bundles} شنطة و ${num(r.pieces)} قطعة`);
+      notify(`اتعمل ${r.bundles} شنطة و ${num(r.pieces)} قطعة — أمر قص ${r.cut_order}`);
       pageOrder(order.id);
     } catch (e) { notifyErr(humanError(e)); }
   };

@@ -34,14 +34,16 @@ for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
 }
 
 /* الواجهة مقسّمة موديولات. التقارير 30-reports.js والترقيم 40-paging.js
-   يظلان ملفين منفصلين، وباقي الوحدات تُلصق في app.js. */
+   والمساعدة 34-help.js وأوامر القص 12-cut-orders.js تظل ملفات منفصلة، وباقي
+   الوحدات تُلصق في app.js. */
+const STANDALONE = new Set(['30-reports.js', '34-help.js', '40-paging.js', '12-cut-orders.js']);
 const jsDir = path.join(out, 'js');
 if (!fs.existsSync(jsDir)) {
   console.error('preview/js/ مش موجود — الواجهة مفيهاش موديولات');
   process.exit(1);
 }
 const modules = fs.readdirSync(jsDir)
-  .filter((f) => f.endsWith('.js') && f !== '30-reports.js' && f !== '40-paging.js')
+  .filter((f) => f.endsWith('.js') && !STANDALONE.has(f))
   .sort();
 if (!modules.length) {
   console.error('preview/js/ فاضي');

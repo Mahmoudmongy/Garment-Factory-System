@@ -24,8 +24,11 @@ const buildScript = fs.readFileSync(path.join(root, 'tools/build-static.js'), 'u
 const serverScript = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
 const serviceWorker = fs.readFileSync(path.join(root, 'preview/sw.js'), 'utf8');
 const perfCheck = fs.readFileSync(path.join(root, 'tools/perf_check.py'), 'utf8');
-assert.ok(buildScript.includes("f !== '30-reports.js'") && serverScript.includes("f !== '30-reports.js'"),
+assert.ok(buildScript.includes("'30-reports.js'") && serverScript.includes("'30-reports.js'"),
   'the report module must stay outside the main app.js bundle in production and local server');
+assert.ok(!buildScript.includes("'30-reports.js')\n") && buildScript.includes('STANDALONE')
+  && serverScript.includes('STANDALONE'),
+  'both bundlers must exclude the standalone modules through the same named set');
 assert.ok(serviceWorker.includes("'/js/30-reports.js'"),
   'the separate report module must be precached for offline use');
 assert.ok(perfCheck.includes("'js/30-reports.js': (24, 8)"),

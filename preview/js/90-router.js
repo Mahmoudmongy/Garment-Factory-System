@@ -3,6 +3,7 @@
 const ROUTES = {
   home: pageHome, 'my-work': pageMyWork, foreman: pageForeman,
   orders: pageOrders, 'order-new': pageOrderNew,
+  'cut-orders': pageCutOrders,
   templates: pageTemplates, warehouse: pageWarehouse, customers: pageCustomers,
   suppliers: pageSuppliers,
   workers: pageWorkers, accounts: pageAccounts, expenses: pageExpenses,
@@ -25,6 +26,8 @@ const ROUTE_PERM = {
   orders: 'production.order.view',
   'order-new': 'production.order.create',
   order: 'production.order.view',
+  'cut-orders': 'production.order.view',
+  'cut-order': 'production.order.view',
   templates: 'production.order.view',
   warehouse: 'inventory.view',
   supplies: 'inventory.view',
@@ -69,6 +72,7 @@ function route() {
 
   let navKey = key;
   if (key === 'order' || key === 'order-new' || key === 'templates') navKey = 'orders';
+  if (key === 'cut-orders' || key === 'cut-order') navKey = 'orders';
   if (key === 'my-work') navKey = 'my-work';
   if (key === 'customer') navKey = 'customers';
   if (key === 'worker') navKey = 'workers';
@@ -94,6 +98,7 @@ function route() {
 
   let run = ROUTES[key];
   if (key === 'order' && param) run = () => pageOrder(param, sub);
+  if (key === 'cut-order' && param) run = () => pageCutOrder(param);
   if (key === 'customer' && param) run = () => pageCustomer(param, sub);
   if (key === 'worker' && param) run = () => pageWorker(param);
   if (key === 'machine' && param) run = () => pageMachine(param);

@@ -27,9 +27,9 @@ MIGRATIONS = sorted((ROOT / "supabase/migrations").glob("*.sql"))
 OPEN_ROUTES = {"help"}
 
 # Detail screens are not in ROUTES: route() dispatches them by hand as
-# `#order/<id>`, `#customer/<id>`, `#worker/<id>`. They still need a guard, so
-# they count as real routes for the staleness check.
-DETAIL_ROUTES = {"order", "customer", "worker"}
+# `#order/<id>`, `#customer/<id>`, `#worker/<id>`, `#cut-order/<id>`. They still
+# need a guard, so they count as real routes for the staleness check.
+DETAIL_ROUTES = {"order", "customer", "worker", "cut-order"}
 
 
 def js_object(source, name):

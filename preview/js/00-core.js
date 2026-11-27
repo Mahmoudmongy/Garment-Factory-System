@@ -316,6 +316,7 @@ const NAV = [
     { key: 'my-work', label: 'شغلي', icon: 'worker', perm: 'production.self_assign', hideFor: 'production.order.view' },
     { key: 'foreman', label: 'رئيس العمال', icon: 'package', perm: 'production.assignment.create' },
     { key: 'orders', label: 'أوامر التشغيل', icon: 'scissors', perm: 'production.order.view' },
+    { key: 'cut-orders', label: 'أوامر القص', icon: 'box', perm: 'production.order.view' },
     { key: 'warehouse', label: 'المخزن', icon: 'store', perm: 'inventory.view' },
   ]},
   { group: 'الحسابات', items: [
@@ -343,6 +344,7 @@ const SCREEN_PERM = {
   home: 'screen.home.view', 'my-work': 'screen.my_work.view',
   foreman: 'screen.foreman.view', orders: 'screen.orders.view',
   'order-new': 'screen.orders.view', order: 'screen.orders.view', templates: 'screen.orders.view',
+  'cut-orders': 'screen.orders.view', 'cut-order': 'screen.orders.view',
   warehouse: 'screen.warehouse.view', supplies: 'screen.supplies.view',
   'supplies-admin': 'screen.supplies.view', customers: 'screen.customers.view',
   customer: 'screen.customers.view', suppliers: 'screen.suppliers.view',
