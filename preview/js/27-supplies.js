@@ -381,7 +381,16 @@ function openPurchaseForm(items, customers, onDone) {
     mask.onclick = (e) => { if (e.target === mask) close(); };
     const linesBox = mask.querySelector('#pbLines');
 
-    const itemOptions = items.map((i) => `<option value="${esc(i.id)}">${esc(i.name)}</option>`).join('');
+    /* الصنف بيتكتب بالاسم زي «استلام مستلزمات من عميل» — مش لازم يكون
+       متعرّف قبل الشراء. الـdatalist بيقترح الموجود، والاسم الجديد بيتعمل
+       صنف تلقائيًا جوه rpc_purchase_supplies. Dropdown كان بيجبر المستخدم
+       يخرج من الفورم ويعمل الصنف الأول، والنتيجة إن حد بيشتري بضاعة ويحطها
+       على أول صنف في القايمة. */
+    const itemNames = [...new Set(items.map((i) => (i.name || '').trim()).filter(Boolean))];
+    const dl = document.createElement('datalist');
+    dl.id = 'pbItemList';
+    dl.innerHTML = itemNames.map((n) => `<option value="${esc(n)}">`).join('');
+    mask.querySelector('form').appendChild(dl);
 
     const addLine = () => {
       const row = document.createElement('div');
@@ -389,7 +398,8 @@ function openPurchaseForm(items, customers, onDone) {
       row.innerHTML = `
         <div class="pb-line-grid">
           <div class="col-span-2"><label class="label">الصنف</label>
-            <select class="input" data-item>${itemOptions}</select></div>
+            <input class="input" data-item list="pbItemList" autocomplete="off"
+                   placeholder="اكتب اسم الصنف"></div>
           <label class="block"><span class="label">الكمية</span>
             <input class="input" data-qty type="number" min="0" step="0.001" value="1"></label>
           <label class="block"><span class="label">سعر الوحدة</span>
@@ -406,10 +416,10 @@ function openPurchaseForm(items, customers, onDone) {
     };
 
     const readLines = () => [...linesBox.querySelectorAll('.pb-line')].map((r) => ({
-      item: r.querySelector('[data-item]').value,
+      name: r.querySelector('[data-item]').value.trim(),
       quantity: Number(r.querySelector('[data-qty]').value || 0),
       unit_cost: Number(r.querySelector('[data-cost]').value || 0),
-    })).filter((l) => l.item && l.quantity > 0);
+    })).filter((l) => l.name && l.quantity > 0);
 
     const recalc = () => {
       let sum = 0;

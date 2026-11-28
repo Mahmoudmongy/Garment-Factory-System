@@ -20,6 +20,7 @@ async function pageMyWork() {
   const holding = data.holding || [];
   const submitted = data.submitted || [];
   const pending = data.pending || [];
+  const halted = data.halted || [];
   const basisAr = { piece: 'بالقطعة', monthly: 'شهري', weekly: 'أسبوعي' };
   const tab = window.__myWorkTab || 'holding';
 
@@ -64,6 +65,9 @@ async function pageMyWork() {
         مستني اعتماد (${num(pending.length)})</a>
       <a role="tab" class="tab${tab === 'submitted' ? ' on' : ''}" href="#my-work" id="tabSubmitted">
         تم اعتماده (${num(submitted.length)})</a>
+      ${halted.length ? `
+      <a role="tab" class="tab${tab === 'halted' ? ' on' : ''}" href="#my-work" id="tabHalted">
+        موقوف (${num(halted.length)})</a>` : ''}
     </div>
 
     ${tab === 'holding' ? `
@@ -144,6 +148,23 @@ async function pageMyWork() {
         { label: 'متوقّع', num: true, render: (r) => money(Number(r.expected_amount)) },
         { label: 'التاريخ', render: (r) => dateAr(r.submit_date) },
       ], pending, 'مفيش شغل مستني اعتماد')}
+    ` : tab === 'halted' ? `
+      <h2 style="margin-top:16px">شغل موقوف</h2>
+      <p class="hint" style="margin:-6px 0 10px">
+        ده شغل كان في إيدك وأمره اتلغى أو اتقفل. مش مطلوب منك تكمّله — بنعرضه
+        عشان تعرف إيه اللي اتوقف. اللي اعتمده رئيس الصنايعية قبل الإلغاء
+        محسوب في أجرك.
+      </p>
+      ${tbl([
+        { label: 'الشنطة', render: (r) => `<span class="mono">${esc(r.bundle_code)}</span>` },
+        { label: 'الأمر', render: (r) => `<span class="mono hint">${esc(r.order_code)}</span>` },
+        { label: 'الموديل', key: 'model_name' },
+        { label: 'المرحلة', render: (r) => esc(r.stage_name || stageAr(r.stage_code)) },
+        { label: 'العدد', num: true, render: (r) => num(r.quantity) },
+        { label: 'الحالة',
+          render: (r) => (r.order_status === 'cancelled' ? 'الأمر اتلغى' : 'الأمر اتقفل') },
+        { label: 'التاريخ', render: (r) => dateAr(r.halted_at) },
+      ], halted, 'مفيش شغل موقوف')}
     ` : `
       <h2 style="margin-top:16px">تم اعتماده</h2>
       <p class="hint" style="margin:-6px 0 10px">
@@ -169,6 +190,8 @@ async function pageMyWork() {
   if (tabP) tabP.onclick = (e) => { e.preventDefault(); window.__myWorkTab = 'pending'; pageMyWork(); };
   const tabS = $('#tabSubmitted');
   if (tabS) tabS.onclick = (e) => { e.preventDefault(); window.__myWorkTab = 'submitted'; pageMyWork(); };
+  const tabX = $('#tabHalted');
+  if (tabX) tabX.onclick = (e) => { e.preventDefault(); window.__myWorkTab = 'halted'; pageMyWork(); };
 
   const findBtn = $('#mwFind');
   if (findBtn) {

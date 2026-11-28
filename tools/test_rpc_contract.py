@@ -343,6 +343,22 @@ def main():
                         "p_supplier": "مورد تجريبي",
                         "p_payment": {"method": "cash"}, "p_key": "test-pur-1"}))
 
+    # الفورم بقى بيكتب الصنف بالاسم بدل ما يختاره من قايمة. لازم السطر
+    # بالاسم يتسجل، والصنف الجديد يتعمل مرة واحدة مهما اتكرر في الفاتورة.
+    check("purchase line by name still posts",
+          lambda: sql(
+              "select public.rpc_purchase_supplies("
+              f"p_account => '{acct_id}', p_date => '{p_to}', "
+              "p_lines => '[{\"name\":\"خيط بالاسم\",\"unit\":\"بكرة\","
+              "\"quantity\":3,\"unit_cost\":20}]'::jsonb, "
+              "p_payment => '{\"method\":\"cash\"}'::jsonb, "
+              "p_key => 'test-pur-byname') -> 'code'"))
+
+    check("a name typed twice in one purchase makes one item",
+          lambda: sql(
+              "select case when count(*) = 1 then 'ok' else 'need 1, got ' || count(*) end "
+              "from public.items where name = 'خيط بالاسم'"))
+
     print("\n-- suppliers")
     sup = check("rpc_create_supplier",
                 lambda: call("rpc_create_supplier",
