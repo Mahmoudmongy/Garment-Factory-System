@@ -384,10 +384,7 @@
     /* No alias for rpc_create_customer_return: v2's return RPC is about fabric
        metres from a customer, not finished garments against an order. Mapping one
        to the other would post a fabric movement. The screen says so instead. */
-    /* لا يوجد alias لـrpc_submit_work: 0081 خلقت دالة حقيقية باسمها وبتفحص
-       production.self_submit. الـalias القديم كان بيحوّلها لـrpc_receive_work
-       اللي بيتطلب production.receive — فالصنايعي كان بياخد «مالكش صلاحية»
-       وهو عنده الصلاحية الصحيحة. */
+    /* لا alias لـrpc_submit_work — 0081 عرّفتها بصلاحية production.self_submit. */
     rpc_receive_fabric: 'rpc_receive_customer_fabric',
     rpc_return_fabric: 'rpc_return_customer_fabric',
   };
