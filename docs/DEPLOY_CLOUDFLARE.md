@@ -15,8 +15,11 @@
 
 ## الروابط
 
-- الإنتاج: `https://garment-factory-system.msfactory.workers.dev`
-- Pages القديم: `https://garment-factory.pages.dev` (مسار رجوع منفصل، لا يتحدث مع Worker تلقائيًا).
+- الإنتاج (الوحيد): `https://garment-factory-system.msfactory.workers.dev`
+
+مشروع Cloudflare Pages القديم (`garment-factory`) كان بيقدم نفس الملفات من
+مسار تاني. اتساب لأن حد ممكن يكون محفوظ عنده اللينك، لكنه **مش بيتحدّث**
+مع الـWorker — أي تعديل بيتنشر على Workers بس. متحققش من أي تغيير عليه.
 
 ## أسرار GitHub Actions
 

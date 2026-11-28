@@ -299,7 +299,7 @@ Realtime مابيبعتش صف إلا لو RLS سامح للمشترك يقرا�
 | 11أ · صورة الموديل | [x] | bucket خاص + signed URL + تصغير 1600px |
 | 11ب · `dd/mm/yyyy` | [x] | 19 حقل في `check_dates.py` |
 | 11ج · الخفة والسرعة | [x] | `perf_check.py` في CI — 87KB على الشبكة |
-| مرحلة 8 · النشر على Cloudflare Pages | [x] | `garment-factory.pages.dev` شغال |
+| مرحلة 8 · النشر على Cloudflare Workers | [x] | `garment-factory-system.msfactory.workers.dev` شغال |
 
 ### اللي لسه محتاج تحقق بشري — مكتوب صريح
 
@@ -325,13 +325,14 @@ Realtime مابيبعتش صف إلا لو RLS سامح للمشترك يقرا�
 | `production.order.close` في قاعدة البيانات | ناقص | موجود وممنوح لـ`factory_manager` و`production_manager` |
 
 والـ`db.js` المنشور مطابق بايت ببايت للمبني محليًا. حساب المدير كان بيشتغل
-على `garment-factory.pages.dev`.
+على `garment-factory-system.msfactory.workers.dev`.
 
 ## أساس تعليم المراحل 1–7 بـ `[x]`
 
 اتعلّمت خلصت بعد مراجعة الكود **والنسخة المنشورة** واحدة واحدة: كل بند في
 جدول الفروق اتطابق مع الدالة المسؤولة في `preview/app.js`، واتأكد وجود
-الميزة في `app.js` المنشور على `garment-factory.pages.dev` (مش المحلي بس).
+الميزة في `app.js` المنشور على
+`garment-factory-system.msfactory.workers.dev` (مش المحلي بس).
 اللي **ما اتعملش** في الجولة دي: مقارنة بصرية حقيقية جنب المرجع logged-in،
 لأن بيانات دخول الإنتاج مش متاحة هنا. فلو حصل اختلاف في الشكل أو الترتيب
 المرئي مش السلوك، ده لسه محتاج عين على الشاشتين مع بعض.

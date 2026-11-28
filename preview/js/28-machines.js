@@ -2,7 +2,9 @@
    ========================================================================== */
 async function pageMachines() {
   loading();
-  const [machines, maint] = await Promise.all([table('machines'), view('maintenance')]);
+  const [machines, maint, accounts] = await Promise.all([
+    table('machines'), view('maintenance'), view('accounts'),
+  ]);
   const q = (window.__machQ || '').trim().toLowerCase();
   const list = q
     ? machines.filter((m) => `${m.name} ${m.code} ${m.model || ''}`.toLowerCase().includes(q))
@@ -76,7 +78,9 @@ async function pageMachines() {
 /* تفاصيل ماكينة: مؤشرات + تسجيل صيانة + السجل. */
 async function pageMachine(id) {
   loading();
-  const [machines, maint] = await Promise.all([table('machines'), view('maintenance')]);
+  const [machines, maint, accounts] = await Promise.all([
+    table('machines'), view('maintenance'), view('accounts'),
+  ]);
   const m = machines.find((x) => x.id === id);
   if (!m) { notifyErr('الماكينة مش موجودة'); return pageMachines(); }
   const rows = maint.filter((r) => r.machine_id === id)
@@ -104,6 +108,12 @@ async function pageMachine(id) {
         <div><label class="label">قطعة الغيار</label><input id="mtPart" class="input"></div>
         <div><label class="label">التكلفة</label>
           <input id="mtCost" class="input" type="number" min="0" step="0.01" value="0"></div>
+        <div><label class="label">الحساب الدافع</label>
+          <select id="mtAccount" class="input">
+            <option value="">—</option>
+            ${accounts.filter((a) => a.is_active !== false).map((a) =>
+              `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}
+          </select></div>
       </div>
       <div style="margin-top:12px"><button class="btn btn-primary" id="mtGo">تسجيل الصيانة</button></div>
     </div>
@@ -112,16 +122,22 @@ async function pageMachine(id) {
     ${tbl([
       { label: 'التاريخ', render: (r) => dateAr(r.done_on) },
       { label: 'البيان', key: 'description', wrap: true },
+      { label: 'قطعة الغيار', render: (r) => esc(r.part || '—') },
       { label: 'التكلفة', num: true, render: (r) => money(r.cost) },
     ], rows, 'مفيش صيانات متسجّلة')}`;
 
   $('#mtGo').onclick = async () => {
     const desc = $('#mtDesc').value.trim();
     if (!desc) { notify('اكتب بيان الصيانة'); return; }
+    const cost = Number($('#mtCost').value || 0);
+    const account = $('#mtAccount').value;
+    if (cost > 0 && !account) { notify('اختار الحساب اللي هيدفع التكلفة'); return; }
     try {
       await rpc('rpc_log_maintenance', {
         p_machine: id, p_description: desc,
-        p_cost: Number($('#mtCost').value || 0), p_date: dateVal($('#mtDate'), 'التاريخ'),
+        p_cost: cost, p_date: dateVal($('#mtDate'), 'التاريخ'),
+        p_part: $('#mtPart').value.trim() || null,
+        p_account: account || null,
       });
       pageMachine(id);
     } catch (e) { notifyErr(humanError(e)); }
