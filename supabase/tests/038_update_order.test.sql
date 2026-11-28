@@ -9,7 +9,7 @@
 -- ما يتطابقوش من غير ما حد يعرف.
 
 begin;
-select plan(9);
+select plan(11);
 
 -- ---------------------------------------------------------------- fixtures
 insert into public.customers (id, code, name)

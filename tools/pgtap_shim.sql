@@ -10,8 +10,22 @@ create table if not exists tap.results (
   n serial primary key, ok boolean not null, label text, detail text);
 truncate tap.results restart identity;
 
-create or replace function public.no_plan() returns text language plpgsql as $$ begin truncate tap.results restart identity; return '1..'; end $$;
-create or replace function public.plan(p int) returns text language plpgsql as $$ begin truncate tap.results restart identity; return '1..' || p; end $$;
+-- The declared plan is stored, not just echoed. Real pgTAP fails a suite whose
+-- assertion count differs from plan(); for a while this shim didn't, so a wrong
+-- plan passed locally and only failed in CI's real pgTAP. Storing it makes the
+-- local run catch the same mistake.
+create table if not exists tap.plan (declared int);
+
+create or replace function public.no_plan() returns text language plpgsql as $$
+begin truncate tap.results restart identity; delete from tap.plan; return '1..'; end $$;
+
+create or replace function public.plan(p int) returns text language plpgsql as $$
+begin
+  truncate tap.results restart identity;
+  delete from tap.plan;
+  insert into tap.plan (declared) values (p);
+  return '1..' || p;
+end $$;
 
 create or replace function public.ok(p_ok boolean, p_label text default null) returns text
 language plpgsql as $$
@@ -90,7 +104,7 @@ begin
 end $$;
 
 create or replace function public.finish() returns setof text language plpgsql as $$
-declare r record; v_total int; v_failed int := 0;
+declare r record; v_total int; v_failed int := 0; v_declared int;
 begin
   select count(*) into v_total from tap.results;
   return next '1..' || v_total;
@@ -104,6 +118,11 @@ begin
     end if;
   end loop;
   return next format('# %s of %s assertions failed', v_failed, v_total);
+
+  select declared into v_declared from tap.plan;
+  if v_declared is not null and v_declared <> v_total then
+    raise exception 'plan(%) but % assertions ran', v_declared, v_total using errcode = 'P0001';
+  end if;
   if v_failed > 0 then
     raise exception '% of %s assertions FAILED', v_failed, v_total using errcode = 'P0001';
   end if;
@@ -120,4 +139,5 @@ grant execute on function public.no_plan(), public.plan(int), public.ok(boolean,
 -- `set local role authenticated` still inserts into tap.results as that role.
 grant usage on schema tap to anon, authenticated, service_role;
 grant select, insert, delete on tap.results to anon, authenticated, service_role;
+grant select, insert, delete on tap.plan to anon, authenticated, service_role;
 grant usage on sequence tap.results_n_seq to anon, authenticated, service_role;
