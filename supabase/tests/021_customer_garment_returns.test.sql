@@ -4,6 +4,14 @@ select plan(45);
 
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 
+-- Monthly overhead is shared by every order finished in the same month, so the
+-- absolute figures below (100 pool, 10/40 and 30/40 shares) only hold in a month
+-- this suite owns. A shared database already carries overhead and finished
+-- pieces in the current month, which silently changed the denominator. Pin the
+-- whole overhead scenario to one dedicated month instead.
+create temp table tst_month on commit drop as
+select date '2001-03-01' as m;
+
 insert into public.customers (id, code, name, op_letter)
 values ('41000000-0000-0000-0000-000000000001', 'RET_CUS', 'عميل مرتجعات اختبار', 'R')
 on conflict (id) do nothing;
@@ -52,7 +60,8 @@ insert into public.work_receipts
   (id, assignment_id, accepted, rejected, rework, amount, receipt_date, created_by)
 values
   ('91000000-0000-0000-0000-000000000001',
-   '81000000-0000-0000-0000-000000000001', 10, 0, 0, 50, current_date,
+   '81000000-0000-0000-0000-000000000001', 10, 0, 0, 50,
+   (select m from tst_month),
    '11111111-1111-1111-1111-111111111111')
 on conflict (id) do nothing;
 
@@ -106,7 +115,8 @@ insert into public.work_receipts
   (id, assignment_id, accepted, rejected, rework, amount, receipt_date, created_by)
 values
   ('92000000-0000-0000-0000-000000000002',
-   '82000000-0000-0000-0000-000000000002', 30, 0, 0, 0, current_date,
+   '82000000-0000-0000-0000-000000000002', 30, 0, 0, 0,
+   (select m from tst_month),
    '11111111-1111-1111-1111-111111111111')
 on conflict (id) do nothing;
 update public.work_assignments
@@ -146,15 +156,18 @@ values
   '11111111-1111-1111-1111-111111111111')
 on conflict (id) do nothing;
 insert into public.expenses
- (id, code, category_id, account_id, amount, description, production_order_id, status, created_by)
+ (id, code, category_id, account_id, amount, description, production_order_id,
+  expense_date, status, created_by)
 values
  ('a6000000-0000-0000-0000-000000000001', 'RET_EXP_DIRECT',
   'a4000000-0000-0000-0000-000000000001', 'a3000000-0000-0000-0000-000000000001',
-  30, 'مصروف مباشر للأمر', '61000000-0000-0000-0000-000000000001', 'active',
+  30, 'مصروف مباشر للأمر', '61000000-0000-0000-0000-000000000001',
+  (select m from tst_month), 'active',
   '11111111-1111-1111-1111-111111111111'),
  ('a6000000-0000-0000-0000-000000000002', 'RET_EXP_OVERHEAD',
   'a4000000-0000-0000-0000-000000000002', 'a3000000-0000-0000-0000-000000000001',
-  100, 'مصروف عام غير موزع', null, 'active',
+  100, 'مصروف عام غير موزع', null,
+  (select m from tst_month), 'active',
   '11111111-1111-1111-1111-111111111111')
 on conflict (id) do nothing;
 insert into public.purchases

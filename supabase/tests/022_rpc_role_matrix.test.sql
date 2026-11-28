@@ -76,7 +76,10 @@ select lives_ok('select * from public.rpc_customer_supply_stock()',
                 'factory manager can read customer-owned supply balances');
 select lives_ok('select public.rpc_alerts()',
                 'factory manager can read the protected dashboard alerts');
-select is((select count(*)::integer from public.fn_order_costs(date '1900-01-01', date '2999-12-31')),
+-- A period with no orders keeps this assertion independent of whatever demo
+-- data shares the database. The call still proves the guard: a role without
+-- account.view or reports.view raises E_FORBIDDEN instead of returning rows.
+select is((select count(*)::integer from public.fn_order_costs(date '1900-01-01', date '1900-12-31')),
           0, 'factory manager can read guarded order costing');
 
 -- Production manager has production, inventory and report scope, but the
@@ -89,7 +92,7 @@ select lives_ok('select * from public.rpc_customer_supply_stock()',
                 'production manager can read customer-owned supply balances');
 select lives_ok('select public.rpc_alerts()',
                 'production manager can read the protected dashboard alerts');
-select is((select count(*)::integer from public.fn_order_costs(date '1900-01-01', date '2999-12-31')),
+select is((select count(*)::integer from public.fn_order_costs(date '1900-01-01', date '1900-12-31')),
           0, 'production manager can read guarded order costing');
 
 -- Accountant: can read costing, but cannot run production assignment actions.
@@ -97,7 +100,7 @@ select set_config('request.jwt.claims',
   '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}', true);
 select ok(public.has_permission('account.view'), 'accountant has account.view');
 select ok(not public.has_permission('production.assignment.create'), 'accountant cannot assign work');
-select is((select count(*)::integer from public.fn_order_costs(date '1900-01-01', date '2999-12-31')),
+select is((select count(*)::integer from public.fn_order_costs(date '1900-01-01', date '1900-12-31')),
           0, 'accountant can call guarded costing read without seeing unrelated rows');
 select throws_ok('select * from public.rpc_open_work()', 'P0001', null,
                  'accountant cannot call open-work RPC');

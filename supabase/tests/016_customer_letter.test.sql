@@ -10,26 +10,47 @@ select plan(8);
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 
 -- ---------------------------------------------------------------- fixtures
+-- The demo seed may already hold letters, so the fixtures must not assume any
+-- particular letter is free. They take the first two unused letters from the
+-- same generator the RPC uses; the third stays free for the blank-letter tests.
+-- A literal like 'M' breaks the moment a customer with that letter exists.
+create temp table tst_letters on commit drop as
+select l, row_number() over (order by length(l), l) as n
+  from (
+    select chr(g)::text as l from generate_series(65, 90) g
+    union all
+    select chr(g) || chr(h) from generate_series(65, 90) g, generate_series(65, 90) h
+  ) cand
+ where not exists (
+   select 1 from public.customers c
+    where upper(btrim(coalesce(c.op_letter, ''))) = cand.l)
+ order by length(l), l
+ limit 3;
+
 insert into public.customers (id, code, name, op_letter)
-values
-  ('c6000000-0000-0000-0000-000000000001', 'TSTL_A', 'عميل له حرف', 'M'),
-  ('c6000000-0000-0000-0000-000000000002', 'TSTL_B', 'عميل تاني', 'AG')
+select 'c6000000-0000-0000-0000-000000000001', 'TSTL_A', 'عميل له حرف', l
+  from tst_letters where n = 1
+on conflict (code) do nothing;
+insert into public.customers (id, code, name, op_letter)
+select 'c6000000-0000-0000-0000-000000000002', 'TSTL_B', 'عميل تاني', l
+  from tst_letters where n = 2
 on conflict (code) do nothing;
 
 -- ------------------------------------------------------------------ create
 select is(
   (select public.rpc_create_customer(jsonb_build_object('name', 'عميل من غير حرف')) ->> 'op_letter'),
-  'A',
+  (select l from tst_letters where n = 3),
   'a blank letter gets the first free letter');
 
 select isnt(
   (select public.rpc_create_customer(jsonb_build_object('name', 'عميل تالت')) ->> 'op_letter'),
-  'A',
+  (select l from tst_letters where n = 3),
   'the next blank letter does not repeat the one just taken');
 
 select throws_ok(
   format($q$ select public.rpc_create_customer(jsonb_build_object(
-    'name', 'عميل مكرر', 'op_letter', 'M')) $q$),
+    'name', 'عميل مكرر', 'op_letter', %L)) $q$,
+    (select l from tst_letters where n = 1)),
   'P0001', null,
   'a letter already in use is refused');
 
@@ -45,13 +66,16 @@ select ok(
 -- ------------------------------------------------------------------ update
 select throws_ok(
   format($q$ select public.rpc_update_customer(
-    'c6000000-0000-0000-0000-000000000002', jsonb_build_object('op_letter', 'M')) $q$),
+    'c6000000-0000-0000-0000-000000000002', jsonb_build_object('op_letter', %L)) $q$,
+    (select l from tst_letters where n = 1)),
   'P0001', null,
   'moving another customer onto a used letter is refused');
 
 select lives_ok(
   format($q$ select public.rpc_update_customer(
-    'c6000000-0000-0000-0000-000000000002', jsonb_build_object('op_letter', 'AG')) $q$),
+    'c6000000-0000-0000-0000-000000000002',
+    jsonb_build_object('op_letter', %L)) $q$,
+    (select l from tst_letters where n = 2)),
   'a customer keeping its own letter is accepted');
 
 -- --------------------------------------------------------------- bundle code
@@ -63,9 +87,11 @@ values
 on conflict (code) do nothing;
 
 -- The generated code must open with the customer's letter, so the label on the
--- bundle says whose work it is.
+-- bundle says whose work it is. The letter comes from the order's customer, not
+-- from the argument — the second parameter is the size.
 select ok(
-  public.fn_bundle_code('d6000000-0000-0000-0000-000000000001', 'M') like 'MM%',
+  public.fn_bundle_code('d6000000-0000-0000-0000-000000000001', 'M')
+    like (select l from tst_letters where n = 1) || 'M%',
   'the bundle code opens with the customer letter then the size');
 
 -- The letter goes into a Code128 barcode on the label, and the encoder drops

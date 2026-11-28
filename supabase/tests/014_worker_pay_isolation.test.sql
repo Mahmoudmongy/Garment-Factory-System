@@ -22,7 +22,10 @@ on conflict (code) do nothing;
 insert into public.profiles (id, username, display_name, employee_id)
 values ('44444444-4444-4444-4444-444444444444', 'tst_iso_worker', 'أنا',
         'e2000000-0000-0000-0000-000000000001')
-on conflict (id) do nothing;
+-- A shared database may already hold this UUID as a different login. The suite
+-- owns the employee link, so it must set it rather than skip the row: with
+-- `do nothing` the profile stayed unlinked and rpc_my_pay raised E_NO_EMPLOYEE.
+on conflict (id) do update set employee_id = excluded.employee_id;
 
 delete from public.user_roles where profile_id = '44444444-4444-4444-4444-444444444444';
 insert into public.user_roles (profile_id, role_id)
