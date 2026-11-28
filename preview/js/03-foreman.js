@@ -36,8 +36,12 @@ async function pageForeman() {
         <button class="btn btn-ghost btn-sm" id="fRefresh">تحديث</button>
       </div>
       <div style="margin-bottom:16px">
-        ${segFilter('foreman', [['pending', 'مستني الاعتماد'], ['available', 'المتاح للتسليم'],
-    ['received', 'تم استلامه'], ['byworker', 'بالفرد']], tab)}
+        ${segFilter('foreman', [
+    ['available', 'الشغل المتاح للتسليم'],
+    ['pending', 'متاح للاستلام'],
+    ['received', 'تم استلامه'],
+    ['byworker', 'بالفرد'],
+  ], tab)}
       </div>
       <div id="fQueue"><div class="empty">بيحمّل…</div></div>
     </section>
@@ -53,42 +57,56 @@ async function pageForeman() {
   loadQueue(tab);
 }
 
-/* الطابور: «المتاح» = شنطة عند صنايعي ومستنية الاستلام،
-   «تم استلامه» = خلصت مرحلة وبقت جاهزة تروح للمرحلة اللي بعدها. */
+/* ============================================================================
+   Tab meanings, and the three filters that follow from them:
+
+   available  — work the foreman can hand out now: the stage before it is done,
+                nothing is sitting open with a worker, and the stage itself is
+                not finished. This is the only list where «تسليم» makes sense.
+   pending    — the worker delivered and is waiting for a decision. «اعتماد» is
+                the whole point here; it is the step that pays the worker.
+   received   — the stage closed and its quantity moved on.
+   ========================================================================== */
 async function loadQueue(tab) {
   const box = $('#fQueue');
   if (!box) return;
   if (tab === 'byworker') { loadByWorker(box); return; }
-  if (tab === 'pending') { loadPendingApproval(box); return; }
   try {
     const rows = await view('bundle_queue');
+    if (tab === 'pending') return loadPendingApproval(box, rows);
+
     const picked = tab === 'received'
       ? rows.filter((r) => r.stage_done && !r.open_assignment)
-      : rows.filter((r) => r.open_assignment && r.current_holder && !r.submission_id);
+      : rows.filter((r) => r.deps_done && !r.stage_done && !r.open_assignment
+        && Number(r.remaining_qty || 0) > 0);
+
     box.innerHTML = tbl([
       { label: 'الشنطة', render: (r) => `<span class="mono">${esc(r.bundle_code)}</span>` },
       { label: 'الأمر', render: (r) => `<span class="mono hint">${esc(r.order_code)}</span>` },
       { label: 'المقاس', key: 'size' },
       { label: 'اللون', render: (r) => esc(colourAr(r.colour_label)) },
-      { label: 'العدد', num: true, render: (r) => num(r.quantity) },
+      { label: 'المتبقي', num: true, render: (r) => num(r.remaining_qty) },
       { label: 'المرحلة', render: (r) => esc(stageAr(r.stage_code)) },
-      { label: 'عند', render: (r) => esc(r.current_holder || '—') },
+      { label: 'سعر القطعة', num: true, render: (r) => money(r.piece_price) },
       { label: '', render: (r) => (tab === 'available'
-        ? `<button class="btn btn-ghost btn-sm" data-rec="${esc(r.open_assignment_id)}"
-            data-qty="${esc(r.quantity)}">استلام</button>`
+        ? `<button class="btn btn-primary btn-sm" data-assign="${esc(r.bundle_code)}"
+            data-stage="${esc(r.stage_code)}">تسليم</button>`
         : gate('production.order.view',
           `<a class="btn btn-ghost btn-sm" href="#order/${esc(r.order_id)}">فتح الأمر</a>`,
           '<span class="hint">—</span>')) },
-    ], picked, tab === 'available' ? 'مفيش شغل مع الصنايعية دلوقتي' : 'مفيش شغل اتستلم لسه');
+    ], picked, tab === 'available'
+      ? 'مفيش شغل جاهز للتسليم دلوقتي'
+      : 'مفيش شغل اتستلم لسه');
 
-    box.querySelectorAll('[data-rec]').forEach((b) => {
-      b.onclick = () => receiveAssignment(b.dataset.rec, Number(b.dataset.qty || 0));
+    box.querySelectorAll('[data-assign]').forEach((b) => {
+      b.onclick = () => assignStage(b.dataset.assign, b.dataset.stage);
     });
   } catch (e) { box.innerHTML = `<div class="err">${esc(humanError(e))}</div>`; }
 }
 
-/* بالفرد: نفس شغل «المتاح» بس مجمّع على صاحب الشغل. رئيس العمال بيسأل
-   «إيه اللي مع محمد؟» ويستلمه كله مرة واحدة بدل ما يفتح شنطة شنطة. */
+/* بالفرد: نفس شغل «متاح للاستلام» بس مجمّع على صاحب الشغل. رئيس العمال
+   بيسأل «إيه اللي مع محمد؟» ويستلمه كله مرة واحدة بدل ما يفتح شنطة شنطة.
+   الكميات من open_quantity مش quantity — ده اللي التعيين نفسه بيعدّ عليه. */
 async function loadByWorker(box) {
   try {
     const rows = await view('bundle_queue');
@@ -104,29 +122,47 @@ async function loadByWorker(box) {
       byPerson.get(key).push(r);
     });
 
+    /* «استلام الكل» بيقبل الكمية كاملة — ومينفعش يشتغل على صف الصنايعي سلّمه
+       بمرفوض، لأن الإيصال هيسجل ١٢٠ مقبول لتسليم فيه ٢ مرفوضة. عشان كده
+       الزرار بيستثني أي صف عليه تسليم ويقول للرئيس يفتحه بنفسه. */
     const cards = [...byPerson.entries()].map(([person, list]) => {
-      const total = list.reduce((n, r) => n + Number(r.quantity || 0), 0);
+      const plain = list.filter((r) => !r.submission_id);
+      const total = list.reduce((n, r) => n + Number(r.open_quantity || 0), 0);
       return `<div class="card" style="margin-bottom:12px">
         <div class="card-head">
           <h3 style="margin:0">${esc(person)}</h3>
           <span style="flex:1"></span>
           <span class="hint">${num(list.length)} شنطة · ${num(total)} قطعة</span>
-          <button class="btn btn-primary btn-sm" data-recall="${esc(person)}">استلام الكل</button>
+          ${plain.length
+    ? `<button class="btn btn-primary btn-sm" data-recall="${esc(person)}">استلام الكل (${num(plain.length)})</button>`
+    : '<span class="hint">كل الشغل مسلَّم — استلمه من «متاح للاستلام»</span>'}
         </div>
         ${tbl([
     { label: 'الشنطة', render: (r) => `<span class="mono">${esc(r.bundle_code)}</span>` },
     { label: 'الأمر', render: (r) => `<span class="mono hint">${esc(r.order_code)}</span>` },
     { label: 'المرحلة', render: (r) => esc(stageAr(r.stage_code)) },
-    { label: 'العدد', num: true, render: (r) => num(r.quantity) },
+    { label: 'العدد', num: true, render: (r) => num(r.open_quantity) },
+    { label: 'سلّم', num: true, render: (r) => (r.submission_id ? num(r.submitted_qty) : '<span class="hint">لسه</span>') },
     { label: '', render: (r) => `<button class="btn btn-ghost btn-sm"
-      data-rec="${esc(r.open_assignment_id)}" data-qty="${esc(r.quantity)}">استلام</button>` },
+      data-recv="${esc(r.open_assignment_id)}"
+      data-qty="${esc(r.open_quantity)}"
+      data-sub="${r.submission_id ? '1' : '0'}"
+      data-acc="${esc(r.submitted_qty ?? '')}"
+      data-rej="${esc(r.submitted_rejected_qty ?? '')}">استلام</button>` },
         ], list, '')}
       </div>`;
     }).join('');
 
     box.innerHTML = cards;
-    box.querySelectorAll('[data-rec]').forEach((b) => {
-      b.onclick = () => receiveAssignment(b.dataset.rec, Number(b.dataset.qty || 0));
+    box.querySelectorAll('[data-recv]').forEach((b) => {
+      b.onclick = () => approveAssignment(
+        b.dataset.recv,
+        Number(b.dataset.qty || 0),
+        b.dataset.sub === '1'
+          ? { fromSubmission: true, accepted: Number(b.dataset.acc || 0),
+              rejected: Number(b.dataset.rej || 0) }
+          : null,
+      );
     });
     box.querySelectorAll('[data-recall]').forEach((b) => {
       b.onclick = () => receiveAllFrom(b.dataset.recall, byPerson.get(b.dataset.recall) || []);
@@ -138,19 +174,19 @@ async function loadByWorker(box) {
    الباقي ونقول في الآخر إيه اللي عدّى وإيه اللي لأ — أسوأ حاجة إن الشغل
    يتسجل نصّه والسكرين يقول «تم» من غير ما حد يعرف. */
 async function receiveAllFrom(person, list) {
-  if (!list.length) return;
-  const ok = window.confirm(`استلام ${list.length} شنطة من ${person} بالعدد الكامل مقبول؟`);
+  const plain = list.filter((r) => !r.submission_id);
+  if (!plain.length) return;
+  const ok = window.confirm(`استلام ${plain.length} شنطة من ${person} بالعدد الكامل مقبول؟`);
   if (!ok) return;
   let done = 0;
   const failed = [];
-  for (const r of list) {
+  for (const r of plain) {
     try {
       await rpc('rpc_receive_work', {
         p_assignment: r.open_assignment_id,
-        p_accepted: Number(r.quantity || 0),
+        p_accepted: Number(r.open_quantity || 0),
         p_rejected: 0,
         p_rework: 0,
-        p_reason: null,
       });
       done += 1;
     } catch (e) { failed.push(`${r.bundle_code}: ${humanError(e)}`); }
@@ -163,56 +199,232 @@ async function receiveAllFrom(person, list) {
   loadQueue(window.__foremanTab || 'available');
 }
 
-async function receiveAssignment(assignmentId, suggestedQty, approving) {
+/* نافذة الاستلام والاعتماد.
+   ---------------------------------
+   خانة «المقبول» مش بتتكتب بإيد — بتتحسب: الكمية ناقص المرفوض ناقص الإعادة.
+   السبب إن rpc_receive_work بيرفض الاستلام لو المقبول + المرفوض + الإعادة
+   ما ساويش كمية التعيين، والنافذة القديمة كانت بتسمح بالاتنين يتكتبوا بحرية
+   فالسرفر يرفض بعد ما الرئيس يخلص. دلوقتي الرقم بيفضل مظبوط لوحده وطول ما
+   هو مظبوط الزرار شغال.
+
+   الزرار اسمه «استلام واعتماد» لأنه بيعمل الخطوتين مع بعض: الاستلام
+   (work_receipts) والاعتماد (تحويل التعيين لـ'received') في نداء واحد. */
+function receiveApproveDialog({ title, qty, accepted, rejected, rework, showRework }) {
+  return new Promise((resolve) => {
+    const total = Number(qty) || 0;
+    const mask = document.createElement('div');
+    mask.className = 'mask';
+    mask.innerHTML = `<form class="modal">
+      <div class="modal-head">
+        <h3>${esc(title)}</h3>
+        <button type="button" class="modal-x" data-cancel aria-label="إغلاق">✕</button>
+      </div>
+      <p class="hint" style="margin:0 0 12px">الكمية اللي على الصنايعي: <b>${num(total)}</b> قطعة</p>
+      <div class="field">
+        <label class="label" for="raAcc">العدد المقبول</label>
+        <input class="input" id="raAcc" name="accepted" type="number" inputmode="numeric"
+               value="${esc(String(accepted))}" readonly
+               style="font-size:22px;font-weight:700;height:52px">
+        <div class="hint">بيتحسب لوحده: الكمية ناقص المرفوض${showRework ? ' ناقص الإعادة' : ''}</div>
+      </div>
+      <div class="field">
+        <label class="label" for="raRej">المرفوض</label>
+        <input class="input" id="raRej" name="rejected" type="number" inputmode="numeric"
+               min="0" max="${esc(String(total))}" value="${esc(String(rejected))}" required>
+      </div>
+      ${showRework ? `<div class="field">
+        <label class="label" for="raRew">الإعادة</label>
+        <input class="input" id="raRew" name="rework" type="number" inputmode="numeric"
+               min="0" max="${esc(String(total))}" value="${esc(String(rework))}">
+      </div>` : ''}
+      <div class="field" id="raReasonField" style="display:none">
+        <label class="label" for="raReason">سبب الرفض</label>
+        <select class="input" id="raReason" name="reason">
+          <option value="">اختار السبب</option>
+          ${Object.entries(REASON_NAMES).map(([code, label]) =>
+            `<option value="${esc(code)}">${esc(label)}</option>`).join('')}
+        </select>
+      </div>
+      <p class="hint" id="raSum" style="margin:12px 0 0"></p>
+      <div class="acts">
+        <button type="submit" class="btn btn-primary" id="raGo">استلام واعتماد</button>
+        <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
+      </div>
+    </form>`;
+    document.body.appendChild(mask);
+
+    const accEl = mask.querySelector('#raAcc');
+    const rejEl = mask.querySelector('#raRej');
+    const rewEl = mask.querySelector('#raRew');
+    const reasonEl = mask.querySelector('#raReason');
+    const reasonField = mask.querySelector('#raReasonField');
+    const sumEl = mask.querySelector('#raSum');
+    const goEl = mask.querySelector('#raGo');
+
+    /* المرفوض والإعادة مع بعض ما يعدّوش الكمية. لو عدّوا، بنقصّهم عند الكمية
+       بدل ما نسيب الرقم غلط والزرار يتقفل من غير ما الرئيس يفهم ليه. */
+    const clamp = () => {
+      const r = Math.max(0, Math.min(total, Number(rejEl.value || 0)));
+      let w = rewEl ? Math.max(0, Math.min(total, Number(rewEl.value || 0))) : 0;
+      if (r + w > total) w = Math.max(0, total - r);
+      if (rewEl) rewEl.value = String(w);
+      return { r, w };
+    };
+
+    const sync = () => {
+      const { r, w } = clamp();
+      const acc = Math.max(0, total - r - w);
+      accEl.value = String(acc);
+      if (reasonField) reasonField.style.display = r > 0 ? '' : 'none';
+      const ok = acc + r + w === total && acc > 0;
+      sumEl.textContent = acc > 0
+        ? `المقبول ${num(acc)} + المرفوض ${num(r)}${w ? ` + الإعادة ${num(w)}` : ''} = ${num(acc + r + w)} من ${num(total)}`
+        : 'لازم يفضل قطعة واحدة مقبولة على الأقل';
+      sumEl.style.color = ok ? 'var(--good)' : 'var(--bad)';
+      goEl.disabled = !ok;
+      return { acc, r, w };
+    };
+
+    [rejEl, rewEl].forEach((el) => { if (el) el.oninput = sync; });
+    sync();
+
+    const close = (val) => { mask.remove(); resolve(val); };
+
+    mask.querySelector('form').onsubmit = (e) => {
+      e.preventDefault();
+      const { acc, r, w } = sync();
+      if (acc <= 0) return;
+      if (r > 0 && !reasonEl.value) {
+        notifyErr('اختار سبب الرفض');
+        reasonEl.focus();
+        return;
+      }
+      close({ accepted: acc, rejected: r, rework: w, reason: reasonEl.value || null });
+    };
+    mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = () => close(null); });
+    mask.onclick = (e) => { if (e.target === mask) close(null); };
+    mask.onkeydown = (e) => { if (e.key === 'Escape') close(null); };
+    rejEl.focus();
+    rejEl.select();
+  });
+}
+
+/* استلام واعتماد في خطوة واحدة. rpc_receive_work هو نفسه اللي بيعتمد:
+   بيسجّل الإيصال (والأجر) ويحوّل التعيين لـreceived. مفيش خطوة تانية
+   مستنية — ده اللي بيخلي الزرار «استلام واعتماد» مش زرارين.
+
+   الأسباب بتروح في p_reject_reasons (jsonb) مش p_reason. الدالة معندهاش
+   معامل اسمه p_reason، وأي نداء بيبعته كان بيرجع 404 من PostgREST والاستلام
+   كله يفشل — ده اللي كان بيمنع أي استلام فيه مرفوض من إنه يتسجل. */
+async function approveAssignment(assignmentId, qty, prefill) {
+  const picked = await receiveApproveDialog({
+    title: prefill && prefill.fromSubmission ? 'اعتماد تسليم الصنايعي' : 'استلام الشغل واعتماده',
+    qty,
+    accepted: prefill ? prefill.accepted : qty,
+    rejected: prefill ? prefill.rejected : 0,
+    rework: prefill ? prefill.rework || 0 : 0,
+    showRework: true,
+  });
+  if (!picked) return;
   try {
-    const picked = await formDialog(approving ? 'اعتماد الشغل' : 'استلام الشغل', [
-      { key: 'accepted', label: approving ? 'المقبول' : 'العدد المقبول',
-        type: 'number', min: 0, required: true,
-        value: suggestedQty ? String(suggestedQty) : '' },
-      { key: 'rejected', label: 'المرفوض', type: 'number', min: 0, value: '0',
-        hint: 'لو فيه مرفوض، اختار السبب' },
-      ...reasonField(),
-    ]);
-    if (!picked) return;
-    const rejected = Number(picked.rejected || 0);
     await rpc('rpc_receive_work', {
       p_assignment: assignmentId,
-      p_accepted: Number(picked.accepted || 0),
-      p_rejected: rejected,
-      p_rework: 0,
-      p_reject_reasons: rejected > 0 ? [{ reason_code: picked.reason, qty: rejected }] : [],
+      p_accepted: picked.accepted,
+      p_rejected: picked.rejected,
+      p_rework: picked.rework,
+      p_reject_reasons: picked.rejected > 0
+        ? [{ reason_code: picked.reason, qty: picked.rejected }]
+        : [],
     });
-    notify(approving ? 'اتعتمد الشغل واستحق الأجر' : 'اتسجل الاستلام');
-    if (approving) loadPendingApproval($('#fQueue'));
-    else loadQueue(window.__foremanTab || 'available');
+    notify(`اتستلم واتعتمد — ${num(picked.accepted)} قطعة مقبولة`);
+    loadQueue(window.__foremanTab || 'available');
   } catch (e) { notifyErr(humanError(e)); }
 }
 
-async function loadPendingApproval(box) {
+async function assignStage(bundleCode, stageCode) {
+  const workers = window.__workers || [];
+  if (!workers.length) { notifyErr('مفيش صنايعية نشطين'); return; }
   try {
-    const rows = (await view('work_submissions'));
-    if (!rows.length) {
-      box.innerHTML = '<div class="empty">مفيش شغل مستني اعتماد. الصنايعي بيسلّم من شاشته، والشغل بيظهر هنا.</div>';
+    const picked = await formDialog('تسليم شنطة لصنايعي', [
+      { key: 'employee', label: 'الصنايعي', type: 'select', required: true,
+        options: workers.map((w) => ({
+          value: w.id,
+          label: `${w.name}${w.job_title ? ' — ' + w.job_title : ''}`,
+        })) },
+    ]);
+    if (!picked) return;
+    await rpc('rpc_assign_bundle', {
+      p_code: bundleCode, p_stage: stageCode, p_employee: picked.employee,
+    });
+    notify('اتسلّمت الشنطة للصنايعي');
+    loadQueue(window.__foremanTab || 'available');
+  } catch (e) { notifyErr(humanError(e)); }
+}
+
+/* «متاح للاستلام»: الشغل اللي على صنايعي ومستني قرار، وقدام كل واحدة زرارين:
+   «استلام» و«اعتماد».
+
+   الفرق بينهم مقصود، وده اللي المرجع بيعمله:
+   • «استلام» — الرئيس بيراجع الشغل بنفسه ويسجّل المقبول والمرفوض. متاح دائمًا،
+     حتى لو الصنايعي ما سلّمش على النظام، لأن الشغل ممكن يكون خلص بإيده بره
+     النظام. الضغط عليه بيفتح نافذة الاستلام.
+   • «اعتماد» — بيراجع تسليم الصنايعي وبيوافق عليه. مقفول لحد ما الصنايعي
+     يسجّل تسليم (submission_id). من غير رقم مسلَّم مفيش حاجة تتاعتمد، والزرار
+     المقفول بيفضل ظاهر (مش مختفي) عشان الرئيس يعرف إن الخطوة موجودة ومستنية.
+
+   النافذة هي نفسها في الحالتين: المقبول بيتحسب لوحده من الكمية ناقص المرفوض،
+   والزرار اسمه «استلام واعتماد» لأنه بيسجّل الإيصال ويعتمد في نداء واحد. */
+async function loadPendingApproval(box, cachedRows) {
+  try {
+    const rows = cachedRows || (await view('bundle_queue'));
+    /* «مستني قرار» = عليه تعيين مفتوح. اللي سلّم بيبان فيه submission_id،
+       واللي لسه مع الصنايعي بس فيه open_assignment. */
+    const held = rows.filter((r) => r.open_assignment && r.current_holder);
+    if (!held.length) {
+      box.innerHTML = '<div class="empty">مفيش شغل متاح للاستلام دلوقتي. سلّم شنطة لصنايعي وهيظهر هنا.</div>';
       return;
     }
     box.innerHTML = tbl([
       { label: 'الشنطة', render: (r) => `<span class="mono">${esc(r.bundle_code)}</span>` },
       { label: 'الأمر', render: (r) => `<span class="mono hint">${esc(r.order_code)}</span>` },
-      { label: 'الصنايعي', render: (r) => esc(r.employee_name || '—') },
-      { label: 'المرحلة', render: (r) => esc(r.stage_name || stageAr(r.stage_code)) },
-      { label: 'سلّم', num: true, render: (r) => num(r.submitted_qty) },
-      { label: 'مرفوض', num: true, render: (r) => num(r.rejected_qty) },
-      { label: 'من', render: (r) => esc(dateAr(r.submit_date)) },
+      { label: 'المرحلة', render: (r) => esc(stageAr(r.stage_code)) },
+      { label: 'الصنايعي', render: (r) => esc(r.current_holder || '—') },
+      { label: 'العدد', num: true, render: (r) => num(r.open_quantity) },
+      { label: 'سلّم', num: true, render: (r) => (r.submission_id ? num(r.submitted_qty) : '<span class="hint">لسه</span>') },
+      { label: 'مرفوض', num: true, render: (r) => (r.submission_id ? num(r.submitted_rejected_qty) : '—') },
+      { label: 'من', render: (r) => (r.submit_date ? esc(dateAr(r.submit_date)) : '—') },
       {
         label: '',
-        render: (r) => `<button class="btn btn-primary btn-sm" data-approve="${esc(r.assignment_id)}"
-          data-qty="${esc(r.submitted_qty)}">اعتماد</button>
-          <button class="btn btn-ghost btn-sm" data-reject="${esc(r.assignment_id)}">رفض</button>`,
+        render: (r) => `<div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="btn btn-ghost btn-sm" data-recv="${esc(r.open_assignment_id)}"
+            data-qty="${esc(r.open_quantity)}"
+            data-sub="${r.submission_id ? '1' : '0'}"
+            data-acc="${esc(r.submitted_qty ?? '')}"
+            data-rej="${esc(r.submitted_rejected_qty ?? '')}"
+            title="تسجيل استلام الشغل بالعدد المقبول والمرفوض">استلام</button>
+          <button class="btn btn-primary btn-sm" data-approve="${esc(r.open_assignment_id)}"
+            data-qty="${esc(r.open_quantity)}"
+            data-acc="${esc(r.submitted_qty ?? '')}"
+            data-rej="${esc(r.submitted_rejected_qty ?? '')}"
+            ${r.submission_id ? '' : 'disabled aria-disabled="true"'}
+            title="${r.submission_id ? 'اعتماد تسليم الصنايعي' : 'الصنايعي لسه ما سلّمش — استلم الأول'}">اعتماد</button>
+          ${r.submission_id ? `<button class="btn btn-ghost btn-sm" data-reject="${esc(r.open_assignment_id)}"
+            title="رفض التسليم كله ورجوعه للصنايعي">رفض</button>` : ''}
+        </div>`,
       },
-    ], rows, 'مفيش شغل مستني اعتماد');
+    ], held, 'مفيش شغل متاح للاستلام');
 
+    const want = (btn) => ({
+      fromSubmission: btn.dataset.sub === '1',
+      accepted: Number(btn.dataset.acc || 0),
+      rejected: Number(btn.dataset.rej || 0),
+    });
+    box.querySelectorAll('[data-recv]').forEach((b) => {
+      b.onclick = () => approveAssignment(b.dataset.recv, Number(b.dataset.qty || 0), want(b));
+    });
     box.querySelectorAll('[data-approve]').forEach((b) => {
-      b.onclick = () => receiveAssignment(b.dataset.approve, Number(b.dataset.qty || 0), true);
+      if (b.disabled) return;
+      b.onclick = () => approveAssignment(b.dataset.approve, Number(b.dataset.qty || 0), want(b));
     });
     box.querySelectorAll('[data-reject]').forEach((b) => {
       b.onclick = () => rejectSubmission(b.dataset.reject);
@@ -233,7 +445,7 @@ async function rejectSubmission(assignmentId) {
       p_reason: picked.reason,
     });
     notify('رجع الشغل للصنايعي');
-    loadPendingApproval($('#fQueue'));
+    loadQueue(window.__foremanTab || 'available');
   } catch (e) { notifyErr(humanError(e)); }
 }
 
@@ -344,14 +556,14 @@ async function lookupBundle(code) {
          <b class="mono">${esc(b.last_code || '—')}</b> (${num(b.code_count)} قطعة)</p>
     </div>
 
-    ${b.current_stage ? `<div class="card" style="border-color:var(--warn-line);background:var(--warn-bg)">
-        <b>الشنطة مع ${esc(b.current_holder || '—')}</b>
-        <p class="hint" style="margin:6px 0 0">المرحلة: ${esc(stageName(b.current_stage))} — العدد ${num(b.quantity)}</p>
+    ${openStage ? `<div class="card" style="border-color:var(--warn-line);background:var(--warn-bg)">
+        <b>الشنطة مع ${esc(openStage.current_holder || '—')}</b>
+        <p class="hint" style="margin:6px 0 0">المرحلة: ${esc(stageName(openStage.stage_code))} — العدد ${num(openStage.open_quantity)}</p>
       </div>` : ''}
 
     <div id="fAction"></div>`;
 
-  if (openStage) renderReceive(b);
+  if (openStage) renderReceive(openStage);
   else renderAssign(b, available);
 }
 
@@ -412,52 +624,45 @@ function renderAssign(b, available) {
   };
 }
 
-function renderReceive(b) {
+/* stageRow is the bundle_queue row for the stage the worker is holding, so the
+   panel opens on the quantity the assignment actually carries — not the
+   bundle's full quantity, which is wrong the moment a stage is partially done. */
+function renderReceive(stageRow) {
   const box = $('#fAction');
-  const qty = Number(b.quantity);
+  const qty = Number(stageRow.open_quantity || 0);
   if (QUICK_RECEIVE_MODE) {
     box.innerHTML = `<div class="card quick-receive-card"><h2>استلام سريع</h2><p class="hint">قبول كامل الكمية: <b>${num(qty)}</b> قطعة. لو فيه مرفوض أو إعادة أوقف الوضع السريع.</p><button class="btn btn-primary" id="rQuickGo">تأكيد استلام كامل الكمية</button></div>`;
-    $('#rQuickGo').onclick = async () => { const btn=$('#rQuickGo'); if(btn.disabled)return; btn.disabled=true; try { const a=(await view('assignments',{bundle_id:b.id})).find(r=>!r.received_at); if(!a)throw new Error('E_ASSIGNMENT_OPEN_NOT_FOUND'); await rpc('rpc_receive_work',{p_assignment:a.id,p_accepted:qty,p_rejected:0,p_rework:0}); resetForNextBag('اتسجل الاستلام السريع — كامل الكمية مقبول'); } catch(e) { btn.disabled=false; notifyErr(humanError(e)); } };
+    $('#rQuickGo').onclick = async () => {
+      const btn = $('#rQuickGo');
+      if (btn.disabled) return;
+      btn.disabled = true;
+      try {
+        await rpc('rpc_receive_work', {
+          p_assignment: stageRow.open_assignment_id, p_accepted: qty, p_rejected: 0, p_rework: 0,
+        });
+        resetForNextBag('اتسجل الاستلام السريع — كامل الكمية مقبول');
+      } catch (e) { btn.disabled = false; notifyErr(humanError(e)); }
+    };
     return;
   }
   box.innerHTML = `
     <div class="card">
-      <h2 style="margin-top:0">استلام الشغل</h2>
-      <p class="hint">الكمية المسلّمة: <b>${num(qty)}</b> قطعة</p>
-      <div class="grid g3" style="margin-top:10px">
-        <div><label class="label">المقبول</label><input id="rAcc" class="input" type="number" min="0" value="${qty}"></div>
-        <div><label class="label">المرفوض</label><input id="rRej" class="input" type="number" min="0" value="0"></div>
-        <div><label class="label">الإعادة</label><input id="rRew" class="input" type="number" min="0" value="0"></div>
-      </div>
-      <div style="margin-top:10px"><label class="label">سبب الرفض</label>
-        <input id="rWhy" class="input" placeholder="خياطة، قص، بقعة…"></div>
-      <p class="hint" id="rSum" style="margin:10px 0 0"></p>
-      <div style="margin-top:12px"><button class="btn btn-primary" id="rGo">استلام الشغل</button></div>
+      <h2 style="margin-top:0">استلام الشغل واعتماده</h2>
+      <p class="hint">الكمية اللي على الصنايعي: <b>${num(qty)}</b> قطعة</p>
+      ${stageRow.submission_id ? `<p class="hint" style="margin:6px 0 0">الصنايعي سلّم
+        <b>${num(stageRow.submitted_qty)}</b>${Number(stageRow.submitted_rejected_qty) > 0
+    ? ` ومرفوض <b>${num(stageRow.submitted_rejected_qty)}</b>` : ''}</p>` : ''}
+      <div style="margin-top:12px"><button class="btn btn-primary" id="rGo">استلام واعتماد</button></div>
     </div>`;
-
-  const sum = () => {
-    const a = Number($('#rAcc').value || 0), r = Number($('#rRej').value || 0), w = Number($('#rRew').value || 0);
-    const t = a + r + w;
-    const el = $('#rSum');
-    el.textContent = `المجموع ${num(t)} من ${num(qty)}` + (t === qty ? ' ✓' : ' — لازم يساوي الكمية');
-    el.style.color = t === qty ? 'var(--good)' : 'var(--bad)';
-  };
-  ['#rAcc', '#rRej', '#rRew'].forEach((s) => { $(s).oninput = sum; });
-  sum();
 
   $('#rGo').onclick = async () => {
     try {
-      const rows = await view('assignments', { bundle_id: b.id });
-      const open = rows.find((r) => !r.received_at);
-      if (!open) throw new Error('E_ASSIGNMENT_OPEN_NOT_FOUND');
-      await rpc('rpc_receive_work', {
-        p_assignment: open.id,
-        p_accepted: Number($('#rAcc').value || 0),
-        p_rejected: Number($('#rRej').value || 0),
-        p_rework: Number($('#rRew').value || 0),
-        p_reason: $('#rWhy').value.trim() || null,
-      });
-      resetForNextBag('اتسجل الاستلام');
+      await approveAssignment(stageRow.open_assignment_id, qty,
+        stageRow.submission_id
+          ? { fromSubmission: true, accepted: Number(stageRow.submitted_qty || 0),
+              rejected: Number(stageRow.submitted_rejected_qty || 0) }
+          : null);
+      resetForNextBag(null);
     } catch (e) { notifyErr(humanError(e)); }
   };
 }

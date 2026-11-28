@@ -19,6 +19,7 @@ async function pageOrders() {
   let cursor = null;
   let hasMore = false;
   let busy = false;
+  const rowHref = (r) => `order/${r.id}`;
 
   const updateMore = () => {
     const button = $('#ordersMore');
@@ -51,7 +52,8 @@ async function pageOrders() {
               ${segFilter('order', [['open', 'مفتوح'], ['completed', 'مكتمل'],
                 ['cancelled', 'ملغي'], ['all', 'الكل']], filter)}
             </div>
-            ${tbl(cols, rows, 'مفيش أوامر في التصنيف ده', null, null, { tbodyId: 'ordersRows' })}
+            ${tbl(cols, rows, 'مفيش أوامر في التصنيف ده', null, null,
+              { tbodyId: 'ordersRows', rowHref })}
             <div style="display:flex;justify-content:center;margin-top:12px">
               <button class="btn btn-ghost" id="ordersMore" ${hasMore ? '' : 'hidden'}>تحميل المزيد</button>
             </div>
@@ -60,10 +62,24 @@ async function pageOrders() {
         const button = $('#ordersMore');
         if (button) button.onclick = () => loadNext(false);
       } else {
-        tblAppendRows($('#ordersRows'), cols, page.rows);
+        tblAppendRows($('#ordersRows'), cols, page.rows, rowHref);
       }
     } catch (error) {
-      notifyErr(humanError(error));
+      /* القائمة كانت بتعرض «مفيش أوامر» لما القراءة نفسها تفشل، فاللي عنده
+         صلاحية يشوف أوامر كان بيقراها كأن مفيش شغل — والسبب الحقيقي (صلاحية
+         ناقصة على الـview) كان بيضيع. دلوقتي الشاشة بتقول اللي حصل. */
+      if (first) {
+        app.innerHTML = `
+          ${pageHead('أوامر التشغيل', '')}
+          <div class="card">
+            <div class="err">${esc(humanError(error))}</div>
+            <div style="margin-top:12px">
+              <button class="btn btn-ghost" onclick="location.reload()">إعادة تحميل</button>
+            </div>
+          </div>`;
+      } else {
+        notifyErr(humanError(error));
+      }
     } finally {
       busy = false;
       updateMore();

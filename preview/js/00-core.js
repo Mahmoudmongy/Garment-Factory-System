@@ -556,16 +556,45 @@ function bindPassword(input, mount) {
   paint();
 }
 
-function tblRowHtml(cols, rows) {
-  return (rows || []).map((r) => `<tr>${cols.map((c) => {
-    const v = c.render ? c.render(r) : esc(r[c.key] == null ? '—' : r[c.key]);
-    return `<td data-label="${esc(c.label)}" class="${c.num ? 'num' : ''}${c.wrap ? ' wrap' : ''}">${v}</td>`;
-  }).join('')}</tr>`).join('');
+/* A row that opens a screen: the whole <tr> becomes the link target, not just
+   the code cell. `href` is a function so each row can decide (or return '' to
+   stay inert). Real controls inside the row keep working — the delegated
+   handler below ignores clicks that land on them. */
+function tblRowHtml(cols, rows, href) {
+  return (rows || []).map((r) => {
+    const target = href ? href(r) : '';
+    const attrs = target
+      ? ` data-row-href="${esc(target)}" class="row-link" tabindex="0" role="link"`
+      : '';
+    return `<tr${attrs}>${cols.map((c) => {
+      const v = c.render ? c.render(r) : esc(r[c.key] == null ? '—' : r[c.key]);
+      return `<td data-label="${esc(c.label)}" class="${c.num ? 'num' : ''}${c.wrap ? ' wrap' : ''}">${v}</td>`;
+    }).join('')}</tr>`;
+  }).join('');
 }
 
-function tblAppendRows(tbody, cols, rows) {
+/* Delegated once per document: rows added by tblAppendRows get the same
+   behaviour without rebinding. Enter/Space work too, because the row is
+   focusable — clicking a table with the keyboard is not a mouse-only idea. */
+document.addEventListener('click', (e) => {
+  const row = e.target.closest('tr[data-row-href]');
+  if (!row) return;
+  /* الأزرار واللينكات والمدخلات جوه الصف بتعمل شغلها هي. من غير الشرط ده،
+     الضغط على «تسليم» في نفس الصف كان هيفتح شاشة الأمر كمان. */
+  if (e.target.closest('a, button, input, select, textarea, label')) return;
+  location.hash = row.dataset.rowHref;
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const row = e.target.closest && e.target.closest('tr[data-row-href]');
+  if (!row || e.target !== row) return;
+  e.preventDefault();
+  location.hash = row.dataset.rowHref;
+});
+
+function tblAppendRows(tbody, cols, rows, href) {
   if (!tbody || !rows || !rows.length) return;
-  tbody.insertAdjacentHTML('beforeend', tblRowHtml(cols, rows));
+  tbody.insertAdjacentHTML('beforeend', tblRowHtml(cols, rows, href));
 }
 
 function tbl(cols, rows, emptyText, emptyIcon, foot, options = {}) {
@@ -577,7 +606,7 @@ function tbl(cols, rows, emptyText, emptyIcon, foot, options = {}) {
   const bodyId = options.tbodyId ? ` id="${esc(options.tbodyId)}"` : '';
   return `<div class="tbl-wrap"><table class="rtable">
     <thead><tr>${cols.map((c) => `<th class="${c.num ? 'th-num' : ''}">${esc(c.label)}</th>`).join('')}</tr></thead>
-    <tbody${bodyId}>${tblRowHtml(cols, rows)}</tbody>
+    <tbody${bodyId}>${tblRowHtml(cols, rows, options.rowHref)}</tbody>
     ${foot && foot.length ? `<tfoot>${foot.map((cells) => `<tr>${cells.map((v, i) =>
       `<td class="${cols[i] && cols[i].num ? 'num' : ''}">${v}</td>`).join('')}</tr>`).join('')}</tfoot>` : ''}
   </table></div>`;

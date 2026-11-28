@@ -1008,7 +1008,9 @@ async function renderStageReceive(order, stage, stages, bundles) {
         p_accepted: Number($('#rAcc').value || 0),
         p_rejected: Number($('#rRej').value || 0),
         p_rework: Number($('#rRew').value || 0),
-        p_reason: $('#rWhy').value.trim() || null,
+        p_reject_reasons: Number($('#rRej').value || 0) > 0
+          ? [{ reason_code: $('#rWhy').value.trim(), qty: Number($('#rRej').value || 0) }]
+          : [],
       });
       pageOrder(order.id);
     } catch (e) { notifyErr(humanError(e)); }

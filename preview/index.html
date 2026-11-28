@@ -354,6 +354,10 @@ select{min-height:39px;padding-block:0}
 .input:focus,select:focus,textarea:focus{
   outline:none;border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
 .rtable td>.input,.rtable td>select,td>.input,td>select{display:inline-block}
+/* صف بيفتح شاشة: المؤشر والقافية بيقولوا إن الصف كله لينك، مش خلية الكود بس. */
+.rtable tr.row-link{cursor:pointer}
+.rtable tr.row-link:hover{background:var(--paper)}
+.rtable tr.row-link:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
 /* التاريخ بيتكتب يوم/شهر/سنة، فالمحاذاة لليسار والأرقام بالترتيب الطبيعي
    حتى في صفحة RTL — وإلا 05/03/2026 يظهر 2026/03/05. */
 .date-in{text-align:left;direction:ltr;font-variant-numeric:tabular-nums;

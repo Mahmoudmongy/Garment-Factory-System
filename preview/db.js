@@ -584,6 +584,14 @@
     const fixup = ARG_FIXUPS[fn];
     const body = fixup ? fixup(args || {}) : (args || {});
 
+    /* '' في معامل uuid بيرمي 22P02 من غير ما يقول أي معامل. نقف هنا برسالة
+       مسمّاة بدل عطل غامض في سجل الإنتاج. */
+    Object.entries(body).forEach(([k, v]) => {
+      if (v === '' && /^p_(assign|employee|order|customer|bundle|template|invoice|item|account|warehouse|profile)/.test(k)) {
+        throw new Error('E_REQUIRED|' + k + ' فاضي');
+      }
+    });
+
     const res = await rest('rpc/' + target, {
       method: 'POST',
       body: JSON.stringify(body),
