@@ -74,14 +74,15 @@ async function loadQueue(tab) {
       { label: 'المرحلة', render: (r) => esc(stageAr(r.stage_code)) },
       { label: 'عند', render: (r) => esc(r.current_holder || '—') },
       { label: '', render: (r) => (tab === 'available'
-        ? `<button class="btn btn-ghost btn-sm" data-rec="${esc(r.open_assignment)}">استلام</button>`
+        ? `<button class="btn btn-ghost btn-sm" data-rec="${esc(r.open_assignment_id)}"
+            data-qty="${esc(r.quantity)}">استلام</button>`
         : gate('production.order.view',
           `<a class="btn btn-ghost btn-sm" href="#order/${esc(r.order_id)}">فتح الأمر</a>`,
           '<span class="hint">—</span>')) },
     ], picked, tab === 'available' ? 'مفيش شغل مع الصنايعية دلوقتي' : 'مفيش شغل اتستلم لسه');
 
     box.querySelectorAll('[data-rec]').forEach((b) => {
-      b.onclick = () => receiveAssignment(b.dataset.rec);
+      b.onclick = () => receiveAssignment(b.dataset.rec, Number(b.dataset.qty || 0));
     });
   } catch (e) { box.innerHTML = `<div class="err">${esc(humanError(e))}</div>`; }
 }
@@ -118,7 +119,7 @@ async function loadByWorker(box) {
     { label: 'المرحلة', render: (r) => esc(stageAr(r.stage_code)) },
     { label: 'العدد', num: true, render: (r) => num(r.quantity) },
     { label: '', render: (r) => `<button class="btn btn-ghost btn-sm"
-        data-rec="${esc(r.open_assignment)}" data-qty="${esc(r.quantity)}">استلام</button>` },
+      data-rec="${esc(r.open_assignment_id)}" data-qty="${esc(r.quantity)}">استلام</button>` },
         ], list, '')}
       </div>`;
     }).join('');
@@ -145,7 +146,7 @@ async function receiveAllFrom(person, list) {
   for (const r of list) {
     try {
       await rpc('rpc_receive_work', {
-        p_assignment: r.open_assignment,
+        p_assignment: r.open_assignment_id,
         p_accepted: Number(r.quantity || 0),
         p_rejected: 0,
         p_rework: 0,

@@ -960,7 +960,7 @@ async function renderStageReceive(order, stage, stages, bundles) {
       <h2 style="margin-top:0">استلام ${esc(stageAr(stage))}</h2>
       <div class="grid g2">
         <div><label class="label">الشنطة</label>
-          <select id="rPick">${out.map((q) => `<option value="${esc(q.open_assignment)}">${
+          <select id="rPick">${out.map((q) => `<option value="${esc(q.open_assignment_id)}">${
             esc(bundleLabel(q) + ' مع ' + (q.current_holder || '—'))}</option>`).join('')}</select></div>
         <div><label class="label">الكمية المسلّمة</label>
           <input id="rQtyShow" class="input" disabled value="${num(out[0].quantity)}"></div>
@@ -979,7 +979,7 @@ async function renderStageReceive(order, stage, stages, bundles) {
       </div>
     </div>`;
 
-  const picked = () => out.find((q) => q.open_assignment === $('#rPick').value) || out[0];
+  const picked = () => out.find((q) => q.open_assignment_id === $('#rPick').value) || out[0];
   const qtyOf = () => Number(picked().quantity);
 
   const reset = () => {
