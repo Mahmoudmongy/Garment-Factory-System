@@ -486,15 +486,10 @@ async function renameTemplate(tpl) {
     { key: 'name_ar', label: 'اسم القالب', value: tpl.name_ar, required: true },
   ]);
   if (!v || !v.name_ar.trim()) return;
-  const current = await view('template_stages', { template_id: tpl.id });
-  const stages = current.map((s, i) => ({
-    seq: i + 1, name_ar: s.name_ar, code: s.code,
-    piece_price: s.piece_price, depends_on: s.depends_on || [],
-    is_operations: !!s.is_operations, is_final: !!s.is_final,
-  }));
   try {
-    await rpc('rpc_save_stage_template', {
-      p_template: tpl.id, p_name: v.name_ar.trim(), p_stages: stages,
+    /* الاسم ليه دالة لوحده، فمش محتاج نعيد كتابة المراحل عشان نغيّر الاسم. */
+    await rpc('rpc_rename_workflow_template', {
+      p_template: tpl.id, p_name: v.name_ar.trim(),
     });
     pageTemplates();
   } catch (e) { notifyErr(humanError(e)); }
@@ -560,10 +555,24 @@ async function saveTemplate(tpl, rows, allTemplates) {
   }
 
   try {
-    const res = await rpc('rpc_save_stage_template', {
-      p_template: id || null, p_name: tplName, p_stages: payload,
+    /* مفيش دالة واحدة بتحفظ القالب ومراحله مع بعض: الإنشاء بيفتح القالب،
+       وبعدها set_stages بيستبدل المراحل. لو القالب موجود، الاسم ليه دالة تالتة
+       عشان تغيير الاسم ما يحتاجش يعيد كتابة المراحل. */
+    if (!id) {
+      const created = await rpc('rpc_create_workflow_template', { p_name: tplName });
+      id = created.id;
+    } else if (tplName && tplName !== tpl.name_ar) {
+      await rpc('rpc_rename_workflow_template', { p_template: id, p_name: tplName });
+    }
+    await rpc('rpc_set_template_stages', {
+      p_template: id,
+      p_stages: payload.map((s) => ({
+        stage_code: s.code,
+        name_ar: s.name_ar,
+        rate: s.piece_price,
+        depends_on: s.depends_on,
+      })),
     });
-    id = (res && res.id) || id;
     notify('اتحفظ القالب');
     location.hash = id ? 'templates/' + id : 'templates';
     pageTemplates();

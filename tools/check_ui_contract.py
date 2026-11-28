@@ -111,6 +111,18 @@ def main():
 
     print(f"UI contract ok — {len(view_targets)} views, {len(table_entries)} tables, "
           f"{len(called)} RPC calls all resolve")
+
+    # A blocked RPC still called from a screen is a button that can only fail.
+    # That is a product decision (hide the button or implement the call), so it
+    # is reported rather than failed — but silence is how these went unnoticed.
+    dead = sorted(not_system & called)
+    if dead:
+        excuses = dict(re.findall(r"(rpc_[a-z_0-9]+):\s*'([^']*)'",
+                                  block(dbjs, "const NOT_IN_SYSTEM", "};")))
+        print(f"\n{len(dead)} blocked RPCs are still reachable from a screen:")
+        for name in dead:
+            print(f"  {name} — {excuses.get(name, '')}")
+        print("Each one shows an error when the operator presses it, never a result.")
     return 0
 
 

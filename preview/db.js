@@ -574,7 +574,6 @@
     rpc_create_warehouse: 'المخازن ثابتة (قماش عملاء / مستلزمات / تام)',
     rpc_log_maintenance: 'سجل صيانة الماكينات مش جزء من النظام المرجعي',
     rpc_update_fabric_receipt: 'إيصال القماش بيتلغى بالإرجاع، مش بالتعديل',
-    rpc_save_stage_template: 'استخدم rpc_set_template_stages',
   };
 
   const rpc = async (fn, args) => {
