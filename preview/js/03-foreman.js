@@ -379,7 +379,7 @@ function renderAssign(b, available) {
       <div class="grid g2">
         <div><label class="label">المرحلة</label>
           <select id="aStage">${available.map((s) =>
-            `<option value="${esc(s.stage_code)}">${esc(s.stage_name)} — ${money(s.piece_price)}/قطعة</option>`).join('')}</select></div>
+            `<option value="${esc(s.stage_code)}">${esc(s.stage_name)} — ${money(s.rate)}/قطعة</option>`).join('')}</select></div>
         <div><label class="label">الصنايعي</label>
           <select id="aEmp">${workers.map((w) =>
             `<option value="${esc(w.id)}">${esc(w.name)}${w.job_title ? ' — ' + esc(w.job_title) : ''}</option>`).join('')}</select></div>

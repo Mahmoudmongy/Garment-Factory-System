@@ -125,7 +125,7 @@ async function pageWorkerPay() {
           <tbody>
             ${recent.map((p) => `<tr>
               <td><span class="mono">${esc(p.code)}</span></td>
-              <td>${esc(nameById.get(p.employee_id) || p.employee_name || '—')}</td>
+              <td>${esc(nameById.get(p.employee_id) || '—')}</td>
               <td class="num">${amount(p.amount)}</td>
               <td>${esc(dateAr(p.payment_date))}</td>
               <td>${esc(p.notes || '—')}</td>

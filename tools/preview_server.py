@@ -57,21 +57,22 @@ def _discover():
 
 TABLES, VIEWS_DB = _discover()
 
-# Friendly aliases the UI uses for its read models. A name that is already a real
-# object needs no entry: `view('customers')` resolves to the view of that name.
+
+def _ui_views():
+    """The alias map the UI actually uses, read from preview/db.js.
+
+    A hand-kept copy here drifted: the browser asked for `bundle_queue` and the
+    bridge answered E_UNKNOWN_VIEW, so the screen fell back to an empty list and
+    looked like "no work" instead of an error. Reading the same map the client
+    reads keeps the two from disagreeing again.
+    """
+    src = open(os.path.join(PREVIEW_DIR, "db.js"), encoding="utf-8").read()
+    body = src.split("const VIEWS", 1)[-1].split("};", 1)[0]
+    return dict(re.findall(r"([a-z_][a-z_0-9]*)\s*:\s*'([a-z_0-9]+)'", body))
+
+
 VIEWS = {v: v for v in VIEWS_DB}
-VIEWS.update({
-    "orders": "v_ui_orders" if "v_ui_orders" in VIEWS_DB else "v_order_quantities",
-    "order_stages": "v_ui_order_stages" if "v_ui_order_stages" in VIEWS_DB else "v_order_stage_progress",
-    "bundles": "v_ui_bundles" if "v_ui_bundles" in VIEWS_DB else "v_order_stage_progress",
-    "workers": "v_ui_workers" if "v_ui_workers" in VIEWS_DB else "v_worker_balances",
-    "customers": "v_ui_customers" if "v_ui_customers" in VIEWS_DB else "v_customer_balances",
-    "accounts": "v_ui_accounts" if "v_ui_accounts" in VIEWS_DB else "v_account_balances",
-    "stock": "v_ui_stock" if "v_ui_stock" in VIEWS_DB else "v_supply_stock",
-    "fabric": "v_ui_fabric" if "v_ui_fabric" in VIEWS_DB else "v_customer_fabric",
-    "costing": "v_ui_costing" if "v_ui_costing" in VIEWS_DB else "v_order_quantities",
-    "template_stages": "v_ui_template_stages" if "v_ui_template_stages" in VIEWS_DB else "v_template_stage_rates",
-})
+VIEWS.update(_ui_views())
 VIEWS = {k: v for k, v in VIEWS.items() if v in VIEWS_DB}
 
 # Columns that may be used to filter a read. Anything else is ignored rather than
@@ -321,25 +322,28 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             with connect(self.identity()) as conn:
                 perms = conn.execute(
-                    "select code, group_ar, name_ar from public.permissions order by sort_order"
+                    "select key, module, description_ar from public.permissions"
+                    " where is_active order by module, key"
                 ).fetchall()
                 profile = conn.execute(
-                    "select id, username, display_name, is_superuser from public.profiles where id = %s",
+                    "select id, username, display_name, is_active from public.profiles"
+                    " where id = %s",
                     (PREVIEW_AS,),
                 ).fetchone()
                 stages = conn.execute(
-                    "select name_ar, code, piece_price, depends_on, is_final "
-                    "from public.stage_template_stages where template_id = "
-                    "(select id from public.stage_templates where is_default limit 1) order by seq"
+                    "select name_ar, stage_code as code, rate as piece_price, depends_on "
+                    "from public.workflow_template_stages where template_id = "
+                    "(select id from public.workflow_templates where is_default limit 1)"
+                    " order by seq"
                 ).fetchall()
                 accts = conn.execute(
                     "select id, code, name from public.financial_accounts where is_active order by code"
                 ).fetchall()
                 roles = conn.execute(
-                    "select r.key, r.name_ar,"
-                    "       coalesce((select jsonb_agg(rp.perm_code order by rp.perm_code)"
+                    "select r.code as key, r.name_ar,"
+                    "       coalesce((select jsonb_agg(rp.permission_key order by rp.permission_key)"
                     "                   from public.role_permissions rp"
-                    "                  where rp.role_key = r.key), '[]'::jsonb) as perms"
+                    "                  where rp.role_id = r.id), '[]'::jsonb) as perms"
                     "  from public.roles r order by r.name_ar"
                 ).fetchall()
             return self._json({"permissions": perms, "profile": profile,

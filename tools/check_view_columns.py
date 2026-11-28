@@ -231,6 +231,9 @@ def analyse(scope_src, scope_masked):
         r"(?:function\s*)?\(?\s*(?P<pname>[A-Za-z_$][\w$]*))"
         r"|(?P<arrow>\(\s*(?P<plist>[A-Za-z_$][\w$]*(?:\s*,[^)]*)?)\)\s*=>)"
         r"|(?P<arrow1>(?<![\w$.])(?P<aname>[A-Za-z_$][\w$]*)\s*=>)"
+        r"|(?P<declderive>\b(?:const|let|var)\s+(?P<dname>[A-Za-z_$][\w$]*)\s*=\s*"
+        r"(?P<dsrc>[A-Za-z_$][\w$]*)\s*\.\s*(?:filter|slice|sort|reverse|concat|"
+        r"flatMap|toSorted|toReversed)\s*\()"
         r"|(?P<decl>\b(?:const|let|var)\s+(?P<lname>[A-Za-z_$][\w$]*)\s*=(?!=))"
         r"|(?P<iread>(?<![.\w$])(?P<ivar>[A-Za-z_$][\w$]*)"
         r"(?:\s*\[[^\]]*\])+\s*(?:\|\|[^)]*)?\)?\s*\.\s*(?P<iprop>[A-Za-z_$][\w$]*))"
@@ -285,6 +288,12 @@ def analyse(scope_src, scope_masked):
                 name = name.strip().split("=")[0].strip()
                 if re.fullmatch(r"[A-Za-z_$][\w$]*", name):
                     syms.append([name, None, depth])
+        elif m.group("declderive"):
+            # `const held = rows.filter(...)` keeps the rows' type: the array is
+            # still the same rows, just fewer. Without this the type was dropped
+            # and every later read went unchecked — which is how `s.piece_price`
+            # survived on a view that only exposes `rate`.
+            syms.append([m.group("dname"), lookup(m.group("dsrc")), depth])
         elif m.group("decl"):
             # A name the screen builds by hand is not a row any more.
             syms.append([m.group("lname"), None, depth])
@@ -322,6 +331,17 @@ async function screen() {
   return rows.map((c) => c.name_ar);
 }
 """, "customers", "name_ar"),
+    # A filtered/sliced copy is still the same rows, so reads on it are reads of
+    # the view. Dropping the type here hid `s.piece_price` on bundle_queue, which
+    # only exposes `rate`, and the screen silently printed "—" for every price.
+    ("""
+async function screen() {
+  const rows = await view('bundle_queue');
+  const mine = rows.filter((q) => q.bundle_id === id);
+  const available = mine.filter((q) => q.deps_done);
+  return available.map((s) => s.piece_price);
+}
+""", "bundle_queue", "piece_price"),
 ]
 
 
