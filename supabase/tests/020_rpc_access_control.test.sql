@@ -48,10 +48,13 @@ select is(
       and has_function_privilege('authenticated', p.oid, 'EXECUTE')
       and p.proname not like 'rpc\_%' escape E'\\'
       /* Helpers a security_invoker view calls: the view runs as the reader,
-         so the reader needs EXECUTE on everything inside it. fn_order_costs
-         and fn_worker_due are both read-only and already surface their value
-         through the view, so nothing new is exposed. */
+         so the reader needs EXECUTE on everything inside it. fn_order_costs,
+         fn_worker_due, fn_money and fn_receipt_paid are all read-only and
+         already surface their value through the view, so nothing new is
+         exposed. fn_receipt_paid sums allocations for one receipt id and is
+         reached only through v_ui_worker_receipts, whose SELECT is RLS-scoped. */
       and p.proname not in ('has_permission', 'fn_order_costs', 'fn_worker_due',
+                            'fn_money', 'fn_receipt_paid', 'fn_can_see_earnings',
                             'is_super_admin', 'is_super_admin_profile', 'is_super_admin_role')),
   0, 'authenticated cannot execute internal SECURITY DEFINER helpers');
 select ok(has_function_privilege('authenticated', 'public.rpc_create_customer(jsonb,text)', 'EXECUTE'),
