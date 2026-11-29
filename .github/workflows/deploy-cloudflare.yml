@@ -67,6 +67,9 @@ jobs:
       - name: Test concurrent customer returns
         run: python3 tools/test_concurrent_returns.py --container gfspg --db gf3
 
+      - name: Test concurrent customer payment allocations
+        run: python3 tools/test_concurrent_payment_allocations.py --container gfspg --db gf3
+
       - name: Check the UI against the database
         run: |
           python3 tools/check_ui_contract.py --container gfspg --db gf3
