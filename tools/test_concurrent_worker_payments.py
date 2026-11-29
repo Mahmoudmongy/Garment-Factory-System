@@ -42,6 +42,9 @@ def main() -> int:
       insert into public.employee_pay_terms
         (employee_id,pay_basis,monthly_salary,effective_from,created_by)
       values ('{EMPLOYEE_ID}','monthly',1000,current_date,'{ADMIN_ID}');
+      update public.financial_accounts
+         set opening_balance=1000000
+       where id=(select id from public.financial_accounts order by code limit 1);
     """)
     account_id = run(args.container, args.db,
                      "select id from public.financial_accounts order by code limit 1;")
