@@ -904,7 +904,9 @@ begin
      group by d.order_id
   ),
   inv as (
-    select order_id, sum(total) as total from inv_parts group by order_id
+    select parts.order_id, sum(parts.total) as total
+      from inv_parts parts
+     group by parts.order_id
   )
   select b.id, b.code, b.customer_name, b.status,
          b.status = 'completed' as final,
