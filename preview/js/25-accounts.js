@@ -18,7 +18,9 @@ async function pageAccounts() {
     { label: 'المبلغ', num: true, render: (r) =>
       `<span style="color:${Number(r.amount) < 0 ? 'var(--bad)' : 'var(--good)'}">${money(r.amount)}</span>` },
     { label: '', render: (r) => (r.reverses_id ? '<span class="chip chip-idle">عكس</span>'
-      : `<button class="btn btn-sm btn-ghost" data-rev="${esc(r.id)}">عكس</button>`) },
+      : r.source_type === 'manual' && !r.source_id
+        ? `<button class="btn btn-sm btn-ghost" data-rev="${esc(r.id)}">عكس</button>`
+        : '<span class="chip chip-idle">مرتبط بمستند</span>') },
   ];
 
   app.innerHTML = `
