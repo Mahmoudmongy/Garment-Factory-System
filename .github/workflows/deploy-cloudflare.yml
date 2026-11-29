@@ -6,7 +6,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, feat/finance-ledger-and-table-model-ui-20261129]
   workflow_dispatch:
     inputs:
       target:
@@ -69,6 +69,11 @@ jobs:
 
       - name: Test concurrent customer payment allocations
         run: python3 tools/test_concurrent_payment_allocations.py --container gfspg --db gf3
+
+      # Stacked PR #47 adds this script; run it only for that head branch.
+      - name: Test concurrent worker payroll payments
+        if: github.head_ref == 'feat/accounting-controls-worker-payments-20261129'
+        run: python3 tools/test_concurrent_worker_payments.py --container gfspg --db gf3
 
       - name: Check the UI against the database
         run: |
