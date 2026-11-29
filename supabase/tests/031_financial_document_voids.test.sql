@@ -27,10 +27,6 @@ values
    current_date,'out',50,'supplier void test','supplier_payment',
    'e5100000-0000-0000-0000-000000000001','11111111-1111-1111-1111-111111111111');
 
-select is(
-  (select direction from public.financial_transactions where reverses_id='e5110000-0000-0000-0000-000000000001'),
-  'in','supplier payment reversal returns money to the paying account');
-
 select lives_ok(
   $$ select public.rpc_void_supplier_payment(
     'e5100000-0000-0000-0000-000000000001',
@@ -44,6 +40,10 @@ select is(
 select is(
   (select count(*)::text from public.financial_transactions where reverses_id='e5110000-0000-0000-0000-000000000001'),
   '1','supplier payment creates one cash reversal');
+
+select is(
+  (select direction from public.financial_transactions where reverses_id='e5110000-0000-0000-0000-000000000001'),
+  'in','supplier payment reversal returns money to the paying account');
 
 select lives_ok(
   $$ select public.rpc_void_supplier_payment(
@@ -78,10 +78,6 @@ values
    current_date,'out',25,'expense void test','expense',
    'e5200000-0000-0000-0000-000000000001','11111111-1111-1111-1111-111111111111');
 
-select is(
-  (select direction from public.financial_transactions where reverses_id='e5210000-0000-0000-0000-000000000001'),
-  'in','expense reversal returns money to the paying account');
-
 select lives_ok(
   $$ select public.rpc_void_expense(
     'e5200000-0000-0000-0000-000000000001',
@@ -95,6 +91,10 @@ select is(
 select is(
   (select count(*)::text from public.financial_transactions where reverses_id='e5210000-0000-0000-0000-000000000001'),
   '1','expense creates one cash reversal');
+
+select is(
+  (select direction from public.financial_transactions where reverses_id='e5210000-0000-0000-0000-000000000001'),
+  'in','expense reversal returns money to the paying account');
 
 select lives_ok(
   $$ select public.rpc_void_expense(
@@ -128,15 +128,6 @@ select (public.rpc_transfer_funds(
   10,current_date,'transfer void test','transfer-void-regression'
 )->>'transfer_group_id')::uuid;
 
-select is(
-  (select sum(case when direction='in' then amount else -amount end)::text
-     from public.financial_transactions
-    where id in (select id from public.financial_transactions
-      where transfer_group_id=(select transfer_group from test_void_ids) and source_type='transfer')
-       or reverses_id in (select id from public.financial_transactions
-      where transfer_group_id=(select transfer_group from test_void_ids) and source_type='transfer')),
-  '0','both transfer legs and their reversals net to zero');
-
 select lives_ok(
   $$ select public.rpc_void_transfer(
     (select transfer_group from test_void_ids),
@@ -148,6 +139,15 @@ select is(
     where r.reverses_id in (select id from public.financial_transactions
       where transfer_group_id=(select transfer_group from test_void_ids) and source_type='transfer')),
   '2','both transfer legs are reversed exactly once');
+
+select is(
+  (select sum(case when direction='in' then amount else -amount end)::text
+     from public.financial_transactions
+    where id in (select id from public.financial_transactions
+      where transfer_group_id=(select transfer_group from test_void_ids) and source_type='transfer')
+       or reverses_id in (select id from public.financial_transactions
+      where transfer_group_id=(select transfer_group from test_void_ids) and source_type='transfer')),
+  '0.00','both transfer legs and their reversals net to zero');
 
 select lives_ok(
   $$ select public.rpc_void_transfer(
