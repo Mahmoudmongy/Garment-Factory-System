@@ -27,8 +27,12 @@ values
    current_date,'out',50,'supplier void test','supplier_payment',
    'e5100000-0000-0000-0000-000000000001','11111111-1111-1111-1111-111111111111');
 
+select is(
+  (select direction from public.financial_transactions where reverses_id='e5110000-0000-0000-0000-000000000001'),
+  'in','supplier payment reversal returns money to the paying account');
+
 select lives_ok(
-  $$ select public.rpc_void_supplier_payment(
+  $ select public.rpc_void_supplier_payment(
     'e5100000-0000-0000-0000-000000000001',
     'تصحيح سداد المورد','supplier-void-regression') $$,
   'supplier payment void succeeds');
@@ -74,8 +78,12 @@ values
    current_date,'out',25,'expense void test','expense',
    'e5200000-0000-0000-0000-000000000001','11111111-1111-1111-1111-111111111111');
 
+select is(
+  (select direction from public.financial_transactions where reverses_id='e5210000-0000-0000-0000-000000000001'),
+  'in','expense reversal returns money to the paying account');
+
 select lives_ok(
-  $$ select public.rpc_void_expense(
+  $ select public.rpc_void_expense(
     'e5200000-0000-0000-0000-000000000001',
     'تصحيح المصروف','expense-void-regression') $$,
   'expense void succeeds');
@@ -120,8 +128,17 @@ select (public.rpc_transfer_funds(
   10,current_date,'transfer void test','transfer-void-regression'
 )->>'transfer_group_id')::uuid;
 
+select is(
+  (select sum(case when direction='in' then amount else -amount end)::text
+     from public.financial_transactions
+    where id in (select id from public.financial_transactions
+      where transfer_group_id=(select transfer_group from test_void_ids) and source_type='transfer')
+       or reverses_id in (select id from public.financial_transactions
+      where transfer_group_id=(select transfer_group from test_void_ids) and source_type='transfer')),
+  '0','both transfer legs and their reversals net to zero');
+
 select lives_ok(
-  $$ select public.rpc_void_transfer(
+  $ select public.rpc_void_transfer(
     (select transfer_group from test_void_ids),
     'تصحيح التحويل','transfer-void-regression') $$,
   'transfer void succeeds');
@@ -210,8 +227,20 @@ select is(
   '1','purchase creates one exact stock reversal');
 
 select is(
+  (select round(sum(case when direction='in' then quantity else -quantity end),3)::text
+     from public.inventory_transactions
+    where item_id='e5300000-0000-0000-0000-000000000001'
+      and warehouse_id=public.fn_warehouse_for('factory_consumables')
+      and ownership='factory'),
+  '0.000','voided purchase returns its original warehouse balance to zero');
+
+select is(
   (select count(*)::text from public.financial_transactions where reverses_id='e5330000-0000-0000-0000-000000000001'),
   '1','purchase reverses the paid-now cash movement');
+
+select is(
+  (select direction from public.financial_transactions where reverses_id='e5330000-0000-0000-0000-000000000001'),
+  'in','purchase cash reversal is an inflow');
 
 select lives_ok(
   $$ select public.rpc_void_purchase(
