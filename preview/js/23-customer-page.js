@@ -166,8 +166,8 @@ function customerTab(active, ctx) {
     { label: 'الكود', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
     { label: 'التاريخ', render: (r) => dateAr(r.invoice_date) },
     { label: 'البيان', render: (r) => esc(r.description || '—'), wrap: true },
-    { label: 'المبلغ', num: true, render: (r) => money(r.amount) },
-    { label: 'المسدد', num: true, render: (r) => money((st[r.id] || {}).paid_amount) },
+    { label: 'إجمالي الفاتورة', num: true, render: (r) => money(r.amount) },
+    { label: 'دفعات العميل', num: true, render: (r) => money((st[r.id] || {}).paid_amount) },
     { label: 'المتبقي', num: true, render: (r) => money((st[r.id] || {}).remaining_amount) },
     { label: 'الحالة', render: (r) => invoiceChip(r.status) },
     { label: '', render: (r) => (r.status === 'active' && can('customer.invoice.void')
