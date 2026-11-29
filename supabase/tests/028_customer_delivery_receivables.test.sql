@@ -171,5 +171,6 @@ select is(
   '10400.00',
   'actual revenue uses the delivery price snapshot rather than the edited order price');
 
+select n::text || '|' || coalesce(label,'') || '|' || coalesce(detail,'') from tap.results where not ok;
 select * from finish();
 rollback;
