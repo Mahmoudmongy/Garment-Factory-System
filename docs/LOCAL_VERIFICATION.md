@@ -73,3 +73,19 @@ Workflow الأساسي: `.github/workflows/deploy-cloudflare.yml`.
 - `supabase/tests/031_financial_document_voids.test.sql` يغطي إلغاء دفعات المورد والمصروفات والتحويلات والمشتريات، وإعادة الطلب بنفس idempotency key، ومنع تكرار العكس.
 - إلغاء الشراء يختبر أن الكمية ما زالت متاحة في المخزن الأصلي؛ إذا خرجت الكمية أو استُهلكت، يجب أن يفشل الإلغاء دون تسجيل حركة عكس جزئية.
 - اختبارات التزامن للرواتب والموردين تُشغّل على قاعدة CI المؤقتة فقط، ولا تكتب على Production.
+
+
+## 6. نتيجة CI النهائية — PR #47
+
+على commit `2a48a7a70ba9aa0d2e3163ccb50a96529261806a`:
+- إعادة بناء قاعدة الاختبار من 98 migration.
+- RPC contract: 84 passed / 0 failed.
+- SQL suites: 45/45 passed، وتشمل اختبارات 029 و030 و031.
+- تزامن مرتجعات العملاء: passed.
+- تزامن تخصيص دفعات العملاء: passed.
+- تزامن دفعات العامل: passed.
+- تزامن إعادة طلب سداد المورد: passed.
+- UI/database contract وSource/Error contract وBundle budget: passed.
+- Secret scan: passed.
+- Preview Worker: `https://garment-factory-system-pr-47.msfactory.workers.dev/`.
+- Preview smoke: 42/42 checks passed.
