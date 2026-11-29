@@ -36,7 +36,7 @@ npm run test:db
 - `supabase/tests/` — اختبارات SQL.
 - `tools/run_sql_tests.py` — مشغل مجموعات السلوك.
 - `tools/test_rpc_contract.py` — مطابقة migrations وتواقيع RPC.
-- `tools/test_concurrent_returns.py` — اختبار التزامن في مرتجعات العملاء.
+- `tools/test_concurrent_returns.py` — اختبار التزامن في مرتجعات العملاء.\n- `tools/test_concurrent_payment_allocations.py` — اختبار منع تخصيص إيصال العميل نفسه مرتين بالتزامن.
 - `tools/check_ui_contract.py` و`tools/check_view_columns.py` — مطابقة الواجهة مع قاعدة البيانات.
 
 ## 3. بوابة GitHub Actions
