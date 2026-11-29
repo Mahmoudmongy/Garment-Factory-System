@@ -258,10 +258,12 @@ async function pageOrderNew() {
           await rpc('rpc_set_order_model_image', { p_order: r.id, p_path: path });
         } catch (err) {
           notifyErr('الأمر اتعمل بس الصورة ما اترفعتش: ' + humanError(err));
+          if (modelPhotoPreviewUrl) URL.revokeObjectURL(modelPhotoPreviewUrl);
           go('#order/' + r.id);
           return;
         }
       }
+      if (modelPhotoPreviewUrl) URL.revokeObjectURL(modelPhotoPreviewUrl);
       go('#order/' + r.id);
     } catch (e) { notifyErr(humanError(e)); }
   };
