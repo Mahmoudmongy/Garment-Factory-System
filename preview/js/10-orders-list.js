@@ -200,8 +200,7 @@ async function pageOrderNew() {
       return;
     }
     modelPhoto = f;
-    box.innerHTML = `<img alt="صورة الموديل" src="${esc(URL.createObjectURL(f))}"
-      style="max-width:180px;border-radius:8px;border:1px solid var(--paper-line)">`;
+    box.innerHTML = `<img class="model-photo-thumb" data-photo-preview alt="صورة الموديل" src="${esc(URL.createObjectURL(f))}">`;
     $('#oModelPhotoHint').textContent = 'هتترفع مع الأمر';
   };
 
