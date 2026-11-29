@@ -75,6 +75,8 @@ Workflow الأساسي: `.github/workflows/deploy-cloudflare.yml`.
 - اختبارات التزامن للرواتب والموردين تُشغّل على قاعدة CI المؤقتة فقط، ولا تكتب على Production.
 
 
+- `tools/check_model_photo_preview.py` — يتحقق من أن معاينة الصورة في إنشاء الأمر وتفاصيل الأمر تستخدم نفس نافذة التكبير، وأن الإغلاق بالضغط خارجها أو Escape متاح.
+
 ## 6. نتيجة CI النهائية — PR #47
 
 على commit `2a48a7a70ba9aa0d2e3163ccb50a96529261806a`:
