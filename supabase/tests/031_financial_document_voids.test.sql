@@ -32,7 +32,7 @@ select is(
   'in','supplier payment reversal returns money to the paying account');
 
 select lives_ok(
-  $ select public.rpc_void_supplier_payment(
+  $$ select public.rpc_void_supplier_payment(
     'e5100000-0000-0000-0000-000000000001',
     'تصحيح سداد المورد','supplier-void-regression') $$,
   'supplier payment void succeeds');
@@ -83,7 +83,7 @@ select is(
   'in','expense reversal returns money to the paying account');
 
 select lives_ok(
-  $ select public.rpc_void_expense(
+  $$ select public.rpc_void_expense(
     'e5200000-0000-0000-0000-000000000001',
     'تصحيح المصروف','expense-void-regression') $$,
   'expense void succeeds');
@@ -138,7 +138,7 @@ select is(
   '0','both transfer legs and their reversals net to zero');
 
 select lives_ok(
-  $ select public.rpc_void_transfer(
+  $$ select public.rpc_void_transfer(
     (select transfer_group from test_void_ids),
     'تصحيح التحويل','transfer-void-regression') $$,
   'transfer void succeeds');
