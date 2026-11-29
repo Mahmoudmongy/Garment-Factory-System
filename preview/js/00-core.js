@@ -1189,7 +1189,7 @@ function openPhotoPreview(src, alt, trigger) {
   closeButton.focus();
 }
 
-document.addEventListener('click', (event) => {
+document.addEventListener('click', async (event) => {
   const target = event.target && event.target.closest ? event.target : null;
   const trigger = target && target.closest('[data-photo-preview]');
   if (!trigger) return;
@@ -1197,5 +1197,25 @@ document.addEventListener('click', (event) => {
   const src = image && (image.currentSrc || image.src);
   if (!src) return;
   event.preventDefault();
+
+  /* رابط الصورة في تفاصيل الأمر مؤقت (5 دقائق)، فنجدد التوقيع عند
+     الضغط حتى تعمل المعاينة حتى لو الشاشة مفتوحة من فترة طويلة. */
+  const path = trigger.getAttribute('data-photo-path');
+  if (path && typeof OB !== 'undefined' && OB
+      && typeof OB.signedOrderImageUrl === 'function') {
+    try {
+      const freshUrl = await OB.signedOrderImageUrl(path);
+      if (!freshUrl || !trigger.isConnected) {
+        if (typeof notifyErr === 'function') notifyErr('تعذر تحميل صورة الموديل');
+        return;
+      }
+      image.src = freshUrl;
+      openPhotoPreview(freshUrl, image.alt || 'صورة الموديل', trigger);
+      return;
+    } catch (error) {
+      if (typeof notifyErr === 'function') notifyErr('تعذر تحميل صورة الموديل');
+      return;
+    }
+  }
   openPhotoPreview(src, image.alt || 'صورة الموديل', trigger);
 });
