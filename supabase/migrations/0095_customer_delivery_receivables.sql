@@ -407,6 +407,9 @@ declare
   v_invoice public.invoices;
   v_amount numeric(14,2) := public.fn_money(coalesce(p_amount, 0));
   v_due numeric(14,2);
+  v_left numeric(14,2);
+  v_take numeric(14,2);
+  v_inv record;
 begin
   perform public.fn_require('customer.payment.create');
 
@@ -427,7 +430,7 @@ begin
   if p_date is null or p_date > current_date then
     perform public.fn_raise('E_INVALID', 'the date is required and cannot be in the future');
   end if;
-  if coalesce(p_method, 'cash') not in ('cash', 'cheque', 'bank_transfer') then
+  if coalesce(nullif(btrim(p_method), ''), 'cash') not in ('cash', 'cheque', 'bank_transfer') then
     perform public.fn_raise('E_INVALID', 'unknown payment method');
   end if;
 
@@ -476,6 +479,32 @@ begin
   if p_invoice is not null then
     insert into public.payment_allocations(payment_id, invoice_id, amount)
     values (v_row.id, p_invoice, v_amount);
+  else
+    -- دفعة تحت الحساب تسدد أقدم الفواتير المفتوحة أولاً؛ وما يتبقى يظل
+    -- رصيداً مقدماً غير مخصص يظهر في حساب العميل.
+    v_left := v_amount;
+    for v_inv in
+      select i.id, i.subtotal
+        from public.invoices i
+       where i.customer_id = p_customer and i.status = 'active'
+       order by i.invoice_date, i.created_at, i.id
+       for update
+    loop
+      exit when v_left <= 0;
+      select public.fn_money(v_inv.subtotal
+               - coalesce((select sum(pa.amount) from public.payment_allocations pa
+                            join public.customer_payments cp on cp.id = pa.payment_id
+                           where pa.invoice_id = v_inv.id and cp.status = 'active'), 0)
+               - coalesce((select sum(cn.amount) from public.credit_notes cn
+                            where cn.invoice_id = v_inv.id and cn.status = 'active'), 0))
+        into v_due;
+      v_take := least(v_left, greatest(coalesce(v_due, 0), 0));
+      if v_take > 0 then
+        insert into public.payment_allocations(payment_id, invoice_id, amount)
+        values (v_row.id, v_inv.id, v_take);
+        v_left := public.fn_money(v_left - v_take);
+      end if;
+    end loop;
   end if;
 
   perform public.fn_audit('insert', 'customer_payments', v_row.id::text, null, to_jsonb(v_row));
@@ -554,6 +583,8 @@ begin
 
   insert into public.payment_allocations(payment_id, invoice_id, amount)
   values (p_payment, p_invoice, v_amount)
+  on conflict (payment_id, invoice_id) do update
+    set amount = public.payment_allocations.amount + excluded.amount
   returning * into v_row;
   perform public.fn_audit('insert', 'payment_allocations', v_row.id::text, null, to_jsonb(v_row));
   v_prev := to_jsonb(v_row);
