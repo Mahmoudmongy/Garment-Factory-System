@@ -115,11 +115,11 @@ select throws_ok(
 
 -- A later receipt is allocated to the invoice and lowers the overall balance.
 select lives_ok(
-  format($$ select public.rpc_record_payment(
+  $$ select public.rpc_record_payment(
     '29500000-0000-0000-0000-000000000001',
     (select id from public.financial_accounts order by code limit 1),
-    1000,current_date,'TST-ADV-2','دفعة تحت الحساب بعد الفاتورة',null,'cash','delivery-invoice-test-after') $,
-  'a later payment can be allocated to the invoice');
+    1000,current_date,'TST-ADV-2','دفعة تحت الحساب بعد الفاتورة',null,'cash','delivery-invoice-test-after') $$,
+  'a later under-account receipt is allocated to the open invoice');
 
 select is(
   (select round(outstanding_balance,2)::text from public.v_customer_balances
