@@ -1,6 +1,6 @@
 -- Customer delivery receivables: delivery creates debt; invoice documents it.
 begin;
-select plan(17);
+select plan(19);
 
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 
@@ -158,6 +158,19 @@ select is(
     where customer_id='29500000-0000-0000-0000-000000000001'),
   '4400.00',
   'changing the order price does not rewrite the customer balance');
+
+
+select is(
+  (select round(invoiced,2)::text from public.fn_order_costs(current_date,current_date)
+    where order_id='39500000-0000-0000-0000-000000000001'),
+  '10400.00',
+  'order costing attributes the delivery invoice to its production order');
+
+select is(
+  (select round(actual_revenue,2)::text from public.fn_order_costs(current_date,current_date)
+    where order_id='39500000-0000-0000-0000-000000000001'),
+  '10400.00',
+  'actual revenue uses the delivery price snapshot rather than the edited order price');
 
 select * from finish();
 rollback;
