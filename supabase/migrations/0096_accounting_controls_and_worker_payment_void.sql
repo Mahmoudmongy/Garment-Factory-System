@@ -940,7 +940,7 @@ begin
 
   -- Source-linked movements must be reversed by voiding their source document.
   -- Only unlinked manual entries may use this generic cash-only reversal.
-  if v_orig.source_type <> 'manual'
+  if v_orig.source_type is distinct from 'manual'
      or v_orig.source_id is not null
      or v_orig.reverses_id is not null then
     perform public.fn_raise('E_SOURCE_LINKED',
