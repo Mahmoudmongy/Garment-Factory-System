@@ -422,7 +422,7 @@ begin
        case when v_leg.direction='in' then 'out' else 'in' end,
        v_leg.amount,'إلغاء تحويل: '||coalesce(v_leg.description,''),
        'reversal',v_leg.id,v_leg.id,
-       case when p_key is null then null else p_key||':reverse:'||array_length(v_ids,1)::text end,
+       case when p_key is null then null else p_key||':reverse:'||coalesce(array_length(v_ids,1),0)::text end,
        auth.uid())
     returning * into v_rev;
     v_ids:=array_append(v_ids,v_rev.id);
