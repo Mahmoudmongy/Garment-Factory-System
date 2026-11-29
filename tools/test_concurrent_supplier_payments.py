@@ -41,10 +41,6 @@ def main() -> int:
     account_id = run(args.container, args.db,
                      "select id from public.financial_accounts order by code limit 1;")
     claims = f'{{"sub":"{ADMIN_ID}","role":"authenticated"}}'
-    payload = (
-        f'{{"supplier":"{SUPPLIER_ID}","amount":50,"account":"{account_id}",'
-        f'"date":"current_date","method":"cash","notes":"concurrent supplier retry"}}'
-    )
     # Use a SQL expression for the date, not the literal token current_date.
     payload_sql = (
         f"jsonb_build_object('supplier','{SUPPLIER_ID}','amount',50,"
