@@ -139,7 +139,7 @@ Migration `0097_atomic_document_voids.sql`:
 
 ## 8. ترتيب العمل المتبقي
 
-1. **مكتمل:** CI كامل على commit `2a48a7a70ba9aa0d2e3163ccb50a96529261806a`: 98 migrations أعيد بناؤها، RPC contract 84/0، SQL suites 45/45، أربع اختبارات تزامن ناجحة، وPreview smoke 42/42.
+1. **مكتمل:** CI كامل على commit `4166fd2d976ec8d0d0db3a3cd15b4c85e9bec21c` (Deploy workflow #515 وSecret scan #434): 98 migrations أعيد بناؤها، RPC contract 84/0، SQL suites 45/45، أربع اختبارات تزامن ناجحة، فحص معاينة الصور 12/12، وPreview smoke 42/42.
 2. مراجعة/deprecate مسار الفاتورة اليدوية القديم بعد التأكد من توافقه مع العملاء الحاليين والاختبارات؛ واجهة PR #47 تستخدم مسار الفاتورة المرتبطة بالتسليم.
 3. اعتماد سياسة المرتجعات المالية ثم تنفيذها واختبارها.
 4. استكمال اختبارات المصروفات والصيانة والتحويلات والتسويات ومطابقة الأرصدة.
@@ -151,6 +151,6 @@ Migration `0097_atomic_document_voids.sql`:
 ## حالة الفروع
 
 - PR #46: مجموعة العميل والجداول وصور الموديلات؛ CI وPreview smoke نجحا على آخر commit من فرعه، ولم يُدمج.
-- PR #47: يستهدف `main` ويحتوي تغييرات PR #46 كاملة بالإضافة إلى migrations `0096` و`0097`. آخر commit متحقق منه: `2a48a7a70ba9aa0d2e3163ccb50a96529261806a`، وCI وSecret scan ناجحان.
+- PR #47: يستهدف `main` ويحتوي تغييرات PR #46 كاملة بالإضافة إلى migrations `0096` و`0097`. آخر commit متحقق منه: `4166fd2d976ec8d0d0db3a3cd15b4c85e9bec21c`، وCI وSecret scan ناجحان.
 - Preview المنشور والمتحقق منه: `https://garment-factory-system-pr-47.msfactory.workers.dev/` (42/42 smoke checks).
 - لا توجد كتابة على Supabase Production، ولا نشر Worker الإنتاج، ولا دمج في `main`.
