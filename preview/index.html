@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/interaction-tables.css">
 <meta name="theme-color" content="#0f5c50">
 <style>
 /* ==========================================================================
@@ -436,28 +437,16 @@ select{min-height:39px;padding-block:0}
 /* جدول جوّه كارت موجود بالفعل: من غير صندوق جوه صندوق */
 .card .tbl-wrap,section.card .tbl-wrap{background:transparent;border:0;box-shadow:none;
   padding:0;border-radius:0}
-table{width:100%;border-collapse:collapse;font-size:1rem;table-layout:auto}
-th,td{box-sizing:border-box;padding:10px 12px;text-align:start;border-bottom:1px solid var(--paper-line);
-  vertical-align:middle;overflow-wrap:anywhere}
+table{width:100%;border-collapse:collapse;font-size:1rem}
+th,td{padding:10px 12px;text-align:start;border-bottom:1px solid var(--paper-line);
+  vertical-align:middle}
 th{background:rgba(246,244,239,.7);font-size:.875rem;font-weight:700;
   color:var(--ink-soft);white-space:normal;line-height:1.45}
 tbody tr:last-child td{border-bottom:0}
 tbody tr:hover{background:var(--row-hover)}
-td.num,th.th-num{text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap;direction:ltr}
+td.num,th.th-num{text-align:end;font-variant-numeric:tabular-nums}
 td{white-space:normal;line-height:1.45}
 td.nowrap{white-space:nowrap}
-.rtable{width:100%;table-layout:auto}
-.rtable th,.rtable td{min-width:0}
-.model-photo-trigger{display:inline-flex;border:0;background:transparent;padding:0;cursor:zoom-in}
-.model-photo-thumb{display:block;width:112px;height:112px;max-width:100%;object-fit:contain;
-  border:1px solid var(--paper-line);border-radius:8px;background:#fff;cursor:zoom-in}
-.photo-preview-mask{position:fixed;inset:0;z-index:200;background:rgba(15,20,24,.78);
-  display:grid;place-items:center;padding:24px}
-.photo-preview-image{max-width:min(92vw,1100px);max-height:88vh;object-fit:contain;
-  border-radius:10px;background:#fff;box-shadow:0 18px 60px rgba(0,0,0,.35)}
-.photo-preview-close{position:absolute;inset-block-start:16px;inset-inline-end:18px;width:44px;height:44px;
-  border:1px solid rgba(255,255,255,.5);border-radius:50%;background:#fff;color:#18201e;
-  font-size:28px;line-height:1;cursor:pointer}
 
 /* ---------- جداول متجاوبة: على الموبايل كل صف بيبقى كارت ---------- */
 @media (max-width:639px){
