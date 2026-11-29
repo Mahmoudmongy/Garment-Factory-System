@@ -579,7 +579,11 @@ grant select on public.v_worker_balances to authenticated, service_role;
 
 -- The legacy monthly salary batch is serialized per employee and ignores void
 -- payments so a corrected payout can be issued again for the same period.
-create or replace function public.rpc_post_monthly_salaries(p_month date)
+create or replace function public.rpc_post_monthly_salaries(
+  p_month   date,
+  p_account uuid default null,
+  p_key     text default null
+)
 returns jsonb
 language plpgsql
 security definer
@@ -588,14 +592,15 @@ as $$
 declare
   v_from    date := date_trunc('month', p_month)::date;
   v_to      date := (date_trunc('month', p_month) + interval '1 month - 1 day')::date;
-  v_account uuid;
+  v_account uuid := p_account;
   v_emp     record;
-  v_earned  numeric;
-  v_paid    numeric;
-  v_due     numeric;
+  v_due     record;
+  v_pay     jsonb;
+  v_lines   jsonb;
+  v_rec     record;
   v_count   integer := 0;
   v_total   numeric := 0;
-  v_row     public.worker_payments;
+  v_skipped integer := 0;
 begin
   perform public.fn_require('worker.payment.create');
 
@@ -606,8 +611,10 @@ begin
     perform public.fn_raise('E_INVALID', 'this month has not finished yet');
   end if;
 
-  select id into v_account from public.financial_accounts
-   where is_active and account_type = 'cash' order by created_at limit 1;
+  if v_account is null then
+    select id into v_account from public.financial_accounts
+     where is_active and account_type = 'cash' order by created_at limit 1;
+  end if;
   if v_account is null then
     perform public.fn_raise('E_NOT_FOUND', 'there is no cash account to pay from');
   end if;
@@ -618,49 +625,52 @@ begin
      order by id
      for update
   loop
-    select coalesce(sum(wr.amount), 0) into v_earned
-      from public.work_receipts wr
-      join public.work_assignments wa on wa.id = wr.assignment_id
-     where wa.employee_id = v_emp.id
-       and wr.receipt_date between v_from and v_to;
+    select * into v_due from public.fn_period_due(v_emp.id, v_from, v_to);
 
-    select coalesce(sum(amount), 0) into v_paid
-      from public.worker_payments
-     where employee_id = v_emp.id
-       and status = 'active'
-       and period_from = v_from
-       and period_to = v_to;
-
-    v_due := public.fn_money(v_earned - v_paid);
-
-    if v_due > 0 then
-      perform public.fn_assert_funds(v_account, -v_due);
-
-      insert into public.worker_payments
-        (code, employee_id, account_id, amount, period_from, period_to,
-         payment_date, notes, created_by)
-      values
-        (public.fn_next_code('PAY'), v_emp.id, v_account, v_due, v_from, v_to,
-         current_date, 'راتب شهر ' || to_char(v_from, 'YYYY-MM'), auth.uid())
-      returning * into v_row;
-
-      insert into public.financial_transactions
-        (account_id, transaction_date, direction, amount, description,
-         source_type, source_id, created_by)
-      values
-        (v_account, current_date, 'out', v_due,
-         'راتب ' || v_emp.full_name || ' — ' || to_char(v_from, 'YYYY-MM'),
-         'salary', v_row.id, auth.uid());
-
-      v_count := v_count + 1;
-      v_total := v_total + v_due;
+    if v_due.due <= 0 then
+      v_skipped := v_skipped + 1;
+      continue;
     end if;
+
+    /* For piece work the run settles the receipts themselves, so the money and
+       the earnings row agree to the piaster. For a salaried worker there are no
+       receipts to settle; the payment stands on its own and the period is what
+       identifies it. */
+    if v_due.pay_basis = 'piece' then
+      select coalesce(jsonb_agg(jsonb_build_object(
+               'receipt_id', wr.id,
+               'amount', wr.amount - public.fn_receipt_paid(wr.id))), '[]'::jsonb)
+        into v_lines
+        from public.work_receipts wr
+        join public.work_assignments wa on wa.id = wr.assignment_id
+       where wa.employee_id = v_emp.id
+         and wr.receipt_date between v_from and v_to
+         and wr.amount - public.fn_receipt_paid(wr.id) > 0;
+    else
+      v_lines := '[]'::jsonb;
+    end if;
+
+    v_pay := public.rpc_pay_worker(
+      v_emp.id, v_due.due, v_account, v_to, v_lines,
+      'راتب ' || to_char(v_from, 'YYYY-MM'), null);
+
+    /* The run needs its period on the payment so a second run of the same month
+       is recognised for salaried workers. rpc_pay_worker does not take a period
+       because a hand-made payment is not necessarily for one. */
+    update public.worker_payments
+       set period_from = v_from, period_to = v_to
+     where id = (v_pay ->> 'id')::uuid;
+
+    v_count := v_count + 1;
+    v_total := v_total + v_due.due;
   end loop;
 
   perform public.fn_audit('post_salaries', 'worker_payments', to_char(v_from, 'YYYY-MM'), null,
-                          jsonb_build_object('employees', v_count, 'total', v_total));
+                          jsonb_build_object('employees', v_count, 'total', v_total,
+                                             'skipped', v_skipped));
   return jsonb_build_object('month', to_char(v_from, 'YYYY-MM'),
                             'employees', v_count,
+                            'skipped', v_skipped,
                             'total', public.fn_money(v_total));
 end;
 $$;
