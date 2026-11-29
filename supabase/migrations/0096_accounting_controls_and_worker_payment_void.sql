@@ -584,7 +584,7 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = public, pg_temp
-as $
+as $$
 declare
   v_from    date := date_trunc('month', p_month)::date;
   v_to      date := (date_trunc('month', p_month) + interval '1 month - 1 day')::date;
@@ -663,7 +663,7 @@ begin
                             'employees', v_count,
                             'total', public.fn_money(v_total));
 end;
-$;
+$$;
 
 -- 5. Payroll report excludes void payouts and calculates earnings from the
 -- worker's actual pay basis, not only piece-work receipts.
