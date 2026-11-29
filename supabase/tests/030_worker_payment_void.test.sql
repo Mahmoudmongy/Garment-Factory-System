@@ -89,7 +89,7 @@ select is(
 select is(
   (select (sum(case when direction='in' then amount else -amount end))::text
     from public.financial_transactions
-   where source_id in (select id from public.financial_transactions
+   where id in (select id from public.financial_transactions
       where source_type='worker_payment' and source_id='e4000000-0000-0000-0000-000000000001')
       or reverses_id in (select id from public.financial_transactions
       where source_type='worker_payment' and source_id='e4000000-0000-0000-0000-000000000001')),
@@ -106,8 +106,8 @@ select throws_ok(
   'generic reversal cannot bypass the source document void');
 
 select is(
-  (select count(*)::text from public.rpc_report('payroll',current_date,current_date) r,
-    lateral jsonb_array_elements(r) x
+  (select count(*)::text from jsonb_array_elements(
+      public.rpc_report('payroll',current_date,current_date)) x
    where x->>'code'='WVOIDPAY1'),
   '0',
   'payroll report excludes void worker payments');
