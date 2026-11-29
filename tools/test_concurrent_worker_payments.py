@@ -55,7 +55,7 @@ def main() -> int:
       set local role authenticated;
       select public.rpc_pay_worker(
         '{EMPLOYEE_ID}',1000,'{account_id}',current_date,
-        'Concurrent payroll payment A','[]'::jsonb,'concurrent-payroll-A');
+        '[]'::jsonb,'Concurrent payroll payment A','concurrent-payroll-A');
       commit;
     """
     second_sql = f"""
@@ -64,7 +64,7 @@ def main() -> int:
       set local role authenticated;
       select public.rpc_pay_worker(
         '{EMPLOYEE_ID}',1000,'{account_id}',current_date,
-        'Concurrent payroll payment B','[]'::jsonb,'concurrent-payroll-B');
+        '[]'::jsonb,'Concurrent payroll payment B','concurrent-payroll-B');
       commit;
     """
 
