@@ -15,7 +15,7 @@ async function pageCustomers() {
     <div class="cust-row">
       <a class="btn btn-ghost btn-sm cust-open" href="#customer/${esc(c.id)}">فتح الحساب</a>
       <div class="cust-money">
-        <div><span class="cust-lbl">إجمالي الفواتير</span><b>${money(c.invoiced_total || 0)}</b></div>
+        <div><span class="cust-lbl">إجمالي المستحقات</span><b>${money(c.invoiced_total || 0)}</b></div>
         <div><span class="cust-lbl">المدفوع</span><b>${money(c.paid_total || 0)}</b></div>
         <div><span class="cust-lbl">المتبقي</span>
           <b class="${Number(c.outstanding_total || 0) > 0 ? 'cust-due' : ''}">${money(c.outstanding_total || 0)}</b></div>
