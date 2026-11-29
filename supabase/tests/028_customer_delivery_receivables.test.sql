@@ -152,12 +152,6 @@ select is(
   '10400.00',
   'the delivery price is a historical snapshot');
 
-select '999|' || d.quantity::text || '|' || d.unit_price::text || '|' ||
-       b.invoiced_total::text || '|' || b.payments_total::text || '|' || b.outstanding_balance::text
-  from public.deliveries d
-  join public.v_customer_balances b on b.customer_id='29500000-0000-0000-0000-000000000001'
- where d.id='49500000-0000-0000-0000-000000000001';
-
 select is(
   (select round(outstanding_balance,2)::text from public.v_customer_balances
     where customer_id='29500000-0000-0000-0000-000000000001'),
