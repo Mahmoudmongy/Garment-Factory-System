@@ -537,6 +537,7 @@ declare
   v_prev jsonb;
   v_pay public.customer_payments;
   v_invoice public.invoices;
+  v_customer uuid;
   v_amount numeric(14,2) := public.fn_money(coalesce(p_amount, 0));
   v_free numeric(14,2);
   v_due numeric(14,2);
@@ -544,10 +545,10 @@ declare
 begin
   perform public.fn_require('customer.payment.allocate');
 
-  select customer_id into v_pay.customer_id
+  select customer_id into v_customer
     from public.customer_payments where id = p_payment;
   if not found then perform public.fn_raise('E_NOT_FOUND', 'payment not found'); end if;
-  perform 1 from public.customers where id = v_pay.customer_id for update;
+  perform 1 from public.customers where id = v_customer for update;
 
   v_prev := public.fn_replay('rpc_allocate_payment', p_key, v_hash);
   if v_prev is not null then return v_prev; end if;
