@@ -292,7 +292,7 @@ begin
       'the selected deliveries have no unbilled quantity');
   end if;
 
-  select count(distinct d.order_id), min(d.order_id)
+  select count(distinct d.order_id), (array_agg(distinct d.order_id order by d.order_id))[1]
     into v_order_count, v_first_order
     from public.deliveries d where d.id = any(p_deliveries);
 
