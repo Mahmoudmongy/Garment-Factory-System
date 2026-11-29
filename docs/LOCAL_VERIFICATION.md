@@ -79,7 +79,7 @@ Workflow الأساسي: `.github/workflows/deploy-cloudflare.yml`.
 
 ## 6. نتيجة CI النهائية — PR #47
 
-على commit `2a48a7a70ba9aa0d2e3163ccb50a96529261806a`:
+على commit `4166fd2d976ec8d0d0db3a3cd15b4c85e9bec21c` (Deploy workflow #515، Secret scan #434):
 - إعادة بناء قاعدة الاختبار من 98 migration.
 - RPC contract: 84 passed / 0 failed.
 - SQL suites: 45/45 passed، وتشمل اختبارات 029 و030 و031.
@@ -90,4 +90,5 @@ Workflow الأساسي: `.github/workflows/deploy-cloudflare.yml`.
 - UI/database contract وSource/Error contract وBundle budget: passed.
 - Secret scan: passed.
 - Preview Worker: `https://garment-factory-system-pr-47.msfactory.workers.dev/`.
+- Model photo preview contract: 12/12 passed، بما فيها تجديد رابط الصورة الموقّع عند فتح معاينة تفاصيل الأمر.
 - Preview smoke: 42/42 checks passed.
