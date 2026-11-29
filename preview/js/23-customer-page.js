@@ -17,11 +17,12 @@ const invoiceChip = (s) => (s === 'void'
 async function pageCustomer(id, tab) {
   loading();
   const [customers, orders, fabric, accounts, invStatus, invoices, payments, allocs,
-    notes, acctRows] = await Promise.all([
+    notes, acctRows, deliveries] = await Promise.all([
     view('customers'), view('orders'), view('fabric'), view('accounts'),
     view('invoice_status'), view('invoices', { customer_id: id }),
     view('payments', { customer_id: id }), table('payment_allocations'),
     table('credit_notes', { customer_id: id }), table('financial_accounts'),
+    view('customer_deliveries', { customer_id: id }),
   ]);
 
   const c = customers.find((x) => x.id === id);
@@ -29,6 +30,7 @@ async function pageCustomer(id, tab) {
 
   const myOrders = orders.filter((o) => o.customer_id === id);
   const myFabric = fabric.filter((f) => f.customer_id === id);
+  const myDeliveries = deliveries.filter((d) => d.customer_id === id);
   const myInv = invoices.filter((i) => i.customer_id === id);
   const myPay = payments.filter((p) => p.customer_id === id);
   const myNotes = notes.filter((n) => n.customer_id === id);
@@ -48,12 +50,16 @@ async function pageCustomer(id, tab) {
     && invById[a.invoice_id] && invById[a.invoice_id].status === 'active');
 
   const sum = (arr, f) => arr.reduce((s, x) => s + Number(f(x) || 0), 0);
-  const invoicedTotal = sum(openInv, (i) => i.amount);
+  const deliveredTotal = sum(myDeliveries, (d) => d.amount);
+  /* الفواتير القديمة غير المرتبطة بتسليمات تظل ضمن الرصيد؛ فاتورة التسليم
+     الجديدة مجرد مستند يثبت المديونية ولا يضيفها مرة ثانية. */
+  const legacyInvoiceTotal = sum(openInv.filter((i) => !i.has_delivery_lines), (i) => i.amount);
+  const receivableTotal = deliveredTotal + legacyInvoiceTotal;
   const paidTotal = sum(openPay, (p) => p.amount);
   const allocTotal = sum(openAllocs, (a) => a.amount);
   const creditedTotal = sum(openNotes, (n) => n.amount);
   const unallocated = paidTotal - allocTotal;
-  const outstanding = invoicedTotal - allocTotal - creditedTotal;
+  const outstanding = receivableTotal - paidTotal - creditedTotal;
 
   const active = CUST_TABS.some(([k]) => k === tab) ? tab : 'statement';
   const canInv = can('customer.invoice.create');
@@ -82,8 +88,8 @@ async function pageCustomer(id, tab) {
     <div id="custEditBox"></div>
 
     <div class="grid g4" style="margin:14px 0">
-      <div class="kpi"><div class="lbl">إجمالي الفواتير</div>
-        <div class="val">${money(invoicedTotal)}</div></div>
+      <div class="kpi"><div class="lbl">إجمالي المستحقات</div>
+        <div class="val">${money(receivableTotal)}</div></div>
       <div class="kpi"><div class="lbl">المدفوع</div>
         <div class="val">${money(paidTotal)}</div></div>
       <div class="kpi"><div class="lbl">سلفة غير مخصصة</div>
@@ -98,18 +104,18 @@ async function pageCustomer(id, tab) {
     </div>
 
     <div id="tabBody">${customerTab(active, {
-    id, c, myOrders, myFabric, myInv, myPay, myNotes, myAllocs, invById, payById,
+    id, c, myOrders, myFabric, myDeliveries, myInv, myPay, myNotes, myAllocs, invById, payById,
     acctRows, accounts, invStatus, canInv, canPay, canCn,
   })}</div>`;
 
   wireCustomerTab(active, {
-    id, c, myOrders, myInv, myPay, myNotes, myAllocs, invById, payById, acctRows,
+    id, c, myOrders, myDeliveries, myInv, myPay, myNotes, myAllocs, invById, payById, acctRows,
   });
 }
 
 /* التابات الخمسة. كل تاب بيقرأ من نفس المستندات، فمفيش نسختين من الحقيقة. */
 function customerTab(active, ctx) {
-  const { myOrders, myFabric, myInv, myPay, myNotes, myAllocs, invById, payById,
+  const { myOrders, myFabric, myDeliveries, myInv, myPay, myNotes, myAllocs, invById, payById,
     acctRows, accounts, invStatus, canInv, canPay, canCn } = ctx;
 
   if (active === 'orders') {
@@ -139,20 +145,21 @@ function customerTab(active, ctx) {
         <div class="grid g3">
           <div><label class="label" for="invDate">التاريخ</label>
             <input class="input date-in" id="invDate" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(todayIso()))}"></div>
-          <div><label class="label" for="invAmount">المبلغ</label>
-            <input class="input" id="invAmount" type="number" min="0" step="0.01"></div>
+          <div><label class="label">إجمالي الفاتورة</label>
+            <div class="input" id="invAmountPreview" aria-live="polite">0.00 ج.م</div></div>
           <div><label class="label" for="invDesc">البيان</label>
-            <input class="input" id="invDesc" placeholder="مثلاً: دفعة جاكيت تومي"></div>
+            <input class="input" id="invDesc" placeholder="بيان الفاتورة (اختياري)"></div>
         </div>
         <div class="field" style="margin-top:10px">
-          <label class="label" for="invOrders">على أوامر (اختياري)</label>
-          <select class="input" id="invOrders" multiple size="${Math.min(4, Math.max(2, myOrders.length))}">
-            ${myOrders.filter((o) => o.status === 'open').map((o) =>
-    `<option value="${esc(o.id)}">${esc(o.code)} — ${esc(o.model_name || '')} — ${money(Number(o.quantity) * Number(o.piece_price))}</option>`).join('')}
+          <label class="label" for="invDeliveries">أذون التسليم غير المفوترة</label>
+          <select class="input" id="invDeliveries" multiple size="${Math.min(6, Math.max(2, myDeliveries.filter((d) => Number(d.available_quantity) > 0).length))}">
+            ${myDeliveries.filter((d) => Number(d.available_quantity) > 0).map((d) =>
+    `<option value="${esc(d.id)}" data-amount="${esc(d.available_amount)}">${esc(d.code)} — ${esc(d.order_code)} — ${num(d.available_quantity)} قطعة — ${money(d.available_amount)}</option>`).join('')}
           </select>
-          <div class="hint">اختار أمر أو أكثر والمبلغ بيتوزّع عليهم بالتساوي، والتكلفة بتعرف المفوتر.</div>
+          <div class="hint">اختار إذنًا أو أكثر. قيمة الفاتورة تُحسب تلقائيًا من القطع المسلّمة وسعرها المثبت، ولا يمكن تعديلها يدويًا.</div>
         </div>
-        <div style="margin-top:12px"><button class="btn btn-primary" id="invSave">تسجيل الفاتورة</button></div>
+        <p class="hint">الفاتورة تثبت قيمة التسليمات فقط ولا تضيف مديونية جديدة. الدفعات السابقة غير المخصصة ستُخصم تلقائيًا عند إصدارها، وسيظهر المدفوع والمتبقي في الفاتورة.</p>
+        <div style="margin-top:12px"><button class="btn btn-primary" id="invSave">إصدار الفاتورة</button></div>
       </div>` : ''}
       <h2>الفواتير</h2>
       ${tbl([
@@ -253,9 +260,15 @@ function customerTab(active, ctx) {
 
   /* كشف حساب: كل حركة مؤثرة في رصيد العميل، مرتبة بالتاريخ، برصيد تراكمي. */
   const events = [];
+  myDeliveries.forEach((d) => {
+    events.push({ d: d.delivery_date, t: 'تسليم', ref: d.code,
+      desc: `أمر ${d.order_code} — ${d.model_name || ''} — ${num(d.delivered_quantity)} قطعة`,
+      debit: Number(d.amount), credit: 0, seq: 1 });
+  });
+  /* المستندات القديمة التي لا ترتبط بتسليمات فقط هي التي تنشئ رصيدًا مستقلًا. */
   myInv.forEach((i) => {
-    if (i.status !== 'active') return;
-    events.push({ d: i.invoice_date, t: 'فاتورة', ref: i.code, desc: i.description,
+    if (i.status !== 'active' || i.has_delivery_lines) return;
+    events.push({ d: i.invoice_date, t: 'فاتورة قديمة', ref: i.code, desc: i.description,
       debit: Number(i.amount), credit: 0, seq: 1 });
   });
   myPay.forEach((p) => {
@@ -362,21 +375,36 @@ function wireCustomerTab(active, ctx) {
     };
   }
 
+  const invDeliveries = $('#invDeliveries');
+  const invPreview = $('#invAmountPreview');
+  const updateInvoiceTotal = () => {
+    if (!invDeliveries || !invPreview) return;
+    const total = [...invDeliveries.selectedOptions]
+      .reduce((sum, option) => sum + Number(option.dataset.amount || 0), 0);
+    invPreview.textContent = money(total);
+  };
+  if (invDeliveries) invDeliveries.onchange = updateInvoiceTotal;
+  updateInvoiceTotal();
+
   const invSave = $('#invSave');
+  let invoiceRequestKey = null;
   if (invSave) {
     invSave.onclick = async () => {
-      const amount = Number($('#invAmount').value || 0);
-      if (!(amount > 0)) { notify('المبلغ لازم يكون أكبر من صفر'); return; }
+      const picked = [...(invDeliveries?.selectedOptions || [])].map((o) => o.value);
+      if (!picked.length) { notify('اختار إذن تسليم واحدًا على الأقل'); return; }
       invSave.disabled = true;
+      invoiceRequestKey = invoiceRequestKey || ('delivery-invoice-' + id + '-' +
+        (crypto.randomUUID ? crypto.randomUUID() : Date.now()));
       try {
-        const picked = [...$('#invOrders').selectedOptions].map((o) => o.value);
-        await rpc('rpc_create_invoice', {
-          p_customer: id, p_amount: amount,
+        await rpc('rpc_create_delivery_invoice', {
+          p_customer: id,
+          p_deliveries: picked,
           p_description: $('#invDesc').value.trim() || null,
           p_date: dateVal($('#invDate'), 'التاريخ'),
-          p_orders: picked,
+          p_key: invoiceRequestKey,
         });
-        notify('اتسجلت الفاتورة');
+        invoiceRequestKey = null;
+        notify('اتصدرت الفاتورة وتم خصم الدفعات السابقة المتاحة');
         pageCustomer(id, 'invoices');
       } catch (e) { notifyErr(humanError(e)); invSave.disabled = false; }
     };
