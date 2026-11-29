@@ -729,9 +729,8 @@ async function pageOrder(id, tab) {
       const removeControl = can('production.order.edit')
         ? '<button class="btn btn-danger btn-sm" id="oPhotoRemove" type="button">إزالة الصورة</button>' : '';
       box.innerHTML = `<div class="stack-sm">${url
-        ? `<a href="${esc(url)}" target="_blank" rel="noopener">
-             <img alt="موديل ${esc(o.model_name || o.code)}" src="${esc(url)}"
-               style="max-width:260px;border-radius:8px;border:1px solid var(--paper-line)"></a>`
+        ? `<button type="button" class="model-photo-trigger" data-photo-preview aria-label="تكبير صورة الموديل">
+             <img class="model-photo-thumb" alt="موديل ${esc(o.model_name || o.code)}" src="${esc(url)}"></button>`
         : '<div class="hint">مش قادر أعرض الصورة</div>'}${removeControl}</div>`;
     } catch (e) {
       box.innerHTML = '<div class="hint">مش قادر أعرض الصورة</div>';
