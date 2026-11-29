@@ -594,6 +594,42 @@ document.addEventListener('keydown', (e) => {
   location.hash = row.dataset.rowHref;
 });
 
+
+/* صورة الموديل: مصغّر داخل الشاشة، وتكبير مركزي قابل للإغلاق بالنقر خارجها أو Esc. */
+let modelPhotoOverlay = null;
+function closeModelPhotoPreview() {
+  if (!modelPhotoOverlay) return;
+  modelPhotoOverlay.remove();
+  modelPhotoOverlay = null;
+  document.body.style.overflow = '';
+}
+document.addEventListener('click', (event) => {
+  if (modelPhotoOverlay) {
+    if (event.target === modelPhotoOverlay || event.target.closest('[data-photo-close]')) {
+      closeModelPhotoPreview();
+    }
+    return;
+  }
+  const thumb = event.target.closest('[data-photo-preview]');
+  if (!thumb) return;
+  event.preventDefault();
+  modelPhotoOverlay = document.createElement('div');
+  modelPhotoOverlay.className = 'photo-preview-mask';
+  modelPhotoOverlay.setAttribute('role', 'dialog');
+  modelPhotoOverlay.setAttribute('aria-modal', 'true');
+  modelPhotoOverlay.setAttribute('aria-label', 'صورة الموديل');
+  modelPhotoOverlay.innerHTML = `
+    <button type="button" class="photo-preview-close" data-photo-close aria-label="إغلاق">×</button>
+    <img class="photo-preview-image" alt="${esc(thumb.alt || 'صورة الموديل')}" src="${esc(thumb.currentSrc || thumb.src)}">
+  `;
+  document.body.appendChild(modelPhotoOverlay);
+  document.body.style.overflow = 'hidden';
+  modelPhotoOverlay.querySelector('[data-photo-close]').focus();
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && modelPhotoOverlay) closeModelPhotoPreview();
+});
+
 function tblAppendRows(tbody, cols, rows, href) {
   if (!tbody || !rows || !rows.length) return;
   tbody.insertAdjacentHTML('beforeend', tblRowHtml(cols, rows, href));
