@@ -17,6 +17,8 @@ checks = {
     "explicit close button": "photo-preview-close" in CORE and "closeButton.addEventListener('click', close)" in CORE,
     "new-order local preview is clickable": 'id="oModelPhotoPreview"' in NEW_ORDER and "data-photo-preview" in NEW_ORDER,
     "order-detail signed image is clickable": "model-photo-trigger" in ORDER_DETAIL and "data-photo-preview" in ORDER_DETAIL,
+    "order-detail stores the image path for re-signing": "data-photo-path=" in ORDER_DETAIL,
+    "signed image URL is refreshed on click": "await OB.signedOrderImageUrl(path)" in CORE and "image.src = freshUrl" in CORE,
     "thumbnail sizing is defined": ".model-photo-thumb" in CSS and "width:112px;height:112px" in CSS,
     "centered responsive overlay is defined": ".photo-preview-mask" in CSS and "place-items:center" in CSS,
     "large image is constrained to viewport": ".photo-preview-image" in CSS and "max-height:88vh" in CSS,
