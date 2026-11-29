@@ -279,7 +279,7 @@ as $$
 declare
   v_hash    text := public.fn_request_hash(jsonb_build_object(
                      'employee', p_employee, 'amount', p_amount, 'account', p_account,
-                     'date', p_date, 'notes', p_notes,
+                     'date', coalesce(p_date, current_date), 'notes', p_notes,
                      'receipts', coalesce(p_receipts, '[]'::jsonb)));
   v_prev    jsonb;
   v_row     public.worker_payments;
