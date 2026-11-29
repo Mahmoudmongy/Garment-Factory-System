@@ -209,6 +209,7 @@
     users: 'v_ui_users',
     timeline: 'v_order_timeline',
     customer_accounts: 'v_customer_balances',
+    customer_deliveries: 'v_ui_customer_deliveries',
     invoice_status: 'v_ui_invoice_status',
     invoices: 'v_ui_invoices',
     maintenance: 'v_ui_machine_maintenance',
