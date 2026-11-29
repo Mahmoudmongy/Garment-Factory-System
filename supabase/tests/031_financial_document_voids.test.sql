@@ -66,7 +66,7 @@ insert into public.expenses
   (id,code,category_id,account_id,amount,expense_date,description,created_by)
 values
   ('e5200000-0000-0000-0000-000000000001','EXP-VOID-1',
-   (select id from public.expense_categories order by name limit 1),
+   (select id from public.expense_categories order by name_ar limit 1),
    (select id from public.financial_accounts order by code limit 1),
    25,current_date,'expense void test','11111111-1111-1111-1111-111111111111');
 
