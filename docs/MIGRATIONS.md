@@ -1,15 +1,13 @@
 # مصدر الترحيلات وقواعد النشر
 
-> **آخر مراجعة للحالة:** 2026-11-27
+> **آخر مراجعة للحالة:** 2026-11-29
 
 ## لقطة الحالة الحالية
 
-- يحتوي `main` على **73 ملف SQL** داخل `supabase/migrations/`.
-- آخر migration مطبقة في الإنتاج: `0067_report_cursor_pagination.sql` (68 سجلًا في `public.schema_migrations`، بسبب ملفي `0063` التاريخيين)، وتم التحقق من سجل التطبيق في 2026-11-26.
-- فرع العمل `fix/restore-default-warehouses-20261127` يضيف `0068_restore_required_warehouses.sql` و`0069_warehouse_movement_integrity.sql`؛ الهجرتان مدموجتان في `main` عبر PR #43.
-- `0070_seed_action_permission_defaults.sql` يمنح 18 صلاحية إجرائية لم تكن مسندة لأي دور منذ `0008`، فكان `fn_require` يرفض كل مستخدم غير Super Admin عند إضافة عميل أو موظف أو إلغاء مستند أو تعديل مخزون. الملف يضيف افتراضات الأدوار فقط؛ منح/حجب المستخدم الفردي يبقى مستقلًا. يحرسه `supabase/tests/026_permission_coverage.test.sql`.
-- `0071_bundle_quantity_correction.sql` يضيف `rpc_adjust_bundle_quantity` لتصحيح عدد قطع شنطة بعد القص. يرفض الصفر، والشنطة التي عليها شغل مسلَّم أو مستلم (لأن `work_receipts.amount` حُسب على العدد القديم)، والمجموع الذي يفوق كمية الأمر. كل تصحيح يُسجَّل في `audit_log` بنوع `bundle_adjust`.
-- `0072_worker_earnings_and_submitted.sql` يعيد تعريف `rpc_my_work` ليضيف `earned_accepted` (الأجر على المقبول فقط، بنفس تعريف `v_worker_due`)، و`pending_amount` (شغل مسلَّم ينتظر الاعتماد)، و`submitted[]` (سجل تسليمات الصنايعي بأجورها). الأجر نفسه لم يتغيّر — `fn_receipt_amount` يحسبه من `p_accepted` منذ `0049`؛ التغيير في إيصال الرقم إلى الشاشة. يحرس الهجرتين `supabase/tests/027_bundle_correction_and_worker_pay.test.sql`.
+- يحتوي `main` على **95 ملف SQL** داخل `supabase/migrations/`، وآخر ملف فيه هو `0094_cancelled_order_leaves_the_floor.sql`.
+- آخر migration مطبقة في Production وفق آخر تدقيق مباشر read-only: `0094_cancelled_order_leaves_the_floor.sql`؛ سجل `public.schema_migrations` كان متطابقًا مع تسلسل المستودع حتى هذا الإصدار.
+- PR #46 على الفرع `feat/finance-ledger-and-table-model-ui-20261129` يضيف `0095_customer_delivery_receivables.sql`. **هذه migration غير مدموجة وغير مطبقة على Production**؛ لا تعتبر إضافتها إلى الفرع دليلاً على تطبيقها.
+- migrations `0068`–`0094` مدموجة في `main`، وتشمل إصلاحات المخازن، الصلاحيات، العمال والأجور، التكاليف والتقارير، وأوامر التشغيل. راجع ملفاتها نفسها لمعرفة كل عقد وسلوك.
 - جدول التتبع المخصص للتطبيق هو `public.schema_migrations`، ويحتوي اسم الملف وchecksum وتاريخ التطبيق. يجب مطابقة الاسم والـchecksum، وليس الاسم وحده.
 - لا تعتبر غياب سجل Supabase CLI دليلًا على أن الترحيلات لم تطبق؛ المشروع يستخدم سجل التطبيق المخصص.
 
