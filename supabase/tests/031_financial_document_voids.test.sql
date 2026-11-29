@@ -283,5 +283,6 @@ select is(
     where source_type='reversal' and source_id='e5310000-0000-0000-0000-000000000002'),
   '0','failed purchase void creates no partial stock reversal');
 
+select n,label,detail from tap.results where not ok;
 select * from finish();
 rollback;
