@@ -59,11 +59,6 @@ def main() -> int:
       '{CUSTOMER_ID}', array['{DELIVERY_ID}']::uuid[], current_date,
       'Concurrent allocation invoice','concurrent-allocation-invoice');
 
-    -- Insert a deliberately unallocated receipt fixture. Normal RPC-created
-    -- receipts auto-allocate to open invoices, so a direct fixture is needed
-    -- to exercise the explicit allocation RPC race.
-    insert into public.customer_payments
-      (code,employee_id) values ('never-used', null);
     """)
 
     account_id = run(args.container, args.db,
