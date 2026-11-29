@@ -118,8 +118,7 @@ select lives_ok(
   format($$ select public.rpc_record_payment(
     '29500000-0000-0000-0000-000000000001',
     (select id from public.financial_accounts order by code limit 1),
-    1000,current_date,'TST-ADV-2','دفعة بعد الفاتورة',%L,'cash','delivery-invoice-test-after') $$,
-    (select id from public.invoices where notes='فاتورة تسليم أول')),
+    1000,current_date,'TST-ADV-2','دفعة تحت الحساب بعد الفاتورة',null,'cash','delivery-invoice-test-after') $,
   'a later payment can be allocated to the invoice');
 
 select is(
