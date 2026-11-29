@@ -1135,3 +1135,67 @@ document.addEventListener('input', (e) => {
   if (e.target && e.target.setCustomValidity) e.target.setCustomValidity('');
 }, true);
 
+
+
+/* معاينة صورة الموديل: نفس السلوك لمعاينة الملف المحلي في إنشاء الأمر
+   وللصورة ذات الرابط الموقّع في تفاصيل الأمر. */
+let closeActivePhotoPreview = null;
+
+function openPhotoPreview(src, alt, trigger) {
+  if (!src) return;
+  if (closeActivePhotoPreview) closeActivePhotoPreview();
+
+  const mask = document.createElement('div');
+  mask.className = 'photo-preview-mask';
+  mask.setAttribute('role', 'dialog');
+  mask.setAttribute('aria-modal', 'true');
+  mask.setAttribute('aria-label', alt || 'معاينة صورة الموديل');
+  mask.tabIndex = -1;
+
+  const closeButton = document.createElement('button');
+  closeButton.type = 'button';
+  closeButton.className = 'photo-preview-close';
+  closeButton.setAttribute('aria-label', 'إغلاق المعاينة');
+  closeButton.textContent = '×';
+
+  const image = document.createElement('img');
+  image.className = 'photo-preview-image';
+  image.alt = alt || 'صورة الموديل';
+  image.src = src;
+
+  const previousOverflow = document.body.style.overflow;
+  const close = () => {
+    document.removeEventListener('keydown', onKeydown);
+    mask.remove();
+    document.body.style.overflow = previousOverflow;
+    if (closeActivePhotoPreview === close) closeActivePhotoPreview = null;
+    if (trigger && typeof trigger.focus === 'function' && trigger.isConnected) trigger.focus();
+  };
+  const onKeydown = (event) => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    close();
+  };
+
+  closeButton.addEventListener('click', close);
+  mask.addEventListener('click', (event) => {
+    if (event.target === mask) close();
+  });
+  mask.append(closeButton, image);
+  document.body.appendChild(mask);
+  document.body.style.overflow = 'hidden';
+  document.addEventListener('keydown', onKeydown);
+  closeActivePhotoPreview = close;
+  closeButton.focus();
+}
+
+document.addEventListener('click', (event) => {
+  const target = event.target && event.target.closest ? event.target : null;
+  const trigger = target && target.closest('[data-photo-preview]');
+  if (!trigger) return;
+  const image = trigger.tagName === 'IMG' ? trigger : trigger.querySelector('img');
+  const src = image && (image.currentSrc || image.src);
+  if (!src) return;
+  event.preventDefault();
+  openPhotoPreview(src, image.alt || 'صورة الموديل', trigger);
+});
