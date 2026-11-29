@@ -200,7 +200,7 @@ function customerTab(active, ctx) {
               <option value="">من غير تخصيص</option>
               ${openInv.map((i) => `<option value="${esc(i.id)}">${esc(i.code)} — ${money(i.amount)}</option>`).join('')}
             </select>
-            <div class="hint">سيّبها فاضية والدفعة تفضل سلفة غير مخصصة</div></div>
+            <div class="hint">سيّبها فاضية، والدفعة هتتوزع تلقائيًا على أقدم فاتورة مفتوحة؛ والزيادة تفضل سلفة غير مخصصة.</div></div>
         </div>
         <div style="margin-top:12px"><button class="btn btn-primary" id="paySave">تسجيل الدفعة</button></div>
       </div>` : ''}
