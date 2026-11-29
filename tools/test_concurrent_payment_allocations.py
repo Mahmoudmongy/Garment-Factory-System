@@ -59,10 +59,25 @@ def main() -> int:
       '{CUSTOMER_ID}', array['{DELIVERY_ID}']::uuid[], current_date,
       'Concurrent allocation invoice','concurrent-allocation-invoice');
 
-    select public.rpc_record_payment(
-      '{CUSTOMER_ID}', (select id from public.financial_accounts order by code limit 1),
-      1000,current_date,'CONC-PAY-1','Concurrent allocation receipt',
-      null,'cash','concurrent-allocation-payment');
+    -- Insert a deliberately unallocated receipt fixture. Normal RPC-created
+    -- receipts auto-allocate to open invoices, so a direct fixture is needed
+    -- to exercise the explicit allocation RPC race.
+    insert into public.customer_payments
+      (code,employee_id) values ('never-used', null);
+    """)
+
+    account_id = run(args.container, args.db,
+                     "select id from public.financial_accounts order by code limit 1;")
+    run(args.container, args.db, f"""
+      insert into public.customer_payments
+        (code, customer_id, account_id, amount, payment_date, method_code, notes, created_by)
+      values ('CONC-PAY-1','{CUSTOMER_ID}','{account_id}',1000,current_date,'cash',
+              'Concurrent allocation receipt','{ADMIN_ID}');
+      insert into public.financial_transactions
+        (account_id, transaction_date, direction, amount, description, source_type, source_id, created_by)
+      select p.account_id, p.payment_date, 'in', p.amount, 'Concurrent allocation receipt',
+             'customer_payment', p.id, '{ADMIN_ID}'
+        from public.customer_payments p where p.code='CONC-PAY-1';
     """)
 
     invoice_id = run(args.container, args.db, f"""
@@ -71,7 +86,7 @@ def main() -> int:
     """)
     payment_id = run(args.container, args.db, f"""
       select id from public.customer_payments where customer_id='{CUSTOMER_ID}'
-       and notes='Concurrent allocation receipt' order by created_at desc limit 1;
+       and code='CONC-PAY-1' order by created_at desc limit 1;
     """)
     if not invoice_id or not payment_id:
         raise RuntimeError("failed to create the isolated invoice/payment fixtures")
