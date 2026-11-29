@@ -6,7 +6,8 @@
 
 - يحتوي `main` على **95 ملف SQL** داخل `supabase/migrations/`، وآخر ملف فيه هو `0094_cancelled_order_leaves_the_floor.sql`.
 - آخر migration مطبقة في Production وفق آخر تدقيق مباشر read-only: `0094_cancelled_order_leaves_the_floor.sql`؛ سجل `public.schema_migrations` كان متطابقًا مع تسلسل المستودع حتى هذا الإصدار.
-- PR #46 على الفرع `feat/finance-ledger-and-table-model-ui-20261129` يضيف `0095_customer_delivery_receivables.sql`. **هذه migration غير مدموجة وغير مطبقة على Production**؛ لا تعتبر إضافتها إلى الفرع دليلاً على تطبيقها.
+- PR #46 على الفرع `feat/finance-ledger-and-table-model-ui-20261129` يضيف `0095_customer_delivery_receivables.sql`.
+- PR #47 على الفرع `feat/accounting-controls-worker-payments-20261129` يحتوي المجموعة كاملة ويضيف `0096_accounting_controls_and_worker_payment_void.sql` و`0097_atomic_document_voids.sql` فوق `0095`. **الترحيلات 0095–0097 غير مدموجة وغير مطبقة على Production**؛ وجودها في الفرع أو نجاح Preview لا يعني تطبيقها.
 - migrations `0068`–`0094` مدموجة في `main`، وتشمل إصلاحات المخازن، الصلاحيات، العمال والأجور، التكاليف والتقارير، وأوامر التشغيل. راجع ملفاتها نفسها لمعرفة كل عقد وسلوك.
 - جدول التتبع المخصص للتطبيق هو `public.schema_migrations`، ويحتوي اسم الملف وchecksum وتاريخ التطبيق. يجب مطابقة الاسم والـchecksum، وليس الاسم وحده.
 - لا تعتبر غياب سجل Supabase CLI دليلًا على أن الترحيلات لم تطبق؛ المشروع يستخدم سجل التطبيق المخصص.
@@ -34,3 +35,14 @@
 ## تاريخ الترحيلات
 
 الملفات في `supabase/migrations/` هي المصدر البرمجي المرتب. مجلد `supabase/legacy/migrations_v1` تاريخي ولا يدخل ضمن glob التلقائي لتشغيل migrations الحالية. لا تنقل ملفات بين المجلدين دون تغيير مقصود ومراجع.
+
+
+## مجموعة PR #47 — 2026-11-29
+
+| Migration | الغرض | الحالة |
+|---|---|---|
+| `0095_customer_delivery_receivables.sql` | ربط مديونية العميل بالتسليمات والفوترة دون ازدواج، وخصم الدفعات | فرع PR فقط |
+| `0096_accounting_controls_and_worker_payment_void.sql` | إلغاء دفعات العامل، حالة active/void، قفل صرف الأجر، idempotency للمشتريات، ومنع العكس العام للمستندات المرتبطة | فرع PR فقط |
+| `0097_atomic_document_voids.sql` | جعل إلغاء المشتريات والمصروفات وسداد المورد والتحويلات ذريًا وقابلًا لإعادة المحاولة، وحماية رصيد المخزون عند إلغاء الشراء | فرع PR فقط |
+
+لا تطبق أيًا من هذه الملفات يدويًا على Production. دمج PR إلى `main` يشغّل بوابة النشر المعتمدة، ويظل الدمج والنشر خاضعين لموافقة صاحب المشروع.
