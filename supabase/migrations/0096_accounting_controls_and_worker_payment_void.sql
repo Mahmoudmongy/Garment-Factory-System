@@ -475,6 +475,196 @@ from public.employees e
 alter view public.v_ui_workers set (security_invoker = true);
 grant select on public.v_ui_workers to authenticated;
 
+-- 4a. The worker receipt screen and legacy worker balance view must also
+-- exclude void payouts; a void payout must reopen the receipt/advance balance.
+create or replace view public.v_ui_worker_receipts as
+  with alloc as (
+    select wr.id,
+           wr.assignment_id,
+           wr.accepted,
+           wr.rejected,
+           wr.rework,
+           wr.amount,
+           wr.receipt_date,
+           public.fn_receipt_paid(wr.id) as paid_amount
+      from public.work_receipts wr
+  ),
+  per_worker as (
+    select wa.employee_id,
+           sum(a.paid_amount) as allocated
+      from alloc a
+      join public.work_assignments wa on wa.id = a.assignment_id
+     group by wa.employee_id
+  ),
+  paid_total as (
+    select wp.employee_id, sum(wp.amount) as paid
+      from public.worker_payments wp
+     where wp.status = 'active'
+     group by wp.employee_id
+  ),
+  open_calc as (
+    select
+      a.id,
+      wa.employee_id,
+      a.assignment_id,
+      a.accepted,
+      a.rejected,
+      a.rework,
+      a.amount,
+      a.paid_amount,
+      a.receipt_date,
+      /* المبلغ المدفوع اللي لسه مامتوزّعش على إيصالات (سلفة). */
+      greatest(0, coalesce(pt.paid, 0) - coalesce(pw.allocated, 0)) as unallocated,
+      /* مجموع مبالغ الإيصالات اللي قبله في الترتيب الزمني — السلفة بتاكل منه. */
+      coalesce(sum(a.amount) over (
+        partition by wa.employee_id
+        order by a.receipt_date, a.id
+        rows between unbounded preceding and 1 preceding
+      ), 0) as amount_before
+    from alloc a
+    join public.work_assignments wa on wa.id = a.assignment_id
+    left join per_worker pw on pw.employee_id = wa.employee_id
+    left join paid_total pt on pt.employee_id = wa.employee_id
+  )
+  select
+    o.id,
+    o.employee_id,
+    e.code        as employee_code,
+    e.full_name   as employee_name,
+    o.assignment_id,
+    b.order_id,
+    ord.code      as order_code,
+    b.op_code     as bundle_code,
+    wa.stage_code,
+    s.name_ar     as stage_name,
+    o.accepted,
+    o.rejected,
+    o.rework,
+    o.amount,
+    o.paid_amount,
+    /* السلفة اللي بتقع على الإيصال ده: اللي فاضل منها بعد الإيصالات اللي
+       قبله، بحد أقصى المتبقي على الإيصال نفسه. */
+    public.fn_money(greatest(0, least(
+      o.amount - o.paid_amount,
+      o.unallocated - o.amount_before
+    ))) as advance_applied,
+    public.fn_money(greatest(0,
+      o.amount - o.paid_amount
+      - greatest(0, least(o.amount - o.paid_amount, o.unallocated - o.amount_before))
+    )) as open_amount,
+    o.receipt_date
+  from open_calc o
+  join public.work_assignments wa   on wa.id = o.assignment_id
+  join public.bundles b             on b.id  = wa.bundle_id
+  join public.production_orders ord on ord.id = b.order_id
+  left join public.employees e      on e.id  = o.employee_id
+  left join public.production_order_stages s
+         on s.order_id = b.order_id and s.stage_code = wa.stage_code
+  where o.amount - o.paid_amount > 0;
+alter view public.v_ui_worker_receipts set (security_invoker = true);
+grant select on public.v_ui_worker_receipts to authenticated, service_role;
+
+create or replace view public.v_worker_balances as
+  select e.id as employee_id, e.code, e.full_name, e.status,
+         public.fn_money(public.fn_worker_due(e.id) + coalesce(p.paid,0)) as earnings_total,
+         public.fn_money(public.fn_worker_due(e.id)) as balance
+    from public.employees e
+    left join lateral (
+      select sum(wp.amount) as paid
+        from public.worker_payments wp
+       where wp.employee_id=e.id and wp.status='active'
+    ) p on true;
+alter view public.v_worker_balances set (security_invoker = true);
+grant select on public.v_worker_balances to authenticated, service_role;
+
+-- The legacy monthly salary batch is serialized per employee and ignores void
+-- payments so a corrected payout can be issued again for the same period.
+create or replace function public.rpc_post_monthly_salaries(p_month date)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $
+declare
+  v_from    date := date_trunc('month', p_month)::date;
+  v_to      date := (date_trunc('month', p_month) + interval '1 month - 1 day')::date;
+  v_account uuid;
+  v_emp     record;
+  v_earned  numeric;
+  v_paid    numeric;
+  v_due     numeric;
+  v_count   integer := 0;
+  v_total   numeric := 0;
+  v_row     public.worker_payments;
+begin
+  perform public.fn_require('worker.payment.create');
+
+  if p_month is null then
+    perform public.fn_raise('E_REQUIRED', 'pick a month');
+  end if;
+  if v_to > current_date then
+    perform public.fn_raise('E_INVALID', 'this month has not finished yet');
+  end if;
+
+  select id into v_account from public.financial_accounts
+   where is_active and account_type = 'cash' order by created_at limit 1;
+  if v_account is null then
+    perform public.fn_raise('E_NOT_FOUND', 'there is no cash account to pay from');
+  end if;
+
+  for v_emp in
+    select id, full_name from public.employees
+     where status = 'active'
+     order by id
+     for update
+  loop
+    select coalesce(sum(wr.amount), 0) into v_earned
+      from public.work_receipts wr
+      join public.work_assignments wa on wa.id = wr.assignment_id
+     where wa.employee_id = v_emp.id
+       and wr.receipt_date between v_from and v_to;
+
+    select coalesce(sum(amount), 0) into v_paid
+      from public.worker_payments
+     where employee_id = v_emp.id
+       and status = 'active'
+       and period_from = v_from
+       and period_to = v_to;
+
+    v_due := public.fn_money(v_earned - v_paid);
+
+    if v_due > 0 then
+      perform public.fn_assert_funds(v_account, -v_due);
+
+      insert into public.worker_payments
+        (code, employee_id, account_id, amount, period_from, period_to,
+         payment_date, notes, created_by)
+      values
+        (public.fn_next_code('PAY'), v_emp.id, v_account, v_due, v_from, v_to,
+         current_date, 'راتب شهر ' || to_char(v_from, 'YYYY-MM'), auth.uid())
+      returning * into v_row;
+
+      insert into public.financial_transactions
+        (account_id, transaction_date, direction, amount, description,
+         source_type, source_id, created_by)
+      values
+        (v_account, current_date, 'out', v_due,
+         'راتب ' || v_emp.full_name || ' — ' || to_char(v_from, 'YYYY-MM'),
+         'salary', v_row.id, auth.uid());
+
+      v_count := v_count + 1;
+      v_total := v_total + v_due;
+    end if;
+  end loop;
+
+  perform public.fn_audit('post_salaries', 'worker_payments', to_char(v_from, 'YYYY-MM'), null,
+                          jsonb_build_object('employees', v_count, 'total', v_total));
+  return jsonb_build_object('month', to_char(v_from, 'YYYY-MM'),
+                            'employees', v_count,
+                            'total', public.fn_money(v_total));
+end;
+$;
+
 -- 5. Payroll report excludes void payouts and calculates earnings from the
 -- worker's actual pay basis, not only piece-work receipts.
 create or replace function public.rpc_report(p_kind text, p_from date, p_to date)
@@ -1023,7 +1213,7 @@ begin
 
   select * into v_txn
     from public.financial_transactions
-   where source_type = 'worker_payment'
+   where source_type in ('worker_payment','salary')
      and source_id = p_id
      and reverses_id is null
    order by created_at desc
