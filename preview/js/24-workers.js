@@ -612,6 +612,17 @@ async function pageWorker(id) {
         { label: 'ملاحظة', render: (r) => esc(r.notes || '—') },
       ], rates, 'مفيش أجور مسجلة')}
 
+    <h2>دفعات العامل</h2>
+    ${tbl([
+      { label: 'الكود', render: (p) => `<span class="mono">${esc(p.code)}</span>` },
+      { label: 'التاريخ', render: (p) => dateAr(p.payment_date) },
+      { label: 'المبلغ', num: true, render: (p) => money(p.amount) },
+      { label: 'الحالة', render: (p) => p.status === 'void' ? 'ملغاة' : 'سارية' },
+      { label: 'سبب الإلغاء', render: (p) => esc(p.void_reason || '—') },
+      { label: 'إجراء', render: (p) => p.status === 'active' && can('worker.payment.void')
+        ? `<button class="btn btn-ghost btn-sm" data-void-worker-payment="${esc(p.id)}">إلغاء الدفعة</button>` : '—' },
+    ], payments, 'مفيش دفعات مسجلة')}
+
     <h2>الحركات المالية</h2>
     ${tbl([
       { label: 'التاريخ', render: (r) => dateAr(r.txn_date) },
@@ -621,6 +632,33 @@ async function pageWorker(id) {
     ], myCash, 'مفيش حركات')}`;
 
   $('#pdfBtn').onclick = () => printWorkerStatement(w, mine, myCash);
+
+  app.querySelectorAll('[data-void-worker-payment]').forEach((btn) => {
+    btn.onclick = async () => {
+      const payment = payments.find((p) => p.id === btn.dataset.voidWorkerPayment);
+      if (!payment || payment.status !== 'active') return;
+      const reason = await confirmDialog({
+        title: 'إلغاء دفعة العامل',
+        body: `هيتم إلغاء دفعة ${esc(payment.code)} بقيمة ${money(payment.amount)}، وعكس خروجها من الخزنة، وإرجاع المبلغ لمستحقات العامل. السجل الأصلي هيفضل محفوظ.`,
+        confirmLabel: 'إلغاء الدفعة', danger: true, reason: 'سبب الإلغاء',
+      });
+      if (!reason) return;
+      btn.disabled = true;
+      btn.dataset.requestKey = btn.dataset.requestKey ||
+        ('worker-payment-void-' + payment.id + '-' + Date.now());
+      try {
+        await rpc('rpc_void_worker_payment', {
+          p_id: payment.id, p_reason: reason, p_key: btn.dataset.requestKey,
+        });
+        await OB.invalidate();
+        notify('تم إلغاء الدفعة وعكس حركتها المالية وإعادة المستحق');
+        pageWorker(id);
+      } catch (error) {
+        btn.disabled = false;
+        notifyErr(humanError(error));
+      }
+    };
+  });
 
   /* الصورة بتتعرض برابط موقّع بيخلص بعد ٥ دقايق، فمفيش رابط دائم يتسرّب. */
   const showDoc = async () => {
@@ -748,8 +786,9 @@ function printWorkerStatement(w, assignments, cash) {
     wage: Number(a.wage_amount || 0),
   }));
   const totalWage = rows.reduce((s, r) => s + r.wage, 0);
-  const totalPaid = cash.filter((t) => Number(t.amount) < 0)
-    .reduce((s, t) => s + Math.abs(Number(t.amount)), 0);
+  /* Reversal rows are positive cash movements; subtract them from gross payouts
+     so the printed statement reflects net paid after voided payments. */
+  const totalPaid = -cash.reduce((s, t) => s + Number(t.amount || 0), 0);
 
   printDoc(`كشف حساب ${w.name}`, `
     ${docHeader('كشف حساب صنايعي', w.code)}
