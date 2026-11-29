@@ -35,7 +35,7 @@ def main() -> int:
       insert into public.suppliers(id,code,name)
       values ('{SUPPLIER_ID}','CONC-SUP-1','Concurrent supplier QA');
       update public.financial_accounts
-         set opening_balance=1000
+         set opening_balance=1000000
        where id=(select id from public.financial_accounts order by code limit 1);
     """)
     account_id = run(args.container, args.db,
