@@ -83,6 +83,9 @@ jobs:
           python3 tools/check_select_columns.py --self-test
           python3 tools/check_select_columns.py --container gfspg --db gf3
 
+      - name: Check the model photo preview contract
+        run: python3 tools/check_model_photo_preview.py
+
       - name: Check the source against itself
         run: |
           python3 tools/static_sql_check.py
