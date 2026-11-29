@@ -121,13 +121,15 @@ async function pageWorkerPay() {
       <div class="card-head"><h2>آخر عمليات الصرف</h2></div>
       ${recent.length ? `<div class="tbl-wrap">
         <table class="tbl">
-          <thead><tr><th>الكود</th><th>الصنايعي</th><th>المبلغ</th><th>التاريخ</th><th>ملاحظة</th></tr></thead>
+          <thead><tr><th>الكود</th><th>الصنايعي</th><th>المبلغ</th><th>التاريخ</th><th>الحالة</th><th>سبب الإلغاء</th><th>ملاحظة</th></tr></thead>
           <tbody>
             ${recent.map((p) => `<tr>
               <td><span class="mono">${esc(p.code)}</span></td>
               <td>${esc(nameById.get(p.employee_id) || '—')}</td>
               <td class="num">${amount(p.amount)}</td>
               <td>${esc(dateAr(p.payment_date))}</td>
+              <td>${p.status === 'void' ? 'ملغاة' : 'سارية'}</td>
+              <td>${esc(p.void_reason || '—')}</td>
               <td>${esc(p.notes || '—')}</td>
             </tr>`).join('')}
           </tbody>
