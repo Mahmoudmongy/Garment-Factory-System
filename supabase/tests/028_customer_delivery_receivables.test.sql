@@ -1,6 +1,6 @@
 -- Customer delivery receivables: delivery creates debt; invoice documents it.
 begin;
-select plan(16);
+select plan(17);
 
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 
