@@ -76,8 +76,8 @@ def main() -> int:
     lines = f"""'[{{"return_line_id":"{RETURN_LINE_ID}","quantity":4}}]'::jsonb"""
     first_sql = f"""
     begin;
-    -- Hold the customer lock before the RPC. Session B must queue behind it.
-    select id from public.customers where id='{CUSTOMER_ID}' for update;
+    -- Hold the parent-order lock before the RPC. Session B must queue behind it.
+    select id from public.production_orders where id='{ORDER_ID}' for update;
     select pg_sleep(1.5);
     set local request.jwt.claims = '{claims}';
     set local role authenticated;
@@ -106,11 +106,11 @@ def main() -> int:
     ready, _, _ = select.select([first.stdout], [], [], 5)
     if not ready:
         first.kill()
-        raise RuntimeError("first session did not acquire the customer lock")
+        raise RuntimeError("first session did not acquire the order lock")
     marker = first.stdout.readline().strip()
-    if marker != CUSTOMER_ID:
+    if marker != ORDER_ID:
         first.kill()
-        raise RuntimeError(f"unexpected lock marker: {marker!r}")
+        raise RuntimeError(f"unexpected order lock marker: {marker!r}")
 
     started = time.monotonic()
     second = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -126,7 +126,7 @@ def main() -> int:
     if "uncredited quantity" not in second_err.lower():
         raise RuntimeError(f"second approval failed for an unexpected reason\n{second_out}\n{second_err}")
     if elapsed < 0.8:
-        raise RuntimeError(f"second session did not wait on the customer lock ({elapsed:.2f}s)")
+        raise RuntimeError(f"second session did not wait on the order lock ({elapsed:.2f}s)")
 
     result = docker_psql(args.container, args.db, f"""
       select coalesce(sum(crcl.quantity), 0)::integer::text || ':' ||
