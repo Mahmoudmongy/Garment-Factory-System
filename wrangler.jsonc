@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "garment-factory-system",
+  "name": "gfs",
   "compatibility_date": "2026-11-25",
   "workers_dev": true,
   "assets": {
