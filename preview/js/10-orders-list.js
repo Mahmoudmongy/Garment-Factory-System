@@ -1,7 +1,7 @@
    أوامر التشغيل
    ========================================================================== */
 async function pageOrders() {
-  const filter = window.__orderFilter || 'open';
+  const filter = window.__orderFilter === 'completed' || window.__orderFilter === 'all' ? window.__orderFilter : 'open';
   const cols = [
     { label: 'الكود', render: (r) => `<a class="link mono" href="#order/${r.id}">${esc(r.code)}</a>` },
     { label: 'العميل', key: 'customer_name' },
@@ -54,8 +54,7 @@ async function pageOrders() {
           <div class="card">
             <h2>الأوامر</h2>
             <div style="margin-bottom:14px">
-              ${segFilter('order', [['open', 'مفتوح'], ['completed', 'مكتمل'],
-                ['cancelled', 'ملغي'], ['all', 'الكل']], filter)}
+              ${segFilter('order', [['open', 'مفتوح'], ['completed', 'مكتمل'], ['all', 'الكل']], filter)}
             </div>
             ${tbl(cols, rows, 'مفيش أوامر في التصنيف ده', null, null,
               { tbodyId: 'ordersRows', rowHref })}
