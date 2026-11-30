@@ -57,8 +57,7 @@ def main():
             print(f"  {name}: {', '.join(sorted(mods)) or '(not found)'}")
         sys.exit(1)
 
-    # الواجهة الأساسية بتتلزق في app.js؛ التقارير والترقيم وحدتان منفصلتان.
-    # نفحص الناتج الفعلي وكل وحدة مستقلة أيضًا.
+    # الواجهة الأساسية بتتلزق في app.js؛ الوحدات المستقلة تُفحص كل واحدة منفصلة.
     bundle = app_bundle_text()
     failures = []
     with tempfile.TemporaryDirectory() as tmp:
