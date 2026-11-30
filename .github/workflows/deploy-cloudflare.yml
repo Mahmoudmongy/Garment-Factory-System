@@ -1,7 +1,7 @@
 name: Deploy to Cloudflare Workers
 
-# Pull requests get isolated previews. Every successful push/merge to main deploys production.
-# Manual dispatch keeps an explicit preview option for controlled testing.
+# Pull requests get isolated previews; pushes to main update the shared preview Worker.
+# Production is deployed only by an explicit workflow_dispatch selecting target=production.
 on:
   push:
     branches: [main]
@@ -26,7 +26,7 @@ permissions:
   contents: read
 
 env:
-  WORKER_NAME: ${{ github.event_name == 'pull_request' && format('garment-factory-system-pr-{0}', github.event.number) || (github.event_name == 'push' && 'garment-factory-system' || (github.event_name == 'workflow_dispatch' && inputs.target == 'production' && 'garment-factory-system' || 'garment-factory-system-preview')) }}
+  WORKER_NAME: ${{ github.event_name == 'pull_request' && format('garment-factory-system-pr-{0}', github.event.number) || (github.event_name == 'workflow_dispatch' && inputs.target == 'production' && 'garment-factory-system' || 'garment-factory-system-preview') }}
   WORKER_SUBDOMAIN: msfactory
 
 jobs:
