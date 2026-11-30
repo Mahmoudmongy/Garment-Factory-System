@@ -65,7 +65,7 @@
     query.push('order=' + encodeURIComponent(ordering));
     query.push('limit=' + (size + 1));
     const received = await API.readViewQuery(name, query.join('&'), {
-      params, cursor, size, search: options.search || null,
+      params, cursor, size, search: options.search || null, dateRange: dateRange || null,
     });
     const hasMore = received.length > size;
     const rows = hasMore ? received.slice(0, size) : received;
