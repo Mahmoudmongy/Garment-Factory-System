@@ -642,7 +642,7 @@
 
 ### حقائق تشغيلية حرجة (تُراعى عند القسم الرابع عشر)
 
-- أي push إلى `main` في هذا المستودع **ينشر Production تلقائياً** (`garment-factory-system`)، لأن `deploy-cloudflare.yml` يعمل على `push: branches: [main]`. لذلك دمج أي PR في `main` = نشر إنتاجي، ويحتاج موافقة صريحة.
+- أي push أو دمج إلى `main` يحدّث Worker المعاينة المشترك `garment-factory-system-preview` فقط. نشر Production إلى Worker `gfs` (`https://gfs.msfactory.workers.dev/`) لا يحدث تلقائيًا؛ يتطلب تشغيل `deploy-cloudflare.yml` يدويًا واختيار `production` صراحةً، وبعد موافقة المستخدم.
 - كل PR يحصل على معاينة معزولة تلقائياً على Worker باسم `garment-factory-system-pr-<رقم>`، ولا يمس الإنتاج.
 - المعاينة يجب أن تكون متصلة بـSupabase Testing لا بـProduction (`xfttxitgwqvqztssbxra`).
 - فحوصات المصدر: `npm run check:all`. البناء: `npm run build`.
