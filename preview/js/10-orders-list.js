@@ -59,7 +59,7 @@ async function pageOrders() {
               ${segFilter('order', [['open', 'مفتوح'], ['completed', 'مكتمل'], ['all', 'الكل']], filter)}
             </div>
             <div class="period-btns" role="group" aria-label="فترة أوامر الإنتاج">
-              ${datePeriodButtons(window.__orderPeriod || '', false)}
+              ${datePeriodButtons(window.__orderPeriod || '', false, dateFilter.from, dateFilter.to)}
               <button class="btn btn-sm btn-ghost" id="ordersDateClear" type="button">مسح الفترة</button>
             </div>
             <div class="period-dates">
@@ -78,8 +78,7 @@ async function pageOrders() {
           window.__orderPeriod = '';
           pageOrders();
         };
-        onDateFilter('#ordersFrom', (value) => applyOrderDates(value, dateFilter.to));
-        onDateFilter('#ordersTo', (value) => applyOrderDates(dateFilter.from, value));
+        onDateRangeFilter('#ordersFrom', '#ordersTo', applyOrderDates);
         app.querySelectorAll('[data-range-kind]').forEach((button) => {
           button.onclick = () => {
             const kind = button.dataset.rangeKind;
