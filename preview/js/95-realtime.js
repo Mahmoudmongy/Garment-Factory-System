@@ -34,6 +34,7 @@
   let retryMs = 1000;
   let socketFailures = 0;
   let lastSocketErrorLoggedAt = 0;
+  let lastJoinErrorLoggedAt = 0;
   let stopped = false;
   let joined = false;
   const topic = 'realtime:ob';
@@ -199,7 +200,11 @@
             /* جلسة منتهية: التجديد بيحصل في connect()، فالخطأ مش عطل. */
             if (OB.refreshIfNeeded) Promise.resolve(OB.refreshIfNeeded(true)).catch(() => {});
           } else {
-            OB.logError && OB.logError('E_REALTIME_JOIN', 'realtime', topic, reason);
+            const now = Date.now();
+            if (now - lastJoinErrorLoggedAt >= 15 * 60 * 1000) {
+              lastJoinErrorLoggedAt = now;
+              OB.logError && OB.logError('E_REALTIME_JOIN', 'realtime', topic, reason);
+            }
           }
           try { current.close(); } catch (e) {}
         }
