@@ -364,7 +364,7 @@ begin
         on crcl.return_line_id = rl.id and crcl.is_active
      where rl.return_id = v_row.id
   ) then
-    perform public.fn_raise('E_RETURN_CREDIT_ACTIVE',
+    perform public.fn_raise('E_RETURN_HAS_ACTIVE_CREDIT_NOTE',
       'void the active credit note before voiding this return');
   end if;
 
