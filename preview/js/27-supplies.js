@@ -165,15 +165,7 @@ async function pageSupplies() {
   };
 
   const supSearch = $('#sSearch');
-  if (supSearch) {
-    supSearch.oninput = () => {
-      window.__supQ = supSearch.value;
-      pageSupplies().then(() => {
-        const el = $('#sSearch');
-        if (el) { el.focus(); el.setSelectionRange(window.__supQ.length, window.__supQ.length); }
-      });
-    };
-  }
+  if (supSearch) supSearch.oninput = () => { window.__supQ = supSearch.value; pageSupplies(); };
 
   /* الأزرار بتتخفي بغير الصلاحية، فالمستمعين بيتعلقوا بس لو الزر موجود. */
   const buyBtn = $('#sBuy');
