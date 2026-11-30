@@ -29,5 +29,5 @@ def app_bundle_text() -> str:
     return "".join(
         p.read_text(encoding="utf-8")
         for p in app_js_files()
-        if p.name not in {"12-cut-orders.js", "30-reports.js", "34-help.js", "40-paging.js"}
+        if p.name not in {"12-cut-orders.js", "25-accounts.js", "26-expenses.js", "30-reports.js", "34-help.js", "40-paging.js"}
     )
