@@ -26,13 +26,13 @@ for size, url in required_icons.items():
         problems.append(f"missing icon asset: {url}")
         continue
     data = path.read_bytes()
-    if data[:8] != b"\\x89PNG\\r\\n\\x1a\\n":
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
         problems.append(f"icon is not a PNG: {url}")
     elif len(data) < 24 or struct.unpack(">II", data[16:24]) != (size, size):
         problems.append(f"icon dimensions do not match {size}x{size}: {url}")
 
 sw = (PREVIEW / "sw.js").read_text(encoding="utf-8")
-match = re.search(r"const PRECACHE = \\[(.*?)\\];", sw, re.S)
+match = re.search(r"const PRECACHE = \[(.*?)\];", sw, re.S)
 precache = set(re.findall(r"'([^']+)'", match.group(1))) if match else set()
 for url in [*required_icons.values(), "/js/25-accounts.js", "/js/26-expenses.js"]:
     if url not in precache:
