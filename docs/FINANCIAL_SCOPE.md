@@ -51,9 +51,21 @@ The owner has approved continuing with the existing subsidiary ledgers only:
 
 A full double-entry General Ledger, journal entries, trial balance, income statement, and balance sheet are **out of current scope**. The design should preserve clear source references, stable transaction identities, explicit reversals, and separation between operational documents and financial effects so a future General Ledger can be added without implementing it now or fabricating balancing entries.
 
+## Payroll calculation review — open before changing payout logic
+
+The current code supports four pay bases, but the existing tests do not yet prove the full effective-date history:
+
+- `fn_worker_due` reads only the pay term effective today and calculates monthly/weekly accrual from that term's `effective_from`; a later term can therefore omit earlier accrued periods.
+- `fn_period_due` reads the term effective on `p_to` and applies that one rate/basis across the entire requested period. A mid-period rate or basis change is not segmented.
+- Weekly accrual currently rounds the number of days in the period to a whole number of weeks; it does not establish a payroll-week calendar or partial-week rule.
+- Daily accrual uses recorded attendance, but the expected treatment of term changes during a period and attendance corrections after a payout needs explicit coverage.
+
+These are identified implementation risks, not an approved payroll policy. Do not patch the calculations by guessing. Before changing them, define whether monthly pay is prorated by calendar days or treated as a full month, how weekly periods are anchored and partial weeks handled, and whether a mid-period change is prorated from its effective date or starts on the next payroll period. Existing paid documents must remain immutable; any correction should be represented by a controlled adjustment/reversal rather than silently rewriting past earnings.
+
 ## Decisions still required from the owner/accountant
 
 1. How should fixed monthly/weekly/daily payroll be allocated to production orders (accepted pieces, labour hours, attendance days, or another basis)?
+2. **Payroll rule decision required:** monthly proration, weekly period boundaries/partial weeks, and treatment of mid-period pay-term changes as described above.
 2. What should happen to a month's general overhead when no pieces pass the final stage in that month (remain unallocated, carry forward, or another rule)?
 3. Does a return disposition of stock represent finished-goods inventory, customer-held stock, or simply quantity available for re-delivery? What valuation basis applies?
 4. What production stages, approvals, and wage adjustments are required for rework?
