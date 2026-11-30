@@ -43,7 +43,7 @@
     }
     const dateRange = options.dateRange || null;
     if (dateRange && (dateRange.from || dateRange.to)) {
-      const dateColumn = ({ orders: 'order_date', cut_orders: 'cut_date' })[name];
+      const dateColumn = ({ orders: 'order_date', cut_orders: 'cut_date', cash: 'txn_date' })[name];
       if (!dateColumn) throw new Error('E_PAGING_DATE_FILTER_UNSUPPORTED|' + name);
       const conditions = [];
       if (dateRange.from) conditions.push(dateColumn + '.gte.' + String(dateRange.from));
