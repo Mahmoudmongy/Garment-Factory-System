@@ -144,10 +144,7 @@ async function pageAccounts() {
     partyBox.hidden = true;
     invoiceBox.hidden = true;
     if (type === 'customer_receipt') {
-      [customers, invoiceStatus] = await Promise.all([
-        customers ? Promise.resolve(customers) : view('customers'),
-        invoiceStatus ? Promise.resolve(invoiceStatus) : view('invoice_status'),
-      ]);
+      customers = customers || await view('customers');
     } else if (type === 'supplier_payment') {
       suppliers = suppliers || await view('suppliers');
     } else if (type === 'worker_advance' || type === 'worker_wage') {
@@ -163,14 +160,25 @@ async function pageAccounts() {
     const party = $('#tParty');
     if (!party) return;
     if (type === 'customer_receipt') {
-      const fillInvoices = () => {
+      const fillInvoices = async () => {
         const selected = party.value;
-        const rows = (invoiceStatus || []).filter((r) =>
-          r.customer_id === selected && r.status === 'active' && Number(r.remaining_amount || 0) > 0);
         const select = $('#tInvoice');
         if (!select) return;
-        select.innerHTML = '<option value="">توزيع تلقائي على المديونية</option>' + rows.map((r) =>
-          `<option value="${esc(r.id)}">${esc(r.code)} — متبقي ${money(r.remaining_amount)}</option>`).join('');
+        if (!selected) {
+          select.innerHTML = '<option value="">اختار العميل أولًا</option>';
+          return;
+        }
+        select.innerHTML = '<option value="">جاري تحميل فواتير العميل…</option>';
+        try {
+          invoiceStatus = await view('invoice_status', { customer_id: selected });
+          const rows = (invoiceStatus || []).filter((r) =>
+            r.customer_id === selected && r.status === 'active' && Number(r.remaining_amount || 0) > 0);
+          select.innerHTML = '<option value="">توزيع تلقائي على المديونية</option>' + rows.map((r) =>
+            `<option value="${esc(r.id)}">${esc(r.code)} — متبقي ${money(r.remaining_amount)}</option>`).join('');
+        } catch (error) {
+          select.innerHTML = '<option value="">تعذر تحميل الفواتير</option>';
+          notifyErr(humanError(error));
+        }
       };
       party.onchange = fillInvoices;
       fillInvoices();
