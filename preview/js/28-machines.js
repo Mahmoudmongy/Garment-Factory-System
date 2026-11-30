@@ -103,7 +103,7 @@ async function pageMachine(id) {
     <h2>تسجيل صيانة</h2>
     <div class="card">
       <div class="grid g4">
-        <div><label class="label">التاريخ</label><input id="mtDate" class="input date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10"></div>
+        <div><label class="label">التاريخ</label><input id="mtDate" class="input date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10"></div>
         <div><label class="label">البيان</label><input id="mtDesc" class="input" placeholder="تغيير إبرة"></div>
         <div><label class="label">قطعة الغيار</label><input id="mtPart" class="input"></div>
         <div><label class="label">التكلفة</label>
