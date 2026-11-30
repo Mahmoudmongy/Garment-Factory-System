@@ -45,14 +45,7 @@ async function pageMachines() {
     </section>`;
 
   const search = $('#machSearch');
-  search.oninput = () => {
-    window.__machQ = search.value;
-    const caret = search.selectionStart;
-    pageMachines().then(() => {
-      const again = $('#machSearch');
-      if (again) { again.focus(); again.setSelectionRange(caret, caret); }
-    });
-  };
+  search.oninput = () => { window.__machQ = search.value; pageMachines(); };
 
   $('#mNew').onclick = async () => {
     const v = await formDialog('ماكينة جديدة', [
