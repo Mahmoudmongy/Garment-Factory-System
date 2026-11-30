@@ -183,7 +183,7 @@ async function pageErrors() {
     return;
   }
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayISO();
   const isOpen = (r) => !r.resolved_at;
   const todayRows = rows.filter((r) => String(r.last_seen_at || '').slice(0, 10) === today);
 
@@ -209,18 +209,18 @@ async function pageErrors() {
 
   const row = (r) => `
     <tr>
-      <td>
+      <td data-label="الخطأ">
         <div style="font-weight:600">${esc(codeAr(r.code))}</div>
         <div class="hint mono" style="font-size:11px">${esc(r.code)}</div>
       </td>
-      <td>${r.screen ? `<span class="chip chip-open">${esc(r.screen)}</span>` : '—'}</td>
-      <td class="mono" style="font-size:12px">${esc(r.operation || '—')}</td>
-      <td style="text-align:center">
+      <td data-label="الشاشة">${r.screen ? `<span class="chip chip-open">${esc(r.screen)}</span>` : '—'}</td>
+      <td data-label="العملية" class="mono" style="font-size:12px">${esc(r.operation || '—')}</td>
+      <td data-label="المرات" style="text-align:center">
         <b>${Number(r.occurrences || 1)}</b>
       </td>
-      <td style="white-space:nowrap">${esc(whenAr(r.last_seen_at))}</td>
-      <td style="white-space:nowrap">${esc(whenAr(r.first_seen_at))}</td>
-      <td>${isOpen(r)
+      <td data-label="آخر مرة" style="white-space:nowrap">${esc(whenAr(r.last_seen_at))}</td>
+      <td data-label="أول مرة" style="white-space:nowrap">${esc(whenAr(r.first_seen_at))}</td>
+      <td data-label="الإجراء">${isOpen(r)
         ? `<button class="btn btn-ghost btn-sm" data-resolve="${esc(r.id)}">تم الإصلاح</button>`
         : `<span class="chip chip-done">اتصلح</span>`}</td>
     </tr>`;
@@ -251,7 +251,7 @@ async function pageErrors() {
 
       ${page.length ? `
       <div class="tbl-wrap">
-        <table class="tbl">
+        <table class="tbl rtable">
           <thead><tr>
             <th>الخطأ</th><th>الشاشة</th><th>العملية</th><th>المرات</th>
             <th>آخر مرة</th><th>أول مرة</th><th></th>
