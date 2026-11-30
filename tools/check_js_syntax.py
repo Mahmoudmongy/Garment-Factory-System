@@ -57,7 +57,7 @@ def main():
             print(f"  {name}: {', '.join(sorted(mods)) or '(not found)'}")
         sys.exit(1)
 
-    # الواجهة الأساسية بتتلزق في app.js؛ الوحدات المستقلة تُفحص كل واحدة منفصلة.
+    # الخزنة والمصروفات أجزاء متتابعة من app.js وليست ملفات مستقلة.
     bundle = app_bundle_text()
     failures = []
     with tempfile.TemporaryDirectory() as tmp:
@@ -67,8 +67,6 @@ def main():
             (bundled, "app.js (bundled)"),
             (ROOT / "preview" / "db.js", "db.js"),
             (ROOT / "preview" / "js" / "12-cut-orders.js", "12-cut-orders.js"),
-            (ROOT / "preview" / "js" / "25-accounts.js", "25-accounts.js"),
-            (ROOT / "preview" / "js" / "26-expenses.js", "26-expenses.js"),
             (ROOT / "preview" / "js" / "30-reports.js", "30-reports.js"),
             (ROOT / "preview" / "js" / "34-help.js", "34-help.js"),
             (ROOT / "preview" / "js" / "40-paging.js", "40-paging.js"),
