@@ -137,20 +137,20 @@ async function pageReports() {
   onDateFilter('#repFrom', (v) => {
     window.__reportPageNumber = 0;
     window.__reportPageState = null;
-    window.__repPeriod = 'custom';
-    window.__repFrom = v;
+    if (!v) { window.__repPeriod = 'month'; window.__repOffset = 0; window.__repFrom = null; window.__repTo = null; }
+    else { window.__repPeriod = 'custom'; window.__repFrom = v; }
     pageReports();
   });
   onDateFilter('#repTo', (v) => {
     window.__reportPageNumber = 0;
     window.__reportPageState = null;
-    window.__repPeriod = 'custom';
-    window.__repTo = v;
+    if (!v) { window.__repPeriod = 'month'; window.__repOffset = 0; window.__repFrom = null; window.__repTo = null; }
+    else { window.__repPeriod = 'custom'; window.__repTo = v; }
     pageReports();
   });
   $('#repClear').onclick = () => {
-    window.__repPeriod = 'all'; window.__repOffset = 0;
-    window.__repFrom = ''; window.__repTo = '';
+    window.__repPeriod = 'month'; window.__repOffset = 0;
+    window.__repFrom = null; window.__repTo = null;
     window.__reportPageNumber = 0; window.__reportPageState = null;
     pageReports();
   };
