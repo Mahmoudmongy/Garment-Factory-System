@@ -9,7 +9,7 @@
 
   if (!window.OB_LOCAL && (!SUPABASE_URL || !SUPABASE_KEY)) {
     document.body.innerHTML =
-      '<div style="padding:24px;font-family:Tahoma">إعدادات الاتصال ناقصة (OB_SUPABASE_URL / OB_SUPABASE_KEY).</div>';
+      '<div style="padding:24px;font-family:"Times New Roman",Times,serif">إعدادات الاتصال ناقصة (OB_SUPABASE_URL / OB_SUPABASE_KEY).</div>';
     throw new Error('E_NO_CONFIG');
   }
 
