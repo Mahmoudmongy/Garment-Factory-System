@@ -189,7 +189,10 @@ h2{font-size:1.15rem;margin:26px 0 10px;font-weight:700}
 
 /* ---------- لوحة المدير: أزرار الفترة + شريط المؤشرات ---------- */
 .period-btns{display:flex;flex-wrap:wrap;gap:8px}
-.period-dates{display:grid;gap:12px;grid-template-columns:1fr;margin-top:16px}
+.period-dates{display:none;gap:12px;grid-template-columns:1fr;margin-top:12px;padding:12px;border:1px solid var(--paper-line);border-radius:10px;background:#fff}
+.period-dates.is-open{display:grid}
+.period-apply{grid-column:1/-1;justify-self:start;min-width:140px}
+.period-btns .period-custom-trigger{max-width:100%;white-space:normal}
 @media (min-width:640px){ .period-dates{grid-template-columns:1fr 1fr} }
 .kpi-strip{display:grid;grid-template-columns:repeat(2,1fr);padding:0;overflow:hidden}
 @media (min-width:640px){
@@ -229,7 +232,9 @@ h2{font-size:1.15rem;margin:26px 0 10px;font-weight:700}
 .report-period-area{border-top:1px solid var(--paper-line);padding-top:17px}
 .rep-period{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:14px}
 .rep-period .btn{border-radius:999px}
-.rep-dates{display:grid;gap:12px;grid-template-columns:1fr 1fr;max-width:34rem}
+.rep-dates{display:none;gap:12px;grid-template-columns:1fr 1fr;max-width:34rem;padding:12px;border:1px solid var(--paper-line);border-radius:10px;background:#fff}
+.rep-dates.is-open{display:grid}
+.rep-dates .period-apply{grid-column:1/-1;justify-self:start}
 .report-loading{display:flex;align-items:center;justify-content:center;gap:10px;
   min-height:76px;color:var(--ink-soft);font-size:.9rem}
 @media(max-width:639px){
