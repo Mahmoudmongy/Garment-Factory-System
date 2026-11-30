@@ -1,7 +1,7 @@
 -- Supplier payments may be linked to one purchase invoice, but never
 -- exceed that invoice's remaining unpaid amount.
 begin;
-select plan(8);
+select plan(11);
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 
 update public.financial_accounts set opening_balance = 1000000
@@ -42,6 +42,10 @@ select is(
    where idempotency_key='supplier-invoice-link-1'),
  'e6110000-0000-0000-0000-000000000001',
  'supplier payment stores the selected purchase invoice');
+
+select is(
+ (select (items_total + shipping - paid_now - coalesce((select sum(sp.amount) from public.supplier_payments sp where sp.purchase_id = p.id and sp.status = 'active'),0))::numeric(14,2)::text from public.purchases p where p.id='e6110000-0000-0000-0000-000000000001'),
+ '40.00','invoice outstanding reflects the linked partial payment');
 
 select is(
  (select count(*)::text from public.financial_transactions t
@@ -90,5 +94,19 @@ select throws_ok(
      'purchase_id','e6110000-0000-0000-0000-000000000002'
    ), 'supplier-invoice-wrong-owner') $$,
  'P0001',null,'invoice belonging to another supplier is rejected');
+
+select lives_ok(
+ $ select public.rpc_void_supplier_payment(
+   (select id from public.supplier_payments where idempotency_key='supplier-invoice-link-1'),
+   'test void linked supplier payment', 'supplier-invoice-link-void') $,
+ 'voiding a linked supplier payment succeeds');
+
+select is(
+ (select (items_total + shipping - paid_now - coalesce((select sum(sp.amount) from public.supplier_payments sp where sp.purchase_id = p.id and sp.status = 'active'),0))::numeric(14,2)::text from public.purchases p where p.id='e6110000-0000-0000-0000-000000000001'),
+ '80.00','voiding the payment reopens the invoice balance');
+
+select is(
+ (select status from public.supplier_payments where idempotency_key='supplier-invoice-link-1'),
+ 'void','linked supplier payment retains its invoice reference after void');
 
 rollback;
