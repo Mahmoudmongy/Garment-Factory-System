@@ -102,7 +102,7 @@ if (!/^const VERSION = '[^']*';$/m.test(sw)) {
 fs.writeFileSync(swPath, sw.replace(/^const VERSION = '[^']*';$/m, `const VERSION = '${version}';`));
 
 /* لو الملفات دي ضاعت، النشر بيبان أخضر وهو مكسور. */
-for (const required of ['index.html', 'app.js', 'db.js', 'config.js', 'sw.js', 'interaction-tables.css']) {
+for (const required of ['index.html', 'app.js', 'db.js', 'config.js', 'manifest.json', 'sw.js', 'interaction-tables.css', 'icons/app-192.png', 'icons/app-512.png']) {
   if (!fs.existsSync(path.join(out, required))) {
     console.error(`ملف ناقص في النسخة الناتجة: ${required}`);
     process.exit(1);
