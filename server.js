@@ -13,7 +13,7 @@ const PORT = Number(process.env.PORT || 3000);
 
 /* الواجهة مقسّمة موديولات في preview/js/؛ أغلبها يتلصق في app.js.
    التقارير والترقيم والمساعدة وأوامر القص تُقدَّم كملفات منفصلة. */
-const STANDALONE = new Set(['12-cut-orders.js', '30-reports.js', '34-help.js', '40-paging.js']);
+const STANDALONE = new Set(['12-cut-orders.js', '25-accounts.js', '26-expenses.js', '30-reports.js', '34-help.js', '40-paging.js']);
 const appJs = () => {
   const files = fs.readdirSync(JS_DIR)
     .filter((f) => f.endsWith('.js') && !STANDALONE.has(f))
