@@ -76,7 +76,7 @@ let html = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
 for (const [url, file] of versionedAssets) {
   const version = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0, 12);
   const escaped = url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  html = html.replace(new RegExp('(' + escaped + ')(?:\\?v=[^"\\s>]*)?', 'g'), '$1?v=' + version);
+  html = html.replace(new RegExp("(" + escaped + ")(?:\\?v=[^\"'\\s>]*)?", "g"), "$1?v=" + version);
 }
 fs.writeFileSync(path.join(out, 'index.html'), html);
 
