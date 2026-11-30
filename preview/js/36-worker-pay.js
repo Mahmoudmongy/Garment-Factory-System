@@ -179,7 +179,7 @@ function openPayWorker(employeeId, name, openReceipts, due) {
       <div class="field">
         <label class="label" for="pwDate">التاريخ</label>
         <input class="input date-in" id="pwDate" type="text" inputmode="numeric"
-          autocomplete="off" dir="ltr" maxlength="10" placeholder="يوم/شهر/سنة"
+          autocomplete="off" dir="ltr" maxlength="10" placeholder="dd/mm/yyyy"
           value="${esc(formatDmy(todayISO()))}">
       </div>
     </div>
