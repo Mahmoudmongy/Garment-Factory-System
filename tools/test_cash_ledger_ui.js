@@ -59,7 +59,11 @@ assert.ok(read('preview/sw.js').includes("new Request(url, { cache: 'reload' })"
 const coreCss = read('preview/index.html');
 assert.ok(coreCss.includes('font-family:inherit;letter-spacing:normal'));
 assert.ok(coreCss.includes('overflow-y:auto'));
-assert.ok(coreCss.includes('media="print" onload="this.media=\\'all\\'"'), 'webfont must not block first paint');
+assert.ok(coreCss.includes('font-family:"Times New Roman",Times,serif;'));
+assert.ok(coreCss.includes('.kpi-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))'));
+assert.ok(coreCss.includes('border-radius:var(--radius);background:#fff;box-shadow:var(--shadow-card)'));
+assert.ok(coreCss.includes('.mono{font-family:"Times New Roman",Times,serif'));
+assert.ok(!coreCss.includes('Noto+Naskh+Arabic'));
 assert.ok(coreCss.includes('<script defer src="/app.js'));
 assert.ok(build.includes("const STANDALONE = new Set(['30-reports.js', '34-help.js', '40-paging.js', '12-cut-orders.js'])"));
 assert.ok(!build.includes("'25-accounts.js'") && !build.includes("'26-expenses.js'"));
