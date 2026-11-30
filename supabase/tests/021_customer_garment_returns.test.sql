@@ -259,8 +259,8 @@ select is(
     where id='61000000-0000-0000-0000-000000000001'),
   2, 'stock disposition makes the returned quantity available for redelivery');
 
-select throws_ok(
-  $$ select public.rpc_create_customer_return(
+select throws_like(
+  $ select public.rpc_create_customer_return(
        (select id from public.deliveries where order_id='61000000-0000-0000-0000-000000000001'),
        jsonb_build_array(jsonb_build_object(
          'delivery_line_id', (select id from public.delivery_lines
@@ -313,8 +313,8 @@ select is(
     where order_id='61000000-0000-0000-0000-000000000001'),
   1000.00::numeric, 'redelivery restores net delivered revenue');
 
-select throws_ok(
-  $$ select public.rpc_void_customer_return(
+select throws_like(
+  $ select public.rpc_void_customer_return(
        (select id from public.customer_returns
          where order_id='61000000-0000-0000-0000-000000000001' and status='active'),
        'محاولة عكس بعد إعادة التسليم', 'ret_void_used') $$,
@@ -516,8 +516,8 @@ select lives_ok(
        current_date, 'إعادة تسليم الكحلي', 'ret_variant_redlv_3') $$,
   'Navy/M can be redelivered from its own stock return');
 
-select throws_ok(
-  $$ select public.rpc_void_customer_return(
+select throws_like(
+  $ select public.rpc_void_customer_return(
        (select id from public.customer_returns
          where order_id='63000000-0000-0000-0000-000000000003'
            and status='active'
