@@ -279,6 +279,32 @@ revoke all on function public.rpc_complete_customer_return_rework(uuid, text, te
 grant execute on function public.rpc_complete_customer_return_rework(uuid, text, text)
   to authenticated, service_role;
 
+-- Expose credit-note identifiers only to users who can reverse those notes.
+-- The return read model remains usable by production users without granting
+-- them direct SELECT access to the customer financial ledger.
+create or replace function public.fn_ui_active_return_credit_notes(p_return_line uuid)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $function$
+  select case when public.has_permission('customer.creditnote.void')
+    then coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'id', cn.id, 'code', cn.code, 'amount', cn.amount
+             ) order by cn.note_date, cn.code)
+        from public.customer_return_credit_lines crcl
+        join public.credit_notes cn on cn.id = crcl.credit_note_id and cn.status = 'active'
+       where crcl.return_line_id = p_return_line and crcl.is_active
+    ), '[]'::jsonb)
+    else '[]'::jsonb
+  end;
+$function$;
+
+revoke all on function public.fn_ui_active_return_credit_notes(uuid) from public, anon;
+grant execute on function public.fn_ui_active_return_credit_notes(uuid) to authenticated, service_role;
+
 -- Return rows expose active credit-note identifiers so users can reverse the
 -- financial note first and then reverse the operational return when necessary.
 create or replace view public.v_ui_customer_returns
@@ -316,25 +342,16 @@ select cr.id as return_id,
          select 1
            from public.customer_return_lines all_rl
            join public.customer_return_credit_lines all_crcl on all_crcl.return_line_id = all_rl.id
-           join public.credit_notes all_cn on all_cn.id = all_crcl.credit_note_id and all_cn.status = 'active'
-          where all_rl.return_id = cr.id
+          where all_rl.return_id = cr.id and all_crcl.is_active
        ) as return_has_active_credit_note,
        rl.rework_status,
        rl.rework_completed_at,
        coalesce((
          select sum(crcl.amount)::numeric(14,2)
            from public.customer_return_credit_lines crcl
-           join public.credit_notes cn on cn.id = crcl.credit_note_id and cn.status = 'active'
-          where crcl.return_line_id = rl.id
+          where crcl.return_line_id = rl.id and crcl.is_active
        ), 0)::numeric(14,2) as credited_amount,
-       coalesce((
-         select jsonb_agg(jsonb_build_object(
-                  'id', cn.id, 'code', cn.code, 'amount', cn.amount
-                ) order by cn.note_date, cn.code)
-           from public.customer_return_credit_lines crcl
-           join public.credit_notes cn on cn.id = crcl.credit_note_id and cn.status = 'active'
-          where crcl.return_line_id = rl.id
-       ), '[]'::jsonb) as active_credit_notes
+       public.fn_ui_active_return_credit_notes(rl.id) as active_credit_notes
   from public.customer_returns cr
   join public.deliveries d on d.id = cr.delivery_id
   join public.customer_return_lines rl on rl.return_id = cr.id;
