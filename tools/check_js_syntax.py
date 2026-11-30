@@ -68,6 +68,8 @@ def main():
             (bundled, "app.js (bundled)"),
             (ROOT / "preview" / "db.js", "db.js"),
             (ROOT / "preview" / "js" / "12-cut-orders.js", "12-cut-orders.js"),
+            (ROOT / "preview" / "js" / "25-accounts.js", "25-accounts.js"),
+            (ROOT / "preview" / "js" / "26-expenses.js", "26-expenses.js"),
             (ROOT / "preview" / "js" / "30-reports.js", "30-reports.js"),
             (ROOT / "preview" / "js" / "34-help.js", "34-help.js"),
             (ROOT / "preview" / "js" / "40-paging.js", "40-paging.js"),
