@@ -124,22 +124,33 @@ async function pageAudit() {
 
   drawList();
 
-  onDateFilter('#aFrom', (v) => { window.__auditPeriod = ''; window.__auditOffset = 0; st.from = v; st.shown = PER_PAGE; drawList(); });
-  onDateFilter('#aTo', (v) => { window.__auditPeriod = ''; window.__auditOffset = 0; st.to = v; st.shown = PER_PAGE; drawList(); });
+  const clearPeriodSelection = () => {
+    app.querySelectorAll('[data-range-kind]').forEach((b) => {
+      b.classList.remove('btn-primary'); b.classList.add('btn-ghost'); b.setAttribute('aria-pressed', 'false');
+    });
+  };
+  onDateFilter('#aFrom', (v) => { window.__auditPeriod = ''; window.__auditOffset = 0; st.from = v; st.shown = PER_PAGE; clearPeriodSelection(); drawList(); });
+  onDateFilter('#aTo', (v) => { window.__auditPeriod = ''; window.__auditOffset = 0; st.to = v; st.shown = PER_PAGE; clearPeriodSelection(); drawList(); });
   app.querySelectorAll('[data-range-kind]').forEach((b) => {
     b.onclick = () => {
       const kind = b.dataset.rangeKind;
       window.__auditOffset = window.__auditPeriod === kind ? Number(window.__auditOffset || 0) + 1 : 0;
       window.__auditPeriod = kind;
       [st.from, st.to] = datePeriodRange(kind, window.__auditOffset);
+      $('#aFrom').value = formatDmy(st.from);
+      $('#aTo').value = formatDmy(st.to);
+      clearPeriodSelection();
+      b.classList.remove('btn-ghost'); b.classList.add('btn-primary'); b.setAttribute('aria-pressed', 'true');
       st.shown = PER_PAGE;
-      pageAudit();
+      drawList();
     };
   });
   $('#aClear').onclick = () => {
     window.__auditPeriod = ''; window.__auditOffset = 0;
     st.from = ''; st.to = ''; st.shown = PER_PAGE;
-    pageAudit();
+    $('#aFrom').value = ''; $('#aTo').value = '';
+    clearPeriodSelection();
+    drawList();
   };
   $('#aTable').onchange = (e) => { st.table = e.target.value; st.shown = PER_PAGE; drawList(); };
   $('#aActor').onchange = (e) => { st.actor = e.target.value; st.shown = PER_PAGE; drawList(); };
