@@ -88,13 +88,7 @@ async function pageCustomer(id, tab) {
     <div id="custEditBox"></div>
 
     <div class="grid g4" style="margin:14px 0">
-      <div class="kpi"><div class="lbl">إجمالي المستحقات</div>
-        <div class="val">${money(receivableTotal)}</div></div>
-      <div class="kpi"><div class="lbl">المدفوع</div>
-        <div class="val">${money(paidTotal)}</div></div>
-      <div class="kpi"><div class="lbl">سلفة غير مخصصة</div>
-        <div class="val">${money(unallocated)}</div></div>
-      <div class="kpi"><div class="lbl">المتبقي</div>
+      <div class="kpi"><div class="lbl">المتبقي على العميل</div>
         <div class="val" style="color:${outstanding > 0 ? 'var(--bad)' : 'var(--good)'}">${money(outstanding)}</div></div>
     </div>
 
