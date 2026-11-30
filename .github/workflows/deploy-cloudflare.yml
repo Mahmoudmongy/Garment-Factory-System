@@ -113,6 +113,8 @@ jobs:
           node tools/test_local_dates.js
           node tools/test_report_rpc_reads.js
           node tools/test_view_pagination.js
+          node tools/test_cut_order_ui.js
+          node tools/test_cash_ledger_ui.js
 
       - name: Check the bundle budget
         run: |
