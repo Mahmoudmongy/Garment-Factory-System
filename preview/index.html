@@ -735,26 +735,6 @@ body.auth-locked .topbar,body.auth-locked .tabbar{display:none}
   .kpis .kpi:nth-child(n+3){border-top:1px solid var(--paper-line)}
 }
 
-/* لوحة المدير: أزرار الفترات موحدة، واضحة، وتلتف بدون تزاحم على الهاتف. */
-.period-btns{
-  display:flex;flex-wrap:wrap;align-items:center;gap:8px;
-  padding:10px;border:1px solid var(--paper-line);border-radius:10px;background:var(--bg-soft)
-}
-.period-btns .btn{
-  min-width:112px;min-height:42px;padding:8px 14px;border:1px solid var(--paper-line);
-  border-radius:8px;background:#fff;color:var(--ink-soft);font-size:.9rem;
-  box-shadow:0 1px 1px rgba(28,36,48,.03)
-}
-.period-btns .btn-primary{
-  border-color:var(--brand);background:var(--brand);color:#fff;
-  box-shadow:0 2px 5px rgba(15,92,80,.16)
-}
-.period-btns .btn-ghost:hover{border-color:var(--brand);background:var(--brand-soft);color:var(--brand)}
-@media(max-width:639px){
-  .period-btns{gap:6px;padding:8px}
-  .period-btns .btn{flex:1 1 calc(50% - 6px);min-width:0;padding:7px 8px;font-size:.82rem}
-}
-
 /* نافذة إعدادات الليبل */
 .label-settings-checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;
   padding:10px;border:1px solid var(--paper-line);border-radius:9px;background:var(--bg-soft)}
@@ -769,19 +749,8 @@ body.auth-locked .topbar,body.auth-locked .tabbar{display:none}
 .mach-code+.mach-code{margin-top:3px;color:var(--ink-faint)}
 
 
-/* KPIs: each metric is a distinct card, including payroll and report summaries. */
-.kpi-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0 16px}
-.kpi-row .kpi{min-width:0;padding:14px 16px;border:1px solid var(--paper-line);border-radius:var(--radius);background:#fff;box-shadow:var(--shadow-card)}
-.kpi-row .kpi .lbl{display:block;font-size:.85rem;color:var(--ink-faint);margin-bottom:6px}
-.kpi-row .kpi .val{font-size:clamp(1rem,1.4vw,1.35rem);font-weight:700;line-height:1.25;overflow-wrap:anywhere}
 .kpi-strip{gap:10px;background:transparent;border:0;border-radius:0;overflow:visible}
 .kpi-strip .kpi-cell{border:1px solid var(--paper-line);border-radius:var(--radius);background:#fff;box-shadow:var(--shadow-card)}
-@media(max-width:639px){
-  .kpi-row{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-  .kpi-row .kpi{padding:10px 7px}
-  .kpi-row .kpi .lbl{font-size:.72rem;line-height:1.25}
-  .kpi-row .kpi .val{font-size:.92rem}
-}
 
 code,pre,kbd,samp{font-family:"Times New Roman",Times,serif}
 /* Every KPI is an independent card, including metrics embedded in profile grids. */
