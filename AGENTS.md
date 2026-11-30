@@ -21,8 +21,8 @@
 - GitHub Repository: `Mahmoudmongy/Garment-Factory-System`
 - حساب Cloudflare وSupabase: `m.mongy.hr@gmail.com`
 - Supabase Project Ref: `xfttxitgwqvqztssbxra`
-- Production Worker: `garment-factory-system`
-- Production URL: `https://garment-factory-system.msfactory.workers.dev/`
+- Production Worker: `gfs`
+- Production URL: `https://gfs.msfactory.workers.dev/`
 
 ### قواعد الهوية
 
