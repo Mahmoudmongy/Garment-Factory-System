@@ -35,19 +35,19 @@ select lives_ok(
 
 select throws_ok(
   $$ select public.rpc_void_payment(
-    (select id from public.customer_payments where code='CPV-RECEIPT-1'),
+    (select id from public.customer_payments where reference_no='CPV-RECEIPT-1'),
     'إلغاء بعد استخدام النقدية', 'cpv-void-insufficient') $$,
   'P0001', 'the account balance is not enough',
   'voiding a receipt is blocked when its cash has already been spent');
 
 select is(
-  (select status from public.customer_payments where code='CPV-RECEIPT-1'),
+  (select status from public.customer_payments where reference_no='CPV-RECEIPT-1'),
   'active', 'failed receipt void leaves the customer payment active');
 
 select is(
   (select count(*)::integer from public.financial_transactions
     where source_type='customer_payment' and source_id=(
-      select id from public.customer_payments where code='CPV-RECEIPT-1')
+      select id from public.customer_payments where reference_no='CPV-RECEIPT-1')
       and reverses_id is not null),
   0, 'failed receipt void creates no reversal movement');
 
@@ -94,19 +94,19 @@ select lives_ok(
 
 select lives_ok(
   $$ select public.rpc_void_payment(
-    (select id from public.customer_payments where code='CPV-RECEIPT-1'),
+    (select id from public.customer_payments where reference_no='CPV-RECEIPT-1'),
     'إلغاء إيصال بعد استعادة الرصيد', 'cpv-void-success') $$,
   'receipt void succeeds when the account has enough cash');
 
 select is(
-  (select status from public.customer_payments where code='CPV-RECEIPT-1'),
+  (select status from public.customer_payments where reference_no='CPV-RECEIPT-1'),
   'void', 'successful receipt void marks the customer payment void');
 
 select is(
   (select count(*)::integer from public.financial_transactions
     where reverses_id=(select id from public.financial_transactions
       where source_type='customer_payment'
-        and source_id=(select id from public.customer_payments where code='CPV-RECEIPT-1')
+        and source_id=(select id from public.customer_payments where reference_no='CPV-RECEIPT-1')
         and reverses_id is null)),
   1, 'successful receipt void inserts exactly one linked reversal');
 
@@ -117,7 +117,7 @@ select is(
 
 select lives_ok(
   $$ select public.rpc_void_payment(
-    (select id from public.customer_payments where code='CPV-RECEIPT-1'),
+    (select id from public.customer_payments where reference_no='CPV-RECEIPT-1'),
     'إلغاء إيصال بعد استعادة الرصيد', 'cpv-void-success') $$,
   'retrying the same receipt void key returns the prior result');
 
@@ -125,7 +125,7 @@ select is(
   (select count(*)::integer from public.financial_transactions
     where reverses_id=(select id from public.financial_transactions
       where source_type='customer_payment'
-        and source_id=(select id from public.customer_payments where code='CPV-RECEIPT-1')
+        and source_id=(select id from public.customer_payments where reference_no='CPV-RECEIPT-1')
         and reverses_id is null)),
   1, 'an idempotent retry never duplicates the cash reversal');
 
