@@ -8,6 +8,12 @@
 
 هذا الملف هو نقطة البداية لمعرفة الحالة الحالية. فهرس المستندات ومسؤولية كل ملف موجود في [docs/PROJECT_INDEX.md](docs/PROJECT_INDEX.md). عند التعارض، تكون ملفات التطبيق والترحيلات المطبقة ونتائج CI/قاعدة البيانات أحدث من أي وصف تاريخي.
 
+## تحديث رابط الإنتاج — 2026-11-30
+
+- الرابط المعتمد حاليًا: `https://gfs.msfactory.workers.dev/`، واسم Production Worker هو `gfs` بدل الاسم السابق `garment-factory-system`.
+- تحقق Cloudflare API في حساب المشروع من وجود Worker باسم `gfs` وتفعيل workers.dev subdomain؛ آخر تعديل ظاهر للـWorker كان `2026-11-30T13:10:21Z`.
+- تحديث إعدادات النشر والتوثيق لهذا الاسم يتم على فرع `chore/update-production-worker-url-gfs-20261130`؛ لا يتضمن هذا التحديث نشرًا إلى Production أو تعديلًا على قاعدة البيانات.
+
 ## 1. ملخص تنفيذي
 
 Garment Factory تطبيق ويب عربي RTL لإدارة مصنع ملابس يعمل بنظام التصنيع للغير (CMT). الواجهة PWA مبنية بـ HTML/CSS/JavaScript بدون framework، والبيانات والمنطق المحاسبي والتشغيلي في Supabase PostgreSQL. الاستضافة الحالية Cloudflare Workers مع Static Assets.
