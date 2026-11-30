@@ -27,7 +27,7 @@ async function pageCutOrders() {
     limit: 100, dateRange: dateFilter,
     search: { value: q, columns: ['code', 'order_code', 'customer_name'] },
   });
-  const rows = page.rows;
+  const rows = page.rows.filter((row) => row.status !== 'cancelled');
 
   const card = (c) => {
     const [label, cls] = CUT_STATUS[c.status] || [c.status, 'chip-open'];
