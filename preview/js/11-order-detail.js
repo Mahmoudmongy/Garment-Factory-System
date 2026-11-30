@@ -470,7 +470,7 @@ async function pageOrder(id, tab) {
               const [label, cls] = labels[r.status] || [r.status || '—', 'chip-idle'];
               return `<span class="chip ${cls}">${esc(label)}</span>`;
             } },
-          ], cutOrders, 'لسه مفيش أوامر قص للأمر ده. سجل القص من تبويب الإنتاج.') : '<div class="empty">لسه مفيش أوامر قص للأمر ده. سجل القص من تبويب الإنتاج.</div>'}
+          ], cutOrders.filter((cut) => cut.status !== 'cancelled'), 'لسه مفيش أوامر قص للأمر ده. سجل القص من تبويب الإنتاج.') : '<div class="empty">لسه مفيش أوامر قص للأمر ده. سجل القص من تبويب الإنتاج.</div>'}
         </section>
       ` : ''}
 
