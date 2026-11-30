@@ -1,7 +1,7 @@
 -- Supplier payments may be linked to one purchase invoice, but never
 -- exceed that invoice's remaining unpaid amount.
 begin;
-select plan(11);
+select plan(12);
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 
 update public.financial_accounts set opening_balance = 1000000
