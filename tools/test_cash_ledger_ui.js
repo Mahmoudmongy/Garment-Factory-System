@@ -55,6 +55,12 @@ assert.ok(orderDetail.includes('oPhotoRemove') && orderDetail.includes('<svg wid
 
 const build = read('tools/build-static.js');
 assert.ok(build.includes('versionedAssets') && build.includes('"$1?v=" + version'));
+const builtIndexPath = path.join(root, 'dist', 'index.html');
+if (fs.existsSync(builtIndexPath)) {
+  const builtIndex = read('dist/index.html');
+  assert.match(builtIndex, /accounts:\s*'\\/js\\/25-accounts\\.js\\?v=[a-f0-9]{12}'/);
+  assert.match(builtIndex, /expenses:\s*'\\/js\\/26-expenses\\.js\\?v=[a-f0-9]{12}'/);
+}
 assert.ok(read('preview/sw.js').includes("new Request(url, { cache: 'reload' })"));
 const coreCss = read('preview/index.html');
 assert.ok(coreCss.includes('font-family:inherit;letter-spacing:normal'));
