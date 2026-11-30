@@ -45,14 +45,7 @@ async function pageMachines() {
     </section>`;
 
   const search = $('#machSearch');
-  search.oninput = () => {
-    window.__machQ = search.value;
-    const caret = search.selectionStart;
-    pageMachines().then(() => {
-      const again = $('#machSearch');
-      if (again) { again.focus(); again.setSelectionRange(caret, caret); }
-    });
-  };
+  search.oninput = () => { window.__machQ = search.value; pageMachines(); };
 
   $('#mNew').onclick = async () => {
     const v = await formDialog('ماكينة جديدة', [
@@ -83,8 +76,11 @@ async function pageMachine(id) {
   ]);
   const m = machines.find((x) => x.id === id);
   if (!m) { notifyErr('الماكينة مش موجودة'); return pageMachines(); }
-  const rows = maint.filter((r) => r.machine_id === id)
+  const allRows = maint.filter((r) => r.machine_id === id)
     .sort((a, b) => String(b.done_on || '').localeCompare(String(a.done_on || '')));
+  const filters = window.__machineMaintDateFilters || (window.__machineMaintDateFilters = {});
+  const dateFilter = filters[id] || (filters[id] = { from: '', to: '', period: '', offset: 0 });
+  const rows = allRows.filter((row) => inRange(row.done_on, dateFilter.from, dateFilter.to));
   const cost = rows.reduce((s, r) => s + Number(r.cost || 0), 0);
 
   app.innerHTML = `
@@ -119,12 +115,40 @@ async function pageMachine(id) {
     </div>
 
     <h2>سجل الصيانة</h2>
+    <div class="period-btns" role="group" aria-label="فترة الصيانة">
+      ${datePeriodButtons(dateFilter.period || '', false)}
+      <button class="btn btn-sm btn-ghost" id="mtDateClear" type="button">مسح الفترة</button>
+    </div>
+    <div class="period-dates">
+      <label><span class="label">من</span><input class="input date-in" id="mtFrom" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(dateFilter.from))}"></label>
+      <label><span class="label">إلى</span><input class="input date-in" id="mtTo" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(dateFilter.to))}"></label>
+    </div>
     ${tbl([
       { label: 'التاريخ', render: (r) => dateAr(r.done_on) },
       { label: 'البيان', key: 'description', wrap: true },
       { label: 'قطعة الغيار', render: (r) => esc(r.part || '—') },
       { label: 'التكلفة', num: true, render: (r) => money(r.cost) },
     ], rows, 'مفيش صيانات متسجّلة')}`;
+
+  const applyMaintenanceDates = (from, to) => {
+    dateFilter.from = from || ''; dateFilter.to = to || ''; dateFilter.period = '';
+    pageMachine(id);
+  };
+  onDateFilter('#mtFrom', (value) => applyMaintenanceDates(value, dateFilter.to));
+  onDateFilter('#mtTo', (value) => applyMaintenanceDates(dateFilter.from, value));
+  app.querySelectorAll('[data-range-kind]').forEach((button) => {
+    button.onclick = () => {
+      const kind = button.dataset.rangeKind;
+      dateFilter.offset = dateFilter.period === kind ? Number(dateFilter.offset || 0) + 1 : 0;
+      dateFilter.period = kind;
+      [dateFilter.from, dateFilter.to] = datePeriodRange(kind, dateFilter.offset);
+      pageMachine(id);
+    };
+  });
+  $('#mtDateClear').onclick = () => {
+    dateFilter.from = ''; dateFilter.to = ''; dateFilter.period = ''; dateFilter.offset = 0;
+    pageMachine(id);
+  };
 
   $('#mtGo').onclick = async () => {
     const desc = $('#mtDesc').value.trim();

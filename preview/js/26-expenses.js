@@ -8,6 +8,7 @@ async function pageExpenses() {
     table('expense_categories').catch(() => []), view('machines').catch(() => []),
   ]);
   const f = window.__expFilter || { from: '', to: '', cat: '', order: '' };
+  window.__expenseCategoryRows = catRows || [];
 
   /* البنود بتيجي من الجدول، وأي بند قديم متسجل على مصروف ومالوش صف
      بيتضاف للقائمة عشان الفلتر يفضل شامل. */
@@ -27,9 +28,10 @@ async function pageExpenses() {
     if (f.to && day > f.to) return false;
     return true;
   };
-  const rows = expenses.filter((e) => inRange(e.expense_date)
+  const rows = expenses.filter((e) => e.status === 'active' && inRange(e.expense_date)
     && (!f.cat || normCat(catLabel(e.category)) === normCat(f.cat))
-    && (!f.order || e.order_id === f.order));
+    && (!f.order || e.order_id === f.order))
+    .sort((a, b) => String(b.expense_date || b.created_at || '').localeCompare(String(a.expense_date || a.created_at || '')));
   const total = rows.reduce((s, e) => s + Number(e.amount || 0), 0);
 
   app.innerHTML = `
@@ -243,7 +245,8 @@ function openExpenseForm({ cats, orders, accounts, machines, presetCat, onDone }
     const name = await askText('بند جديد', 'اسم البند', 'زي: كهربا، إيجار، صيانة');
     if (!name) return;
     try {
-      await rpc('rpc_create_expense_category', { p_name: name });
+      const created = await rpc('rpc_add_expense_category', { p_name: name });
+      if (created && created.id) window.__expenseCategoryRows = [...(window.__expenseCategoryRows || []), { id: created.id, name_ar: created.name_ar || name, is_active: true }];
       const sel = mask.querySelector('#xeCat');
       const opt = document.createElement('option');
       opt.value = name;
@@ -266,14 +269,22 @@ function openExpenseForm({ cats, orders, accounts, machines, presetCat, onDone }
     const btn = form.querySelector('button[type=submit]');
     btn.disabled = true;
     try {
-      await rpc('rpc_create_expense', {
-        p_account: acct,
-        p_category: cat,
-        p_description: form.querySelector('#xeDesc').value.trim() || cat,
-        p_amount: amt,
-        p_date: dateVal(form.querySelector('#xeDate'), 'التاريخ'),
-        p_order: form.querySelector('#xeOrder').value || null,
-        p_machine: form.querySelector('#xeMachine').value || null,
+      const category = (window.__expenseCategoryRows || []).find((row) =>
+        row.is_active !== false && normCat(row.name_ar) === normCat(cat));
+      if (!category) throw new Error('بند المصروف غير مربوط بتصنيف معتمد في قاعدة البيانات');
+      const description = form.querySelector('#xeDesc').value.trim() || cat;
+      if (description.length < 3) throw new Error('بيان المصروف لازم يكون ٣ حروف على الأقل');
+      await rpc('rpc_record_expense', {
+        p: {
+          account: acct,
+          category: category.id,
+          description,
+          amount: amt,
+          date: dateVal(form.querySelector('#xeDate'), 'التاريخ'),
+          order: form.querySelector('#xeOrder').value || null,
+          machine: form.querySelector('#xeMachine').value || null,
+          payment: { method: 'cash' },
+        },
       });
       notify('اتسجل المصروف');
       close();

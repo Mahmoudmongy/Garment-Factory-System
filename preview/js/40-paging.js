@@ -3,12 +3,12 @@
 (() => {
   const API = window.OB;
   const CURSOR_COLS = {
-    orders: { key: 'id', order: 'asc', type: 'uuid' },
+    orders: { key: 'order_date', tie: 'id', order: 'desc', type: 'date_uuid' },
     customers: { key: 'id', order: 'asc', type: 'uuid' },
     workers: { key: 'id', order: 'asc', type: 'uuid' },
     stock: { key: 'item_id', order: 'asc', type: 'uuid' },
     cash: { key: 'txn_date', tie: 'id', order: 'desc', type: 'date_uuid' },
-    cut_orders: { key: 'id', order: 'asc', type: 'uuid' },
+    cut_orders: { key: 'cut_date', tie: 'id', order: 'desc', type: 'date_uuid' },
   };
   const FILTER_COLS = { orders: ['status'], cash: ['account_id'] };
   const SEARCH_COLS = {
@@ -41,6 +41,15 @@
         query.push('or=' + encodeURIComponent(expr));
       } else query.push(encodeURIComponent(key) + '=gt.' + encodeURIComponent(cursor));
     }
+    const dateRange = options.dateRange || null;
+    if (dateRange && (dateRange.from || dateRange.to)) {
+      const dateColumn = ({ orders: 'order_date', cut_orders: 'cut_date', cash: 'txn_date' })[name];
+      if (!dateColumn) throw new Error('E_PAGING_DATE_FILTER_UNSUPPORTED|' + name);
+      const conditions = [];
+      if (dateRange.from) conditions.push(dateColumn + '.gte.' + String(dateRange.from));
+      if (dateRange.to) conditions.push(dateColumn + '.lte.' + String(dateRange.to));
+      if (conditions.length) query.push('and=' + encodeURIComponent('(' + conditions.join(',') + ')'));
+    }
     const rawSearch = options.search && String(options.search.value || '').trim().slice(0, 100);
     if (rawSearch) {
       const allowed = SEARCH_COLS[name] || [];
@@ -56,7 +65,7 @@
     query.push('order=' + encodeURIComponent(ordering));
     query.push('limit=' + (size + 1));
     const received = await API.readViewQuery(name, query.join('&'), {
-      params, cursor, size, search: options.search || null,
+      params, cursor, size, search: options.search || null, dateRange: dateRange || null,
     });
     const hasMore = received.length > size;
     const rows = hasMore ? received.slice(0, size) : received;

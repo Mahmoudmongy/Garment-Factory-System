@@ -1,7 +1,8 @@
    أوامر التشغيل
    ========================================================================== */
 async function pageOrders() {
-  const filter = window.__orderFilter || 'open';
+  const filter = window.__orderFilter === 'completed' || window.__orderFilter === 'all' ? window.__orderFilter : 'open';
+  const dateFilter = window.__orderDateFilter || (window.__orderDateFilter = { from: '', to: '' });
   const cols = [
     { label: 'الكود', render: (r) => `<a class="link mono" href="#order/${r.id}">${esc(r.code)}</a>` },
     { label: 'العميل', key: 'customer_name' },
@@ -39,9 +40,10 @@ async function pageOrders() {
     updateMore();
     try {
       const page = await OB.viewPage('orders', filter === 'all' ? {} : { status: filter }, {
-        limit: 100, cursor,
+        limit: 100, cursor, dateRange: dateFilter,
       });
-      rows.push(...page.rows);
+      const visibleRows = page.rows.filter((row) => row.status !== 'cancelled');
+      rows.push(...visibleRows);
       cursor = page.nextCursor;
       hasMore = page.hasMore;
       if (first) {
@@ -53,9 +55,16 @@ async function pageOrders() {
               `<a class="btn btn-primary" href="#order-new">${btnIcon('plus', 'أمر جديد')}</a>`)}`)}
           <div class="card">
             <h2>الأوامر</h2>
-            <div style="margin-bottom:14px">
-              ${segFilter('order', [['open', 'مفتوح'], ['completed', 'مكتمل'],
-                ['cancelled', 'ملغي'], ['all', 'الكل']], filter)}
+            <div style="margin-bottom:12px">
+              ${segFilter('order', [['open', 'مفتوح'], ['completed', 'مكتمل'], ['all', 'الكل']], filter)}
+            </div>
+            <div class="period-btns" role="group" aria-label="فترة أوامر الإنتاج">
+              ${datePeriodButtons(window.__orderPeriod || '', false)}
+              <button class="btn btn-sm btn-ghost" id="ordersDateClear" type="button">مسح الفترة</button>
+            </div>
+            <div class="period-dates">
+              <label><span class="label">من</span><input class="input date-in" id="ordersFrom" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(dateFilter.from))}"></label>
+              <label><span class="label">إلى</span><input class="input date-in" id="ordersTo" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(dateFilter.to))}"></label>
             </div>
             ${tbl(cols, rows, 'مفيش أوامر في التصنيف ده', null, null,
               { tbodyId: 'ordersRows', rowHref })}
@@ -64,10 +73,32 @@ async function pageOrders() {
             </div>
           </div>`;
         bindSeg('order', (v) => { window.__orderFilter = v; pageOrders(); });
+        const applyOrderDates = (from, to) => {
+          window.__orderDateFilter = { from: from || '', to: to || '' };
+          window.__orderPeriod = '';
+          pageOrders();
+        };
+        onDateFilter('#ordersFrom', (value) => applyOrderDates(value, dateFilter.to));
+        onDateFilter('#ordersTo', (value) => applyOrderDates(dateFilter.from, value));
+        app.querySelectorAll('[data-range-kind]').forEach((button) => {
+          button.onclick = () => {
+            const kind = button.dataset.rangeKind;
+            window.__orderOffset = window.__orderPeriod === kind ? Number(window.__orderOffset || 0) + 1 : 0;
+            window.__orderPeriod = kind;
+            const [from, to] = datePeriodRange(kind, window.__orderOffset);
+            window.__orderDateFilter = { from, to };
+            pageOrders();
+          };
+        });
+        $('#ordersDateClear').onclick = () => {
+          window.__orderDateFilter = { from: '', to: '' };
+          window.__orderPeriod = ''; window.__orderOffset = 0;
+          pageOrders();
+        };
         const button = $('#ordersMore');
         if (button) button.onclick = () => loadNext(false);
       } else {
-        tblAppendRows($('#ordersRows'), cols, page.rows, rowHref);
+        tblAppendRows($('#ordersRows'), cols, visibleRows, rowHref);
       }
     } catch (error) {
       /* القائمة كانت بتعرض «مفيش أوامر» لما القراءة نفسها تفشل، فاللي عنده

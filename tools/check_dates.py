@@ -26,6 +26,11 @@ for i, line in enumerate(src.splitlines(), 1):
 FIELD_IDS = [
     'oDue', 'spDate', 'invDate', 'payDate', 'cnDate', 'emStart', 'tDate',
     'xfFrom', 'xfTo', 'xeDate', 'rcDate', 'pbDate', 'mtDate',
+    'workerStatementFrom', 'workerStatementTo', 'myWorkFrom', 'myWorkTo',
+    'ordersFrom', 'ordersTo', 'cutFrom', 'cutTo', 'whFrom', 'whTo',
+    'customerDateFrom', 'customerDateTo', 'cashFrom', 'cashTo',
+    'eFrom', 'eTo', 'trashFrom', 'trashTo', 'workerPayFrom', 'workerPayTo',
+    'purchaseFrom', 'purchaseTo', 'mtFrom', 'mtTo',
     'anFrom', 'anTo', 'repFrom', 'repTo', 'aFrom', 'aTo', 'pbFrom', 'pwDate',
 ]
 for fid in FIELD_IDS:

@@ -10,7 +10,7 @@
 --   2. الأجر لازم يتعرض على المقبول. الشاشة القديمة كانت بتضرب السعر في العدد
 --      المسلَّم كله، فالرفض ما كانش بيوصل للصنايعي غير يوم القبض.
 begin;
-select plan(10);
+select plan(13);
 
 -- ---------------------------------------------------------------- fixtures
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
@@ -118,12 +118,49 @@ values ('ee000000-0000-0000-0000-0000000000f1', 't_worker', 'صنايعي اخت
         '11111111-1111-1111-1111-111111111111')
 on conflict (id) do nothing;
 
+-- The net figure subtracts active payouts only. A void payout must not reduce it.
+insert into public.worker_payments
+  (id, code, employee_id, account_id, amount, period_from, period_to, payment_date, notes, created_by)
+values
+  ('ee000000-0000-0000-0000-0000000000f2', 'PAY9001',
+   'ee000000-0000-0000-0000-0000000000e1',
+   (select id from public.financial_accounts order by code limit 1),
+   20, current_date, current_date, current_date, 'دفعة اختبار سارية',
+   '11111111-1111-1111-1111-111111111111'),
+  ('ee000000-0000-0000-0000-0000000000f3', 'PAY9002',
+   'ee000000-0000-0000-0000-0000000000e1',
+   (select id from public.financial_accounts order by code limit 1),
+   30, current_date, current_date, current_date, 'دفعة اختبار ملغاة',
+   '11111111-1111-1111-1111-111111111111')
+on conflict (code) do nothing;
+
+update public.worker_payments set status = 'void'
+ where id = 'ee000000-0000-0000-0000-0000000000f3';
+
 set local request.jwt.claims = '{"sub":"ee000000-0000-0000-0000-0000000000f1","role":"authenticated"}';
 
 select is(
   (public.rpc_my_work() ->> 'earned_accepted')::numeric,
   90.00::numeric,
   'the worker sees their accepted earnings, not a projection'
+);
+
+select is(
+  (public.rpc_my_pay_summary() ->> 'earned_accepted')::numeric,
+  90.00::numeric,
+  'the private pay summary returns the accepted wage total'
+);
+
+select is(
+  (public.rpc_my_pay_summary() ->> 'paid_total')::numeric,
+  20.00::numeric,
+  'the private pay summary subtracts active payouts but ignores void payouts'
+);
+
+select is(
+  (public.rpc_my_pay_summary() ->> 'remaining_due')::numeric,
+  70.00::numeric,
+  'the worker sees only the remaining accepted wage after payouts'
 );
 
 select is(

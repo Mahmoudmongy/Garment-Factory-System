@@ -88,13 +88,7 @@ async function pageCustomer(id, tab) {
     <div id="custEditBox"></div>
 
     <div class="grid g4" style="margin:14px 0">
-      <div class="kpi"><div class="lbl">إجمالي المستحقات</div>
-        <div class="val">${money(receivableTotal)}</div></div>
-      <div class="kpi"><div class="lbl">المدفوع</div>
-        <div class="val">${money(paidTotal)}</div></div>
-      <div class="kpi"><div class="lbl">سلفة غير مخصصة</div>
-        <div class="val">${money(unallocated)}</div></div>
-      <div class="kpi"><div class="lbl">المتبقي</div>
+      <div class="kpi"><div class="lbl">المتبقي على العميل</div>
         <div class="val" style="color:${outstanding > 0 ? 'var(--bad)' : 'var(--good)'}">${money(outstanding)}</div></div>
     </div>
 
@@ -117,10 +111,24 @@ async function pageCustomer(id, tab) {
 function customerTab(active, ctx) {
   const { myOrders, myFabric, myDeliveries, myInv, myPay, myNotes, myAllocs, invById, payById,
     acctRows, accounts, invStatus, canInv, canPay, canCn } = ctx;
+  const customerFilters = window.__customerDateFilters || (window.__customerDateFilters = {});
+  const dateState = customerFilters[active] || (customerFilters[active] = { from: '', to: '', period: '', offset: 0 });
+  const dateControls = () => `
+    <div class="period-btns" role="group" aria-label="فترة المستندات">
+      ${datePeriodButtons(dateState.period || '', false)}
+      <button class="btn btn-sm btn-ghost" id="customerDateClear" type="button">مسح الفترة</button>
+    </div>
+    <div class="period-dates">
+      <label><span class="label">من</span><input class="input date-in" id="customerDateFrom" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(dateState.from))}"></label>
+      <label><span class="label">إلى</span><input class="input date-in" id="customerDateTo" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(dateState.to))}"></label>
+    </div>`;
+  const withinCustomerPeriod = (rows, key) => rows.filter((row) => inRange(row[key], dateState.from, dateState.to));
 
   if (active === 'orders') {
+    const orderRows = withinCustomerPeriod(myOrders.filter((order) => order.status !== 'cancelled'), 'order_date').slice().sort((a, b) => String(b.order_date || b.created_at || '').localeCompare(String(a.order_date || a.created_at || '')));
     return `
       <h2>أوامر الإنتاج</h2>
+      ${dateControls()}
       ${tbl([
     { label: 'الكود', render: (r) => `<a class="link" href="#order/${r.id}">${esc(r.code)}</a>` },
     { label: 'الموديل', key: 'model_name' },
@@ -128,7 +136,7 @@ function customerTab(active, ctx) {
     { label: 'سعر القطعة', num: true, render: (r) => money(r.piece_price) },
     { label: 'الإجمالي', num: true, render: (r) => money(Number(r.quantity) * Number(r.piece_price)) },
     { label: 'الحالة', render: (r) => chip(r.status) },
-  ], myOrders, 'مفيش أوامر')}
+  ], orderRows, 'مفيش أوامر')}
       <h2>قماش العميل</h2>
       ${tbl([
     { label: 'اللون', key: 'colour' },
@@ -137,7 +145,7 @@ function customerTab(active, ctx) {
   }
 
   if (active === 'invoices') {
-    const rows = myInv.slice().sort((a, b) => String(b.invoice_date).localeCompare(String(a.invoice_date)));
+    const rows = withinCustomerPeriod(myInv.filter((invoice) => invoice.status === 'active'), 'invoice_date').slice().sort((a, b) => String(b.invoice_date).localeCompare(String(a.invoice_date)));
     const st = Object.fromEntries((invStatus || []).map((r) => [r.id, r]));
     return `
       ${canInv ? `<div class="card">
@@ -162,6 +170,7 @@ function customerTab(active, ctx) {
         <div style="margin-top:12px"><button class="btn btn-primary" id="invSave">إصدار الفاتورة</button></div>
       </div>` : ''}
       <h2>الفواتير</h2>
+      ${dateControls()}
       ${tbl([
     { label: 'الكود', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
     { label: 'التاريخ', render: (r) => dateAr(r.invoice_date) },
@@ -176,7 +185,7 @@ function customerTab(active, ctx) {
   }
 
   if (active === 'payments') {
-    const rows = myPay.slice().sort((a, b) => String(b.payment_date).localeCompare(String(a.payment_date)));
+    const rows = withinCustomerPeriod(myPay.filter((payment) => payment.status === 'active'), 'payment_date').slice().sort((a, b) => String(b.payment_date).localeCompare(String(a.payment_date)));
     const openInv = myInv.filter((i) => i.status === 'active');
     return `
       ${canPay ? `<div class="card">
@@ -205,6 +214,7 @@ function customerTab(active, ctx) {
         <div style="margin-top:12px"><button class="btn btn-primary" id="paySave">تسجيل الدفعة</button></div>
       </div>` : ''}
       <h2>الدفعات</h2>
+      ${dateControls()}
       ${tbl([
     { label: 'الكود', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
     { label: 'التاريخ', render: (r) => dateAr(r.payment_date) },
@@ -225,7 +235,7 @@ function customerTab(active, ctx) {
   }
 
   if (active === 'credits') {
-    const rows = myNotes.slice().sort((a, b) => String(b.note_date).localeCompare(String(a.note_date)));
+    const rows = withinCustomerPeriod(myNotes.filter((note) => note.status === 'active'), 'note_date').slice().sort((a, b) => String(b.note_date).localeCompare(String(a.note_date)));
     const openInv = myInv.filter((i) => i.status === 'active');
     return `
       ${canCn ? `<div class="card">
@@ -283,16 +293,19 @@ function customerTab(active, ctx) {
     events.push({ d: n.note_date, t: 'إشعار دائن', ref: n.code, desc: n.reason,
       debit: 0, credit: Number(n.amount), seq: 3 });
   });
+  // احسب الرصيد تراكميًا من الأقدم للأحدث، ثم اعرض السطور بالأحدث أولًا.
   events.sort((a, b) => String(a.d).localeCompare(String(b.d)) || a.seq - b.seq);
   let run = 0;
   const stmt = events.map((e) => {
     run += e.debit - e.credit;
     return { ...e, balance: run };
   });
+  const shownStatement = withinCustomerPeriod(stmt, 'd').reverse();
 
   return `
     <h2>كشف حساب</h2>
-    <p class="hint" style="margin:-6px 0 10px">مدين = اللي على العميل، دائن = اللي اتحصّل أو اتخصم.</p>
+    ${dateControls()}
+    <p class="hint" style="margin:-6px 0 10px">مدين = قيمة التسليم أو المديونية، دائن = الدفعات والإشعارات الدائنة، والرصيد هو المتبقي بعد كل حركة.</p>
     ${tbl([
     { label: 'التاريخ', render: (r) => dateAr(r.d) },
     { label: 'النوع', render: (r) => `<span class="chip chip-open">${esc(r.t)}</span>` },
@@ -301,7 +314,7 @@ function customerTab(active, ctx) {
     { label: 'مدين', num: true, render: (r) => (r.debit ? money(r.debit) : '—') },
     { label: 'دائن', num: true, render: (r) => (r.credit ? money(r.credit) : '—') },
     { label: 'الرصيد', num: true, render: (r) => money(r.balance) },
-  ], stmt, 'مفيش حركات')}`;
+  ], shownStatement, 'مفيش حركات')}`;
 
   function allocOf(payId) {
     return myAllocs.filter((a) => a.payment_id === payId)
@@ -317,6 +330,29 @@ function customerTab(active, ctx) {
 /* ربط أزرار التاب. منفصل عن الرسم عشان الدوال تتعرّف مرة واحدة بس. */
 function wireCustomerTab(active, ctx) {
   const { id, c, myInv, acctRows } = ctx;
+  if (['statement', 'invoices', 'payments', 'credits', 'orders'].includes(active)) {
+    const state = (window.__customerDateFilters || {})[active];
+    const apply = (from, to) => {
+      state.from = from || ''; state.to = to || ''; state.period = '';
+      pageCustomer(id, active);
+    };
+    onDateFilter('#customerDateFrom', (value) => apply(value, state.to));
+    onDateFilter('#customerDateTo', (value) => apply(state.from, value));
+    app.querySelectorAll('[data-range-kind]').forEach((button) => {
+      button.onclick = () => {
+        const kind = button.dataset.rangeKind;
+        state.offset = state.period === kind ? Number(state.offset || 0) + 1 : 0;
+        state.period = kind;
+        [state.from, state.to] = datePeriodRange(kind, state.offset);
+        pageCustomer(id, active);
+      };
+    });
+    const clear = $('#customerDateClear');
+    if (clear) clear.onclick = () => {
+      state.from = ''; state.to = ''; state.period = ''; state.offset = 0;
+      pageCustomer(id, active);
+    };
+  }
 
   const editBtn = $('#editCust');
   if (editBtn) {

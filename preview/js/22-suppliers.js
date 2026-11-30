@@ -51,14 +51,7 @@ async function pageSuppliers() {
     </section>`;
 
   const search = $('#supSearch');
-  search.oninput = () => {
-    window.__supQ = search.value;
-    const caret = search.value;
-    pageSuppliers().then(() => {
-      const el = $('#supSearch');
-      if (el) { el.focus(); el.setSelectionRange(caret.length, caret.length); }
-    });
-  };
+  search.oninput = () => { window.__supQ = search.value; pageSuppliers(); };
 
   const newBtn = $('#newSup');
   if (newBtn) newBtn.onclick = async () => {

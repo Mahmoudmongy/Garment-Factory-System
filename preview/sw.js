@@ -10,7 +10,7 @@ const SHELL = `factory-shell-${VERSION}`;
 const KEEP = [SHELL];
 
 /* الملفات اللي لازم تتخزن وقت التثبيت عشان التطبيق يفتح offline من أول مرة. */
-const PRECACHE = ['/', '/index.html', '/app.js', '/db.js', '/js/12-cut-orders.js', '/js/30-reports.js', '/js/34-help.js', '/js/40-paging.js', '/config.js', '/manifest.json', '/interaction-tables.css'];
+const PRECACHE = ['/', '/index.html', '/app.js', '/db.js', '/js/12-cut-orders.js', '/js/24-workers.js', '/js/30-reports.js', '/js/34-help.js', '/js/35-my-work.js', '/js/36-worker-pay.js', '/js/40-paging.js', '/config.js', '/manifest.json', '/interaction-tables.css'];
 
 const OFFLINE_HTML = `<!doctype html>
 <html lang="ar" dir="rtl"><meta charset="utf-8">

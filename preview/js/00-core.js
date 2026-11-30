@@ -192,6 +192,7 @@ const ERRORS = {
   E_PERM: 'مالكش صلاحية للعملية دي',
   E_NAME_REQUIRED: 'اكتب الاسم', E_LETTER_TAKEN: 'حرف التشغيل ده مستخدم قبل كده',
   E_LETTERS_EXHAUSTED: 'خلصت الحروف المتاحة', E_NOT_FOUND: 'مش موجود',
+  E_PURGE_BLOCKED: 'لا يمكن الحذف النهائي لوجود شغل أو مستندات أو حركات مرتبطة بهذا العنصر',
   E_QTY_POSITIVE: 'الكمية لازم تكون أكبر من صفر', E_AMOUNT_POSITIVE: 'المبلغ لازم يكون أكبر من صفر',
   E_WHOLE_PIECES: 'القطع لازم تكون أعداد صحيحة', E_COLOUR_REQUIRED: 'اكتب اللون',
   E_COLOUR_SIZE_REQUIRED: 'اللون والمقاس مطلوبين', E_NOTHING_TO_CUT: 'مفيش كميات للقص',
@@ -375,6 +376,7 @@ const NAV = [
     { key: 'users', label: 'المستخدمين والصلاحيات', icon: 'lock', perm: 'system.user.manage' },
     { key: 'import', label: 'استيراد البيانات', icon: 'upload', perm: 'system.user.manage' },
     { key: 'audit', label: 'سجل التعديلات', icon: 'history', perm: 'audit.view' },
+    { key: 'deleted', label: 'المحذوفات', icon: 'history', perm: 'audit.view' },
     { key: 'errors', label: 'سجل الأخطاء', icon: 'alert', perm: 'audit.view' },
   ]},
   { group: 'الدعم', items: [
@@ -395,7 +397,7 @@ const SCREEN_PERM = {
   machines: 'screen.machines.view', machine: 'screen.machines.view',
   analytics: 'screen.analytics.view', reports: 'screen.reports.view',
   users: 'screen.users.view', import: 'screen.import.view',
-  audit: 'screen.audit.view', errors: 'screen.errors.view', help: 'screen.help.view',
+  audit: 'screen.audit.view', deleted: 'screen.audit.view', errors: 'screen.errors.view', help: 'screen.help.view',
 };
 
 // Keep PR previews compatible with the current database until the screen
@@ -413,7 +415,7 @@ const SCREEN_FALLBACK = {
   accounts: 'account.view', expenses: 'expense.view', machines: 'machine.view',
   machine: 'machine.view', analytics: 'reports.view', reports: 'reports.view',
   users: 'system.user.manage', import: 'system.user.manage',
-  audit: 'audit.view', errors: 'audit.view',
+  audit: 'audit.view', deleted: 'audit.view', errors: 'audit.view',
 };
 
 const TABS = [
@@ -1172,6 +1174,37 @@ document.addEventListener('input', (e) => {
 }, true);
 
 
+
+/* Search inputs keep their focus while typing. Apply the filter only on Enter or blur. */
+(() => {
+  const isSearch = (el) => el instanceof HTMLInputElement
+    && (el.type === 'search' || /(?:Search|Q)$/.test(el.id || ''));
+  const commit = (el) => {
+    if (!el || !el.dataset.searchDirty) return;
+    delete el.dataset.searchDirty;
+    const handler = el.oninput;
+    if (typeof handler === 'function') handler.call(el, { target: el, currentTarget: el });
+  };
+  document.addEventListener('input', (event) => {
+    if (!isSearch(event.target)) return;
+    event.target.dataset.searchDirty = '1';
+    event.stopImmediatePropagation();
+  }, true);
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || !isSearch(event.target)) return;
+    event.preventDefault(); event.stopImmediatePropagation(); commit(event.target);
+  }, true);
+  document.addEventListener('focusout', (event) => {
+    const el = event.target;
+    if (!isSearch(el)) return;
+    /* الانتقال لحقل إدخال آخر لا يطبّق البحث قبل أن يكمل المستخدم إدخال
+       الفلتر التالي. أما النقر على زر/رابط أو مساحة خارجية فيطبّقه بعد
+       انتهاء حدث النقر حتى لا يُزال الزر قبل تنفيذ ضغطته. */
+    const next = event.relatedTarget;
+    if (next && next.matches && next.matches('input,select,textarea,[contenteditable="true"]')) return;
+    setTimeout(() => { if (el.isConnected) commit(el); }, 0);
+  }, true);
+})();
 
 /* معاينة صورة الموديل: نفس السلوك لمعاينة الملف المحلي في إنشاء الأمر
    وللصورة ذات الرابط الموقّع في تفاصيل الأمر. */

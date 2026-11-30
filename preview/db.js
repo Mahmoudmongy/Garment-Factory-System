@@ -571,12 +571,7 @@
 
   /* شاشات الواجهة فيها أزرار لعمليات النظام المرجعي ما فيهاش. بدل ما النداء
      يروح لـ 404 ويرجع خطأ شبكة مبهم، بيرجع سبب واضح بالعربي. */
-  const NOT_IN_SYSTEM = {
-    rpc_update_fabric_receipt: 'إيصال القماش بيتلغى بالإرجاع، مش بالتعديل',
-  };
-
   const rpc = async (fn, args) => {
-    if (NOT_IN_SYSTEM[fn]) throw new Error('E_NOT_IN_SYSTEM|' + NOT_IN_SYSTEM[fn]);
     const target = RPC_ALIASES[fn] || fn;
 
     const fixup = ARG_FIXUPS[fn];

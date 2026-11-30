@@ -33,10 +33,13 @@ DIST = ROOT / 'dist'
 BUDGETS = {
     'app.js': (481, 105),
     'js/12-cut-orders.js': (16, 5),
-    'js/25-accounts.js': (20, 6),
+    'js/24-workers.js': (42, 11),
+    'js/25-accounts.js': (22, 6),
     'js/26-expenses.js': (14, 5),
     'js/30-reports.js': (24, 8),
     'js/34-help.js': (8, 3),
+    'js/35-my-work.js': (20, 6),
+    'js/36-worker-pay.js': (18, 6),
     'js/40-paging.js': (8, 3),
     'db.js': (42, 13),
     'index.html': (45, 14),
@@ -44,7 +47,7 @@ BUDGETS = {
 }
 
 # إجمالي اللي بيتحمّل أول فتح — أهم رقم للمستخدم على موبايل بطيء.
-LAZY_ASSETS = {'js/25-accounts.js', 'js/26-expenses.js'}
+LAZY_ASSETS = {'js/24-workers.js', 'js/25-accounts.js', 'js/26-expenses.js', 'js/35-my-work.js', 'js/36-worker-pay.js'}
 TOTAL_WIRE_KB = 135
 
 

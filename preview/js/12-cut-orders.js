@@ -22,10 +22,12 @@ const CUT_STATUS = {
 async function pageCutOrders() {
   loading();
   const q = (window.__cutQ || '').trim();
+  const dateFilter = window.__cutDateFilter || (window.__cutDateFilter = { from: '', to: '' });
   const page = await OB.viewPage('cut_orders', {}, {
-    limit: 100, search: { value: q, columns: ['code', 'order_code', 'customer_name'] },
+    limit: 100, dateRange: dateFilter,
+    search: { value: q, columns: ['code', 'order_code', 'customer_name'] },
   });
-  const rows = page.rows;
+  const rows = page.rows.filter((row) => row.status !== 'cancelled');
 
   const card = (c) => {
     const [label, cls] = CUT_STATUS[c.status] || [c.status, 'chip-open'];
@@ -60,9 +62,37 @@ async function pageCutOrders() {
         <input class="input" id="cutSearch" style="max-width:260px" placeholder="كود المستند أو الأمر أو العميل"
           value="${esc(q)}" autocomplete="off">
       </div>
+      <div class="period-btns" role="group" aria-label="فترة أوامر القص">
+        ${datePeriodButtons(window.__cutPeriod || '', false)}
+        <button class="btn btn-sm btn-ghost" id="cutDateClear" type="button">مسح الفترة</button>
+      </div>
+      <div class="period-dates">
+        <label><span class="label">من</span><input class="input date-in" id="cutFrom" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(dateFilter.from))}"></label>
+        <label><span class="label">إلى</span><input class="input date-in" id="cutTo" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(dateFilter.to))}"></label>
+      </div>
       ${rows.length ? `<div class="cust-list">${rows.map(card).join('')}</div>`
     : '<p class="hint">مفيش أوامر قص لسه. أمر القص بيتعمل لما تنفّذ القص من شاشة الأمر.</p>'}
     </section>`;
+
+  const applyCutDates = (from, to) => {
+    window.__cutDateFilter = { from: from || '', to: to || '' };
+    window.__cutPeriod = ''; pageCutOrders();
+  };
+  onDateFilter('#cutFrom', (value) => applyCutDates(value, dateFilter.to));
+  onDateFilter('#cutTo', (value) => applyCutDates(dateFilter.from, value));
+  app.querySelectorAll('[data-range-kind]').forEach((button) => {
+    button.onclick = () => {
+      const kind = button.dataset.rangeKind;
+      window.__cutOffset = window.__cutPeriod === kind ? Number(window.__cutOffset || 0) + 1 : 0;
+      window.__cutPeriod = kind;
+      const [from, to] = datePeriodRange(kind, window.__cutOffset);
+      window.__cutDateFilter = { from, to }; pageCutOrders();
+    };
+  });
+  $('#cutDateClear').onclick = () => {
+    window.__cutDateFilter = { from: '', to: '' }; window.__cutPeriod = ''; window.__cutOffset = 0;
+    pageCutOrders();
+  };
 
   const box = document.getElementById('cutSearch');
   if (box) {
@@ -100,6 +130,8 @@ async function pageCutOrder(id) {
     <section class="card">
       <div class="card-head">
         <h2>الورقة</h2>
+        ${lines.length ? '<button class="btn btn-ghost btn-sm" id="cutPrintLabels">طباعة باركود الشنط</button>' : ''}
+        ${can('system.settings.manage') ? '<button class="btn btn-ghost btn-sm" id="cutLabelSetup">إعدادات الليبل</button>' : ''}
         <span class="chip ${cls}">${esc(label)}</span>
       </div>
       <div class="cust-money" style="display:flex;gap:24px;flex-wrap:wrap">
@@ -128,6 +160,14 @@ async function pageCutOrder(id) {
     { label: 'القطع', num: true, render: (b) => num(b.quantity) },
   ], lines, 'مفيش شنط في المستند ده')}
     </section>`;
+
+  const labelSetup = document.getElementById('cutLabelSetup');
+  if (labelSetup) labelSetup.onclick = () => openLabelSettingsDialog();
+
+  const printBtn = document.getElementById('cutPrintLabels');
+  if (printBtn) printBtn.onclick = () => printAllLabels({
+    code: c.order_code, model_name: c.model_name, customer_name: c.customer_name,
+  }, lines);
 
   const btn = document.getElementById('cutEdit');
   if (btn) btn.onclick = () => editCutOrder(c, lines);

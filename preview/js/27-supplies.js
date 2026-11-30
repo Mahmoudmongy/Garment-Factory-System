@@ -30,8 +30,11 @@ async function pageSupplies() {
   const customerStock = fabric.filter((r) => Number(r.quantity) !== 0);
   const itemName = (id) => items.find((i) => i.id === id)?.name || '—';
   const orderCode = (oid) => orders.find((o) => o.id === oid)?.code || '—';
-  const purchases = purchasesDocs.slice().sort((a, b) =>
-    String(b.purchase_date).localeCompare(String(a.purchase_date))).slice(0, 20);
+  const purchaseFilter = window.__purchaseDateFilter || (window.__purchaseDateFilter = { from: '', to: '' });
+  const purchases = purchasesDocs.filter((purchase) => purchase.status === 'active'
+    && (!purchaseFilter.from || String(purchase.purchase_date || '') >= purchaseFilter.from)
+    && (!purchaseFilter.to || String(purchase.purchase_date || '') <= purchaseFilter.to))
+    .slice().sort((a, b) => String(b.purchase_date).localeCompare(String(a.purchase_date))).slice(0, 20);
 
   app.innerHTML = `
     ${pageHead('المستلزمات',
@@ -75,7 +78,15 @@ async function pageSupplies() {
 
     ${canSeePurchases ? `
     <section class="card">
-      <div class="card-head"><h2>آخر المشتريات</h2></div>
+      <div class="card-head"><h2>المشتريات</h2></div>
+      <div class="period-btns" role="group" aria-label="فترة المشتريات">
+        ${datePeriodButtons(window.__purchasePeriod || '', false)}
+        <button class="btn btn-sm btn-ghost" id="purchaseDateClear" type="button">مسح الفترة</button>
+      </div>
+      <div class="period-dates">
+        <label><span class="label">من</span><input class="input date-in" id="purchaseFrom" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(purchaseFilter.from))}"></label>
+        <label><span class="label">إلى</span><input class="input date-in" id="purchaseTo" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(purchaseFilter.to))}"></label>
+      </div>
       ${tbl([
       { label: 'الكود', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
       { label: 'التاريخ', render: (r) => dateAr(r.purchase_date) },
@@ -94,6 +105,31 @@ async function pageSupplies() {
 
   const opts = (rows, label, blank) => (blank ? `<option value="">${esc(blank)}</option>` : '')
     + rows.map((r) => `<option value="${esc(r.id)}">${esc(label(r))}</option>`).join('');
+
+  if (canSeePurchases) {
+    const applyPurchaseDates = (from, to) => {
+      window.__purchaseDateFilter = { from: from || '', to: to || '' };
+      window.__purchasePeriod = '';
+      pageSupplies();
+    };
+    onDateFilter('#purchaseFrom', (value) => applyPurchaseDates(value, purchaseFilter.to));
+    onDateFilter('#purchaseTo', (value) => applyPurchaseDates(purchaseFilter.from, value));
+    app.querySelectorAll('[data-range-kind]').forEach((button) => {
+      button.onclick = () => {
+        const kind = button.dataset.rangeKind;
+        window.__purchaseOffset = window.__purchasePeriod === kind ? Number(window.__purchaseOffset || 0) + 1 : 0;
+        window.__purchasePeriod = kind;
+        const [from, to] = datePeriodRange(kind, window.__purchaseOffset);
+        window.__purchaseDateFilter = { from, to };
+        pageSupplies();
+      };
+    });
+    $('#purchaseDateClear').onclick = () => {
+      window.__purchaseDateFilter = { from: '', to: '' };
+      window.__purchasePeriod = ''; window.__purchaseOffset = 0;
+      pageSupplies();
+    };
+  }
 
   const stockMore = $('#stockMore');
   if (stockMore) stockMore.onclick = async () => {
@@ -129,15 +165,7 @@ async function pageSupplies() {
   };
 
   const supSearch = $('#sSearch');
-  if (supSearch) {
-    supSearch.oninput = () => {
-      window.__supQ = supSearch.value;
-      pageSupplies().then(() => {
-        const el = $('#sSearch');
-        if (el) { el.focus(); el.setSelectionRange(window.__supQ.length, window.__supQ.length); }
-      });
-    };
-  }
+  if (supSearch) supSearch.oninput = () => { window.__supQ = supSearch.value; pageSupplies(); };
 
   /* الأزرار بتتخفي بغير الصلاحية، فالمستمعين بيتعلقوا بس لو الزر موجود. */
   const buyBtn = $('#sBuy');

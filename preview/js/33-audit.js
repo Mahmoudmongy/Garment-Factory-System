@@ -24,7 +24,7 @@ async function pageAudit() {
   };
   const ACTION_CHIP = {
     insert: 'chip-done', update: 'chip-open', delete: 'chip-bad',
-    deactivate: 'chip-bad', stop: 'chip-bad', activate: 'chip-done', restart: 'chip-done',
+    deactivate: 'chip-bad', stop: 'chip-bad', purge: 'chip-bad', activate: 'chip-done', restart: 'chip-done',
   };
 
   /* The log carries entity_type, not table_name, and names the actor by user_id.
@@ -169,7 +169,7 @@ async function pageErrors() {
       <div class="error-loading-mark"><span class="spin"></span></div>
       <div><strong>جاري تحميل سجل الأخطاء</strong><div class="hint">بنجيب أحدث الأخطاء المسجلة…</div></div>
     </section>`;
-  const st = window.__errors || (window.__errors = { show: 'open', q: '', shown: PER_PAGE });
+  const st = window.__errors || (window.__errors = { show: 'open', q: '', shown: PER_PAGE, from: '', to: '', period: '', offset: 0 });
 
   /* الجدول بيتقرأ مباشرة (RLS بتقصرها على audit.view). لو الشاشة اتفتحت
      والجدول لسه مش متطبّق على السرفر، بنقولها بصراحة بدل شاشة فاضية. */
@@ -183,7 +183,7 @@ async function pageErrors() {
     return;
   }
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayISO();
   const isOpen = (r) => !r.resolved_at;
   const todayRows = rows.filter((r) => String(r.last_seen_at || '').slice(0, 10) === today);
 
@@ -198,6 +198,7 @@ async function pageErrors() {
   const shown = rows
     .filter((r) => (st.show === 'open' ? isOpen(r) : st.show === 'today'
       ? String(r.last_seen_at || '').slice(0, 10) === today : true))
+    .filter((r) => inRange(String(r.last_seen_at || '').slice(0, 10), st.from, st.to))
     .filter((r) => {
       if (!st.q) return true;
       return [r.code, codeAr(r.code), r.screen, r.operation, r.message_ar]
@@ -209,18 +210,18 @@ async function pageErrors() {
 
   const row = (r) => `
     <tr>
-      <td>
+      <td data-label="الخطأ">
         <div style="font-weight:600">${esc(codeAr(r.code))}</div>
         <div class="hint mono" style="font-size:11px">${esc(r.code)}</div>
       </td>
-      <td>${r.screen ? `<span class="chip chip-open">${esc(r.screen)}</span>` : '—'}</td>
-      <td class="mono" style="font-size:12px">${esc(r.operation || '—')}</td>
-      <td style="text-align:center">
+      <td data-label="الشاشة">${r.screen ? `<span class="chip chip-open">${esc(r.screen)}</span>` : '—'}</td>
+      <td data-label="العملية" class="mono" style="font-size:12px">${esc(r.operation || '—')}</td>
+      <td data-label="المرات" style="text-align:center">
         <b>${Number(r.occurrences || 1)}</b>
       </td>
-      <td style="white-space:nowrap">${esc(whenAr(r.last_seen_at))}</td>
-      <td style="white-space:nowrap">${esc(whenAr(r.first_seen_at))}</td>
-      <td>${isOpen(r)
+      <td data-label="آخر مرة" style="white-space:nowrap">${esc(whenAr(r.last_seen_at))}</td>
+      <td data-label="أول مرة" style="white-space:nowrap">${esc(whenAr(r.first_seen_at))}</td>
+      <td data-label="الإجراء">${isOpen(r)
         ? `<button class="btn btn-ghost btn-sm" data-resolve="${esc(r.id)}">تم الإصلاح</button>`
         : `<span class="chip chip-done">اتصلح</span>`}</td>
     </tr>`;
@@ -238,6 +239,14 @@ async function pageErrors() {
     </div>
 
     <div class="card">
+      <div class="period-btns" role="group" aria-label="فترة سجل الأخطاء">
+        ${datePeriodButtons(st.period || '', false)}
+        <button class="btn btn-sm btn-ghost" id="eDateClear" type="button">مسح الفترة</button>
+      </div>
+      <div class="period-dates">
+        <label><span class="label">من</span><input class="input date-in" id="eFrom" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(st.from))}"></label>
+        <label><span class="label">إلى</span><input class="input date-in" id="eTo" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(st.to))}"></label>
+      </div>
       <div class="filters-grid">
         <div><label class="label" for="eShow">اعرض</label>
           <select id="eShow" class="input">
@@ -251,7 +260,7 @@ async function pageErrors() {
 
       ${page.length ? `
       <div class="tbl-wrap">
-        <table class="tbl">
+        <table class="tbl rtable">
           <thead><tr>
             <th>الخطأ</th><th>الشاشة</th><th>العملية</th><th>المرات</th>
             <th>آخر مرة</th><th>أول مرة</th><th></th>
@@ -263,7 +272,25 @@ async function pageErrors() {
       ` : '<div class="empty">مفيش أخطاء في الفلتر ده — الحمد لله</div>'}
     </div>`;
 
-  $('#eShow').onchange = (e) => { st.show = e.target.value; st.shown = PER_PAGE; pageErrors(); };
+  const applyErrorDates = (from, to) => {
+    st.from = from || ''; st.to = to || ''; st.period = ''; st.shown = PER_PAGE; pageErrors();
+  };
+  onDateFilter('#eFrom', (value) => applyErrorDates(value, st.to));
+  onDateFilter('#eTo', (value) => applyErrorDates(st.from, value));
+  app.querySelectorAll('[data-range-kind]').forEach((button) => {
+    button.onclick = () => {
+      const kind = button.dataset.rangeKind;
+      st.offset = st.period === kind ? Number(st.offset || 0) + 1 : 0;
+      st.period = kind;
+      [st.from, st.to] = datePeriodRange(kind, st.offset);
+      st.shown = PER_PAGE; pageErrors();
+    };
+  });
+  $('#eDateClear').onclick = () => {
+    st.from = ''; st.to = ''; st.period = ''; st.offset = 0; st.shown = PER_PAGE; pageErrors();
+  };
+
+    $('#eShow').onchange = (e) => { st.show = e.target.value; st.shown = PER_PAGE; pageErrors(); };
   $('#eQ').oninput = (e) => { st.q = e.target.value.trim(); st.shown = PER_PAGE; pageErrors(); };
   if ($('#eMore')) $('#eMore').onclick = () => { st.shown += PER_PAGE; pageErrors(); };
 
@@ -283,3 +310,141 @@ async function pageErrors() {
 }
 
 /* ============================================================================
+
+/* ============================================================================
+   المحذوفات — سجل موحد للمستندات الملغاة والمحذوفة/الموقوفة.
+   الحذف النهائي متاح فقط لأمر إنتاج ملغي بلا أي سجل تشغيلي أو مالي تابع.
+   ========================================================================== */
+async function pageDeleted() {
+  loading();
+  let events;
+  try { events = await table('audit_events'); }
+  catch (error) {
+    app.innerHTML = pageHead('المحذوفات', 'المستندات الملغاة والسجلات المحذوفة')
+      + `<div class="card"><div class="err">${esc(humanError(error))}</div></div>`;
+    return;
+  }
+
+  const users = await view('users').catch(() => []);
+  const userName = (id) => {
+    const user = users.find((row) => row.id === id);
+    return user ? (user.display_name || user.username) : 'النظام';
+  };
+  const dateFilter = window.__trashDateFilter || (window.__trashDateFilter = { from: '', to: '', period: '', offset: 0 });
+  const archivedActions = new Set(['void', 'void_transfer', 'cancel', 'delete', 'deactivate', 'stop', 'reverse']);
+  const latest = new Map();
+  events.slice().sort((a, b) => String(a.occurred_at).localeCompare(String(b.occurred_at)))
+    .forEach((event) => latest.set(event.entity_type + ':' + event.entity_id, event));
+  const rows = [...latest.values()]
+    .filter((event) => event.entity_id && archivedActions.has(event.action)
+      && inRange(String(event.occurred_at || '').slice(0, 10), dateFilter.from, dateFilter.to))
+    .sort((a, b) => String(b.occurred_at).localeCompare(String(a.occurred_at)));
+  const canPurge = can('system.user.manage');
+  const purgeable = (event) => canPurge && event.entity_type === 'production_orders'
+    && event.action === 'cancel' && event.new_values?.status === 'cancelled';
+  const actionLabel = (action) => ({
+    void: 'مستند ملغي', cancel: 'أمر إنتاج ملغي', delete: 'محذوف',
+    deactivate: 'موقوف', stop: 'متوقف', reverse: 'حركة معكوسة',
+  }[action] || action);
+  const codeOf = (event) => event.new_values?.code || event.old_values?.code
+    || event.new_values?.name || event.old_values?.name || event.entity_id;
+  const selectedIds = () => [...app.querySelectorAll('[data-trash-select]:checked')].map((box) => box.value);
+  const selectedRows = () => rows.filter((event) => selectedIds().includes(String(event.id)) && purgeable(event));
+
+  app.innerHTML = `
+    ${pageHead('المحذوفات', 'سجل مركزي للمستندات الملغاة والعناصر المحذوفة أو الموقوفة')}
+    <div class="notice notice-warn">
+      الحذف النهائي متاح لمدير النظام فقط، ولأمر إنتاج ملغي لا يرتبط بأي تشغيل أو تسليم أو حركة مخزنية أو مالية.
+      الدفعات والمستندات المالية تظل محفوظة في سجل التدقيق وكشف الحساب لضمان سلامة الأرصدة.
+    </div>
+    <div class="period-btns" role="group" aria-label="فترة المحذوفات">
+      ${datePeriodButtons(dateFilter.period || '', false)}
+      <button class="btn btn-sm btn-ghost" id="trashDateClear" type="button">مسح الفترة</button>
+    </div>
+    <div class="period-dates">
+      <label><span class="label">من</span><input class="input date-in" id="trashFrom" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(dateFilter.from))}"></label>
+      <label><span class="label">إلى</span><input class="input date-in" id="trashTo" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(dateFilter.to))}"></label>
+    </div>
+    <section class="card">
+      <div class="card-head">
+        <h2>العناصر المؤرشفة <span class="hint" id="trashCount">(${num(rows.length)})</span></h2>
+        <label class="inline-check"><input type="checkbox" id="trashSelectAll"> تحديد الكل القابل للحذف</label>
+      </div>
+      <div class="toolbar" style="justify-content:space-between;align-items:center">
+        <span class="hint" id="trashSelectedCount">لم يتم تحديد عناصر</span>
+        <button class="btn btn-danger" id="trashPurge" disabled>حذف نهائي للمحدد</button>
+      </div>
+      ${rows.length ? `<div class="tbl-wrap"><table class="rtable">
+        <thead><tr><th>تحديد</th><th>المستند</th><th>النوع</th><th>التاريخ</th><th>السبب</th><th>بواسطة</th><th>الإجراء</th></tr></thead>
+        <tbody>${rows.map((event) => `<tr>
+          <td data-label="تحديد">${purgeable(event) ? `<input type="checkbox" data-trash-select value="${esc(event.id)}" aria-label="تحديد ${esc(codeOf(event))}">` : '<span class="hint">—</span>'}</td>
+          <td data-label="المستند"><b>${esc(codeOf(event))}</b></td>
+          <td data-label="النوع"><span class="chip chip-bad">${esc(actionLabel(event.action))}</span><div class="hint">${esc(tableAr(event.entity_type))}</div></td>
+          <td data-label="التاريخ">${esc(tsAr(event.occurred_at))}</td>
+          <td data-label="السبب">${esc(event.reason || '—')}</td>
+          <td data-label="بواسطة">${esc(userName(event.user_id))}</td>
+          <td data-label="الإجراء">${purgeable(event) ? '<span class="chip chip-open">قابل للحذف النهائي بعد الفحص</span>' : '<span class="hint">محفوظ لحماية السجل المالي والتشغيلي</span>'}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>` : '<div class="empty">لا توجد عناصر محذوفة أو ملغاة.</div>'}
+    </section>`;
+
+  const applyTrashDates = (from, to) => {
+    dateFilter.from = from || ''; dateFilter.to = to || ''; dateFilter.period = '';
+    pageDeleted();
+  };
+  onDateFilter('#trashFrom', (value) => applyTrashDates(value, dateFilter.to));
+  onDateFilter('#trashTo', (value) => applyTrashDates(dateFilter.from, value));
+  app.querySelectorAll('[data-range-kind]').forEach((button) => {
+    button.onclick = () => {
+      const kind = button.dataset.rangeKind;
+      dateFilter.offset = dateFilter.period === kind ? Number(dateFilter.offset || 0) + 1 : 0;
+      dateFilter.period = kind;
+      [dateFilter.from, dateFilter.to] = datePeriodRange(kind, dateFilter.offset);
+      pageDeleted();
+    };
+  });
+  $('#trashDateClear').onclick = () => {
+    dateFilter.from = ''; dateFilter.to = ''; dateFilter.period = ''; dateFilter.offset = 0;
+    pageDeleted();
+  };
+
+  const refreshSelection = () => {
+    const boxes = [...app.querySelectorAll('[data-trash-select]')];
+    const selected = boxes.filter((box) => box.checked).length;
+    $('#trashSelectedCount').textContent = selected ? `تم تحديد ${num(selected)} أمر قابل للحذف` : 'لم يتم تحديد عناصر';
+    $('#trashPurge').disabled = selected === 0;
+    $('#trashSelectAll').checked = boxes.length > 0 && selected === boxes.length;
+    $('#trashSelectAll').indeterminate = selected > 0 && selected < boxes.length;
+  };
+  app.querySelectorAll('[data-trash-select]').forEach((box) => { box.onchange = refreshSelection; });
+  $('#trashSelectAll').onchange = (event) => {
+    app.querySelectorAll('[data-trash-select]').forEach((box) => { box.checked = event.target.checked; });
+    refreshSelection();
+  };
+  $('#trashPurge').onclick = async () => {
+    const selected = selectedRows();
+    if (!selected.length) return;
+    const reason = await confirmDialog({
+      title: 'حذف نهائي',
+      body: `سيتم حذف ${num(selected.length)} أمر إنتاج ملغي نهائيًا. لا يمكن التراجع عن العملية. أي أمر له شغل أو تسليم أو حركة مرتبطة سيرفضه الخادم تلقائيًا.`,
+      confirmLabel: 'حذف نهائي', danger: true, reason: 'سبب الحذف النهائي',
+    });
+    if (!reason) return;
+    const button = $('#trashPurge');
+    button.disabled = true;
+    let deleted = 0;
+    const blocked = [];
+    for (const event of selected) {
+      try {
+        await rpc('rpc_purge_cancelled_order', { p_id: event.entity_id, p_reason: reason });
+        deleted += 1;
+      } catch (error) {
+        blocked.push(codeOf(event) + ': ' + humanError(error));
+      }
+    }
+    if (deleted) notify(`تم الحذف النهائي لـ ${num(deleted)} أمر`);
+    if (blocked.length) notifyErr(`تعذر حذف ${num(blocked.length)} عنصر حفاظًا على ارتباطاته. ${blocked.slice(0, 2).join(' — ')}`);
+    pageDeleted();
+  };
+  refreshSelection();
+}
