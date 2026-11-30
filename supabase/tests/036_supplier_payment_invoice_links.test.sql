@@ -3,6 +3,10 @@
 begin;
 select plan(8);
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+set local role authenticated;
+
+update public.financial_accounts set opening_balance = 1000000
+ where id = (select id from public.financial_accounts order by code limit 1);
 
 insert into public.suppliers(id,code,name)
 values
