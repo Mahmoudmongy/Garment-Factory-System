@@ -148,7 +148,7 @@ async function pageAnalytics() {
     <section class="card analytics-filter-card">
       <div class="card-head"><h2>الفترة الزمنية</h2><span class="hint">اختار الفترة اللي عايز تراجع أداء المصنع خلالها</span></div>
       <div class="period-btns" role="group" aria-label="اختيار الفترة">
-        ${datePeriodButtons(period, false)}
+        ${datePeriodButtons(period, false, from, to)}
         <button type="button" class="btn btn-sm btn-ghost" id="anClear">مسح الفلاتر</button>
       </div>
       <div class="period-dates">
@@ -250,8 +250,9 @@ async function pageAnalytics() {
       pageAnalytics();
     };
   });
-  onDateFilter('#anFrom', (v) => { window.__anPeriod = 'custom'; window.__anFrom = v; pageAnalytics(); });
-  onDateFilter('#anTo', (v) => { window.__anPeriod = 'custom'; window.__anTo = v; pageAnalytics(); });
+  onDateRangeFilter('#anFrom', '#anTo', (from, to) => {
+    window.__anPeriod = 'custom'; window.__anFrom = from || null; window.__anTo = to || null; pageAnalytics();
+  });
   $('#anClear').onclick = () => {
     window.__anPeriod = 'month'; window.__anOffset = 0;
     window.__anFrom = null; window.__anTo = null;
