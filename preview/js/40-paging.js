@@ -3,7 +3,7 @@
 (() => {
   const API = window.OB;
   const CURSOR_COLS = {
-    orders: { key: 'id', order: 'asc', type: 'uuid' },
+    orders: { key: 'order_date', tie: 'id', order: 'desc', type: 'date_uuid' },
     customers: { key: 'id', order: 'asc', type: 'uuid' },
     workers: { key: 'id', order: 'asc', type: 'uuid' },
     stock: { key: 'item_id', order: 'asc', type: 'uuid' },
