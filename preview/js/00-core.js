@@ -375,6 +375,7 @@ const NAV = [
     { key: 'users', label: 'المستخدمين والصلاحيات', icon: 'lock', perm: 'system.user.manage' },
     { key: 'import', label: 'استيراد البيانات', icon: 'upload', perm: 'system.user.manage' },
     { key: 'audit', label: 'سجل التعديلات', icon: 'history', perm: 'audit.view' },
+    { key: 'deleted', label: 'المحذوفات', icon: 'history', perm: 'audit.view' },
     { key: 'errors', label: 'سجل الأخطاء', icon: 'alert', perm: 'audit.view' },
   ]},
   { group: 'الدعم', items: [
@@ -395,7 +396,7 @@ const SCREEN_PERM = {
   machines: 'screen.machines.view', machine: 'screen.machines.view',
   analytics: 'screen.analytics.view', reports: 'screen.reports.view',
   users: 'screen.users.view', import: 'screen.import.view',
-  audit: 'screen.audit.view', errors: 'screen.errors.view', help: 'screen.help.view',
+  audit: 'screen.audit.view', deleted: 'screen.audit.view', errors: 'screen.errors.view', help: 'screen.help.view',
 };
 
 // Keep PR previews compatible with the current database until the screen
@@ -413,7 +414,7 @@ const SCREEN_FALLBACK = {
   accounts: 'account.view', expenses: 'expense.view', machines: 'machine.view',
   machine: 'machine.view', analytics: 'reports.view', reports: 'reports.view',
   users: 'system.user.manage', import: 'system.user.manage',
-  audit: 'audit.view', errors: 'audit.view',
+  audit: 'audit.view', deleted: 'audit.view', errors: 'audit.view',
 };
 
 const TABS = [
