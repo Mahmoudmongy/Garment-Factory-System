@@ -65,7 +65,7 @@ select lives_ok(
      'amount',40,'date',current_date,'method','cash',
      'purchase_id','e6110000-0000-0000-0000-000000000001',
      'notes','دفعة على فاتورة المورد'
-   ), 'supplier-invoice-link-1') $,
+   ), 'supplier-invoice-link-1') $$,
  'same idempotency key safely replays the linked payment');
 
 select is(
