@@ -531,7 +531,7 @@ async function pageOrder(id, tab) {
             : can('production.delivery.return') ? `<button class="btn btn-danger btn-sm" data-void-return="${esc(r.return_id)}">عكس المرتجع</button>` : '');
           return [credit, rework, reverseCredits, reverse].filter(Boolean).join(' ') || '—';
         } },
-      ], returns, 'مفيش مرتجعات')}
+      ], returns.filter((r) => r.status === 'active'), 'مفيش مرتجعات')}
 
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">
           ${readyQty > 0 && can('production.delivery.create') ? '<button class="btn btn-primary" id="deliverBtn">تسليم للعميل</button>' : ''}
