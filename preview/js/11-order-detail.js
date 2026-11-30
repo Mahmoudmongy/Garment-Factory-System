@@ -304,7 +304,8 @@ async function pageOrder(id, tab) {
      الأمر كله. بنسأل بس اللي المستخدم يقدر يقراه. */
   const canSeeMoney = can('expense.view');
   const requestedTab = tab || 'production';
-  const activeRequest = requestedTab === 'costing' && !canViewCosting ? 'production' : requestedTab;
+  const knownTab = ORDER_TABS.some(([key]) => key === requestedTab) ? requestedTab : 'production';
+  const activeRequest = knownTab === 'costing' && !canViewCosting ? 'production' : knownTab;
   const needProduction = activeRequest === 'production';
   const needDelivery = activeRequest === 'delivery';
   const needCosting = activeRequest === 'costing';
