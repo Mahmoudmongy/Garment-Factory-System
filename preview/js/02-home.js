@@ -27,14 +27,14 @@ async function pageHome() {
   const wp = can('worker.profile.view');
   const wf = can('worker.financial.view');
   const av = can('account.view');
-  const [orders, workers, accounts, stages, balances] = await Promise.all([
-    po ? view('orders') : Promise.resolve([]),
+  const [orders, workers, accounts, balances] = await Promise.all([
+    po ? view('orders', { status: 'open' }) : Promise.resolve([]),
     (wp || wf) ? view('workers') : Promise.resolve([]),
     av ? view('accounts') : Promise.resolve([]),
-    po ? view('order_stages') : Promise.resolve([]),
     cf ? view('customer_accounts') : Promise.resolve([]),
   ]);
-  const open = po ? orders.filter(o => o.status === 'open') : [];
+  // The dashboard only needs open orders; do not fetch every closed order.
+  const open = po ? orders : [];
   const due = wf ? workers.reduce((s, w) => s + Number(w.remaining_due), 0) : null;
   const cash = av ? accounts.reduce((s, a) => s + Number(a.balance), 0) : null;
   const receivables = cf ? balances.reduce((s, c) => s + Number(c.outstanding_balance || 0), 0) : null;
@@ -50,10 +50,11 @@ async function pageHome() {
   ].join('');
   const progress = po ? `<section class="card"><div class="card-head"><h2>تقدّم الأوامر المفتوحة</h2>${gate('production.order.view', '<a class="link" href="#orders">كل الأوامر</a>')}</div>
     ${open.length ? `<div class="ogrid">${open.slice(0, 6).map(o => {
-      const pct = Number(o.quantity) ? Math.round(Number(o.cut_quantity) / Number(o.quantity) * 100) : 0;
+      const delivered = Number(o.delivered_quantity || o.delivered || 0);
+      const pct = Number(o.quantity) ? Math.max(0, Math.min(100, Math.round(delivered / Number(o.quantity) * 100))) : 0;
       return gate('production.order.view', `<a class="card order-card" href="#order/${esc(o.id)}">`, '<div class="card order-card">') + `<div class="order-card-top">
         <div class="order-card-title"><span dir="ltr">${esc(o.code)}</span><span>— ${esc(o.customer_name)} — ${esc(o.model_name || '')}</span></div>
-        <div class="order-card-meta"><span class="num">${num(o.cut_quantity)}</span> / <span class="num">${num(o.quantity)}</span> اتقص
+        <div class="order-card-meta"><span class="num">${num(delivered)}</span> / <span class="num">${num(o.quantity)}</span> اتسلّم
         ${o.due_date ? `<span class="ms">التسليم ${dateAr(o.due_date)}</span>` : ''}</div></div>
         <div class="order-card-bar"><div class="bar" style="flex:1"><i style="width:${pct}%"></i></div><span class="num pct">${pct}%</span></div>` + (can('production.order.view') ? '</a>' : '</div>');
     }).join('')}</div>` : emptyState('box', 'مفيش أوامر مفتوحة')}</section>` : '';
