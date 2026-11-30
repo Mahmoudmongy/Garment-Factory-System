@@ -333,7 +333,9 @@
   const BASE_FILTER_COLS = ['order_id', 'customer_id', 'bundle_id', 'code', 'stage_code'];
   const VIEW_FILTER_COLS = {
     template_stages: [...BASE_FILTER_COLS, 'template_id'],
-    orders: [...BASE_FILTER_COLS, 'template_id'],
+    orders: [...BASE_FILTER_COLS, 'id', 'status', 'template_id'],
+    expenses: [...BASE_FILTER_COLS, 'production_order_id'],
+    worker_receipts: [...BASE_FILTER_COLS, 'employee_id'],
     cash: [...BASE_FILTER_COLS, 'employee_id'],
     stock_moves: [...BASE_FILTER_COLS, 'production_order_id'],
   };
