@@ -156,7 +156,7 @@ async function pageAccounts() {
     renderParty(type);
   };
 
-  typeBox.onchange = () => { loadType().then(bindParty).catch((e) => notifyErr(humanError(e))); };
+  if (typeBox) typeBox.onchange = () => { loadType().then(bindParty).catch((e) => notifyErr(humanError(e))); };
 
   const bindParty = () => {
     const type = typeBox.value;
@@ -211,12 +211,13 @@ async function pageAccounts() {
     }
   };
 
-  await loadType();
-  bindParty();
+  if (typeBox) { await loadType(); bindParty(); }
 
   const form = $('#tForm');
   let requestKey = null;
   if (form) {
+    form.addEventListener('input', () => { requestKey = null; });
+    form.addEventListener('change', () => { requestKey = null; });
     form.onsubmit = async (e) => {
       e.preventDefault();
       const type = typeBox.value;
@@ -233,11 +234,11 @@ async function pageAccounts() {
           await rpc('rpc_post_cash', {
             p_account: cur.id, p_amount: type === 'manual_in' ? amount : -amount,
             p_category: 'other', p_description: notes || (type === 'manual_in' ? 'إيداع يدوي' : 'صرف يدوي'),
-            p_date: date,
+            p_date: date, p_key: requestKey,
           });
         } else if (type === 'customer_receipt') {
           const customerId = $('#tParty').value;
-          if (!customerId) throw new Error('اختار العميل');
+          if (!customerId) { notify('اختار العميل'); button.disabled = false; return; }
           await rpc('rpc_record_payment', {
             p_customer: customerId, p_account: cur.id, p_amount: amount,
             p_date: date, p_receipt_no: null, p_notes: notes,
@@ -245,12 +246,12 @@ async function pageAccounts() {
           });
         } else if (type === 'supplier_payment') {
           const supplierId = $('#tParty').value;
-          if (!supplierId) throw new Error('اختار المورد');
+          if (!supplierId) { notify('اختار المورد'); button.disabled = false; return; }
           const purchaseId = $('#tInvoice').value || null;
           const selectedInvoice = $('#tInvoice').selectedOptions[0];
           const invoiceDue = selectedInvoice?.dataset.due ? Number(selectedInvoice.dataset.due) : null;
           if (invoiceDue !== null && amount > invoiceDue + 0.005) {
-            throw new Error('المبلغ أكبر من المتبقي في فاتورة الشراء المختارة');
+            notify('المبلغ أكبر من المتبقي في فاتورة الشراء المختارة'); button.disabled = false; return;
           }
           await rpc('rpc_pay_supplier', { p: {
             supplier: supplierId, account: cur.id, amount, date,
@@ -272,7 +273,7 @@ async function pageAccounts() {
               const applied = Math.min(left, Number(receipt.open_amount || 0));
               if (applied > 0) { receipts.push({ receipt_id: receipt.id, amount: Number(applied.toFixed(2)) }); left -= applied; }
             }
-            if (left > 0.005) throw new Error('المبلغ أكبر من مستحقات الأجر المسجلة بالإيصالات');
+            if (left > 0.005) { notify('المبلغ أكبر من مستحقات الأجر المسجلة بالإيصالات'); button.disabled = false; return; }
           }
           await rpc('rpc_pay_worker', {
             p_employee: employeeId, p_amount: amount, p_account: cur.id,
