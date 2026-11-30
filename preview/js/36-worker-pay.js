@@ -55,7 +55,7 @@ async function pageWorkerPay() {
     /* صنايعي بلا إيصالات مفتوحة = راتب شهري/يومي مستحق من التعاقد أو
        الحضور، مش من إيصالات قطعة. بيتصرف من نفس النافذة بلا جدول إيصالات. */
     return `<div class="cust-row">
-      <button class="btn btn-primary btn-sm pay-go" data-emp="${esc(w.id)}"
+      <button class="btn btn-primary pay-go" data-emp="${esc(w.id)}"
         data-name="${esc(w.name)}" data-due="${esc(w.remaining_due)}">صرف</button>
       <div class="cust-money">
         <div><span class="cust-lbl">مستحق</span><b>${amount(w.remaining_due)}</b></div>
