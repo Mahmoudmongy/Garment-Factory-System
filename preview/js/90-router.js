@@ -7,6 +7,20 @@ const ROUTES = {
   templates: pageTemplates, warehouse: pageWarehouse, customers: pageCustomers,
   suppliers: pageSuppliers,
   workers: pageWorkers,
+  accounts: async () => {
+    const expected = (location.hash || '#home').slice(1);
+    loading();
+    await ensureScreenModule('accounts');
+    if ((location.hash || '#home').slice(1) !== expected) return;
+    return window.pageAccounts();
+  },
+  expenses: async () => {
+    const expected = (location.hash || '#home').slice(1);
+    loading();
+    await ensureScreenModule('expenses');
+    if ((location.hash || '#home').slice(1) !== expected) return;
+    return window.pageExpenses();
+  },
   'worker-pay': pageWorkerPay,
   supplies: pageSupplies, 'supplies-admin': pageSuppliesAdmin,
   machines: pageMachines, machine: pageMachines, analytics: pageAnalytics,
@@ -129,18 +143,6 @@ function route() {
   if (need && !can(need)) { app.innerHTML = deniedPage(key); return; }
 
   let run = ROUTES[key];
-  if (key === 'accounts') run = async () => {
-    loading();
-    await ensureScreenModule('accounts');
-    if ((location.hash || '#home').slice(1) !== hash) return;
-    return window.pageAccounts();
-  };
-  if (key === 'expenses') run = async () => {
-    loading();
-    await ensureScreenModule('expenses');
-    if ((location.hash || '#home').slice(1) !== hash) return;
-    return window.pageExpenses();
-  };
   if (key === 'order' && param) run = () => pageOrder(param, sub);
   if (key === 'cut-order' && param) run = () => pageCutOrder(param);
   if (key === 'customer' && param) run = () => pageCustomer(param, sub);
