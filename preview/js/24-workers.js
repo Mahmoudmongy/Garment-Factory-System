@@ -509,8 +509,18 @@ async function pageWorker(id) {
   const linkedAccount = users.find((u) => u.employee_id === id);
   const hasLogin = Boolean(w.has_login || linkedAccount);
   const loginUsername = w.login_username || linkedAccount?.username || '';
-  const mine = assignments.filter((a) => a.employee_id === id);
-  const myCash = cash.filter((t) => t.employee_id === id);
+  const dateState = window.__workerStatementDateFilter
+    || (window.__workerStatementDateFilter = { from: '', to: '', period: '', offset: 0 });
+  const inStatementPeriod = (value) => inRange(value, dateState.from, dateState.to);
+  const mine = assignments.filter((a) => a.employee_id === id
+    && inStatementPeriod(a.received_at || a.assigned_at))
+    .slice().sort((a, b) => String(b.received_at || b.assigned_at || '').localeCompare(String(a.received_at || a.assigned_at || '')));
+  const myCash = cash.filter((t) => t.employee_id === id && inStatementPeriod(t.txn_date))
+    .slice().sort((a, b) => String(b.txn_date || '').localeCompare(String(a.txn_date || '')));
+  const myPayments = payments.filter((p) => inStatementPeriod(p.payment_date))
+    .slice().sort((a, b) => String(b.payment_date || '').localeCompare(String(a.payment_date || '')));
+  const myRates = rates.filter((r) => inStatementPeriod(r.effective_from))
+    .slice().sort((a, b) => String(b.effective_from || '').localeCompare(String(a.effective_from || '')));
 
   app.innerHTML = `
     <a class="link" href="#workers">${icon('chevron', 14)} الصنايعية</a>
@@ -566,6 +576,17 @@ async function pageWorker(id) {
       <div class="kpi"><div class="lbl">المتبقي له</div><div class="val" style="font-size:1.1rem">${money(w.remaining_due)}</div></div>
     </div>
 
+    <section class="card tight worker-statement-filter">
+      <div class="period-btns" role="group" aria-label="فترة كشف حساب الصنايعي">
+        ${datePeriodButtons(dateState.period || '', false)}
+        <button type="button" class="btn btn-sm btn-ghost" id="workerStatementClear">مسح الفترة</button>
+      </div>
+      <div class="period-dates">
+        <label><span class="label">من</span><input class="input date-in" id="workerStatementFrom" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(dateState.from))}"></label>
+        <label><span class="label">إلى</span><input class="input date-in" id="workerStatementTo" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(dateState.to))}"></label>
+      </div>
+      <p class="hint" style="margin:6px 0 0">الفترة بتفلتر الشغل والدفعات والحركات المالية والأجر المسجل، بينما مؤشرات إجمالي الحساب تظل شاملة.</p>
+    </section>
     <h2>الشغل المستلم</h2>
     ${tbl([
       { label: 'التاريخ', render: (r) => dateAr(r.received_at || r.assigned_at) },
@@ -610,7 +631,7 @@ async function pageWorker(id) {
         { label: 'المبلغ', num: true, render: (r) => money(termAmount(r)) },
         { label: 'ساري من', render: (r) => dateAr(r.effective_from) },
         { label: 'ملاحظة', render: (r) => esc(r.notes || '—') },
-      ], rates, 'مفيش أجور مسجلة')}
+      ], myRates, 'مفيش أجور مسجلة')}
 
     <h2>دفعات العامل</h2>
     ${tbl([
@@ -621,7 +642,7 @@ async function pageWorker(id) {
       { label: 'سبب الإلغاء', render: (p) => esc(p.void_reason || '—') },
       { label: 'إجراء', render: (p) => p.status === 'active' && can('worker.payment.void')
         ? `<button class="btn btn-ghost btn-sm" data-void-worker-payment="${esc(p.id)}">إلغاء الدفعة</button>` : '—' },
-    ], payments, 'مفيش دفعات مسجلة')}
+    ], myPayments, 'مفيش دفعات مسجلة')}
 
     <h2>الحركات المالية</h2>
     ${tbl([
@@ -631,11 +652,31 @@ async function pageWorker(id) {
         `<span style="color:${Number(r.amount) < 0 ? 'var(--bad)' : 'var(--good)'}">${money(r.amount)}</span>` },
     ], myCash, 'مفيش حركات')}`;
 
+  const applyWorkerStatementDates = (from, to) => {
+    dateState.from = from || ''; dateState.to = to || ''; dateState.period = '';
+    pageWorker(id);
+  };
+  onDateFilter('#workerStatementFrom', (value) => applyWorkerStatementDates(value, dateState.to));
+  onDateFilter('#workerStatementTo', (value) => applyWorkerStatementDates(dateState.from, value));
+  app.querySelectorAll('[data-range-kind]').forEach((button) => {
+    button.onclick = () => {
+      const kind = button.dataset.rangeKind;
+      dateState.offset = dateState.period === kind ? Number(dateState.offset || 0) + 1 : 0;
+      dateState.period = kind;
+      [dateState.from, dateState.to] = datePeriodRange(kind, dateState.offset);
+      pageWorker(id);
+    };
+  });
+  $('#workerStatementClear').onclick = () => {
+    dateState.from = ''; dateState.to = ''; dateState.period = ''; dateState.offset = 0;
+    pageWorker(id);
+  };
+
   $('#pdfBtn').onclick = () => printWorkerStatement(w, mine, myCash);
 
   app.querySelectorAll('[data-void-worker-payment]').forEach((btn) => {
     btn.onclick = async () => {
-      const payment = payments.find((p) => p.id === btn.dataset.voidWorkerPayment);
+      const payment = myPayments.find((p) => p.id === btn.dataset.voidWorkerPayment);
       if (!payment || payment.status !== 'active') return;
       const reason = await confirmDialog({
         title: 'إلغاء دفعة العامل',
