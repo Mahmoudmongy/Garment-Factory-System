@@ -148,5 +148,6 @@ select is(
   (select status from public.customer_payments where id='99000000-0000-0000-0000-000000000097'),
   'active', 'missing source cash movement leaves the customer payment active');
 
+select n, label, detail from tap.results where not ok;
 select * from finish();
 rollback;
