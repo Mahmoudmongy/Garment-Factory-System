@@ -1,6 +1,6 @@
 -- Return disposition workflow: rework, stock, and automatic scrap credit.
 begin;
-select plan(14);
+select plan(15);
 
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 
@@ -101,6 +101,13 @@ select is(
       where return_id=(select id from public.customer_returns where idempotency_key='retwf-scrap-1')
         and disposition='scrap' limit 1)),
   1, 'the scrap line is fully credited automatically');
+
+select is(
+  (select jsonb_array_length(active_credit_notes) from public.v_ui_customer_returns
+    where return_line_id=(select id from public.customer_return_lines
+      where return_id=(select id from public.customer_returns where idempotency_key='retwf-scrap-1')
+        and disposition='scrap' limit 1)),
+  1, 'finance users can see the active credit note needed for reversal');
 
 -- Reverse the financial note first; only then can the operational return reverse.
 select lives_ok(
