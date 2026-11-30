@@ -15,7 +15,6 @@ import time
 ADMIN_ID = "11111111-1111-1111-1111-111111111111"
 CUSTOMER_ID = "99000000-0000-0000-0000-000000000096"
 ACCOUNT_ID = "99000000-0000-0000-0000-000000000095"
-PAYMENT_ID = "99000000-0000-0000-0000-000000000094"
 
 
 def command(container: str | None, dsn: str | None, database: str):
@@ -58,6 +57,12 @@ def main() -> int:
       reset role;
     """)
 
+    payment_id = run(args.container, args.dsn, args.db, """
+      select id from public.customer_payments where reference_no='CONC-CPV-RECEIPT';
+    """)
+    if not payment_id:
+        raise RuntimeError("failed to find the receipt created for the concurrency fixture")
+
     claims = f'{{"sub":"{ADMIN_ID}","role":"authenticated"}}'
     blocker = subprocess.Popen(
         command(args.container, args.dsn, args.db), stdin=subprocess.PIPE,
@@ -86,7 +91,7 @@ def main() -> int:
       set local application_name='customer_void_race_void';
       set local request.jwt.claims='{claims}';
       set local role authenticated;
-      select public.rpc_void_payment('{PAYMENT_ID}','race void','concurrent-cpv-void');
+      select public.rpc_void_payment('{payment_id}','race void','concurrent-cpv-void');
       commit;
     """
     spend_sql = f"""
@@ -174,7 +179,7 @@ def main() -> int:
                where t.source_type='manual' and t.idempotency_key='concurrent-cpv-spend') || ':' ||
              (select round(current_balance,2)::text from public.v_account_balances
                where account_id='{ACCOUNT_ID}')
-        from public.customer_payments p where p.id='{PAYMENT_ID}';
+        from public.customer_payments p where p.id='{payment_id}';
     """)
     if final not in ("void:1:0:0.00", "active:0:1:20.00"):
         raise RuntimeError(f"unexpected final ledger state: {final}")
