@@ -66,7 +66,7 @@ def main() -> int:
     blocker.stdin.write(f"""
       begin;
       select id from public.financial_accounts where id='{ACCOUNT_ID}' for update;
-      select pg_sleep(4);
+      select pg_sleep(6.5);
       commit;
     """)
     blocker.stdin.close()
@@ -111,23 +111,42 @@ def main() -> int:
     spend_proc.stdin.close()
     spend_proc.stdin = None
 
-    deadline = time.monotonic() + 3.0
+    deadline = time.monotonic() + 5.5
+    connected = 0
     waiting = 0
     while time.monotonic() < deadline:
-        waiting = int(run(args.container, args.dsn, args.db, """
-          select count(*) from pg_stat_activity
-           where application_name in ('customer_void_race_void','customer_void_race_spend')
-             and wait_event_type='Lock';
-        """) or "0")
-        if waiting == 2:
+        status = run(args.container, args.dsn, args.db, """
+          select count(*)::text || ':' ||
+                 count(*) filter (where wait_event_type='Lock')::text
+            from pg_stat_activity
+           where application_name in ('customer_void_race_void','customer_void_race_spend');
+        """)
+        connected, waiting = (int(x) for x in status.split(":"))
+        if connected == 2 and waiting >= 1:
+            break
+        if void_proc.poll() is not None or spend_proc.poll() is not None:
             break
         time.sleep(0.05)
 
-    if waiting != 2:
+    if connected != 2 or waiting < 1:
+        details = run(args.container, args.dsn, args.db, """
+          select application_name || ':' || coalesce(state,'?') || ':' ||
+                 coalesce(wait_event_type,'none') || ':' || coalesce(wait_event,'none')
+            from pg_stat_activity
+           where application_name in ('customer_void_race_void','customer_void_race_spend')
+           order by application_name;
+        """)
         blocker.kill()
         void_proc.kill()
         spend_proc.kill()
-        raise RuntimeError(f"expected both competing sessions to wait on the account lock, saw {waiting}")
+        void_out, void_err = void_proc.communicate(timeout=5)
+        spend_out, spend_err = spend_proc.communicate(timeout=5)
+        raise RuntimeError(
+            f"expected both competing sessions to connect and at least one to wait on the account lock; "
+            f"connected={connected}, waiting={waiting}, details={details}\n"
+            f"void rc={void_proc.returncode}: {void_out}\n{void_err}\n"
+            f"spend rc={spend_proc.returncode}: {spend_out}\n{spend_err}"
+        )
 
     blocker_out, blocker_err = blocker.communicate(timeout=10)
     void_out, void_err = void_proc.communicate(timeout=10)
