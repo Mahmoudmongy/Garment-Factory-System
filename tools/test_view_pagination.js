@@ -7,6 +7,7 @@ const source = fs.readFileSync(path.join(__dirname, '..', 'preview', 'db.js'), '
 const paging = fs.readFileSync(path.join(__dirname, '..', 'preview', 'js', '40-paging.js'), 'utf8');
 const id = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
 const orders = Array.from({ length: 205 }, (_, i) => ({ id: id(i + 1), code: 'PO' + (i + 1), order_date: '2026-11-' + String(30 - (i % 30)).padStart(2, '0'), status: i % 2 ? 'completed' : 'open' }));
+const cutOrders = Array.from({ length: 65 }, (_, i) => ({ id: id(i + 4001), code: 'CUT' + (i + 1), cut_date: '2026-11-' + String(30 - (i % 30)).padStart(2, '0') }));
 const customers = Array.from({ length: 205 }, (_, i) => ({ id: id(i + 1001), code: 'C' + (i + 1), name: i === 0 ? 'Mahmoud Test' : 'Customer ' + (i + 1), phone: '01000000000' }));
 const cash = Array.from({ length: 105 }, (_, i) => ({
   id: id(i + 3001), txn_date: '2026-11-' + String(26 - Math.floor(i / 10)).padStart(2, '0'),
@@ -21,7 +22,8 @@ const fetch = async (url, init = {}) => {
   const parsed = new URL(String(url)); calls.push({ url: parsed, init });
   let rows = parsed.pathname.endsWith('/v_ui_orders') ? orders
     : parsed.pathname.endsWith('/v_ui_customers') ? customers
-      : parsed.pathname.endsWith('/v_ui_cash') ? cash : [];
+      : parsed.pathname.endsWith('/v_ui_cash') ? cash
+      : parsed.pathname.endsWith('/v_ui_cut_orders') ? cutOrders : [];
   const orderRange = parsed.searchParams.get('and');
   if (parsed.pathname.endsWith('/v_ui_orders') && orderRange) {
     const from = orderRange.match(/order_date\.gte\.(\d{4}-\d{2}-\d{2})/);
@@ -29,12 +31,27 @@ const fetch = async (url, init = {}) => {
     if (from) rows = rows.filter((row) => row.order_date >= from[1]);
     if (to) rows = rows.filter((row) => row.order_date <= to[1]);
   }
+  if (parsed.pathname.endsWith('/v_ui_cash') && orderRange) {
+    const from = orderRange.match(/txn_date\.gte\.(\d{4}-\d{2}-\d{2})/);
+    const to = orderRange.match(/txn_date\.lte\.(\d{4}-\d{2}-\d{2})/);
+    if (from) rows = rows.filter((row) => row.txn_date >= from[1]);
+    if (to) rows = rows.filter((row) => row.txn_date <= to[1]);
+  }
+  if (parsed.pathname.endsWith('/v_ui_cut_orders') && orderRange) {
+    const from = orderRange.match(/cut_date\.gte\.(\d{4}-\d{2}-\d{2})/);
+    const to = orderRange.match(/cut_date\.lte\.(\d{4}-\d{2}-\d{2})/);
+    if (from) rows = rows.filter((row) => row.cut_date >= from[1]);
+    if (to) rows = rows.filter((row) => row.cut_date <= to[1]);
+  }
   const status = parsed.searchParams.get('status');
   if (status && status.startsWith('eq.')) rows = rows.filter((row) => row.status === status.slice(3));
   const account = parsed.searchParams.get('account_id');
   if (account && account.startsWith('eq.')) rows = rows.filter((row) => row.account_id === account.slice(3));
   if (parsed.pathname.endsWith('/v_ui_orders')) {
     rows = rows.slice().sort((a, b) => b.order_date.localeCompare(a.order_date) || b.id.localeCompare(a.id));
+  }
+  if (parsed.pathname.endsWith('/v_ui_cut_orders')) {
+    rows = rows.slice().sort((a, b) => b.cut_date.localeCompare(a.cut_date) || b.id.localeCompare(a.id));
   }
   if (parsed.pathname.endsWith('/v_ui_cash')) {
     rows = rows.slice().sort((a, b) => b.txn_date.localeCompare(a.txn_date) || b.id.localeCompare(a.id));
@@ -81,6 +98,18 @@ const OB = window.OB;
   await OB.viewPage('customers', {}, { limit: 50, search: { value: 'Mahmoud', columns: ['name', 'code', 'phone'] } });
   assert.match(calls.at(-1).url.searchParams.get('or'), /name\.ilike\.\*Mahmoud\*/);
   assert.match(calls.at(-1).url.searchParams.get('or'), /code\.ilike\.\*Mahmoud\*/);
+  const cashRange = await OB.viewPage('cash', { account_id: id(888) }, {
+    limit: 50, dateRange: { from: '2026-11-10', to: '2026-11-20' },
+  });
+  assert.ok(cashRange.rows.every((row) => row.txn_date >= '2026-11-10' && row.txn_date <= '2026-11-20'));
+  assert.match(calls.at(-1).url.searchParams.get('and'), /txn_date\.gte\.2026-11-10/);
+  assert.match(calls.at(-1).url.searchParams.get('and'), /txn_date\.lte\.2026-11-20/);
+  const cutRange = await OB.viewPage('cut_orders', {}, {
+    limit: 50, dateRange: { from: '2026-11-10', to: '2026-11-20' },
+  });
+  assert.ok(cutRange.rows.every((row) => row.cut_date >= '2026-11-10' && row.cut_date <= '2026-11-20'));
+  assert.equal(calls.at(-1).url.searchParams.get('order'), 'cut_date.desc,id.desc');
+  assert.match(calls.at(-1).url.searchParams.get('and'), /cut_date\.gte\.2026-11-10/);
   const cashFirst = await OB.viewPage('cash', { account_id: id(888) }, { limit: 50 });
   assert.equal(cashFirst.rows.length, 50);
   assert.equal(cashFirst.hasMore, true);
