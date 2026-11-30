@@ -131,7 +131,7 @@ function customerTab(active, ctx) {
   const withinCustomerPeriod = (rows, key) => rows.filter((row) => inRange(row[key], dateState.from, dateState.to));
 
   if (active === 'orders') {
-    const orderRows = myOrders.slice().sort((a, b) => String(b.order_date || b.created_at || '').localeCompare(String(a.order_date || a.created_at || '')));
+    const orderRows = myOrders.filter((order) => order.status !== 'cancelled').slice().sort((a, b) => String(b.order_date || b.created_at || '').localeCompare(String(a.order_date || a.created_at || '')));
     return `
       <h2>أوامر الإنتاج</h2>
       ${tbl([
