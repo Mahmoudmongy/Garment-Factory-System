@@ -35,7 +35,7 @@ for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
 
 /* التقارير والمساعدة والترقيم وأوامر القص وحدات مستقلة؛ باقي الشاشات
    تُلصق في app.js. */
-const STANDALONE = new Set(['30-reports.js', '34-help.js', '40-paging.js', '12-cut-orders.js']);
+const STANDALONE = new Set(['30-reports.js', '34-help.js', '40-paging.js', '12-cut-orders.js', '25-accounts.js', '26-expenses.js']);
 const jsDir = path.join(out, 'js');
 if (!fs.existsSync(jsDir)) {
   console.error('preview/js/ مش موجود — الواجهة مفيهاش موديولات');
@@ -65,6 +65,8 @@ const versionedAssets = [
   ['/db.js', path.join(out, 'db.js')],
   ['/app.js', path.join(out, 'app.js')],
   ['/js/12-cut-orders.js', path.join(out, 'js/12-cut-orders.js')],
+  ['/js/25-accounts.js', path.join(out, 'js/25-accounts.js')],
+  ['/js/26-expenses.js', path.join(out, 'js/26-expenses.js')],
   ['/js/30-reports.js', path.join(out, 'js/30-reports.js')],
   ['/js/34-help.js', path.join(out, 'js/34-help.js')],
   ['/js/40-paging.js', path.join(out, 'js/40-paging.js')],
@@ -78,7 +80,7 @@ for (const [url, file] of versionedAssets) {
 }
 fs.writeFileSync(path.join(out, 'index.html'), html);
 
-const shellFiles = ['index.html', 'app.js', 'db.js', 'config.js', 'js/12-cut-orders.js', 'js/30-reports.js', 'js/34-help.js', 'js/40-paging.js', 'interaction-tables.css'];
+const shellFiles = ['index.html', 'app.js', 'db.js', 'config.js', 'js/12-cut-orders.js', 'js/25-accounts.js', 'js/26-expenses.js', 'js/30-reports.js', 'js/34-help.js', 'js/40-paging.js', 'interaction-tables.css'];
 const hash = crypto.createHash('sha256');
 for (const name of shellFiles) {
   hash.update(fs.readFileSync(path.join(out, name)));
