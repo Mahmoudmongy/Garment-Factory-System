@@ -61,6 +61,7 @@ assert.ok(orderDetail.includes('إعدام (لا يصلح)'));
 assert.ok(orderDetail.includes('returnResult.automatic_credit_note'));
 assert.ok(orderDetail.includes('rpc_complete_customer_return_rework'));
 assert.ok(orderDetail.includes('rpc_void_credit_note'));
+assert.ok(orderDetail.includes('Number(r.quantity || 0) - Number(r.credited_quantity || 0)'), 'credited return pieces must not be redeliverable');
 
 
 const build = read('tools/build-static.js');
