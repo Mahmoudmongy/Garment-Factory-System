@@ -138,9 +138,9 @@ async function pageReports() {
         </div>
         <div class="rep-dates">
           <label class="block"><span class="label">من تاريخ</span>
-            <input class="input date-in" id="repFrom" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(from))}"></label>
+            <input class="input date-in" id="repFrom" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(from))}"></label>
           <label class="block"><span class="label">إلى تاريخ</span>
-            <input class="input date-in" id="repTo" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(to))}"></label>
+            <input class="input date-in" id="repTo" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(to))}"></label>
         </div>
       </div>
     </section>
