@@ -1,6 +1,6 @@
 # التحقق المحلي والآلي
 
-> **آخر مراجعة:** 2026-11-26  
+> **آخر مراجعة:** 2026-11-30  
 > الأوامر الفعلية المعتمدة موجودة في `package.json` و`.github/workflows/deploy-cloudflare.yml`. لا تعتمد على أرقام assertions أو migration counts من لقطات قديمة.
 
 ## 1. فحوص المصدر السريعة
@@ -80,18 +80,15 @@ Workflow الأساسي: `.github/workflows/deploy-cloudflare.yml`.
 
 ## 6. نتيجة CI النهائية — PR #47
 
-على commit `10f208053542b7eee2c3423a00acbd3bb8246aab` (Deploy workflow #522، Secret scan #451):
-- إعادة بناء قاعدة الاختبار من 98 migration.
-- RPC contract: 84 passed / 0 failed.
-- SQL suites: 45/45 passed، وتشمل اختبارات 029 و030 و031.
-- تزامن مرتجعات العملاء: passed.
-- تزامن تخصيص دفعات العملاء: passed.
-- تزامن دفعات العامل: passed.
-- تزامن إعادة طلب سداد المورد: passed.
-- UI/database contract وSource/Error contract وBundle budget: passed.
-- Secret scan: passed.
+على commit `5e94426a15e539cb91b2ea74be6a74464fda8f88` (Deploy workflow #558، Secret scan #528):
+- إعادة بناء قاعدة الاختبار من **99 migration**.
+- RPC contract: **84 passed / 0 failed**.
+- SQL suites: **46/46 passed**؛ اختبار `031_financial_document_voids.test.sql` يتضمن **39 assertion**.
+- اختبارات التزامن الخمسة: مرتجعات العملاء، اعتماد إشعار دائن للمرتجع، تخصيص دفعات العملاء، دفعات العامل، وإعادة طلب سداد المورد — **كلها passed**.
+- UI/database contract وSource/Error contract وBundle budget: **passed**.
+- Secret scan: **passed**.
+- Model photo preview contract: **12/12 passed**.
+- Customer invoice delivery contract: **11/11 passed**.
 - Preview Worker: `https://garment-factory-system-pr-47.msfactory.workers.dev/`.
-- Model photo preview contract: 12/12 passed، بما فيها تجديد رابط الصورة الموقّع عند فتح معاينة تفاصيل الأمر.
-- Customer invoice delivery contract: 11/11 passed؛ شاشة العميل تستخدم إذن التسليم ولا ترسل مبلغًا يدويًا، والاختبار يثبت خصم الدفعات السابقة وعرض المتبقي.
-- Payroll pay-basis fixture: تاريخ بدء الأجر الشهري مثبت على أول الشهر قبل 3 أشهر، لتظل توقعات 4 أشهر ثابتة حتى في آخر يوم من الشهر.
-- Preview smoke: 42/42 checks passed.
+- Preview smoke: **42/42 checks passed**، بما فيها اتصال Supabase.
+- هذا التحقق يخص فرع PR والمعاينة فقط؛ لا يثبت اختبارًا بصريًا يدويًا على الهاتف والكمبيوتر، ولا يعني تطبيق migrations أو نشر Worker الإنتاج.
