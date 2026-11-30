@@ -257,6 +257,7 @@ after update of status on public.credit_notes
 for each row execute function public.fn_sync_customer_return_credit_note_status();
 
 revoke all on function public.fn_sync_customer_return_credit_note_status() from public, anon, authenticated;
+grant execute on function public.fn_sync_customer_return_credit_note_status() to service_role;
 
 -- A return with an active credit note cannot be voided until that credit note
 -- itself is voided. This prevents an operational reversal from leaving a live
@@ -289,5 +290,6 @@ before update of status on public.customer_returns
 for each row execute function public.fn_guard_customer_return_void_with_credit();
 
 revoke all on function public.fn_guard_customer_return_void_with_credit() from public, anon, authenticated;
+grant execute on function public.fn_guard_customer_return_void_with_credit() to service_role;
 
 commit;
