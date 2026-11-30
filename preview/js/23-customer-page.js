@@ -125,9 +125,10 @@ function customerTab(active, ctx) {
   const withinCustomerPeriod = (rows, key) => rows.filter((row) => inRange(row[key], dateState.from, dateState.to));
 
   if (active === 'orders') {
-    const orderRows = myOrders.filter((order) => order.status !== 'cancelled').slice().sort((a, b) => String(b.order_date || b.created_at || '').localeCompare(String(a.order_date || a.created_at || '')));
+    const orderRows = withinCustomerPeriod(myOrders.filter((order) => order.status !== 'cancelled'), 'order_date').slice().sort((a, b) => String(b.order_date || b.created_at || '').localeCompare(String(a.order_date || a.created_at || '')));
     return `
       <h2>أوامر الإنتاج</h2>
+      ${dateControls()}
       ${tbl([
     { label: 'الكود', render: (r) => `<a class="link" href="#order/${r.id}">${esc(r.code)}</a>` },
     { label: 'الموديل', key: 'model_name' },
@@ -292,16 +293,19 @@ function customerTab(active, ctx) {
     events.push({ d: n.note_date, t: 'إشعار دائن', ref: n.code, desc: n.reason,
       debit: 0, credit: Number(n.amount), seq: 3 });
   });
+  // احسب الرصيد تراكميًا من الأقدم للأحدث، ثم اعرض السطور بالأحدث أولًا.
   events.sort((a, b) => String(a.d).localeCompare(String(b.d)) || a.seq - b.seq);
   let run = 0;
   const stmt = events.map((e) => {
     run += e.debit - e.credit;
     return { ...e, balance: run };
   });
+  const shownStatement = withinCustomerPeriod(stmt, 'd').reverse();
 
   return `
     <h2>كشف حساب</h2>
-    <p class="hint" style="margin:-6px 0 10px">مدين = اللي على العميل، دائن = اللي اتحصّل أو اتخصم.</p>
+    ${dateControls()}
+    <p class="hint" style="margin:-6px 0 10px">مدين = قيمة التسليم أو المديونية، دائن = الدفعات والإشعارات الدائنة، والرصيد هو المتبقي بعد كل حركة.</p>
     ${tbl([
     { label: 'التاريخ', render: (r) => dateAr(r.d) },
     { label: 'النوع', render: (r) => `<span class="chip chip-open">${esc(r.t)}</span>` },
@@ -310,7 +314,7 @@ function customerTab(active, ctx) {
     { label: 'مدين', num: true, render: (r) => (r.debit ? money(r.debit) : '—') },
     { label: 'دائن', num: true, render: (r) => (r.credit ? money(r.credit) : '—') },
     { label: 'الرصيد', num: true, render: (r) => money(r.balance) },
-  ], stmt, 'مفيش حركات')}`;
+  ], shownStatement, 'مفيش حركات')}`;
 
   function allocOf(payId) {
     return myAllocs.filter((a) => a.payment_id === payId)
@@ -326,7 +330,7 @@ function customerTab(active, ctx) {
 /* ربط أزرار التاب. منفصل عن الرسم عشان الدوال تتعرّف مرة واحدة بس. */
 function wireCustomerTab(active, ctx) {
   const { id, c, myInv, acctRows } = ctx;
-  if (['invoices', 'payments', 'credits'].includes(active)) {
+  if (['statement', 'invoices', 'payments', 'credits', 'orders'].includes(active)) {
     const state = (window.__customerDateFilters || {})[active];
     const apply = (from, to) => {
       state.from = from || ''; state.to = to || ''; state.period = '';
