@@ -1,6 +1,6 @@
 -- Return disposition workflow: rework, stock, and automatic scrap credit.
 begin;
-select plan(21);
+select plan(22);
 
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 
@@ -110,8 +110,15 @@ select is(
   1, 'finance users can see the active credit note needed for reversal');
 
 -- Reverse the financial note first; only then can the operational return reverse.
+select throws_ok(
+  $ select public.rpc_create_delivery_lines(
+       '64000000-0000-0000-0000-000000000102',
+       '[{"colour":"كحلي","size":"M","quantity":2}]'::jsonb,
+       current_date, 'محاولة تسليم قطعة معتمدة دائنًا', 'retwf-redelivery-blocked') $,
+  'P0001', null, 'a credited stock piece cannot be redelivered while its credit note is active');
+
 select lives_ok(
-  $$ select public.rpc_void_credit_note(
+  $ select public.rpc_void_credit_note(
        (select id from public.credit_notes
          where customer_id='44000000-0000-0000-0000-000000000102' and status='active'),
        'عكس إشعار الإعدام للاختبار', 'retwf-scrap-cn-void') $$,
