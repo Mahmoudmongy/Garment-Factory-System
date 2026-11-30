@@ -244,7 +244,8 @@ function openExpenseForm({ cats, orders, accounts, machines, presetCat, onDone }
     const name = await askText('بند جديد', 'اسم البند', 'زي: كهربا، إيجار، صيانة');
     if (!name) return;
     try {
-      await rpc('rpc_add_expense_category', { p_name: name });
+      const created = await rpc('rpc_add_expense_category', { p_name: name });
+      if (created && created.id) window.__expenseCategoryRows = [...(window.__expenseCategoryRows || []), { id: created.id, name_ar: created.name_ar || name, is_active: true }];
       const sel = mask.querySelector('#xeCat');
       const opt = document.createElement('option');
       opt.value = name;
