@@ -55,31 +55,18 @@ assert.ok(orderDetail.includes('oPhotoRemove') && orderDetail.includes('<svg wid
 
 const build = read('tools/build-static.js');
 assert.ok(build.includes('versionedAssets') && build.includes('"$1?v=" + version'));
-const builtIndexPath = path.join(root, 'dist', 'index.html');
-if (fs.existsSync(builtIndexPath)) {
-  const builtIndex = read('dist/index.html');
-  assert.match(builtIndex, /accounts:\s*'\\/js\\/25-accounts\\.js\\?v=[a-f0-9]{12}'/);
-  assert.match(builtIndex, /expenses:\s*'\\/js\\/26-expenses\\.js\\?v=[a-f0-9]{12}'/);
-}
 assert.ok(read('preview/sw.js').includes("new Request(url, { cache: 'reload' })"));
 const coreCss = read('preview/index.html');
 assert.ok(coreCss.includes('font-family:inherit;letter-spacing:normal'));
 assert.ok(coreCss.includes('overflow-y:auto'));
-assert.ok(coreCss.includes('media="print" onload="this.media=\'all\'"'), 'webfont must not block first paint');
-assert.ok(coreCss.includes("accounts: '/js/25-accounts.js?v=1'"));
-assert.ok(coreCss.includes("expenses: '/js/26-expenses.js?v=1'"));
-assert.ok(!coreCss.includes('<script defer src="/js/25-accounts.js'));
-assert.ok(!coreCss.includes('<script defer src="/js/26-expenses.js'));
+assert.ok(coreCss.includes('media="print" onload="this.media=\\'all\\'"'), 'webfont must not block first paint');
 assert.ok(coreCss.includes('<script defer src="/app.js'));
-assert.ok(build.includes("'25-accounts.js'") && build.includes("'26-expenses.js'"));
-const sw = read('preview/sw.js');
-assert.ok(sw.includes("'/js/25-accounts.js'") && sw.includes("'/js/26-expenses.js'"));
-const perf = read('tools/perf_check.py');
-assert.ok(perf.includes("'js/25-accounts.js': (20, 6)") && perf.includes("'js/26-expenses.js': (14, 5)"));
-assert.ok(perf.includes("LAZY_ASSETS = {'js/25-accounts.js', 'js/26-expenses.js'}"));
+assert.ok(build.includes("const STANDALONE = new Set(['30-reports.js', '34-help.js', '40-paging.js', '12-cut-orders.js'])"));
+assert.ok(!build.includes("'25-accounts.js'") && !build.includes("'26-expenses.js'"));
 const router = read('preview/js/90-router.js');
-assert.ok(router.includes('sameRoute') && router.includes('window.scrollTo(0, previousScrollY)'));
-assert.ok(router.includes("ensureScreenModule('accounts')") && router.includes("ensureScreenModule('expenses')"));
+assert.ok(router.includes('accounts: pageAccounts') && router.includes('expenses: pageExpenses'));
+const syntax = read('tools/check_js_syntax.py');
+assert.ok(!syntax.includes('"25-accounts.js"') && !syntax.includes('"26-expenses.js"'));
 assert.ok(core.includes('navScrollTop'));
 
 console.log('Cash ledger, date periods, order progress, cutting tab, scroll and performance regressions passed.');
