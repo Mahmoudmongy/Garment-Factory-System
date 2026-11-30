@@ -182,7 +182,8 @@ async function pageAccounts() {
           select.innerHTML = '<option value="">توزيع تلقائي على المديونية</option>' + rows.map((r) =>
             `<option value="${esc(r.id)}">${esc(r.code)} — متبقي ${money(r.remaining_amount)}</option>`).join('');
         } catch (error) {
-          select.innerHTML = '<option value="">تعذر تحميل الفواتير</option>';
+          if (seq !== customerLoadSeq || party.value !== selected) return;
+          select.innerHTML = '<option value="">توزيع تلقائي على المديونية (تعذر تحميل القائمة)</option>';
           notifyErr(humanError(error));
         }
       };
