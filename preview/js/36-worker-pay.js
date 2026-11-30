@@ -26,6 +26,11 @@ const WORKER_PAY_TABS = [
 ];
 
 async function pageWorkerPay() {
+  if (!can('worker.payroll.view')) {
+    app.innerHTML = `${pageHead('صرف الأجور', 'الشاشة دي متاحة للمستخدمين المصرح لهم بإدارة الأجور فقط.')}
+      <section class="card"><p class="hint">مش معاك صلاحية عرض سجل صرف الأجور.</p></section>`;
+    return;
+  }
   loading();
   const tab = window.__workerPayTab || 'available';
   /* أي مصدر يفشل، الصفحة لازم تقول — مش تعرض صفر. صفر كاذب في شاشة فلوس
