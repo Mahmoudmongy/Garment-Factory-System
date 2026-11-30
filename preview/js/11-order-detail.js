@@ -1552,7 +1552,7 @@ async function printLabelSheet(order, bundles, copies) {
   });
 
   const title = bundles.length === 1 ? `ليبلات ${bundles[0].code}` : 'ليبلات كل الشنط';
-  printDoc(title, `
+  printDocInline(title, `
     ${docHeader('ليبلات شنط', bundles.length === 1 ? bundles[0].code : order.code)}
     <p class="hint">${num(cells.length)} ليبل · ${num(bundles.length)} شنطة · ${num(bundles.reduce((s, b) => s + Number(b.quantity), 0))} قطعة</p>
     <div class="labels">${cells.join('')}</div>
