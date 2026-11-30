@@ -192,6 +192,7 @@ const ERRORS = {
   E_PERM: 'مالكش صلاحية للعملية دي',
   E_NAME_REQUIRED: 'اكتب الاسم', E_LETTER_TAKEN: 'حرف التشغيل ده مستخدم قبل كده',
   E_LETTERS_EXHAUSTED: 'خلصت الحروف المتاحة', E_NOT_FOUND: 'مش موجود',
+  E_PURGE_BLOCKED: 'لا يمكن الحذف النهائي لوجود شغل أو مستندات أو حركات مرتبطة بهذا العنصر',
   E_QTY_POSITIVE: 'الكمية لازم تكون أكبر من صفر', E_AMOUNT_POSITIVE: 'المبلغ لازم يكون أكبر من صفر',
   E_WHOLE_PIECES: 'القطع لازم تكون أعداد صحيحة', E_COLOUR_REQUIRED: 'اكتب اللون',
   E_COLOUR_SIZE_REQUIRED: 'اللون والمقاس مطلوبين', E_NOTHING_TO_CUT: 'مفيش كميات للقص',
