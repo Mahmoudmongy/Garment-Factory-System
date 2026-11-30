@@ -112,7 +112,7 @@ async function pageExpenses() {
   $('#xfClear').onclick = () => {
     window.__expPeriod = '';
     window.__expOffset = 0;
-    window.__expFilter = { ...f, from: '', to: '' };
+    window.__expFilter = { from: '', to: '', cat: '', order: '' };
     pageExpenses();
   };
 
