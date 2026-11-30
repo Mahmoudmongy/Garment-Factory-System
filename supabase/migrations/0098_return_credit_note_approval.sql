@@ -12,6 +12,7 @@ create table if not exists public.customer_return_credit_lines (
   quantity integer not null check (quantity > 0),
   unit_price numeric(14,2) not null check (unit_price >= 0),
   amount numeric(14,2) generated always as (round(quantity * unit_price, 2)) stored,
+  is_active boolean not null default true,
   created_at timestamptz not null default now(),
   unique (credit_note_id, return_line_id)
 );
@@ -186,55 +187,6 @@ revoke all on function public.rpc_create_return_credit_note(uuid, jsonb, text, d
 grant execute on function public.rpc_create_return_credit_note(uuid, jsonb, text, date, text)
   to authenticated, service_role;
 
--- Small security-definer read helpers keep the return UI's credit summary
--- correct for production users who can inspect returns but cannot read the
--- customer financial ledger itself.
-create or replace function public.fn_customer_return_credited_quantity(p_return_line uuid)
-returns integer
-language sql
-stable
-security definer
-set search_path = public, pg_temp
-as $function$
-  select case
-    when public.has_permission('production.delivery.return')
-      or public.has_permission('customer.creditnote.create')
-    then coalesce((
-      select sum(crcl.quantity)::integer
-        from public.customer_return_credit_lines crcl
-        join public.credit_notes cn on cn.id = crcl.credit_note_id and cn.status = 'active'
-       where crcl.return_line_id = p_return_line
-    ), 0)
-    else 0
-  end;
-$function$;
-
-create or replace function public.fn_customer_return_has_active_credit_note(p_return uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path = public, pg_temp
-as $function$
-  select case
-    when public.has_permission('production.delivery.return')
-      or public.has_permission('customer.creditnote.create')
-    then exists (
-      select 1
-        from public.customer_return_lines rl
-        join public.customer_return_credit_lines crcl on crcl.return_line_id = rl.id
-        join public.credit_notes cn on cn.id = crcl.credit_note_id
-       where rl.return_id = p_return and cn.status = 'active'
-    )
-    else false
-  end;
-$function$;
-
-revoke all on function public.fn_customer_return_credited_quantity(uuid) from public, anon;
-revoke all on function public.fn_customer_return_has_active_credit_note(uuid) from public, anon;
-grant execute on function public.fn_customer_return_credited_quantity(uuid) to authenticated, service_role;
-grant execute on function public.fn_customer_return_has_active_credit_note(uuid) to authenticated, service_role;
-
 -- Keep the existing return read contract and append creditable/credited counts.
 create or replace view public.v_ui_customer_returns
 with (security_invoker = true)
@@ -254,11 +206,24 @@ select cr.id as return_id,
        rl.quantity,
        rl.reason,
        rl.disposition,
-       public.fn_customer_return_credited_quantity(rl.id) as credited_quantity,
+       coalesce((
+         select sum(crcl.quantity)::integer
+           from public.customer_return_credit_lines crcl
+          where crcl.return_line_id = rl.id and crcl.is_active
+       ), 0)::integer as credited_quantity,
        case when rl.disposition = 'rework' then 0
-            else greatest(rl.quantity - public.fn_customer_return_credited_quantity(rl.id), 0)::integer
+            else greatest(rl.quantity - coalesce((
+              select sum(crcl.quantity)::integer
+                from public.customer_return_credit_lines crcl
+               where crcl.return_line_id = rl.id and crcl.is_active
+            ), 0), 0)::integer
        end as creditable_quantity,
-       public.fn_customer_return_has_active_credit_note(cr.id) as return_has_active_credit_note
+       exists (
+         select 1
+           from public.customer_return_lines all_rl
+           join public.customer_return_credit_lines all_crcl on all_crcl.return_line_id = all_rl.id
+          where all_rl.return_id = cr.id and all_crcl.is_active
+       ) as return_has_active_credit_note
   from public.customer_returns cr
   join public.deliveries d on d.id = cr.delivery_id
   join public.customer_return_lines rl on rl.return_id = cr.id;
@@ -266,6 +231,32 @@ select cr.id as return_id,
 revoke all on public.v_ui_customer_returns from public, anon;
 grant select on public.v_ui_customer_returns to authenticated, service_role;
 
+
+-- Mirror the credit note's active/void state on its return allocations. The
+-- read view can then expose return status under the normal RLS policy without
+-- granting production users access to the customer financial ledger.
+create or replace function public.fn_sync_customer_return_credit_note_status()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $function$
+begin
+  if new.status is distinct from old.status then
+    update public.customer_return_credit_lines
+       set is_active = (new.status = 'active')
+     where credit_note_id = new.id;
+  end if;
+  return new;
+end;
+$function$;
+
+drop trigger if exists sync_customer_return_credit_note_status on public.credit_notes;
+create trigger sync_customer_return_credit_note_status
+after update of status on public.credit_notes
+for each row execute function public.fn_sync_customer_return_credit_note_status();
+
+revoke all on function public.fn_sync_customer_return_credit_note_status() from public, anon, authenticated;
 
 -- A return with an active credit note cannot be voided until that credit note
 -- itself is voided. This prevents an operational reversal from leaving a live
