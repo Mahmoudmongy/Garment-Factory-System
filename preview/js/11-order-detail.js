@@ -105,7 +105,7 @@ function deliveryMatrix(order, bundles, deliveryReady, deliveries, returns, hasC
   returns.filter((r) => r.status === 'active').forEach((r) => {
     const row = touch(r.colour || '', r.size || '');
     row.returned += Number(r.quantity || 0);
-    if (r.disposition === 'stock') row.returnedStock += Number(r.quantity || 0);
+    if (r.disposition === 'stock') row.returnedStock += Math.max(0, Number(r.quantity || 0) - Number(r.credited_quantity || 0));
   });
 
   if (!rows.size) return '<div class="empty">لسه ما اتعملش قص</div>';
