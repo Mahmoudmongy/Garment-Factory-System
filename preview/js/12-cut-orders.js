@@ -63,7 +63,7 @@ async function pageCutOrders() {
           value="${esc(q)}" autocomplete="off">
       </div>
       <div class="period-btns" role="group" aria-label="فترة أوامر القص">
-        ${datePeriodButtons(window.__cutPeriod || '', false)}
+        ${datePeriodButtons(window.__cutPeriod || '', false, dateFilter.from, dateFilter.to)}
         <button class="btn btn-sm btn-ghost" id="cutDateClear" type="button">مسح الفترة</button>
       </div>
       <div class="period-dates">
@@ -78,8 +78,7 @@ async function pageCutOrders() {
     window.__cutDateFilter = { from: from || '', to: to || '' };
     window.__cutPeriod = ''; pageCutOrders();
   };
-  onDateFilter('#cutFrom', (value) => applyCutDates(value, dateFilter.to));
-  onDateFilter('#cutTo', (value) => applyCutDates(dateFilter.from, value));
+  onDateRangeFilter('#cutFrom', '#cutTo', applyCutDates);
   app.querySelectorAll('[data-range-kind]').forEach((button) => {
     button.onclick = () => {
       const kind = button.dataset.rangeKind;
