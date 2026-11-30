@@ -45,7 +45,7 @@ Other costing rules:
 The owner has approved continuing with the existing subsidiary ledgers only:
 
 - **Customer ledger:** delivery invoices, credit notes, collections, outstanding balances, and source-document traceability.
-- **Supplier ledger:** purchase documents, returns, supplier payments, outstanding balances, and source-document traceability.
+- **Supplier ledger:** purchase documents, returns, supplier payments, outstanding balances, and source-document traceability. A supplier payment may reference one purchase invoice through `supplier_payments.purchase_id`; the server validates that the invoice belongs to the supplier and that the payment does not exceed its remaining balance after `paid_now` and active linked payments. A payment without `purchase_id` remains an explicitly unallocated on-account payment. Voiding a linked payment reopens that invoice balance because only active payments count.
 - **Cash/financial accounts ledger:** receipts, payments, expenses, transfers, and balances reconciled to actual source transactions.
 - **Worker ledger:** daily/weekly/monthly wage entitlements as currently supported, advances, payments, and remaining balances per worker.
 
