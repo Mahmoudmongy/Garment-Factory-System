@@ -18,13 +18,18 @@ async function pageMyWork() {
   const [data, paySummary] = await Promise.all([
     rpc('rpc_my_work'), rpc('rpc_my_pay_summary'),
   ]);
-  const available = data.available || [];
-  const holding = data.holding || [];
-  const submitted = data.submitted || [];
-  const pending = data.pending || [];
-  const halted = data.halted || [];
-  const basisAr = { piece: 'بالقطعة', monthly: 'شهري', weekly: 'أسبوعي' };
   const tab = window.__myWorkTab || 'holding';
+  const dateFilters = window.__myWorkDateFilters || (window.__myWorkDateFilters = {});
+  const dateState = dateFilters[tab] || (dateFilters[tab] = { from: '', to: '', period: '', offset: 0 });
+  const filterWorkRows = (rows, key, fallbackKey) => (rows || [])
+    .filter((row) => inRange(row[key] || (fallbackKey ? row[fallbackKey] : ''), dateState.from, dateState.to))
+    .slice().sort((a, b) => String(b[key] || b[fallbackKey] || '').localeCompare(String(a[key] || a[fallbackKey] || '')));
+  const available = data.available || [];
+  const holding = filterWorkRows(data.holding, 'assigned_at');
+  const submitted = filterWorkRows(data.submitted, 'receipt_date', 'approved_at');
+  const pending = filterWorkRows(data.pending, 'submit_date', 'submitted_at');
+  const halted = filterWorkRows(data.halted, 'halted_at');
+  const basisAr = { piece: 'بالقطعة', monthly: 'شهري', weekly: 'أسبوعي' };
 
   /* Accepted is what he actually earns; pending sits next to it so the two
      numbers are never confused before payday. */
@@ -71,6 +76,17 @@ async function pageMyWork() {
       <a role="tab" class="tab${tab === 'halted' ? ' on' : ''}" href="#my-work" id="tabHalted">
         موقوف (${num(halted.length)})</a>` : ''}
     </div>
+
+    ${tab !== 'available' ? `<section class="card tight" style="margin-top:12px">
+      <div class="period-btns" role="group" aria-label="فترة سجل شغلي">
+        ${datePeriodButtons(dateState.period || '', false)}
+        <button type="button" class="btn btn-sm btn-ghost" id="myWorkDateClear">مسح الفترة</button>
+      </div>
+      <div class="period-dates">
+        <label><span class="label">من</span><input class="input date-in" id="myWorkFrom" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(dateState.from))}"></label>
+        <label><span class="label">إلى</span><input class="input date-in" id="myWorkTo" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(dateState.to))}"></label>
+      </div>
+    </section>` : ''}
 
     ${tab === 'holding' ? `
       <div class="card" style="margin-top:12px">
@@ -184,6 +200,28 @@ async function pageMyWork() {
         { label: 'التاريخ', render: (r) => dateAr(r.receipt_date || r.approved_at) },
       ], submitted, 'لسه ما سلّمتش شغل — كل تسليم بيتسجل هنا بأجره')}
     `}`;
+
+  if (tab !== 'available') {
+    const applyWorkDates = (from, to) => {
+      dateState.from = from || ''; dateState.to = to || ''; dateState.period = '';
+      pageMyWork();
+    };
+    onDateFilter('#myWorkFrom', (value) => applyWorkDates(value, dateState.to));
+    onDateFilter('#myWorkTo', (value) => applyWorkDates(dateState.from, value));
+    app.querySelectorAll('[data-range-kind]').forEach((button) => {
+      button.onclick = () => {
+        const kind = button.dataset.rangeKind;
+        dateState.offset = dateState.period === kind ? Number(dateState.offset || 0) + 1 : 0;
+        dateState.period = kind;
+        [dateState.from, dateState.to] = datePeriodRange(kind, dateState.offset);
+        pageMyWork();
+      };
+    });
+    $('#myWorkDateClear').onclick = () => {
+      dateState.from = ''; dateState.to = ''; dateState.period = ''; dateState.offset = 0;
+      pageMyWork();
+    };
+  }
 
   $('#mwRefresh').onclick = () => pageMyWork();
   const tabH = $('#tabHolding');
