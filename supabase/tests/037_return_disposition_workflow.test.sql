@@ -115,7 +115,8 @@ select throws_ok(
        '64000000-0000-0000-0000-000000000102',
        '[{"colour":"كحلي","size":"M","quantity":2}]'::jsonb,
        current_date, 'محاولة تسليم قطعة معتمدة دائنًا', 'retwf-redelivery-blocked') $q$,
-  'P0001', null, 'a credited stock piece cannot be redelivered while its credit note is active');
+  'P0001', 'delivery quantity exceeds the ready balance for colour/size كحلي/M',
+  'a credited stock piece cannot be redelivered while its credit note is active');
 
 select lives_ok(
   $q$ select public.rpc_void_credit_note(
