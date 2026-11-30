@@ -1,7 +1,7 @@
 -- Explicit customer-return credit-note approval.
 -- Registering a return alone must not affect the customer's receivable.
 begin;
-select plan(14);
+select plan(16);
 
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 
