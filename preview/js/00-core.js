@@ -1173,6 +1173,34 @@ document.addEventListener('input', (e) => {
 
 
 
+/* حقول البحث لا تعيد رسم الشاشة مع كل حرف. نعطّل معالجات input الخاصة
+   بالبحث أثناء الكتابة، ثم ننفذها عند Enter أو مغادرة الحقل فقط. */
+(() => {
+  const isCommitSearch = (el) => el instanceof HTMLInputElement
+    && (el.type === 'search' || /(?:Search|Q)$/.test(el.id || ''));
+  const commit = (el) => {
+    if (!el || !el.dataset.searchDirty) return;
+    delete el.dataset.searchDirty;
+    if (typeof el.oninput === 'function') el.oninput.call(el, new Event('input', { bubbles: false }));
+    el.dispatchEvent(new Event('searchcommit', { bubbles: true }));
+  };
+  document.addEventListener('input', (event) => {
+    const el = event.target;
+    if (!isCommitSearch(el)) return;
+    el.dataset.searchDirty = '1';
+    event.stopImmediatePropagation();
+  }, true);
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || !isCommitSearch(event.target)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    commit(event.target);
+  }, true);
+  document.addEventListener('focusout', (event) => {
+    if (isCommitSearch(event.target)) commit(event.target);
+  }, true);
+})();
+
 /* معاينة صورة الموديل: نفس السلوك لمعاينة الملف المحلي في إنشاء الأمر
    وللصورة ذات الرابط الموقّع في تفاصيل الأمر. */
 let closeActivePhotoPreview = null;
