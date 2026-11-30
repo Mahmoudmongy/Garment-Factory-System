@@ -57,8 +57,8 @@ def view_columns():
     inner CTE SELECTs are not the view's public column list.
     """
     def clean_sql(text):
-        text = re.sub(r'/\\*.*?\\*/', ' ', text, flags=re.S)
-        return re.sub(r'--[^\\n]*', ' ', text)
+        text = re.sub(r'/\*.*?\*/', ' ', text, flags=re.S)
+        return re.sub(r'--[^\n]*', ' ', text)
 
     def top_level_select_list(text):
         depth = 0
@@ -88,12 +88,12 @@ def view_columns():
                 i += 1
                 continue
             if depth == 0:
-                m = re.match(r'(?i)select\\b', text[i:])
+                m = re.match(r'(?i)select\b', text[i:])
                 if m:
                     start = i + m.end()
                     i = start
                     continue
-                m = re.match(r'(?i)from\\b', text[i:])
+                m = re.match(r'(?i)from\b', text[i:])
                 if m and start is not None:
                     return text[start:i]
             i += 1
@@ -134,18 +134,18 @@ def view_columns():
     for path in sorted(MIGRATIONS.glob("*.sql")):
         sql = read(path)
         for name, body in re.findall(
-            r'create or replace view public\\.(\\w+) as(.*?);\\n', sql, re.S | re.I
+            r'create or replace view public\.(\w+) as(.*?);\n', sql, re.S | re.I
         ):
             select_list = top_level_select_list(clean_sql(body))
             if select_list is None:
                 continue
             cols[name] = set()
             for item in split_top_level(select_list):
-                alias = re.search(r'\\bas\\s+"?([a-z_]\\w*)"?\\s*$', item, re.I)
+                alias = re.search(r'\bas\s+"?([a-z_]\w*)"?\s*$', item, re.I)
                 if alias:
                     cols[name].add(alias.group(1).lower())
                     continue
-                identifiers = re.findall(r'\\b([a-z_]\\w*)\\b', item, re.I)
+                identifiers = re.findall(r'\b([a-z_]\w*)\b', item, re.I)
                 if identifiers:
                     cols[name].add(identifiers[-1].lower())
     return cols
