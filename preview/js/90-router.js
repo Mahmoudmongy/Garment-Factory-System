@@ -1,12 +1,24 @@
    الراوتر
    ========================================================================== */
 const ROUTES = {
-  home: pageHome, 'my-work': pageMyWork, foreman: pageForeman,
+  home: pageHome,
+  'my-work': async () => {
+    const expected = (location.hash || '#home').slice(1);
+    loading(); await ensureScreenModule('my-work');
+    if ((location.hash || '#home').slice(1) !== expected) return;
+    return window.pageMyWork();
+  },
+  foreman: pageForeman,
   orders: pageOrders, 'order-new': pageOrderNew,
   'cut-orders': pageCutOrders,
   templates: pageTemplates, warehouse: pageWarehouse, customers: pageCustomers,
   suppliers: pageSuppliers,
-  workers: pageWorkers,
+  workers: async () => {
+    const expected = (location.hash || '#home').slice(1);
+    loading(); await ensureScreenModule('workers');
+    if ((location.hash || '#home').slice(1) !== expected) return;
+    return window.pageWorkers();
+  },
   accounts: async () => {
     const expected = (location.hash || '#home').slice(1);
     loading();
@@ -21,7 +33,12 @@ const ROUTES = {
     if ((location.hash || '#home').slice(1) !== expected) return;
     return window.pageExpenses();
   },
-  'worker-pay': pageWorkerPay,
+  'worker-pay': async () => {
+    const expected = (location.hash || '#home').slice(1);
+    loading(); await ensureScreenModule('worker-pay');
+    if ((location.hash || '#home').slice(1) !== expected) return;
+    return window.pageWorkerPay();
+  },
   supplies: pageSupplies, 'supplies-admin': pageSuppliesAdmin,
   machines: pageMachines, machine: pageMachines, analytics: pageAnalytics,
   reports: pageReports, users: pageUsers, import: pageImport, audit: pageAudit,
@@ -83,7 +100,13 @@ function ensureScreenModule(key) {
     ? typeof window.pageAccounts === 'function'
     : key === 'expenses'
       ? typeof window.pageExpenses === 'function'
-      : false;
+      : key === 'workers'
+        ? typeof window.pageWorkers === 'function' && typeof window.pageWorker === 'function'
+        : key === 'my-work'
+          ? typeof window.pageMyWork === 'function'
+          : key === 'worker-pay'
+            ? typeof window.pageWorkerPay === 'function'
+            : false;
   if (ready) return Promise.resolve();
   if (!src) return Promise.reject(new Error('E_SCREEN_MODULE|ملف الشاشة غير مهيأ'));
   if (__screenModulePromises.has(key)) return __screenModulePromises.get(key);
@@ -146,7 +169,12 @@ function route() {
   if (key === 'order' && param) run = () => pageOrder(param, sub);
   if (key === 'cut-order' && param) run = () => pageCutOrder(param);
   if (key === 'customer' && param) run = () => pageCustomer(param, sub);
-  if (key === 'worker' && param) run = () => pageWorker(param);
+  if (key === 'worker' && param) run = async () => {
+    const expected = (location.hash || '#home').slice(1);
+    loading(); await ensureScreenModule('workers');
+    if ((location.hash || '#home').slice(1) !== expected) return;
+    return window.pageWorker(param);
+  };
   if (key === 'machine' && param) run = () => pageMachine(param);
   if (key === 'reports' && param) window.__report = param;
 
