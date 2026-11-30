@@ -156,7 +156,7 @@ async function pageAccounts() {
     renderParty(type);
   };
 
-  typeBox.onchange = () => { loadType().catch((e) => notifyErr(humanError(e))); };
+  typeBox.onchange = () => { loadType().then(bindParty).catch((e) => notifyErr(humanError(e))); };
 
   const bindParty = () => {
     const type = typeBox.value;
@@ -215,6 +215,7 @@ async function pageAccounts() {
   bindParty();
 
   const form = $('#tForm');
+  let requestKey = null;
   if (form) {
     form.onsubmit = async (e) => {
       e.preventDefault();
@@ -222,9 +223,11 @@ async function pageAccounts() {
       const amount = Number(amountBox.value || 0);
       if (!(amount > 0)) { notify('اكتب مبلغ أكبر من صفر'); return; }
       const date = dateVal($('#tDate'), 'التاريخ');
+      if (!date) { notify('التاريخ مطلوب'); return; }
       const notes = $('#tDesc').value.trim() || null;
       const button = $('#tSave');
       button.disabled = true;
+      requestKey = requestKey || ('cash-movement-' + cur.id + '-' + Date.now());
       try {
         if (type === 'manual_in' || type === 'manual_out') {
           await rpc('rpc_post_cash', {
@@ -238,7 +241,7 @@ async function pageAccounts() {
           await rpc('rpc_record_payment', {
             p_customer: customerId, p_account: cur.id, p_amount: amount,
             p_date: date, p_receipt_no: null, p_notes: notes,
-            p_invoice: $('#tInvoice').value || null,
+            p_invoice: $('#tInvoice').value || null, p_key: requestKey,
           });
         } else if (type === 'supplier_payment') {
           const supplierId = $('#tParty').value;
@@ -252,11 +255,14 @@ async function pageAccounts() {
           await rpc('rpc_pay_supplier', { p: {
             supplier: supplierId, account: cur.id, amount, date,
             notes, method: 'cash', purchase_id: purchaseId,
-          } });
+          }, p_key: requestKey });
         } else {
           const employeeId = $('#tParty').value;
-          if (!employeeId) throw new Error('اختار الموظف');
+          if (!employeeId) { notify('اختار الموظف'); button.disabled = false; return; }
           let receipts = [];
+          if (type === 'worker_wage') {
+            workerReceipts = await view('worker_receipts', { employee_id: employeeId });
+          }
           if (type === 'worker_wage' && workerReceipts.length) {
             let left = amount;
             const open = workerReceipts.filter((r) => Number(r.open_amount || 0) > 0)
@@ -272,9 +278,10 @@ async function pageAccounts() {
             p_employee: employeeId, p_amount: amount, p_account: cur.id,
             p_date: date, p_receipts: receipts,
             p_notes: notes || (type === 'worker_advance' ? 'سلفة' : 'دفعة أجر'),
-            p_key: 'cash-worker-' + employeeId + '-' + Date.now(),
+            p_key: requestKey,
           });
         }
+        requestKey = null;
         notify('تم تسجيل الحركة وربطها بدفترها');
         pageAccounts();
       } catch (err) { notifyErr(humanError(err)); button.disabled = false; }
