@@ -66,11 +66,15 @@ async function pageAudit() {
 
     <section class="card">
       <div class="card-head"><h2>فلترة</h2></div>
+      <div class="period-btns" role="group" aria-label="فترة سجل التعديلات">
+        ${datePeriodButtons(window.__auditPeriod || '', false)}
+        <button type="button" class="btn btn-sm btn-ghost" id="aClear">مسح الفلاتر</button>
+      </div>
       <div class="audit-filters">
         <label class="block"><span class="label">من</span>
-          <input class="input date-in" id="aFrom" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(st.from))}"></label>
+          <input class="input date-in" id="aFrom" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(st.from))}"></label>
         <label class="block"><span class="label">إلى</span>
-          <input class="input date-in" id="aTo" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(st.to))}"></label>
+          <input class="input date-in" id="aTo" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(st.to))}"></label>
         <label class="block"><span class="label">النوع</span>
           <select class="input" id="aTable">
             <option value="">الكل</option>
@@ -120,8 +124,23 @@ async function pageAudit() {
 
   drawList();
 
-  onDateFilter('#aFrom', (v) => { st.from = v; st.shown = PER_PAGE; drawList(); });
-  onDateFilter('#aTo', (v) => { st.to = v; st.shown = PER_PAGE; drawList(); });
+  onDateFilter('#aFrom', (v) => { window.__auditPeriod = ''; window.__auditOffset = 0; st.from = v; st.shown = PER_PAGE; drawList(); });
+  onDateFilter('#aTo', (v) => { window.__auditPeriod = ''; window.__auditOffset = 0; st.to = v; st.shown = PER_PAGE; drawList(); });
+  app.querySelectorAll('[data-range-kind]').forEach((b) => {
+    b.onclick = () => {
+      const kind = b.dataset.rangeKind;
+      window.__auditOffset = window.__auditPeriod === kind ? Number(window.__auditOffset || 0) + 1 : 0;
+      window.__auditPeriod = kind;
+      [st.from, st.to] = datePeriodRange(kind, window.__auditOffset);
+      st.shown = PER_PAGE;
+      pageAudit();
+    };
+  });
+  $('#aClear').onclick = () => {
+    window.__auditPeriod = ''; window.__auditOffset = 0;
+    st.from = ''; st.to = ''; st.shown = PER_PAGE;
+    pageAudit();
+  };
   $('#aTable').onchange = (e) => { st.table = e.target.value; st.shown = PER_PAGE; drawList(); };
   $('#aActor').onchange = (e) => { st.actor = e.target.value; st.shown = PER_PAGE; drawList(); };
   $('#aQ').oninput = (e) => { st.q = e.target.value.trim(); st.shown = PER_PAGE; drawList(); };
