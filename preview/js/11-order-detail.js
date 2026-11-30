@@ -483,7 +483,7 @@ async function pageOrder(id, tab) {
           if (r.status === 'active' && Number(r.creditable_quantity || 0) > 0
               && can('customer.creditnote.create')) {
             actions.push(`<button class="btn btn-primary btn-sm" data-credit-return="${esc(r.return_line_id)}"
-              data-return-id="${esc(r.return_id)}" data-return-code="${esc(r.code)}"
+              data-return-id="${esc(r.return_id)}"
               data-max-credit="${Number(r.creditable_quantity)}">اعتماد كإشعار دائن</button>`);
           }
           if (r.status === 'active' && !r.return_has_active_credit_note
@@ -661,29 +661,22 @@ async function pageOrder(id, tab) {
 
   app.querySelectorAll('[data-credit-return]').forEach((b) => {
     b.onclick = async () => {
-      if (b.disabled) return;
       const max = Number(b.dataset.maxCredit || 0);
-      const v = await formDialog('اعتماد المرتجع كإشعار دائن', [
-        { key: 'quantity', label: 'الكمية المعتمدة', type: 'number', required: true,
-          value: String(max), hint: `الحد المتاح ${num(max)} قطعة. القيمة تُحسب تلقائيًا بسعر القطعة الأصلي في إذن التسليم.` },
-        { key: 'reason', label: 'سبب اعتماد الإشعار', required: true,
-          value: 'اعتماد مرتجع العميل كإشعار دائن' },
-      ]);
-      if (!v) return;
-      const quantity = Number(v.quantity);
+      const raw = window.prompt(
+        `الكمية المعتمدة من أصل ${num(max)} قطعة. القيمة تُحسب بسعر التسليم الأصلي.`, String(max));
+      if (raw === null) return;
+      const quantity = Number(raw);
       if (!Number.isInteger(quantity) || quantity <= 0 || quantity > max) {
-        notify('الكمية لازم تكون عددًا صحيحًا ولا تتجاوز الكمية المتاحة للاعتماد');
-        return;
+        notify('اكتب كمية صحيحة لا تتجاوز المتاح'); return;
       }
       b.disabled = true;
       try {
         const result = await rpc('rpc_create_return_credit_note', {
           p_return: b.dataset.returnId,
           p_lines: [{ return_line_id: b.dataset.creditReturn, quantity }],
-          p_reason: v.reason.trim(),
+          p_reason: 'اعتماد مرتجع العميل كإشعار دائن',
           p_date: todayISO(),
-          p_key: 'return-credit-' + b.dataset.creditReturn + '-'
-            + (crypto.randomUUID ? crypto.randomUUID() : Date.now()),
+          p_key: 'return-credit-' + b.dataset.creditReturn + '-' + Date.now(),
         });
         notify(`تم إصدار إشعار دائن بقيمة ${money(result.amount)}`);
         pageOrder(id, 'delivery');
