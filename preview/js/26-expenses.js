@@ -35,6 +35,10 @@ async function pageExpenses() {
     ${pageHead('المصروفات', '',
       `<button class="btn btn-primary" id="xNew">${btnIcon('plus', 'مصروف جديد')}</button>`)}
 
+    <div class="period-btns" role="group" aria-label="فترة المصروفات">
+      ${datePeriodButtons(window.__expPeriod || '', false)}
+      <button type="button" class="btn btn-sm btn-ghost" id="xfClear">مسح الفلاتر</button>
+    </div>
     <div class="filters-grid">
         <div><label class="label" for="xfFrom">من</label>
           <input id="xfFrom" class="input date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(f.from))}"></div>
