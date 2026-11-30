@@ -131,7 +131,7 @@ async function pageOrderNew() {
         <div><label class="label" for="oQty">عدد القطع</label>
           <input id="oQty" class="input" type="number" min="1" value="0"></div>
         <div><label class="label" for="oDue">ميعاد التسليم</label>
-          <input class="input date-in" id="oDue" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10"></div>
+          <input class="input date-in" id="oDue" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10"></div>
       </div>
       <p class="hint">الألوان والمقاسات بتتحدد عند القص</p>
       <div style="margin-top:12px"><label class="label" for="oNotes">ملاحظات</label>
@@ -175,7 +175,7 @@ async function pageOrderNew() {
             <input class="input input-sm" type="number" min="0" step="0.01"
               data-price="${i}" value="${Number(s.piece_price || 0)}"></div>
           <div><label class="label">الميعاد</label>
-            <input class="input input-sm date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" data-due="${i}"
+            <input class="input input-sm date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" data-due="${i}"
               value="${esc(formatDmy(s.due_date))}"></div>
         </div>`).join('')}
       </div>
