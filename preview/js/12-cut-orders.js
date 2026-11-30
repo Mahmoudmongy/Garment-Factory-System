@@ -131,6 +131,7 @@ async function pageCutOrder(id) {
       <div class="card-head">
         <h2>الورقة</h2>
         ${lines.length ? '<button class="btn btn-ghost btn-sm" id="cutPrintLabels">طباعة باركود الشنط</button>' : ''}
+        ${can('system.settings.manage') ? '<button class="btn btn-ghost btn-sm" id="cutLabelSetup">إعدادات الليبل</button>' : ''}
         <span class="chip ${cls}">${esc(label)}</span>
       </div>
       <div class="cust-money" style="display:flex;gap:24px;flex-wrap:wrap">
@@ -159,6 +160,9 @@ async function pageCutOrder(id) {
     { label: 'القطع', num: true, render: (b) => num(b.quantity) },
   ], lines, 'مفيش شنط في المستند ده')}
     </section>`;
+
+  const labelSetup = document.getElementById('cutLabelSetup');
+  if (labelSetup) labelSetup.onclick = () => openLabelSettingsDialog();
 
   const printBtn = document.getElementById('cutPrintLabels');
   if (printBtn) printBtn.onclick = () => printAllLabels({
