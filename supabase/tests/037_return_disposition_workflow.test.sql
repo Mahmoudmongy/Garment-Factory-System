@@ -1,6 +1,6 @@
 -- Return disposition workflow: rework, stock, and automatic scrap credit.
 begin;
-select plan(17);
+select plan(14);
 
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 
@@ -98,7 +98,7 @@ select is(
 select is(
   (select credited_quantity from public.v_ui_customer_returns
     where return_line_id=(select id from public.customer_return_lines
-      where return_id=(select id from public.customer_returns where code like 'RET%')
+      where return_id=(select id from public.customer_returns where idempotency_key='retwf-scrap-1')
         and disposition='scrap' limit 1)),
   1, 'the scrap line is fully credited automatically');
 
