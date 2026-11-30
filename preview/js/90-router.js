@@ -298,12 +298,39 @@ $('#scrim').onclick = () => {
   $('#scrim').classList.remove('on');
 };
 
-/* On touch screens, a horizontal swipe from the right edge opens the RTL
-   drawer; swiping it back toward the edge closes it. Vertical scrolling stays
-   untouched, and the gesture only starts in the narrow screen-edge zone. */
+/* On touch screens, an inward horizontal swipe from either screen edge
+   opens the RTL drawer. Swiping right while it is open closes it. The wider
+   edge target is easier to catch on phones; vertical scrolling is ignored. */
 let drawerTouchStart = null;
-document.addEventListener('touchstart',e=>{const t=e.touches?.length===1?e.touches[0]:null;drawerTouchStart=t?{x:t.clientX,y:t.clientY}:null;},{passive:true});
-document.addEventListener('touchend',e=>{const s=drawerTouchStart,t=e.changedTouches?.[0];drawerTouchStart=null;if(!s||!t||innerWidth>1023)return;const dx=t.clientX-s.x,dy=t.clientY-s.y;if(Math.abs(dx)<64||Math.abs(dx)<Math.abs(dy)*1.35)return;const sb=$('#sidebar'),sc=$('#scrim'),open=sb?.classList.contains('open');if(!sb||!sc)return;if(!open&&s.x>=innerWidth-24&&dx<0){sb.classList.add('open');sc.classList.add('on')}else if(open&&dx>0){sb.classList.remove('open');sc.classList.remove('on')}},{passive:true});
+document.addEventListener('touchstart', (e) => {
+  const touch = e.touches?.length === 1 ? e.touches[0] : null;
+  drawerTouchStart = touch ? { x: touch.clientX, y: touch.clientY } : null;
+}, { passive: true });
+document.addEventListener('touchend', (e) => {
+  const start = drawerTouchStart;
+  const touch = e.changedTouches?.[0];
+  drawerTouchStart = null;
+  if (!start || !touch || innerWidth > 1023) return;
+
+  const dx = touch.clientX - start.x;
+  const dy = touch.clientY - start.y;
+  if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.35) return;
+
+  const sidebar = $('#sidebar');
+  const scrim = $('#scrim');
+  if (!sidebar || !scrim) return;
+  const isOpen = sidebar.classList.contains('open');
+  const fromRightEdge = start.x >= innerWidth - 32;
+  const fromLeftEdge = start.x <= 32;
+
+  if (!isOpen && ((fromRightEdge && dx < 0) || (fromLeftEdge && dx > 0))) {
+    sidebar.classList.add('open');
+    scrim.classList.add('on');
+  } else if (isOpen && dx > 0) {
+    sidebar.classList.remove('open');
+    scrim.classList.remove('on');
+  }
+}, { passive: true });
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-menu-open]')) {
     $('#sidebar').classList.add('open');
