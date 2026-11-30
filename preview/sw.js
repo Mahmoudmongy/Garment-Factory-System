@@ -16,7 +16,7 @@ const OFFLINE_HTML = `<!doctype html>
 <html lang="ar" dir="rtl"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>مفيش نت</title>
-<body style="font-family:"Times New Roman",Times,serif;padding:2rem;text-align:center;background:#f6f4ef;color:#222">
+<body style="font-family:Times New Roman,Times,serif;padding:2rem;text-align:center;background:#f6f4ef;color:#222">
 <h1>مفيش نت</h1>
 <p>الصفحة دي مفتوحة قبل كده، بس محتاجة نت عشان تجيب بيانات جديدة.</p>
 <p style="color:#666;font-size:.95rem">بيانات المصنع بتتحدث لحظة بلحظة من السيرفر،
