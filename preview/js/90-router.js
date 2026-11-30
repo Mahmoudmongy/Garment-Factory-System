@@ -7,7 +7,20 @@ const ROUTES = {
   templates: pageTemplates, warehouse: pageWarehouse, customers: pageCustomers,
   suppliers: pageSuppliers,
   workers: pageWorkers,
-  accounts: pageAccounts, expenses: pageExpenses,
+  accounts: async () => {
+    const expected = (location.hash || '#home').slice(1);
+    loading();
+    await ensureScreenModule('accounts');
+    if ((location.hash || '#home').slice(1) !== expected) return;
+    return window.pageAccounts();
+  },
+  expenses: async () => {
+    const expected = (location.hash || '#home').slice(1);
+    loading();
+    await ensureScreenModule('expenses');
+    if ((location.hash || '#home').slice(1) !== expected) return;
+    return window.pageExpenses();
+  },
   'worker-pay': pageWorkerPay,
   supplies: pageSupplies, 'supplies-admin': pageSuppliesAdmin,
   machines: pageMachines, machine: pageMachines, analytics: pageAnalytics,
@@ -60,6 +73,33 @@ function deniedPage(key) {
     <div class="card"><div class="err">مالكش صلاحية تدخل الصفحة دي.
       لو محتاجها كلّم مدير النظام.</div>
       <a class="btn btn-ghost" href="#home" style="margin-top:10px">رجوع للرئيسية</a></div>`;
+}
+
+const __screenModulePromises = new Map();
+
+function ensureScreenModule(key) {
+  const src = window.__lazyScreenModules && window.__lazyScreenModules[key];
+  const ready = key === 'accounts'
+    ? typeof window.pageAccounts === 'function'
+    : key === 'expenses'
+      ? typeof window.pageExpenses === 'function'
+      : false;
+  if (ready) return Promise.resolve();
+  if (!src) return Promise.reject(new Error('E_SCREEN_MODULE|ملف الشاشة غير مهيأ'));
+  if (__screenModulePromises.has(key)) return __screenModulePromises.get(key);
+  const promise = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = src;
+    script.async = false;
+    script.onload = () => resolve();
+    script.onerror = () => {
+      __screenModulePromises.delete(key);
+      reject(new Error('E_SCREEN_MODULE|تعذر تحميل الشاشة. تحقق من الاتصال ثم أعد المحاولة'));
+    };
+    document.head.appendChild(script);
+  });
+  __screenModulePromises.set(key, promise);
+  return promise;
 }
 
 function route() {
