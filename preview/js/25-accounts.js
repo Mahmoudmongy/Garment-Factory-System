@@ -91,6 +91,7 @@ async function pageAccounts() {
   // Load only the lookup data required by the selected movement type.
   let customers = null, invoiceStatus = null, suppliers = null, workers = null;
   let supplierPurchases = [], supplierPayments = [], workerReceipts = [];
+  let typeLoadSeq = 0, customerLoadSeq = 0, supplierLoadSeq = 0;
   const typeBox = $('#tType');
   const partyBox = $('#tPartyBox');
   const invoiceBox = $('#tInvoiceBox');
@@ -141,6 +142,7 @@ async function pageAccounts() {
 
   const loadType = async () => {
     const type = typeBox.value;
+    const seq = ++typeLoadSeq;
     partyBox.hidden = true;
     invoiceBox.hidden = true;
     if (type === 'customer_receipt') {
@@ -150,6 +152,7 @@ async function pageAccounts() {
     } else if (type === 'worker_advance' || type === 'worker_wage') {
       workers = workers || await view('workers');
     }
+    if (seq !== typeLoadSeq || typeBox.value !== type) return;
     renderParty(type);
   };
 
@@ -162,6 +165,7 @@ async function pageAccounts() {
     if (type === 'customer_receipt') {
       const fillInvoices = async () => {
         const selected = party.value;
+        const seq = ++customerLoadSeq;
         const select = $('#tInvoice');
         if (!select) return;
         if (!selected) {
@@ -170,7 +174,9 @@ async function pageAccounts() {
         }
         select.innerHTML = '<option value="">جاري تحميل فواتير العميل…</option>';
         try {
-          invoiceStatus = await view('invoice_status', { customer_id: selected });
+          const loadedInvoices = await view('invoice_status', { customer_id: selected });
+          if (seq !== customerLoadSeq || party.value !== selected) return;
+          invoiceStatus = loadedInvoices;
           const rows = (invoiceStatus || []).filter((r) =>
             r.customer_id === selected && r.status === 'active' && Number(r.remaining_amount || 0) > 0);
           select.innerHTML = '<option value="">توزيع تلقائي على المديونية</option>' + rows.map((r) =>
@@ -185,15 +191,19 @@ async function pageAccounts() {
     } else if (type === 'supplier_payment') {
       const fillPurchases = async () => {
         const supplierId = party.value;
+        const seq = ++supplierLoadSeq;
         const select = $('#tInvoice');
         if (!select) return;
         select.innerHTML = '<option value="">دفعة على حساب المورد</option>';
         if (!supplierId) return;
         try {
-          [supplierPurchases, supplierPayments] = await Promise.all([
+          const [loadedPurchases, loadedPayments] = await Promise.all([
             table('purchases', { supplier_id: supplierId }),
             table('supplier_payments', { supplier_id: supplierId }),
           ]);
+          if (seq !== supplierLoadSeq || party.value !== supplierId) return;
+          supplierPurchases = loadedPurchases;
+          supplierPayments = loadedPayments;
           const paidByPurchase = new Map();
           supplierPayments.filter((p) => p.status === 'active' && p.purchase_id).forEach((p) => {
             paidByPurchase.set(p.purchase_id, (paidByPurchase.get(p.purchase_id) || 0) + Number(p.amount || 0));
