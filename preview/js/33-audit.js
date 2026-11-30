@@ -337,7 +337,8 @@ async function pageDeleted() {
   const rows = [...latest.values()]
     .filter((event) => event.entity_id && archivedActions.has(event.action))
     .sort((a, b) => String(b.occurred_at).localeCompare(String(a.occurred_at)));
-  const purgeable = (event) => event.entity_type === 'production_orders'
+  const canPurge = can('system.user.manage');
+  const purgeable = (event) => canPurge && event.entity_type === 'production_orders'
     && event.action === 'cancel' && event.new_values?.status === 'cancelled';
   const actionLabel = (action) => ({
     void: 'مستند ملغي', cancel: 'أمر إنتاج ملغي', delete: 'محذوف',
@@ -351,7 +352,7 @@ async function pageDeleted() {
   app.innerHTML = `
     ${pageHead('المحذوفات', 'سجل مركزي للمستندات الملغاة والعناصر المحذوفة أو الموقوفة')}
     <div class="notice notice-warn">
-      الحذف النهائي متاح فقط لأمر إنتاج ملغي لا يرتبط بأي تشغيل أو تسليم أو حركة مخزنية أو مالية.
+      الحذف النهائي متاح لمدير النظام فقط، ولأمر إنتاج ملغي لا يرتبط بأي تشغيل أو تسليم أو حركة مخزنية أو مالية.
       الدفعات والمستندات المالية تظل محفوظة في سجل التدقيق وكشف الحساب لضمان سلامة الأرصدة.
     </div>
     <section class="card">
