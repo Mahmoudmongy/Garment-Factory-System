@@ -30,7 +30,7 @@ values
 select lives_ok(
   $$ select public.rpc_void_supplier_payment(
     'e5100000-0000-0000-0000-000000000001',
-    'تصحيح سداد المورد','supplier-void-regression') $$,
+    'تصحيح سداد المورد','supplier-void-regression') $$$,
   'supplier payment void succeeds');
 
 select is(
@@ -48,7 +48,7 @@ select is(
 select lives_ok(
   $$ select public.rpc_void_supplier_payment(
     'e5100000-0000-0000-0000-000000000001',
-    'تصحيح سداد المورد','supplier-void-regression') $$,
+    'تصحيح سداد المورد','supplier-void-regression') $$$,
   'same supplier void key replays safely');
 
 select is(
@@ -58,7 +58,7 @@ select is(
 select throws_ok(
   $$ select public.rpc_void_supplier_payment(
     'e5100000-0000-0000-0000-000000000001',
-    'محاولة ثانية','supplier-void-regression-2') $$,
+    'محاولة ثانية','supplier-void-regression-2') $$$,
   'P0001',null,'a second supplier void with a different key is rejected');
 
 -- A supplier payment with no original cash movement must remain active.
@@ -73,7 +73,7 @@ values
 select throws_ok(
   $ select public.rpc_void_supplier_payment(
     'e5100000-0000-0000-0000-000000000002',
-    'محاولة عكس بدون حركة نقدية','supplier-void-missing-cash') $,
+    'محاولة عكس بدون حركة نقدية','supplier-void-missing-cash') $$,
   'P0001',null,'supplier payment without its cash movement cannot be voided');
 
 select is(
@@ -100,7 +100,7 @@ values
 select lives_ok(
   $$ select public.rpc_void_expense(
     'e5200000-0000-0000-0000-000000000001',
-    'تصحيح المصروف','expense-void-regression') $$,
+    'تصحيح المصروف','expense-void-regression') $$$,
   'expense void succeeds');
 
 select is(
@@ -118,7 +118,7 @@ select is(
 select lives_ok(
   $$ select public.rpc_void_expense(
     'e5200000-0000-0000-0000-000000000001',
-    'تصحيح المصروف','expense-void-regression') $$,
+    'تصحيح المصروف','expense-void-regression') $$$,
   'same expense void key replays safely');
 
 select is(
@@ -128,7 +128,7 @@ select is(
 select throws_ok(
   $$ select public.rpc_void_expense(
     'e5200000-0000-0000-0000-000000000001',
-    'محاولة ثانية','expense-void-regression-2') $$,
+    'محاولة ثانية','expense-void-regression-2') $$$,
   'P0001',null,'a second expense void with a different key is rejected');
 
 insert into public.expenses
@@ -142,7 +142,7 @@ values
 select throws_ok(
   $ select public.rpc_void_expense(
     'e5200000-0000-0000-0000-000000000002',
-    'محاولة عكس بدون حركة نقدية','expense-void-missing-cash') $,
+    'محاولة عكس بدون حركة نقدية','expense-void-missing-cash') $$,
   'P0001',null,'expense without its cash movement cannot be voided');
 
 select is(
@@ -168,7 +168,7 @@ select (public.rpc_transfer_funds(
 select lives_ok(
   $$ select public.rpc_void_transfer(
     (select transfer_group from test_void_ids),
-    'تصحيح التحويل','transfer-void-regression') $$,
+    'تصحيح التحويل','transfer-void-regression') $$$,
   'transfer void succeeds');
 
 select is(
@@ -189,7 +189,7 @@ select is(
 select lives_ok(
   $$ select public.rpc_void_transfer(
     (select transfer_group from test_void_ids),
-    'تصحيح التحويل','transfer-void-regression') $$,
+    'تصحيح التحويل','transfer-void-regression') $$$,
   'same transfer void key replays safely');
 
 select is(
@@ -201,7 +201,7 @@ select is(
 select throws_ok(
   $$ select public.rpc_void_transfer(
     (select transfer_group from test_void_ids),
-    'محاولة ثانية','transfer-void-regression-2') $$,
+    'محاولة ثانية','transfer-void-regression-2') $$$,
   'P0001',null,'a second transfer void with a different key is rejected');
 
 -- A transfer cannot be reversed after its destination funds have been spent.
@@ -222,7 +222,7 @@ values
 select throws_ok(
   $ select public.rpc_void_transfer(
     (select transfer_group from test_void_ids),
-    'عكس بعد إنفاق الرصيد','transfer-void-insufficient-destination') $,
+    'عكس بعد إنفاق الرصيد','transfer-void-insufficient-destination') $$,
   'P0001',null,'transfer reversal is blocked when destination funds were spent');
 
 select is(
@@ -284,7 +284,7 @@ values
 select lives_ok(
   $$ select public.rpc_void_purchase(
     'e5310000-0000-0000-0000-000000000001',
-    'تصحيح شراء','purchase-void-regression') $$,
+    'تصحيح شراء','purchase-void-regression') $$$,
   'purchase void succeeds while stock remains in the original warehouse');
 
 select is(
@@ -314,7 +314,7 @@ select is(
 select lives_ok(
   $$ select public.rpc_void_purchase(
     'e5310000-0000-0000-0000-000000000001',
-    'تصحيح شراء','purchase-void-regression') $$,
+    'تصحيح شراء','purchase-void-regression') $$$,
   'same purchase void key replays safely');
 
 select is(
@@ -324,7 +324,7 @@ select is(
 select throws_ok(
   $$ select public.rpc_void_purchase(
     'e5310000-0000-0000-0000-000000000001',
-    'محاولة ثانية','purchase-void-regression-2') $$,
+    'محاولة ثانية','purchase-void-regression-2') $$$,
   'P0001',null,'a second purchase void with a different key is rejected');
 
 -- Consume the second purchase's full quantity from the original warehouse.
@@ -340,7 +340,7 @@ values
 select throws_ok(
   $$ select public.rpc_void_purchase(
     'e5310000-0000-0000-0000-000000000002',
-    'إلغاء بعد الصرف','purchase-void-stock-short') $$,
+    'إلغاء بعد الصرف','purchase-void-stock-short') $$$,
   'P0001',null,'purchase void is blocked when stock is no longer available');
 
 select is(
