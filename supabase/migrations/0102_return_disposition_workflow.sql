@@ -286,10 +286,10 @@ create or replace function public.fn_ui_active_return_credit_notes(p_return_line
 returns jsonb
 language sql
 stable
-security definer
+security invoker
 set search_path = public, pg_temp
 as $function$
-  select case when public.has_permission('customer.creditnote.void')
+  select case when public.has_permission('customer.financial.view')
     then coalesce((
       select jsonb_agg(jsonb_build_object(
                'id', cn.id, 'code', cn.code, 'amount', cn.amount
