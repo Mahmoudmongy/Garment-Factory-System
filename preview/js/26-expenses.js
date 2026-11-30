@@ -39,14 +39,16 @@ async function pageExpenses() {
       `<button class="btn btn-primary" id="xNew">${btnIcon('plus', 'مصروف جديد')}</button>`)}
 
     <div class="period-btns" role="group" aria-label="فترة المصروفات">
-      ${datePeriodButtons(window.__expPeriod || '', false)}
+      ${datePeriodButtons(window.__expPeriod || '', false, f.from, f.to)}
       <button type="button" class="btn btn-sm btn-ghost" id="xfClear">مسح الفلاتر</button>
     </div>
+    <div class="period-dates">
+      <label><span class="label">من</span>
+        <input id="xfFrom" class="input date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(f.from))}"></label>
+      <label><span class="label">إلى</span>
+        <input id="xfTo" class="input date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(f.to))}"></label>
+    </div>
     <div class="filters-grid">
-        <div><label class="label" for="xfFrom">من</label>
-          <input id="xfFrom" class="input date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(f.from))}"></div>
-        <div><label class="label" for="xfTo">إلى</label>
-          <input id="xfTo" class="input date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(f.to))}"></div>
         <div><label class="label" for="xfCat">البند</label>
           <select id="xfCat" class="input">
             <option value="">كل البنود</option>
@@ -91,16 +93,16 @@ async function pageExpenses() {
       </div>
     </section>`;
 
-  const applyFilter = (dateChanged = false) => {
-    if (dateChanged) { window.__expPeriod = ''; window.__expOffset = 0; }
-    window.__expFilter = {
-      from: parseDmy($('#xfFrom').value) || '', to: parseDmy($('#xfTo').value) || '',
-      cat: $('#xfCat').value, order: $('#xfOrder').value,
-    };
+  const applyFilter = () => {
+    window.__expFilter = { from: f.from || '', to: f.to || '', cat: $('#xfCat').value, order: $('#xfOrder').value };
     pageExpenses();
   };
-  ['#xfFrom', '#xfTo'].forEach((sel) => { $(sel).onchange = () => applyFilter(true); });
-  ['#xfCat', '#xfOrder'].forEach((sel) => { $(sel).onchange = () => applyFilter(false); });
+  onDateRangeFilter('#xfFrom', '#xfTo', (from, to) => {
+    window.__expPeriod = ''; window.__expOffset = 0;
+    window.__expFilter = { ...f, from, to };
+    pageExpenses();
+  });
+  ['#xfCat', '#xfOrder'].forEach((sel) => { $(sel).onchange = applyFilter; });
   app.querySelectorAll('[data-range-kind]').forEach((button) => {
     button.onclick = () => {
       const kind = button.dataset.rangeKind;
@@ -177,7 +179,11 @@ function openExpenseForm({ cats, orders, accounts, machines, presetCat, onDone }
       <div class="row-gap">
         <select class="input" id="xeCat" required>
           <option value="">اختار…</option>
-          ${cats.map((c) => `<option value="${esc(c)}"${c === presetCat ? ' selected' : ''}>${esc(c)}</option>`).join('')}
+          ${cats.map((name) => {
+            const row = (window.__expenseCategoryRows || []).find((item) =>
+              item.is_active !== false && normCat(item.name_ar) === normCat(name));
+            return `<option value="${esc(row ? row.id : name)}"${name === presetCat ? ' selected' : ''}>${esc(name)}</option>`;
+          }).join('')}
         </select>
         <button type="button" class="btn btn-ghost nowrap" id="xeNewCat">+ بند جديد</button>
       </div>
@@ -249,10 +255,11 @@ function openExpenseForm({ cats, orders, accounts, machines, presetCat, onDone }
       if (created && created.id) window.__expenseCategoryRows = [...(window.__expenseCategoryRows || []), { id: created.id, name_ar: created.name_ar || name, is_active: true }];
       const sel = mask.querySelector('#xeCat');
       const opt = document.createElement('option');
-      opt.value = name;
-      opt.textContent = name;
+      if (!created || !created.id) throw new Error('البند اتسجل لكن ما رجعش معرّفه من قاعدة البيانات — حدّث الشاشة قبل تسجيل المصروف');
+      opt.value = created.id;
+      opt.textContent = created.name_ar || name;
       sel.appendChild(opt);
-      sel.value = name;
+      sel.value = created.id;
       notify('اتضاف البند');
     } catch (e) { notifyErr(humanError(e)); }
   };
@@ -270,9 +277,9 @@ function openExpenseForm({ cats, orders, accounts, machines, presetCat, onDone }
     btn.disabled = true;
     try {
       const category = (window.__expenseCategoryRows || []).find((row) =>
-        row.is_active !== false && normCat(row.name_ar) === normCat(cat));
+        row.is_active !== false && (String(row.id) === String(cat) || normCat(row.name_ar) === normCat(cat)));
       if (!category) throw new Error('بند المصروف غير مربوط بتصنيف معتمد في قاعدة البيانات');
-      const description = form.querySelector('#xeDesc').value.trim() || cat;
+      const description = form.querySelector('#xeDesc').value.trim() || category.name_ar;
       if (description.length < 3) throw new Error('بيان المصروف لازم يكون ٣ حروف على الأقل');
       await rpc('rpc_record_expense', {
         p: {

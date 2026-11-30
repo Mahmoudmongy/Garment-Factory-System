@@ -62,6 +62,9 @@ const crypto = require('crypto');
    revalidated, while browsers can keep the versioned JS/CSS in their cache. */
 const versionedAssets = [
   ['/config.js', path.join(out, 'config.js')],
+  ['/manifest.json', path.join(out, 'manifest.json')],
+  ['/icons/app-192.png', path.join(out, 'icons/app-192.png')],
+  ['/icons/app-512.png', path.join(out, 'icons/app-512.png')],
   ['/db.js', path.join(out, 'db.js')],
   ['/app.js', path.join(out, 'app.js')],
   ['/js/12-cut-orders.js', path.join(out, 'js/12-cut-orders.js')],
@@ -83,7 +86,7 @@ for (const [url, file] of versionedAssets) {
 }
 fs.writeFileSync(path.join(out, 'index.html'), html);
 
-const shellFiles = ['index.html', 'app.js', 'db.js', 'config.js', 'js/12-cut-orders.js', 'js/24-workers.js', 'js/25-accounts.js', 'js/26-expenses.js', 'js/30-reports.js', 'js/34-help.js', 'js/35-my-work.js', 'js/36-worker-pay.js', 'js/40-paging.js', 'interaction-tables.css'];
+const shellFiles = ['index.html', 'app.js', 'db.js', 'config.js', 'manifest.json', 'icons/app-192.png', 'icons/app-512.png', 'js/12-cut-orders.js', 'js/24-workers.js', 'js/25-accounts.js', 'js/26-expenses.js', 'js/30-reports.js', 'js/34-help.js', 'js/35-my-work.js', 'js/36-worker-pay.js', 'js/40-paging.js', 'interaction-tables.css'];
 const hash = crypto.createHash('sha256');
 for (const name of shellFiles) {
   hash.update(fs.readFileSync(path.join(out, name)));
@@ -99,7 +102,7 @@ if (!/^const VERSION = '[^']*';$/m.test(sw)) {
 fs.writeFileSync(swPath, sw.replace(/^const VERSION = '[^']*';$/m, `const VERSION = '${version}';`));
 
 /* لو الملفات دي ضاعت، النشر بيبان أخضر وهو مكسور. */
-for (const required of ['index.html', 'app.js', 'db.js', 'config.js', 'sw.js', 'interaction-tables.css']) {
+for (const required of ['index.html', 'app.js', 'db.js', 'config.js', 'manifest.json', 'sw.js', 'interaction-tables.css', 'icons/app-192.png', 'icons/app-512.png']) {
   if (!fs.existsSync(path.join(out, required))) {
     console.error(`ملف ناقص في النسخة الناتجة: ${required}`);
     process.exit(1);

@@ -137,10 +137,86 @@ const datePeriodRange = (kind, offset = 0) => {
   }
   return ['', ''];
 };
-const datePeriodButtons = (active, withYear = false) => {
+const datePeriodButtons = (active, withYear = false, from = '', to = '') => {
   const items = [['day', 'اليوم'], ['week', 'الأسبوع'], ['month', 'الشهر']];
   if (withYear) items.push(['year', 'السنة']);
-  return items.map(([key, label]) => `<button type="button" class="btn btn-sm ${active === key ? 'btn-primary' : 'btn-ghost'}" data-range-kind="${key}" aria-pressed="${active === key ? 'true' : 'false'}">${label}</button>`).join('');
+  const quick = items.map(([key, label]) => `<button type="button" class="btn btn-sm ${active === key ? 'btn-primary' : 'btn-ghost'}" data-range-kind="${key}" aria-pressed="${active === key ? 'true' : 'false'}">${label}</button>`).join('');
+  const summary = (!active || active === 'custom') && (from || to)
+    ? `من ${formatDmy(from) || '…'} إلى ${formatDmy(to) || '…'}` : 'تحديد الفترة';
+  return quick + `<button type="button" class="btn btn-sm btn-ghost period-custom-trigger" data-period-toggle aria-expanded="false">${summary}</button>`;
+};
+
+/* اختيار الفترة اليدوي: لا نعيد تحميل الشاشة عند تعديل أحد التاريخين منفردًا.
+   نتحقق من الاثنين ثم نطبّق النطاق مرة واحدة بزر واضح بجوار الحقول. */
+const onDateRangeFilter = (fromSel, toSel, apply) => {
+  const from = $(fromSel), to = $(toSel);
+  if (!from || !to) return;
+  const panel = from.closest('.period-dates, .rep-dates');
+  if (!panel) return;
+  const controls = panel.previousElementSibling;
+  const toggle = controls && controls.querySelector('[data-period-toggle]');
+  const updateSummary = () => {
+    if (!toggle) return;
+    const a = parseDmy(from.value), b = parseDmy(to.value);
+    if ((from.value.trim() && !a) || (to.value.trim() && !b)) return;
+    toggle.textContent = from.value.trim() || to.value.trim()
+      ? `من ${formatDmy(a) || '…'} إلى ${formatDmy(b) || '…'}`
+      : 'تحديد الفترة';
+  };
+  const closePanel = () => {
+    panel.classList.remove('is-open');
+    if (toggle) toggle.setAttribute('aria-expanded', 'false');
+  };
+  const run = () => {
+    const fromIso = parseDmy(from.value);
+    const toIso = parseDmy(to.value);
+    if (from.value.trim() && !fromIso) {
+      notifyErr('تاريخ البداية غير صحيح — اكتبه dd/mm/yyyy، مثال 05/03/2026');
+      from.focus(); return false;
+    }
+    if (to.value.trim() && !toIso) {
+      notifyErr('تاريخ النهاية غير صحيح — اكتبه dd/mm/yyyy، مثال 05/03/2026');
+      to.focus(); return false;
+    }
+    if (fromIso && toIso && fromIso > toIso) {
+      notifyErr('تاريخ البداية لازم يكون قبل تاريخ النهاية أو نفس اليوم');
+      from.focus(); return false;
+    }
+    apply(fromIso || '', toIso || '');
+    updateSummary();
+    closePanel();
+    return true;
+  };
+  [from, to].forEach((el) => {
+    el.onchange = () => {};
+    el.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); run(); } };
+  });
+  if (toggle) {
+    toggle.onclick = () => {
+      const open = panel.classList.toggle('is-open');
+      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
+  }
+  if (controls && !controls.dataset.periodSummaryBound) {
+    controls.dataset.periodSummaryBound = 'true';
+    controls.addEventListener('click', (event) => {
+      const button = event.target.closest('button');
+      if (button && button.hasAttribute('data-range-kind')) {
+        if (toggle) toggle.textContent = 'تحديد الفترة';
+      } else if (button && /clear/i.test(button.id)) {
+        setTimeout(updateSummary, 0);
+      }
+    });
+  }
+  let button = panel.querySelector('[data-period-apply]');
+  if (!button) {
+    button = document.createElement('button');
+    button.type = 'button'; button.className = 'btn btn-primary btn-sm period-apply';
+    button.dataset.periodApply = 'true'; button.textContent = 'تطبيق الفترة';
+    panel.appendChild(button);
+  }
+  button.onclick = run;
+  updateSummary();
 };
 
 /* مقارنة تاريخ YYYY-MM-DD بدون تحويله إلى UTC؛ يحافظ على يوم المصنع المحلي. */

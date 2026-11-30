@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>نظام المصنع</title>
 <link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icons/app-192.png">
 <link rel="stylesheet" href="/interaction-tables.css">
 <meta name="theme-color" content="#0f5c50">
 <style>
@@ -188,7 +189,10 @@ h2{font-size:1.15rem;margin:26px 0 10px;font-weight:700}
 
 /* ---------- لوحة المدير: أزرار الفترة + شريط المؤشرات ---------- */
 .period-btns{display:flex;flex-wrap:wrap;gap:8px}
-.period-dates{display:grid;gap:12px;grid-template-columns:1fr;margin-top:16px}
+.period-dates{display:none;gap:12px;grid-template-columns:1fr;margin-top:12px;padding:12px;border:1px solid var(--paper-line);border-radius:10px;background:var(--paper)}
+.period-dates.is-open{display:grid}
+.period-apply{grid-column:1/-1;justify-self:start;min-width:140px}
+.period-btns .period-custom-trigger{max-width:100%;white-space:normal}
 @media (min-width:640px){ .period-dates{grid-template-columns:1fr 1fr} }
 .kpi-strip{display:grid;grid-template-columns:repeat(2,1fr);padding:0;overflow:hidden}
 @media (min-width:640px){
@@ -228,7 +232,9 @@ h2{font-size:1.15rem;margin:26px 0 10px;font-weight:700}
 .report-period-area{border-top:1px solid var(--paper-line);padding-top:17px}
 .rep-period{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:14px}
 .rep-period .btn{border-radius:999px}
-.rep-dates{display:grid;gap:12px;grid-template-columns:1fr 1fr;max-width:34rem}
+.rep-dates{display:none;gap:12px;grid-template-columns:1fr 1fr;max-width:34rem;padding:12px;border:1px solid var(--paper-line);border-radius:10px;background:var(--paper)}
+.rep-dates.is-open{display:grid}
+.rep-dates .period-apply{grid-column:1/-1;justify-self:start}
 .report-loading{display:flex;align-items:center;justify-content:center;gap:10px;
   min-height:76px;color:var(--ink-soft);font-size:.9rem}
 @media(max-width:639px){
@@ -468,7 +474,9 @@ td.nowrap{white-space:nowrap}
   .rtable td>.input,.rtable td>select{display:inline-block;width:9.5rem;max-width:60%}
   .rtable td a:not(.btn):not([class*="btn-"]){display:inline-block;padding-block:.4rem}
   .rtable td[dir="ltr"]{text-align:left!important}
-  .tbl-wrap{overflow:visible}
+  .tbl-wrap{overflow-x:auto;overflow-y:visible;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+  .tbl:not(.rtable){width:max-content;min-width:100%;table-layout:auto}
+  .tbl:not(.rtable) th,.tbl:not(.rtable) td{white-space:nowrap;overflow-wrap:normal;word-break:normal}
   .btn,.btn-primary,.btn-ghost,.btn-danger,.input{min-height:2.75rem}
   h1{font-size:1.375rem!important;line-height:1.3}
 }

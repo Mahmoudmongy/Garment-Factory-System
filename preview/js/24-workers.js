@@ -578,7 +578,7 @@ async function pageWorker(id) {
 
     <section class="card tight worker-statement-filter">
       <div class="period-btns" role="group" aria-label="فترة كشف حساب الصنايعي">
-        ${datePeriodButtons(dateState.period || '', false)}
+        ${datePeriodButtons(dateState.period || '', false, dateState.from, dateState.to)}
         <button type="button" class="btn btn-sm btn-ghost" id="workerStatementClear">مسح الفترة</button>
       </div>
       <div class="period-dates">
@@ -656,8 +656,7 @@ async function pageWorker(id) {
     dateState.from = from || ''; dateState.to = to || ''; dateState.period = '';
     pageWorker(id);
   };
-  onDateFilter('#workerStatementFrom', (value) => applyWorkerStatementDates(value, dateState.to));
-  onDateFilter('#workerStatementTo', (value) => applyWorkerStatementDates(dateState.from, value));
+  onDateRangeFilter('#workerStatementFrom', '#workerStatementTo', applyWorkerStatementDates);
   app.querySelectorAll('[data-range-kind]').forEach((button) => {
     button.onclick = () => {
       const kind = button.dataset.rangeKind;

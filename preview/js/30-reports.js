@@ -101,7 +101,7 @@ async function pageReports() {
           <span class="report-selected">${esc(selectedLabel)}</span>
         </div>
         <div class="rep-period" role="group" aria-label="اختيار الفترة">
-          ${datePeriodButtons(period, true)}
+          ${datePeriodButtons(period, true, from, to)}
           <button type="button" class="btn btn-sm btn-ghost" id="repClear">مسح الفلاتر</button>
         </div>
         <div class="rep-dates">
@@ -134,18 +134,10 @@ async function pageReports() {
       pageReports();
     };
   });
-  onDateFilter('#repFrom', (v) => {
-    window.__reportPageNumber = 0;
-    window.__reportPageState = null;
-    if (!v) { window.__repPeriod = 'month'; window.__repOffset = 0; window.__repFrom = null; window.__repTo = null; }
-    else { window.__repPeriod = 'custom'; window.__repFrom = v; }
-    pageReports();
-  });
-  onDateFilter('#repTo', (v) => {
-    window.__reportPageNumber = 0;
-    window.__reportPageState = null;
-    if (!v) { window.__repPeriod = 'month'; window.__repOffset = 0; window.__repFrom = null; window.__repTo = null; }
-    else { window.__repPeriod = 'custom'; window.__repTo = v; }
+  onDateRangeFilter('#repFrom', '#repTo', (from, to) => {
+    window.__reportPageNumber = 0; window.__reportPageState = null;
+    if (!from && !to) { window.__repPeriod = 'month'; window.__repOffset = 0; window.__repFrom = null; window.__repTo = null; }
+    else { window.__repPeriod = 'custom'; window.__repFrom = from || null; window.__repTo = to || null; }
     pageReports();
   });
   $('#repClear').onclick = () => {

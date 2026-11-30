@@ -97,6 +97,7 @@ jobs:
 
       - name: Check the source against itself
         run: |
+          python3 tools/check_pwa_contract.py
           python3 tools/static_sql_check.py
           python3 tools/check_code_maps.py
           python3 tools/check_route_perms.py

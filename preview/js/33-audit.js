@@ -67,14 +67,16 @@ async function pageAudit() {
     <section class="card">
       <div class="card-head"><h2>فلترة</h2></div>
       <div class="period-btns" role="group" aria-label="فترة سجل التعديلات">
-        ${datePeriodButtons(window.__auditPeriod || '', false)}
+        ${datePeriodButtons(window.__auditPeriod || '', false, st.from, st.to)}
         <button type="button" class="btn btn-sm btn-ghost" id="aClear">مسح الفلاتر</button>
       </div>
-      <div class="audit-filters">
+      <div class="period-dates">
         <label class="block"><span class="label">من</span>
           <input class="input date-in" id="aFrom" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(st.from))}"></label>
         <label class="block"><span class="label">إلى</span>
           <input class="input date-in" id="aTo" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(st.to))}"></label>
+      </div>
+      <div class="audit-filters">
         <label class="block"><span class="label">النوع</span>
           <select class="input" id="aTable">
             <option value="">الكل</option>
@@ -129,8 +131,10 @@ async function pageAudit() {
       b.classList.remove('btn-primary'); b.classList.add('btn-ghost'); b.setAttribute('aria-pressed', 'false');
     });
   };
-  onDateFilter('#aFrom', (v) => { window.__auditPeriod = ''; window.__auditOffset = 0; st.from = v; st.shown = PER_PAGE; clearPeriodSelection(); drawList(); });
-  onDateFilter('#aTo', (v) => { window.__auditPeriod = ''; window.__auditOffset = 0; st.to = v; st.shown = PER_PAGE; clearPeriodSelection(); drawList(); });
+  onDateRangeFilter('#aFrom', '#aTo', (from, to) => {
+    window.__auditPeriod = ''; window.__auditOffset = 0; st.from = from; st.to = to;
+    st.shown = PER_PAGE; clearPeriodSelection(); drawList();
+  });
   app.querySelectorAll('[data-range-kind]').forEach((b) => {
     b.onclick = () => {
       const kind = b.dataset.rangeKind;
@@ -240,7 +244,7 @@ async function pageErrors() {
 
     <div class="card">
       <div class="period-btns" role="group" aria-label="فترة سجل الأخطاء">
-        ${datePeriodButtons(st.period || '', false)}
+        ${datePeriodButtons(st.period || '', false, st.from, st.to)}
         <button class="btn btn-sm btn-ghost" id="eDateClear" type="button">مسح الفترة</button>
       </div>
       <div class="period-dates">
@@ -275,8 +279,7 @@ async function pageErrors() {
   const applyErrorDates = (from, to) => {
     st.from = from || ''; st.to = to || ''; st.period = ''; st.shown = PER_PAGE; pageErrors();
   };
-  onDateFilter('#eFrom', (value) => applyErrorDates(value, st.to));
-  onDateFilter('#eTo', (value) => applyErrorDates(st.from, value));
+  onDateRangeFilter('#eFrom', '#eTo', applyErrorDates);
   app.querySelectorAll('[data-range-kind]').forEach((button) => {
     button.onclick = () => {
       const kind = button.dataset.rangeKind;
@@ -358,7 +361,7 @@ async function pageDeleted() {
       الدفعات والمستندات المالية تظل محفوظة في سجل التدقيق وكشف الحساب لضمان سلامة الأرصدة.
     </div>
     <div class="period-btns" role="group" aria-label="فترة المحذوفات">
-      ${datePeriodButtons(dateFilter.period || '', false)}
+      ${datePeriodButtons(dateFilter.period || '', false, dateFilter.from, dateFilter.to)}
       <button class="btn btn-sm btn-ghost" id="trashDateClear" type="button">مسح الفترة</button>
     </div>
     <div class="period-dates">
@@ -392,8 +395,7 @@ async function pageDeleted() {
     dateFilter.from = from || ''; dateFilter.to = to || ''; dateFilter.period = '';
     pageDeleted();
   };
-  onDateFilter('#trashFrom', (value) => applyTrashDates(value, dateFilter.to));
-  onDateFilter('#trashTo', (value) => applyTrashDates(dateFilter.from, value));
+  onDateRangeFilter('#trashFrom', '#trashTo', applyTrashDates);
   app.querySelectorAll('[data-range-kind]').forEach((button) => {
     button.onclick = () => {
       const kind = button.dataset.rangeKind;

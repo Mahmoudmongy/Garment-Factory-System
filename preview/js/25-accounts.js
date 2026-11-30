@@ -80,7 +80,7 @@ async function pageAccounts() {
     <section class="card">
       <div class="card-head"><h2>حركات ${esc(cur.name)}</h2></div>
       <div class="period-btns" role="group" aria-label="فترة حركات الحساب">
-        ${datePeriodButtons(window.__cashPeriod || '', false)}
+        ${datePeriodButtons(window.__cashPeriod || '', false, cashDateFilter.from, cashDateFilter.to)}
         <button class="btn btn-sm btn-ghost" id="cashDateClear" type="button">مسح الفترة</button>
       </div>
       <div class="period-dates">
@@ -98,8 +98,7 @@ async function pageAccounts() {
       window.__cashDateFilter = { from: from || '', to: to || '' };
       window.__cashPeriod = ''; pageAccounts();
     };
-    onDateFilter('#cashFrom', (value) => applyCashDates(value, cashDateFilter.to));
-    onDateFilter('#cashTo', (value) => applyCashDates(cashDateFilter.from, value));
+    onDateRangeFilter('#cashFrom', '#cashTo', applyCashDates);
     app.querySelectorAll('[data-range-kind]').forEach((button) => {
       button.onclick = () => {
         const kind = button.dataset.rangeKind;

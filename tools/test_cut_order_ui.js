@@ -74,6 +74,7 @@ function load(overrides) {
     datePeriodRange: () => ['', ''],
     formatDmy: () => '',
     onDateFilter: () => {},
+    onDateRangeFilter: () => {},
     $: () => makeEl('button'),
     loading: () => {},
     toast: () => {},

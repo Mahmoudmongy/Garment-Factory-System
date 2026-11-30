@@ -5,12 +5,12 @@
    لازم تيجي من الشبكة دايماً، والكاش هنا للواجهة بس (HTML/JS/CSS).
    لو كاشّينا ردود الـ API، المستخدم كان هيشوف أرقام قديمة ويحسب عليها. */
 
-const VERSION = 'v55';
+const VERSION = 'v56';
 const SHELL = `factory-shell-${VERSION}`;
 const KEEP = [SHELL];
 
 /* الملفات اللي لازم تتخزن وقت التثبيت عشان التطبيق يفتح offline من أول مرة. */
-const PRECACHE = ['/', '/index.html', '/app.js', '/db.js', '/js/12-cut-orders.js', '/js/24-workers.js', '/js/30-reports.js', '/js/34-help.js', '/js/35-my-work.js', '/js/36-worker-pay.js', '/js/40-paging.js', '/config.js', '/manifest.json', '/interaction-tables.css'];
+const PRECACHE = ['/', '/index.html', '/app.js', '/db.js', '/js/12-cut-orders.js', '/js/24-workers.js', '/js/25-accounts.js', '/js/26-expenses.js', '/js/30-reports.js', '/js/34-help.js', '/js/35-my-work.js', '/js/36-worker-pay.js', '/js/40-paging.js', '/config.js', '/manifest.json', '/icons/app-192.png', '/icons/app-512.png', '/interaction-tables.css'];
 
 const OFFLINE_HTML = `<!doctype html>
 <html lang="ar" dir="rtl"><meta charset="utf-8">

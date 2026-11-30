@@ -143,7 +143,7 @@
     'E_INSUFFICIENT_FUNDS', 'E_QTY_MISMATCH', 'E_QUANTITY_MISMATCH',
     'E_PASSWORD_SHORT', 'E_AMOUNT_NEGATIVE', 'E_PERIOD_TOO_LONG',
     'E_STAGE_NOT_YOUR_CRAFT', 'E_NOT_YOUR_WORK', 'E_PAY_BASIS_INVALID',
-    'E_STAGE_DONE',
+    'E_STAGE_DONE', 'E_STAGE_INCOMPLETE', 'E_RETURN_ALREADY_USED',
     'E_SALARY_HAS_NO_STAGE', 'E_HAS_OPEN_WORK', 'E_INVOICE_HAS_PAYMENTS',
     'E_ASSIGNMENT_OPEN_NOT_FOUND', 'E_IDEMPOTENCY_CONFLICT',
     'E_STAGE_NAME_REQUIRED', 'E_STAGE_DEP_UNKNOWN', 'E_STAGE_DEP_CYCLE',
@@ -173,7 +173,11 @@
       p_code: String(code || 'E_UNKNOWN'), p_screen: screen ? String(screen) : null,
       p_operation: operation ? String(operation) : null, p_message_ar: messageAr ? String(messageAr) : null,
     };
-    if (EXPECTED_OUTCOMES.has(item.p_code)) return;
+    const transientNetwork = item.p_code === 'E_UNKNOWN'
+      && /مفيش نت|السرفر مش راد|networkerror|failed to fetch|load failed|connection (?:lost|refused)|timed? ?out/i.test(item.p_message_ar || '');
+    /* انقطاع الإنترنت المؤقت يظهر للمستخدم كتنبية قابل لإعادة المحاولة؛
+       لا نخلطه بعطل في منطق التطبيق داخل سجل الأخطاء. */
+    if (EXPECTED_OUTCOMES.has(item.p_code) || transientNetwork) return;
     const key = [item.p_code, item.p_screen, item.p_operation].join('|'), now = Date.now();
     if (now - (loggedRecently.get(key) || 0) < 30000) return;
     loggedRecently.set(key, now);

@@ -96,7 +96,8 @@ def main():
 
     # The service worker is what makes the app open offline. If it 404s the
     # browser silently degrades to online-only, so check it explicitly.
-    status, sw = get(base + "/sw.js")
+    # Static assets may reach the edge a few seconds after the first ready route.
+    status, sw = get(base + "/sw.js", retry_404=True)
     check("/sw.js is served", status == 200, f"status={status}")
     if status == 200:
         check("/sw.js never caches cross-origin API calls",
@@ -109,7 +110,7 @@ def main():
               "/interaction-tables.css" in sw,
               "the UI stylesheet must be available to the offline shell")
 
-    status, config = get(base + "/config.js")
+    status, config = get(base + "/config.js", retry_404=True)
     ok = status == 200
     check("/config.js is served", ok, f"status={status}")
     if ok:
@@ -132,16 +133,45 @@ def main():
     else:
         sb_url = sb_key = ""
 
-    def get_asset(url):
-        """Read the response body and MIME type; HTTP 200 alone can be an HTML fallback."""
-        req = urllib.request.Request(url, headers={"User-Agent": UA})
+    def get_asset(url, retry_404=False):
+        """Read body and MIME type; optionally wait for a just-uploaded asset to reach the edge."""
+        for attempt in range(RETRIES + 1):
+            req = urllib.request.Request(url, headers={"User-Agent": UA})
+            try:
+                with urllib.request.urlopen(req, timeout=TIMEOUT) as res:
+                    return res.status, res.read().decode("utf-8", "replace"), res.headers.get_content_type()
+            except urllib.error.HTTPError as exc:
+                status, body, content_type = exc.code, exc.read().decode("utf-8", "replace"), exc.headers.get_content_type()
+            except urllib.error.URLError as exc:
+                status, body, content_type = 0, str(exc.reason), ""
+            if status not in TRANSIENT and not (retry_404 and status == 404):
+                return status, body, content_type
+            if attempt < RETRIES:
+                wait = BACKOFF * (attempt + 1)
+                print(f"        retry {attempt + 1}/{RETRIES} in {wait:.0f}s — {url} returned {status or 'no response'}")
+                time.sleep(wait)
+        return status, body, content_type
+
+    # Verify the deployed PWA manifest and both raster icons, not just the local build.
+    status, manifest_body, manifest_type = get_asset(base + "/manifest.json", retry_404=True)
+    check("/manifest.json is served", status == 200 and manifest_type == "application/json",
+          f"status={status} content-type={manifest_type}")
+    if status == 200:
         try:
-            with urllib.request.urlopen(req, timeout=TIMEOUT) as res:
-                return res.status, res.read().decode("utf-8", "replace"), res.headers.get_content_type()
-        except urllib.error.HTTPError as exc:
-            return exc.code, exc.read().decode("utf-8", "replace"), exc.headers.get_content_type()
-        except urllib.error.URLError as exc:
-            return 0, str(exc.reason), ""
+            manifest = json.loads(manifest_body)
+            required_icons = {"192x192": "/icons/app-192.png", "512x512": "/icons/app-512.png"}
+            for size, icon_url in required_icons.items():
+                icon = next((item for item in manifest.get("icons", [])
+                             if item.get("sizes") == size and item.get("src") == icon_url
+                             and item.get("type") == "image/png"), None)
+                check(f"manifest declares {size} PNG icon", icon is not None)
+                if icon:
+                    icon_status, icon_body, icon_type = get_asset(base + icon_url, retry_404=True)
+                    check(f"{icon_url} is served as PNG",
+                          icon_status == 200 and icon_type == "image/png" and len(icon_body) > 100,
+                          f"status={icon_status} content-type={icon_type}")
+        except (ValueError, TypeError) as exc:
+            check("/manifest.json is valid JSON", False, str(exc))
 
     assets = [
         ("/", "text/html", ('id="app"', 'src="/app.js', 'src="/js/40-paging.js')),

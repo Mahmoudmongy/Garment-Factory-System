@@ -81,7 +81,7 @@ async function pageMyWork() {
 
     ${tab !== 'available' ? `<section class="card tight" style="margin-top:12px">
       <div class="period-btns" role="group" aria-label="فترة سجل شغلي">
-        ${datePeriodButtons(dateState.period || '', false)}
+        ${datePeriodButtons(dateState.period || '', false, dateState.from, dateState.to)}
         <button type="button" class="btn btn-sm btn-ghost" id="myWorkDateClear">مسح الفترة</button>
       </div>
       <div class="period-dates">
@@ -208,8 +208,7 @@ async function pageMyWork() {
       dateState.from = from || ''; dateState.to = to || ''; dateState.period = '';
       pageMyWork();
     };
-    onDateFilter('#myWorkFrom', (value) => applyWorkDates(value, dateState.to));
-    onDateFilter('#myWorkTo', (value) => applyWorkDates(dateState.from, value));
+    onDateRangeFilter('#myWorkFrom', '#myWorkTo', applyWorkDates);
     app.querySelectorAll('[data-range-kind]').forEach((button) => {
       button.onclick = () => {
         const kind = button.dataset.rangeKind;

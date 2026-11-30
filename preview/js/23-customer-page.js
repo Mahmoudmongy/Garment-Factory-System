@@ -115,7 +115,7 @@ function customerTab(active, ctx) {
   const dateState = customerFilters[active] || (customerFilters[active] = { from: '', to: '', period: '', offset: 0 });
   const dateControls = () => `
     <div class="period-btns" role="group" aria-label="فترة المستندات">
-      ${datePeriodButtons(dateState.period || '', false)}
+      ${datePeriodButtons(dateState.period || '', false, dateState.from, dateState.to)}
       <button class="btn btn-sm btn-ghost" id="customerDateClear" type="button">مسح الفترة</button>
     </div>
     <div class="period-dates">
@@ -336,8 +336,7 @@ function wireCustomerTab(active, ctx) {
       state.from = from || ''; state.to = to || ''; state.period = '';
       pageCustomer(id, active);
     };
-    onDateFilter('#customerDateFrom', (value) => apply(value, state.to));
-    onDateFilter('#customerDateTo', (value) => apply(state.from, value));
+    onDateRangeFilter('#customerDateFrom', '#customerDateTo', apply);
     app.querySelectorAll('[data-range-kind]').forEach((button) => {
       button.onclick = () => {
         const kind = button.dataset.rangeKind;
