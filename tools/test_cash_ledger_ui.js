@@ -80,7 +80,7 @@ assert.ok(orderDetail.includes('width:24px;height:24px;min-width:24px'));
 assert.ok(coreCss.includes('.mono{font-family:"Times New Roman",Times,serif'));
 assert.ok(!coreCss.includes('Noto+Naskh+Arabic'));
 assert.ok(coreCss.includes('<script defer src="/app.js'));
-const standalone = (build.match(/const STANDALONE = new Set\\(\\[(.*?)\\]\\)/s) || [])[1] || '';
+const standalone = (build.match(/const STANDALONE = new Set\(\[(.*?)\]\)/s) || [])[1] || '';
 for (const name of ['12-cut-orders.js', '24-workers.js', '25-accounts.js', '26-expenses.js',
   '30-reports.js', '34-help.js', '35-my-work.js', '36-worker-pay.js', '40-paging.js']) {
   assert.ok(standalone.includes(`'${name}'`), `${name} stays a standalone module`);
