@@ -40,15 +40,25 @@ Other costing rules:
 - **Financial approval**: stock/scrap return lines may be approved separately as a credit note by an authorized finance user. The credit amount is calculated server-side from the approved quantity multiplied by the original delivery's frozen unit price. Partial approvals are supported; already credited quantities cannot be credited again. A return with an active linked credit note cannot be voided until that credit note is voided.
 - These are operational safeguards, not a substitute for an owner-approved finished-goods valuation.
 
-## Decisions required from the owner/accountant
+## Approved financial scope
 
-1. Should the product remain a factory-management/sub-ledger system, or must it become a full double-entry accounting system?
-2. How should fixed monthly/weekly/daily payroll be allocated to production orders (accepted pieces, labour hours, attendance days, or another basis)?
-3. What should happen to a month's general overhead when no pieces pass the final stage in that month (remain unallocated, carry forward, or another rule)?
-4. Does a return disposition of stock represent finished-goods inventory, customer-held stock, or simply quantity available for re-delivery? What valuation basis applies?
-5. What production stages, approvals, and wage adjustments are required for rework?
-6. How should scrap affect order cost, inventory, customer receivables, and credit notes?
-7. **Approved by the owner:** a customer return reduces receivables only after explicit approval as a credit note. A return designated for repair/rework never reduces the customer's balance.
-8. How should historical total-only delivery documents be allocated to colour/size before they can be returned or followed by another delivery?
+The owner has approved continuing with the existing subsidiary ledgers only:
+
+- **Customer ledger:** delivery invoices, credit notes, collections, outstanding balances, and source-document traceability.
+- **Supplier ledger:** purchase documents, returns, supplier payments, outstanding balances, and source-document traceability.
+- **Cash/financial accounts ledger:** receipts, payments, expenses, transfers, and balances reconciled to actual source transactions.
+- **Worker ledger:** daily/weekly/monthly wage entitlements as currently supported, advances, payments, and remaining balances per worker.
+
+A full double-entry General Ledger, journal entries, trial balance, income statement, and balance sheet are **out of current scope**. The design should preserve clear source references, stable transaction identities, explicit reversals, and separation between operational documents and financial effects so a future General Ledger can be added without implementing it now or fabricating balancing entries.
+
+## Decisions still required from the owner/accountant
+
+1. How should fixed monthly/weekly/daily payroll be allocated to production orders (accepted pieces, labour hours, attendance days, or another basis)?
+2. What should happen to a month's general overhead when no pieces pass the final stage in that month (remain unallocated, carry forward, or another rule)?
+3. Does a return disposition of stock represent finished-goods inventory, customer-held stock, or simply quantity available for re-delivery? What valuation basis applies?
+4. What production stages, approvals, and wage adjustments are required for rework?
+5. How should scrap affect order cost, inventory, customer receivables, and credit notes?
+6. **Approved by the owner:** a customer return reduces receivables only after explicit approval as a credit note. A return designated for repair/rework never reduces the customer's balance.
+7. How should historical total-only delivery documents be allocated to colour/size before they can be returned or followed by another delivery?
 
 Until these decisions are approved, the application must keep the affected amounts and effects explicit rather than inventing accounting rules.
