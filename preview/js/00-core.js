@@ -151,6 +151,21 @@ const onDateRangeFilter = (fromSel, toSel, apply) => {
   const from = $(fromSel), to = $(toSel);
   if (!from || !to) return;
   const panel = from.closest('.period-dates, .rep-dates');
+  if (!panel) return;
+  const controls = panel.previousElementSibling;
+  const toggle = controls && controls.querySelector('[data-period-toggle]');
+  const updateSummary = () => {
+    if (!toggle) return;
+    const a = parseDmy(from.value), b = parseDmy(to.value);
+    if ((from.value.trim() && !a) || (to.value.trim() && !b)) return;
+    toggle.textContent = from.value.trim() || to.value.trim()
+      ? `من ${formatDmy(a) || '…'} إلى ${formatDmy(b) || '…'}`
+      : 'تحديد الفترة';
+  };
+  const closePanel = () => {
+    panel.classList.remove('is-open');
+    if (toggle) toggle.setAttribute('aria-expanded', 'false');
+  };
   const run = () => {
     const fromIso = parseDmy(from.value);
     const toIso = parseDmy(to.value);
@@ -167,20 +182,28 @@ const onDateRangeFilter = (fromSel, toSel, apply) => {
       from.focus(); return false;
     }
     apply(fromIso || '', toIso || '');
+    updateSummary();
+    closePanel();
     return true;
   };
   [from, to].forEach((el) => {
     el.onchange = () => {};
     el.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); run(); } };
   });
-  if (!panel) return;
-  const controls = panel.previousElementSibling;
-  const toggle = controls && controls.querySelector('[data-period-toggle]');
   if (toggle) {
     toggle.onclick = () => {
       const open = panel.classList.toggle('is-open');
       toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
     };
+  }
+  if (controls && !controls.dataset.periodSummaryBound) {
+    controls.dataset.periodSummaryBound = 'true';
+    controls.addEventListener('click', (event) => {
+      const button = event.target.closest('button');
+      if (button && (button.hasAttribute('data-range-kind') || /clear/i.test(button.id))) {
+        setTimeout(updateSummary, 0);
+      }
+    });
   }
   let button = panel.querySelector('[data-period-apply]');
   if (!button) {
@@ -189,7 +212,8 @@ const onDateRangeFilter = (fromSel, toSel, apply) => {
     button.dataset.periodApply = 'true'; button.textContent = 'تطبيق الفترة';
     panel.appendChild(button);
   }
-  button.onclick = () => { if (run()) panel.classList.remove('is-open'); };
+  button.onclick = run;
+  updateSummary();
 };
 
 /* مقارنة تاريخ YYYY-MM-DD بدون تحويله إلى UTC؛ يحافظ على يوم المصنع المحلي. */
