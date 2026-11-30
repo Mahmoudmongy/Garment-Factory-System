@@ -479,13 +479,11 @@ async function pageOrder(id, tab) {
           : `مُعتمد دائنًا: ${num(r.credited_quantity || 0)} · متاح: ${num(r.creditable_quantity || 0)}` },
         { label: 'الحالة', render: (r) => r.status === 'active' ? 'ساري' : 'ملغي' },
         { label: '', render: (r) => {
-          const credit = r.status === 'active' && r.creditable_quantity > 0
-            && can('customer.creditnote.create')
-            ? `<button class="btn btn-primary btn-sm" data-credit-return="${esc(r.return_line_id)}" data-return-id="${esc(r.return_id)}" data-max-credit="${r.creditable_quantity}">اعتماد كإشعار دائن</button>` : '';
-          const reverse = r.status !== 'active' ? '' : r.return_has_active_credit_note
-            ? '<span class="hint">ألغِ الإشعار الدائن أولًا</span>'
-            : can('production.delivery.return')
-              ? `<button class="btn btn-danger btn-sm" data-void-return="${esc(r.return_id)}">عكس المرتجع</button>` : '';
+          const credit = r.status === 'active' && r.creditable_quantity > 0 && can('customer.creditnote.create')
+            ? `<button class="btn btn-primary btn-sm" data-credit-return="${esc(r.return_line_id)}" data-return-id="${esc(r.return_id)}" data-max-credit="${r.creditable_quantity}">اعتماد دائن</button>` : '';
+          const reverse = r.status === 'active' && (r.return_has_active_credit_note
+            ? '<span class="hint">ألغِ الإشعار أولًا</span>'
+            : can('production.delivery.return') ? `<button class="btn btn-danger btn-sm" data-void-return="${esc(r.return_id)}">عكس المرتجع</button>` : '');
           return credit + reverse || '—';
         } },
       ], returns, 'مفيش مرتجعات')}
@@ -653,26 +651,24 @@ async function pageOrder(id, tab) {
     };
   }
 
-  app.querySelectorAll('[data-credit-return]').forEach((b) => {
-    b.onclick = async () => {
-      const max = +b.dataset.maxCredit;
-      const quantity = Number(window.prompt(`اعتماد من ${num(max)} قطعة بسعر التسليم الأصلي`, String(max)));
-      if (!Number.isInteger(quantity) || quantity < 1 || quantity > max) return notify('كمية غير صحيحة');
-      if (b.dataset.creditQty !== String(quantity)) {
-        b.dataset.creditQty = quantity;
-        b.dataset.creditKey = 'ret-cn-' + b.dataset.creditReturn + '-' + Date.now();
-      }
-      b.disabled = true;
-      try {
-        const r = await rpc('rpc_create_return_credit_note', {
-          p_return: b.dataset.returnId,
-          p_lines: [{ return_line_id: b.dataset.creditReturn, quantity }],
-          p_reason: 'إشعار دائن عن مرتجع', p_date: todayISO(), p_key: b.dataset.creditKey,
-        });
-        delete b.dataset.creditQty; delete b.dataset.creditKey;
-        notify(`إشعار دائن ${money(r.amount)}`); pageOrder(id, 'delivery');
-      } catch (e) { b.disabled = false; notifyErr(humanError(e)); }
-    };
+  app.querySelectorAll('[data-credit-return]').forEach((b) => b.onclick = async () => {
+    const max = +b.dataset.maxCredit, raw = window.prompt(`اعتماد من ${num(max)} قطعة بسعر التسليم الأصلي`, String(max));
+    if (raw === null) return;
+    const quantity = +raw;
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > max) return notify('كمية غير صحيحة');
+    if (b.dataset.creditQty != quantity) {
+      b.dataset.creditQty = quantity;
+      b.dataset.creditKey = 'ret-cn-' + b.dataset.creditReturn + '-' + Date.now();
+    }
+    b.disabled = true;
+    try {
+      const r = await rpc('rpc_create_return_credit_note', {
+        p_return: b.dataset.returnId, p_lines: [{ return_line_id: b.dataset.creditReturn, quantity }],
+        p_reason: 'إشعار دائن عن مرتجع', p_key: b.dataset.creditKey,
+      });
+      delete b.dataset.creditQty; delete b.dataset.creditKey;
+      notify(`إشعار دائن ${money(r.amount)}`); pageOrder(id, 'delivery');
+    } catch (e) { b.disabled = false; notifyErr(humanError(e)); }
   });
 
   app.querySelectorAll('[data-void-return]').forEach((b) => {
