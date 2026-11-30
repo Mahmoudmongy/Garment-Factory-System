@@ -56,8 +56,6 @@ async function pageWarehouse() {
         { label: 'اللون', key: 'colour' },
         { label: 'الكمية', num: true, render: (r) => `${num(Math.abs(r.quantity))}م` },
         { label: 'ملاحظات', render: (r) => esc(r.notes || '—') },
-        { label: '', render: (r) => (r.movement === 'receive' && can('production.fabric.receive')
-          ? `<button class="btn btn-sm btn-ghost" data-fabric="${esc(r.id)}">تعديل</button>` : '') },
       ], shownMoves.slice(0, 40), 'مفيش حركات')}
     </section>`;
 
@@ -85,30 +83,6 @@ async function pageWarehouse() {
     window.__whCust = e.target.value;
     pageWarehouse();
   };
-
-  app.querySelectorAll('[data-fabric]').forEach((b) => {
-    b.onclick = async () => {
-      const m = moves.find((x) => x.id === b.dataset.fabric);
-      const v = await formDialog('تعديل استلام القماش', [
-        { key: 'colour', label: 'اللون', value: m.colour || '' },
-        { key: 'quantity', label: 'الكمية (متر)', value: String(Math.abs(m.quantity)), type: 'number' },
-        { key: 'txn_date', label: 'التاريخ', value: (m.txn_date || '').slice(0, 10), type: 'dmy' },
-        { key: 'notes', label: 'ملاحظات', value: m.notes || '', type: 'textarea' },
-      ]);
-      if (!v) return;
-      try {
-        await rpc('rpc_update_fabric_receipt', {
-          p_id: m.id,
-          p_quantity: v.quantity === '' ? null : Number(v.quantity),
-          p_colour: v.colour || null,
-          p_date: v.txn_date || null,
-          p_notes: v.notes || null,
-        });
-        notify('الاستلام اتعدل');
-        pageWarehouse();
-      } catch (e) { notifyErr(humanError(e)); }
-    };
-  });
 
   $('#whReceive').onclick = () => fabricDialog('receive', customers, fabric, () => {
     window.__whCust = '';
