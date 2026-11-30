@@ -77,7 +77,7 @@ select lives_ok(
   $$ select public.rpc_create_customer_return(
        'a4000000-0000-0000-0000-000000000102',
        '[{"delivery_line_id":"a5000000-0000-0000-0000-000000000102","quantity":1,"reason":"تالف لا يصلح","disposition":"scrap"}]'::jsonb,
-       current_date, null, 'retwf-scrap-1') $$,
+       current_date, null, 'retwf-scrap-1') $q$,
   'scrap return automatically creates its credit note');
 
 select is(
@@ -111,14 +111,14 @@ select is(
 
 -- Reverse the financial note first; only then can the operational return reverse.
 select throws_ok(
-  $ select public.rpc_create_delivery_lines(
+  $q$ select public.rpc_create_delivery_lines(
        '64000000-0000-0000-0000-000000000102',
        '[{"colour":"كحلي","size":"M","quantity":2}]'::jsonb,
-       current_date, 'محاولة تسليم قطعة معتمدة دائنًا', 'retwf-redelivery-blocked') $,
+       current_date, 'محاولة تسليم قطعة معتمدة دائنًا', 'retwf-redelivery-blocked') $q$,
   'P0001', null, 'a credited stock piece cannot be redelivered while its credit note is active');
 
 select lives_ok(
-  $ select public.rpc_void_credit_note(
+  $q$ select public.rpc_void_credit_note(
        (select id from public.credit_notes
          where customer_id='44000000-0000-0000-0000-000000000102' and status='active'),
        'عكس إشعار الإعدام للاختبار', 'retwf-scrap-cn-void') $$,
@@ -169,7 +169,7 @@ select is(
   'stock:completed', 'completed rework becomes stock available for redelivery');
 
 select lives_ok(
-  $ select public.rpc_create_return_credit_note(
+  $q$ select public.rpc_create_return_credit_note(
        (select id from public.customer_returns where idempotency_key='retwf-rework-1'),
        jsonb_build_array(jsonb_build_object(
          'return_line_id', (select id from public.customer_return_lines
@@ -191,7 +191,7 @@ select is(
   1, 'the remaining stock quantity can still be approved separately');
 
 select lives_ok(
-  $ select public.rpc_void_credit_note(
+  $q$ select public.rpc_void_credit_note(
        (select id from public.credit_notes
          where customer_id='44000000-0000-0000-0000-000000000102' and status='active'),
        'عكس اعتماد قطعة المخزن للاختبار', 'retwf-stock-credit-void') $,
@@ -204,7 +204,7 @@ select is(
   2, 'voiding the stock credit restores the full uncredited quantity');
 
 select lives_ok(
-  $ select public.rpc_create_delivery_lines(
+  $q$ select public.rpc_create_delivery_lines(
        '64000000-0000-0000-0000-000000000102',
        '[{"colour":"كحلي","size":"M","quantity":2}]'::jsonb,
        current_date, 'إعادة تسليم بعد إعادة المعالجة', 'retwf-redelivery-1') $,
