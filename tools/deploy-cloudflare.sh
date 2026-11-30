@@ -9,7 +9,7 @@
 
 set -euo pipefail
 
-WORKER="${CF_WORKER_NAME:-garment-factory-system}"
+WORKER="${CF_WORKER_NAME:-gfs}"
 SUBDOMAIN="${CF_WORKERS_SUBDOMAIN:-msfactory}"
 API="https://api.cloudflare.com/client/v4"
 

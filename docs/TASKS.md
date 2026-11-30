@@ -3,7 +3,7 @@
 ملف محفوظ في الريبو، مش في المحادثة. كل مهمة تتحول من `[ ]` إلى
 `[x]` لما تخلص وتتحقق، ومعاها سطر واحد يقول إزاي اتحققت.
 
-آخر تحديث: 2026-11-20
+آخر تحديث: 2026-11-30
 
 ## الجولة الحالية — الأزرار الميتة (قرار المستخدم: نبنيهم كلهم)
 
@@ -49,9 +49,9 @@
   إزالة الخمس دوال من `NOT_IN_SYSTEM` في `preview/db.js`، وتظبيط
   `ARG_FIXUPS` على أسماء الوسائط اللي الدوال بتقراها فعلًا.
 
-- [ ] **T8 — توحيد النطاق**
-  `garment-factory-system.msfactory.workers.dev` هو الرابط الوحيد.
-  يتأكد: `grep` على الريبو كله ما يلاقيش `pages.dev`.
+- [x] **T8 — توحيد رابط الإنتاج**
+  الرابط المعتمد: `https://gfs.msfactory.workers.dev/`، واسم Worker الإنتاج `gfs`.
+  اتحقق: Worker `gfs` موجود في حساب Cloudflare الصحيح وworkers.dev subdomain مفعّل؛ إعدادات Wrangler وGitHub Actions والتوثيق محدثة على نفس الاسم.
 
 - [x] **T9 — تشغيل كل الفحوصات**
   `npm run check:all` + `tools/run_db_tests_local.sh` + `check_ui_contract.py`،
