@@ -64,7 +64,7 @@ const build = read('tools/build-static.js');
 assert.ok(build.includes('versionedAssets') && build.includes('"$1?v=" + version'));
 assert.ok(read('preview/sw.js').includes("new Request(url, { cache: 'reload' })"));
 const coreCss = read('preview/index.html');
-assert.ok(coreCss.includes('font-family:inherit;letter-spacing:normal'));
+assert.ok(coreCss.includes('.mono{font-family:"Times New Roman",Times,serif'));
 assert.ok(coreCss.includes('overflow-y:auto'));
 assert.ok(coreCss.includes('font-family:"Times New Roman",Times,serif;'));
 assert.ok(coreCss.includes('.kpi-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))'));
