@@ -15,7 +15,9 @@ const WORK_COLS = [
 
 async function pageMyWork() {
   loading();
-  const data = await rpc('rpc_my_work');
+  const [data, paySummary] = await Promise.all([
+    rpc('rpc_my_work'), rpc('rpc_my_pay_summary'),
+  ]);
   const available = data.available || [];
   const holding = data.holding || [];
   const submitted = data.submitted || [];
@@ -26,7 +28,7 @@ async function pageMyWork() {
 
   /* Accepted is what he actually earns; pending sits next to it so the two
      numbers are never confused before payday. */
-  const earnedAccepted = Number(data.earned_accepted || 0);
+  const earnedAccepted = Number(paySummary.remaining_due ?? data.earned_accepted ?? 0);
   const pendingAmount = Number(data.pending_amount || 0);
 
   /* Tell him the screen is live, so he does not think it is stuck. */
@@ -47,9 +49,9 @@ async function pageMyWork() {
 
     <div class="kpi-strip" style="margin-top:12px">
       <div class="kpi-cell">
-        <div class="kpi-lbl">أجرك المقبول</div>
+        <div class="kpi-lbl">المتبقي من أجرك المقبول</div>
         <div class="kpi-val">${money(earnedAccepted)}</div>
-        <p class="hint" style="margin:4px 0 0">بيتحسب على القطع اللي اتقبلت بس</p>
+        <p class="hint" style="margin:4px 0 0">بعد خصم كل الدفعات المصروفة لك</p>
       </div>
       <div class="kpi-cell">
         <div class="kpi-lbl">مستني اعتماد</div>
