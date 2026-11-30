@@ -83,9 +83,9 @@ def main() -> int:
     update public.work_assignments set status='received' where id='{ASSIGNMENT_ID}';
 
     insert into public.deliveries
-      (id, order_id, code, quantity, delivery_date, notes, created_by)
+      (id, order_id, code, quantity, delivery_date, unit_price, notes, created_by)
     values ('{DELIVERY_ID}', '{ORDER_ID}', 'CONC_RET_DLV', 10,
-            current_date, 'isolated concurrency test', '{ADMIN_ID}');
+            current_date, 100, 'isolated concurrency test', '{ADMIN_ID}');
 
     insert into public.delivery_lines
       (id, delivery_id, color, size, quantity, legacy_unallocated)
