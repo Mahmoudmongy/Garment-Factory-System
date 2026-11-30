@@ -40,7 +40,7 @@ async function pageWarehouse() {
     <section class="card">
       <h2 style="margin-top:0">حركات المخزن</h2>
       <div class="period-btns" role="group" aria-label="فترة حركات المخزن">
-        ${datePeriodButtons(window.__whPeriod || '', false)}
+        ${datePeriodButtons(window.__whPeriod || '', false, moveDateFilter.from, moveDateFilter.to)}
         <button class="btn btn-sm btn-ghost" id="whDateClear" type="button">مسح الفترة</button>
       </div>
       <div class="period-dates">
@@ -63,8 +63,7 @@ async function pageWarehouse() {
     window.__whDateFilter = { from: from || '', to: to || '' };
     window.__whPeriod = ''; pageWarehouse();
   };
-  onDateFilter('#whFrom', (value) => applyWarehouseDates(value, moveDateFilter.to));
-  onDateFilter('#whTo', (value) => applyWarehouseDates(moveDateFilter.from, value));
+  onDateRangeFilter('#whFrom', '#whTo', applyWarehouseDates);
   app.querySelectorAll('[data-range-kind]').forEach((button) => {
     button.onclick = () => {
       const kind = button.dataset.rangeKind;
