@@ -174,7 +174,7 @@
       p_operation: operation ? String(operation) : null, p_message_ar: messageAr ? String(messageAr) : null,
     };
     const transientNetwork = item.p_code === 'E_UNKNOWN'
-      && /السرفر مش راد|networkerror|failed to fetch|load failed|connection (?:lost|refused)|timed? ?out/i.test(item.p_message_ar || '');
+      && /مفيش نت|السرفر مش راد|networkerror|failed to fetch|load failed|connection (?:lost|refused)|timed? ?out/i.test(item.p_message_ar || '');
     /* انقطاع الإنترنت المؤقت يظهر للمستخدم كتنبية قابل لإعادة المحاولة؛
        لا نخلطه بعطل في منطق التطبيق داخل سجل الأخطاء. */
     if (EXPECTED_OUTCOMES.has(item.p_code) || transientNetwork) return;
