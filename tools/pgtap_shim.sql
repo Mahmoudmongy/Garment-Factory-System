@@ -92,9 +92,9 @@ end $$;
 -- not as an expected exception message. Keep the four-argument extension below
 -- for suites that explicitly assert message text.
 create or replace function public.throws_ok(p_sql text, p_sqlstate text, p_label text)
-returns text language sql as $
+returns text language sql as $body$
   select public.throws_ok(p_sql, p_sqlstate, null::text, p_label)
-$;
+$body$;
 
 create or replace function public.lives_ok(p_sql text, p_label text default null)
 returns text language plpgsql as $$
