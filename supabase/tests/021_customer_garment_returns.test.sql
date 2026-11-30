@@ -1,6 +1,6 @@
 -- End-to-end SQL acceptance for line-level garment delivery and customer returns.
 begin;
-select plan(45);
+select plan(46);
 
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 
@@ -318,7 +318,7 @@ select throws_ok(
        (select id from public.customer_returns
          where order_id='61000000-0000-0000-0000-000000000001' and status='active'),
        'محاولة عكس بعد إعادة التسليم', 'ret_void_used') $$,
-  'P0001', 'cannot void this return because its stock allowance for أزرق/M has been used by a later delivery',
+  'P0001', 'cannot void this return because its uncredited stock allowance for أزرق/M has been used by a later delivery',
   'a stock return cannot be voided after its allowance has been consumed');
 
 select is(
@@ -383,11 +383,18 @@ select is(
   true, 'a full active return reduces net delivered revenue to zero');
 
 select lives_ok(
-  $$ select public.rpc_void_customer_return(
+  $ select public.rpc_void_credit_note(
+       (select id from public.credit_notes
+         where customer_id='41000000-0000-0000-0000-000000000001' and status='active'),
+       'عكس إشعار الإعدام قبل عكس المرتجع', 'ret_full_credit_void_2') $,
+  'the automatic scrap credit note can be reversed first');
+
+select lives_ok(
+  $ select public.rpc_void_customer_return(
        (select id from public.customer_returns
          where order_id='62000000-0000-0000-0000-000000000002' and status='active'),
-       'عكس مرتجع الإعدام للاختبار', 'ret_full_void_2') $$,
-  'a non-stock scrap return can be voided without a stock-capacity check');
+       'عكس مرتجع الإعدام للاختبار', 'ret_full_void_2') $,
+  'a non-stock scrap return can be voided after its automatic credit note is reversed');
 
 select is(
   (select actual_revenue = 1000 and returned_qty = 0
@@ -516,7 +523,7 @@ select throws_ok(
            and status='active'
            and idempotency_key='ret_variant_navy'),
        'محاولة عكس مرتجع الكحلي بعد إعادة التسليم', 'ret_variant_void_navy') $$,
-  'P0001', 'cannot void this return because its stock allowance for Navy/M has been used by a later delivery',
+  'P0001', 'cannot void this return because its uncredited stock allowance for Navy/M has been used by a later delivery',
   'an unused return for another variant cannot authorize voiding this consumed Navy/M return');
 
 select lives_ok(
