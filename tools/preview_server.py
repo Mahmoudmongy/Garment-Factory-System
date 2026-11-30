@@ -29,7 +29,7 @@ PREVIEW_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__fil
 
 # Modules served as their own <script> tag, so /app.js must not include them.
 # Kept in step with server.js and tools/build-static.js.
-STANDALONE = {"12-cut-orders.js", "25-accounts.js", "26-expenses.js", "30-reports.js", "34-help.js", "40-paging.js"}
+STANDALONE = {"12-cut-orders.js", "30-reports.js", "34-help.js", "40-paging.js"}
 
 # The preview acts as one fixed identity; the real app uses the JWT subject.
 # PREVIEW_AS lets you check what a non-admin sees without a real Supabase login.
