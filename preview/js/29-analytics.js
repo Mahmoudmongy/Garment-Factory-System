@@ -253,8 +253,8 @@ async function pageAnalytics() {
   onDateFilter('#anFrom', (v) => { window.__anPeriod = 'custom'; window.__anFrom = v; pageAnalytics(); });
   onDateFilter('#anTo', (v) => { window.__anPeriod = 'custom'; window.__anTo = v; pageAnalytics(); });
   $('#anClear').onclick = () => {
-    window.__anPeriod = 'all'; window.__anOffset = 0;
-    window.__anFrom = ''; window.__anTo = '';
+    window.__anPeriod = 'month'; window.__anOffset = 0;
+    window.__anFrom = null; window.__anTo = null;
     pageAnalytics();
   };
 }
