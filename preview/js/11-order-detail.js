@@ -65,6 +65,7 @@ function stageAction(s) {
    التبويب بيتحفظ في الهاش (#order/<id>/<tab>) عشان تحديث الصفحة يرجّعك لنفس المكان. */
 const ORDER_TABS = [
   ['production', 'الإنتاج'],
+  ['cutting', 'أوامر القص'],
   ['bundles', 'الشنط'],
   ['delivery', 'التسليم والمرتجعات'],
   ['costing', 'التكلفة'],
@@ -302,7 +303,7 @@ async function pageOrder(id, tab) {
      والمراجع معندهمش الصلاحية دي، وطلبها كان بيرجّع 42501 ويفشل رسم
      الأمر كله. بنسأل بس اللي المستخدم يقدر يقراه. */
   const canSeeMoney = can('expense.view');
-  const [orders, stages, bundles, deliveryReady, costing, timeline, deliveries, returns, exps, assigns, invoices, stockMoves, purchases] =
+  const [orders, stages, bundles, deliveryReady, costing, timeline, deliveries, returns, exps, assigns, invoices, stockMoves, purchases, cutOrders] =
     await Promise.all([
       view('orders'), view('order_stages', { order_id: id }), view('bundles', { order_id: id }),
       view('delivery_ready', { order_id: id }), canViewCosting ? view('costing') : Promise.resolve([]), view('timeline', { order_id: id }), table('deliveries', { order_id: id }),
@@ -310,6 +311,7 @@ async function pageOrder(id, tab) {
       view('assignments', { order_id: id }), view('invoices', { order_id: id }),
       view('stock_moves', { production_order_id: id }),
       canSeeMoney ? table('purchases') : Promise.resolve([]),
+      tab === 'cutting' ? view('cut_orders', { order_id: id }) : Promise.resolve([]),
     ]);
   const o = orders.find((x) => x.id === id);
   if (!o) { app.innerHTML = '<div class="err">الأمر مش موجود</div>'; return; }
@@ -427,10 +429,27 @@ async function pageOrder(id, tab) {
           <div id="cutInline"></div>` : ''}
       ` : ''}
 
+      ${active === 'cutting' ? `
+        <section class="card">
+          <div class="card-head"><h2>أوامر القص المرتبطة بأمر التشغيل</h2></div>
+          ${cutOrders.length ? tbl([
+            { label: 'كود أمر القص', render: (r) => `<a class="link" href="#cut-order/${esc(r.id)}">${esc(r.code)}</a>` },
+            { label: 'تاريخ القص', render: (r) => dateAr(r.cut_date) },
+            { label: 'الكمية المسجلة', num: true, render: (r) => num(r.declared_qty) },
+            { label: 'الشنط', num: true, render: (r) => num(r.bundle_count) },
+            { label: 'إجمالي المقصوص', num: true, render: (r) => num(r.cut_qty) },
+            { label: 'الفاقد', num: true, render: (r) => num(r.variance_qty) },
+            { label: 'الحالة', render: (r) => {
+              const labels = { draft: 'مسودة', posted: 'معتمد', corrected: 'اتعدّل', cancelled: 'ملغي' };
+              return esc(labels[r.status] || r.status || '—');
+            } },
+          ], cutOrders, 'لسه مفيش أوامر قص للأمر ده. سجل القص من تبويب الإنتاج.') : '<div class="empty">لسه مفيش أوامر قص للأمر ده. سجل القص من تبويب الإنتاج.</div>'}
+        </section>
+      ` : ''}
+
       ${active === 'bundles' ? `
         <div class="phead-acts" style="margin-bottom:10px">
           <h2 style="margin:0">الشنط والأكواد</h2>
-          <a class="btn btn-ghost btn-sm" href="#cut-orders">أوامر القص</a>
           <span style="flex:1"></span>
           ${liveBundles.length ? `
             <button class="btn btn-primary btn-sm" id="mergeBundles" hidden>
@@ -756,7 +775,7 @@ async function pageOrder(id, tab) {
     try {
       const url = await OB.signedOrderImageUrl(o.model_image_path);
       const removeControl = can('production.order.edit')
-        ? '<button class="btn btn-danger btn-sm" id="oPhotoRemove" type="button">إزالة الصورة</button>' : '';
+        ? '<button class="btn btn-danger btn-sm" id="oPhotoRemove" type="button" title="إزالة الصورة" aria-label="إزالة الصورة" style="width:30px;height:30px;min-width:30px;padding:0;display:inline-grid;place-items:center"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg></button>' : '';
       box.innerHTML = `<div class="stack-sm">${url
         ? `<button type="button" class="model-photo-trigger" data-photo-preview data-photo-path="${esc(o.model_image_path)}" aria-label="تكبير صورة الموديل">
              <img class="model-photo-thumb" alt="موديل ${esc(o.model_name || o.code)}" src="${esc(url)}"></button>`
