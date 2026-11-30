@@ -139,7 +139,7 @@ Migration `0097_atomic_document_voids.sql`:
 
 ## 8. ترتيب العمل المتبقي
 
-1. **مكتمل:** CI كامل على commit `4166fd2d976ec8d0d0db3a3cd15b4c85e9bec21c` (Deploy workflow #515 وSecret scan #434): 98 migrations أعيد بناؤها، RPC contract 84/0، SQL suites 45/45، أربع اختبارات تزامن ناجحة، فحص معاينة الصور 12/12، وPreview smoke 42/42.
+1. **مكتمل:** CI كامل على commit `10f208053542b7eee2c3423a00acbd3bb8246aab` (Deploy workflow #522 وSecret scan #451): 98 migrations أعيد بناؤها، RPC contract 84/0، SQL suites 45/45، أربع اختبارات تزامن ناجحة، فحص معاينة الصور 12/12، عقد إصدار الفاتورة من التسليم 11/11، وPreview smoke 42/42.
 2. شاشة العميل في PR #47 تستخدم `rpc_create_delivery_invoice` فقط، وترسل أذون التسليم دون مبلغ يدوي؛ أضيف `tools/check_customer_invoice_delivery.py` إلى CI لمنع رجوع الواجهة إلى مسار الفاتورة اليدوي. الدالة القديمة `rpc_create_invoice` ما زالت موجودة في قاعدة البيانات وتستخدمها مجموعة الاختبارات التاريخية `004_invoicing.test.sql`؛ لم تُعطّل بعد حتى لا نكسر اختبارات وسلوكًا تاريخيًا قبل إعادة صياغته. **إيقاف RPC القديم نهائيًا ما زال بندًا مستقلًا** بعد نقل تغطية الاختبارات والتأكد من عدم وجود مستهلك خارجي.
 3. اعتماد سياسة المرتجعات المالية ثم تنفيذها واختبارها.
 4. استكمال اختبارات المصروفات والصيانة والتحويلات والتسويات ومطابقة الأرصدة.
@@ -151,6 +151,6 @@ Migration `0097_atomic_document_voids.sql`:
 ## حالة الفروع
 
 - PR #46: مجموعة العميل والجداول وصور الموديلات؛ CI وPreview smoke نجحا على آخر commit من فرعه، ولم يُدمج.
-- PR #47: يستهدف `main` ويحتوي تغييرات PR #46 كاملة بالإضافة إلى migrations `0096` و`0097`. آخر commit متحقق منه: `4166fd2d976ec8d0d0db3a3cd15b4c85e9bec21c`، وCI وSecret scan ناجحان.
+- PR #47: يستهدف `main` ويحتوي تغييرات PR #46 كاملة بالإضافة إلى migrations `0096` و`0097`. آخر commit متحقق منه: `10f208053542b7eee2c3423a00acbd3bb8246aab`، وCI وSecret scan ناجحان.
 - Preview المنشور والمتحقق منه: `https://garment-factory-system-pr-47.msfactory.workers.dev/` (42/42 smoke checks).
 - لا توجد كتابة على Supabase Production، ولا نشر Worker الإنتاج، ولا دمج في `main`.
