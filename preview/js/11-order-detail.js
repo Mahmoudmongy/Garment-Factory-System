@@ -486,8 +486,11 @@ async function pageOrder(id, tab) {
               data-return-id="${esc(r.return_id)}" data-return-code="${esc(r.code)}"
               data-max-credit="${Number(r.creditable_quantity)}">اعتماد كإشعار دائن</button>`);
           }
-          if (r.status === 'active' && can('production.delivery.return')) {
+          if (r.status === 'active' && !r.return_has_active_credit_note
+              && can('production.delivery.return')) {
             actions.push(`<button class="btn btn-danger btn-sm" data-void-return="${esc(r.return_id)}">عكس المرتجع</button>`);
+          } else if (r.status === 'active' && r.return_has_active_credit_note) {
+            actions.push('<span class="hint">ألغِ الإشعار الدائن أولًا لعكس المرتجع</span>');
           }
           return actions.join(' ') || '—';
         } },
