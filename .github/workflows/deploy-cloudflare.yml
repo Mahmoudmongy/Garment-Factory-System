@@ -86,6 +86,9 @@ jobs:
       - name: Check the model photo preview contract
         run: python3 tools/check_model_photo_preview.py
 
+      - name: Check the customer invoice delivery contract
+        run: python3 tools/check_customer_invoice_delivery.py
+
       - name: Check the source against itself
         run: |
           python3 tools/static_sql_check.py
