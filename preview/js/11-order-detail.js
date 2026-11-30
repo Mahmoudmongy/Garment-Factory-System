@@ -1423,7 +1423,7 @@ function renderDeliveryForm(order, deliveryReady, deliveryLines = [], returns = 
         p_key: 'dlv-' + order.id + '-' + (crypto.randomUUID ? crypto.randomUUID() : Date.now()),
       });
       notify('اتعمل الإذن ' + (r.code || ''));
-      printDeliveryDoc({ ...order }, r, lines);
+      // لا تفتح نافذة طباعة تلقائيًا بعد التسليم؛ طباعة الباركود من أمر القص.
       pageOrder(order.id);
     } catch (e) {
       const btn = $('#dGo');
