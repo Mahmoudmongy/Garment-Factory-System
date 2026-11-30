@@ -312,7 +312,7 @@ select is(
     where order_id='61000000-0000-0000-0000-000000000001'),
   1000.00::numeric, 'redelivery restores net delivered revenue');
 
-select throws_like(
+select throws_ok(
   $q$ select public.rpc_void_customer_return(
        (select id from public.customer_returns
          where order_id='61000000-0000-0000-0000-000000000001' and status='active'),
@@ -514,7 +514,7 @@ select lives_ok(
        current_date, 'إعادة تسليم الكحلي', 'ret_variant_redlv_3') $q$,
   'Navy/M can be redelivered from its own stock return');
 
-select throws_like(
+select throws_ok(
   $q$ select public.rpc_void_customer_return(
        (select id from public.customer_returns
          where order_id='63000000-0000-0000-0000-000000000003'
