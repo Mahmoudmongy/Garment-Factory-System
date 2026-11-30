@@ -508,18 +508,28 @@ async function pageOrder(id, tab) {
         { label: 'المقاس', render: (r) => esc(r.size || '—') },
         { label: 'الكمية', num: true, render: (r) => num(r.quantity) },
         { label: 'السبب', render: (r) => esc(r.reason || '—') },
-        { label: 'التصرف', render: (r) => esc(returnDispAr(r.disposition)) },
+        { label: 'الحالة', render: (r) => esc(returnDispAr(r.disposition)) },
         { label: 'الأثر المالي', render: (r) => r.disposition === 'rework'
-          ? 'إصلاح — بدون خصم'
-          : `مُعتمد دائنًا: ${num(r.credited_quantity || 0)} · متاح: ${num(r.creditable_quantity || 0)}` },
-        { label: 'الحالة', render: (r) => r.status === 'active' ? 'ساري' : 'ملغي' },
+          ? (r.rework_status === 'pending' ? 'لا أثر مالي — بانتظار إعادة المعالجة' : 'لا أثر مالي')
+          : r.disposition === 'scrap'
+            ? `اعتماد دائن تلقائي: ${money(r.credited_amount || 0)}`
+            : `متاح لإعادة التسليم · معتمد دائنًا: ${num(r.credited_quantity || 0)} · متاح للاعتماد: ${num(r.creditable_quantity || 0)}` },
+        { label: 'حالة المستند', render: (r) => r.status === 'active' ? 'ساري' : 'ملغي' },
         { label: '', render: (r) => {
-          const credit = r.status === 'active' && r.creditable_quantity > 0 && can('customer.creditnote.create')
+          const credit = r.status === 'active' && r.disposition !== 'rework'
+            && r.creditable_quantity > 0 && can('customer.creditnote.create')
             ? `<button class="btn btn-primary btn-sm" data-credit-return="${esc(r.return_line_id)}" data-return-id="${esc(r.return_id)}" data-max-credit="${r.creditable_quantity}">اعتماد دائن</button>` : '';
+          const rework = r.status === 'active' && r.disposition === 'rework'
+            && r.rework_status === 'pending' && can('production.delivery.return')
+            ? `<button class="btn btn-ghost btn-sm" data-complete-return-rework="${esc(r.return_line_id)}">اعتماد إعادة المعالجة</button>` : '';
+          const activeNotes = Array.isArray(r.active_credit_notes) ? r.active_credit_notes : [];
+          const reverseCredits = activeNotes.map((note) => can('customer.creditnote.void')
+            ? `<button class="btn btn-ghost btn-sm" data-void-credit-note="${esc(note.id)}">عكس الإشعار ${esc(note.code)}</button>`
+            : `<span class="hint">الإشعار ${esc(note.code)} يحتاج صلاحية الإلغاء</span>`).join('');
           const reverse = r.status === 'active' && (r.return_has_active_credit_note
-            ? '<span class="hint">ألغِ الإشعار أولًا</span>'
+            ? '<span class="hint">ألغِ الإشعار الدائن أولًا ثم اعكس المرتجع</span>'
             : can('production.delivery.return') ? `<button class="btn btn-danger btn-sm" data-void-return="${esc(r.return_id)}">عكس المرتجع</button>` : '');
-          return credit + reverse || '—';
+          return [credit, rework, reverseCredits, reverse].filter(Boolean).join(' ') || '—';
         } },
       ], returns, 'مفيش مرتجعات')}
 
@@ -704,6 +714,39 @@ async function pageOrder(id, tab) {
       delete b.dataset.creditQty; delete b.dataset.creditKey;
       notify(`إشعار دائن ${money(r.amount)}`); pageOrder(id, 'delivery');
     } catch (e) { b.disabled = false; notifyErr(humanError(e)); }
+  });
+
+  app.querySelectorAll('[data-void-credit-note]').forEach((b) => {
+    b.onclick = async () => {
+      const reason = window.prompt('اكتب سبب عكس الإشعار الدائن');
+      if (!reason || reason.trim().length < 3) return;
+      b.disabled = true;
+      try {
+        await rpc('rpc_void_credit_note', {
+          p_id: b.dataset.voidCreditNote, p_reason: reason.trim(),
+          p_key: 'void-return-credit-' + b.dataset.voidCreditNote + '-' + Date.now(),
+        });
+        notify('تم عكس الإشعار الدائن — تقدر الآن تعكس المرتجع');
+        pageOrder(id, 'delivery');
+      } catch (e) { b.disabled = false; notifyErr(humanError(e)); }
+    };
+  });
+
+  app.querySelectorAll('[data-complete-return-rework]').forEach((b) => {
+    b.onclick = async () => {
+      const reason = window.prompt('اكتب ملاحظة اعتماد إعادة المعالجة');
+      if (!reason || reason.trim().length < 3) return;
+      b.disabled = true;
+      try {
+        await rpc('rpc_complete_customer_return_rework', {
+          p_return_line: b.dataset.completeReturnRework,
+          p_reason: reason.trim(),
+          p_key: 'return-rework-done-' + b.dataset.completeReturnRework + '-' + Date.now(),
+        });
+        notify('تم اعتماد إعادة المعالجة وأصبحت الكمية متاحة لإعادة التسليم');
+        pageOrder(id, 'delivery');
+      } catch (e) { b.disabled = false; notifyErr(humanError(e)); }
+    };
   });
 
   app.querySelectorAll('[data-void-return]').forEach((b) => {
@@ -906,12 +949,12 @@ function renderReturnForm(order, bundles, deliveries = [], deliveryLines = [], r
           <input id="rtReason" class="input" placeholder="مقاس غلط"></div>
         <div><label class="label">التصرف</label>
           <select id="rtDisp">
-            <option value="rework">إعادة تشغيل (بانتظار إعادة المعالجة)</option>
-            <option value="scrap">إعدام (تسجيل فقط)</option>
-            <option value="stock">إرجاع للمخزن / متاح لإعادة التسليم</option>
+            <option value="rework">إعادة تشغيل (بإنتظار إعادة المعالجة)</option>
+            <option value="stock">إرجاع للمخزن (متاح لإعادة التسليم)</option>
+            <option value="scrap" ${can('customer.creditnote.create') ? '' : 'disabled'}>إعدام (لا يصلح)${can('customer.creditnote.create') ? '' : ' — يتطلب صلاحية اعتماد دائن'}</option>
           </select></div>
       </div>
-      <p class="hint" style="margin-top:10px">المرتجع يُسجل على إذن التسليم الأصلي. خيار المخزن يضيف الكمية للمتاح لإعادة التسليم. إعادة التشغيل والإعدام لا يغيران الأجور أو المخزون أو المستحقات تلقائيًا حتى اعتماد سياسة المصنع والمحاسب.</p>
+      <p class="hint" style="margin-top:10px">إعادة التشغيل: لا تؤثر على حساب العميل وتظل معلّقة حتى اعتماد إعادة المعالجة. إرجاع للمخزن: تصبح الكمية متاحة لإعادة التسليم، ويمكن اعتماد إشعار دائن لها بشكل منفصل. الإعدام: ينشئ إشعارًا دائنًا تلقائيًا بقيمة سعر القطعة المثبت في إذن التسليم الأصلي.</p>
       <div style="display:flex;gap:8px;margin-top:12px">
         <button class="btn btn-primary" id="rtGo">تسجيل المرتجع</button>
         <button class="btn btn-ghost" id="rtCancel">إلغاء</button>
@@ -939,7 +982,7 @@ function renderReturnForm(order, bundles, deliveries = [], deliveryLines = [], r
     submit.disabled = true;
     submit.textContent = 'جارٍ التسجيل...';
     try {
-      await rpc('rpc_create_customer_return', {
+      const returnResult = await rpc('rpc_create_customer_return', {
         p_delivery: picked.delivery_id,
         p_lines: [{
           delivery_line_id: picked.delivery_line_id,
@@ -949,7 +992,10 @@ function renderReturnForm(order, bundles, deliveries = [], deliveryLines = [], r
         p_notes: null,
         p_key: returnRequestKey,
       });
-      notify('تم تسجيل المرتجع');
+      const autoCredit = returnResult && returnResult.automatic_credit_note;
+      notify(autoCredit
+        ? `تم تسجيل المرتجع وإنشاء إشعار دائن ${autoCredit.code || ''} بقيمة ${money(autoCredit.amount)}`
+        : 'تم تسجيل المرتجع');
       pageOrder(order.id, 'delivery');
     } catch (e) {
       if (submit.isConnected) {
