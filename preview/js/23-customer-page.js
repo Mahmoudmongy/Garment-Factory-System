@@ -119,6 +119,7 @@ function customerTab(active, ctx) {
     acctRows, accounts, invStatus, canInv, canPay, canCn } = ctx;
 
   if (active === 'orders') {
+    const orderRows = myOrders.slice().sort((a, b) => String(b.order_date || b.created_at || '').localeCompare(String(a.order_date || a.created_at || '')));
     return `
       <h2>أوامر الإنتاج</h2>
       ${tbl([
@@ -128,7 +129,7 @@ function customerTab(active, ctx) {
     { label: 'سعر القطعة', num: true, render: (r) => money(r.piece_price) },
     { label: 'الإجمالي', num: true, render: (r) => money(Number(r.quantity) * Number(r.piece_price)) },
     { label: 'الحالة', render: (r) => chip(r.status) },
-  ], myOrders, 'مفيش أوامر')}
+  ], orderRows, 'مفيش أوامر')}
       <h2>قماش العميل</h2>
       ${tbl([
     { label: 'اللون', key: 'colour' },
