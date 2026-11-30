@@ -5,10 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>نظام المصنع</title>
 <link rel="manifest" href="/manifest.json">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-<noscript><link href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
 <link rel="stylesheet" href="/interaction-tables.css">
 <meta name="theme-color" content="#0f5c50">
 <style>
@@ -40,7 +36,7 @@ html{min-height:100%;height:auto}
 body{min-height:100vh;height:auto;overflow-x:hidden;overflow-y:auto}
 body{
   margin:0;background:var(--paper);color:var(--ink);
-  font-family:"Noto Naskh Arabic","Times New Roman",Times,serif;
+  font-family:"Times New Roman",Times,serif;
   -webkit-text-size-adjust:100%;-webkit-font-smoothing:antialiased;
   font-size:16px;line-height:1.5;
 }
@@ -368,7 +364,7 @@ select{min-height:39px;padding-block:0}
 .date-in::placeholder{color:var(--ink-faint);opacity:1}
 .label{display:block;font-size:.85rem;font-weight:700;color:var(--ink-soft);margin-bottom:.375rem}
 .field{margin-bottom:12px}
-.mono{font-family:inherit;letter-spacing:normal;font-variant-numeric:tabular-nums}
+.mono{font-family:"Times New Roman",Times,serif;font-size:.96em;font-weight:600;letter-spacing:.025em;font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
 
 /* ---------- modal ---------- */
 .mask{position:fixed;inset:0;background:rgba(24,26,32,.45);display:flex;
@@ -771,6 +767,21 @@ body.auth-locked .topbar,body.auth-locked .tabbar{display:none}
 
 /* تاريخ دخول الخدمة يظهر كسطر مستقل تحت كود الماكينة */
 .mach-code+.mach-code{margin-top:3px;color:var(--ink-faint)}
+
+
+/* KPIs: each metric is a distinct card, including payroll and report summaries. */
+.kpi-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0 16px}
+.kpi-row .kpi{min-width:0;padding:14px 16px;border:1px solid var(--paper-line);border-radius:var(--radius);background:#fff;box-shadow:var(--shadow-card)}
+.kpi-row .kpi .lbl{display:block;font-size:.85rem;color:var(--ink-faint);margin-bottom:6px}
+.kpi-row .kpi .val{font-size:clamp(1rem,1.4vw,1.35rem);font-weight:700;line-height:1.25;overflow-wrap:anywhere}
+.kpi-strip{gap:10px;background:transparent;border:0;border-radius:0;overflow:visible}
+.kpi-strip .kpi-cell{border:1px solid var(--paper-line);border-radius:var(--radius);background:#fff;box-shadow:var(--shadow-card)}
+@media(max-width:639px){
+  .kpi-row{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .kpi-row .kpi{padding:10px 7px}
+  .kpi-row .kpi .lbl{font-size:.72rem;line-height:1.25}
+  .kpi-row .kpi .val{font-size:.92rem}
+}
 </style>
 </head>
 <body>
