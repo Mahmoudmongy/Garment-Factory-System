@@ -14,6 +14,12 @@ assert.ok(cash.includes("rpc('rpc_record_payment'") && cash.includes('p_invoice:
 assert.ok(cash.includes("rpc('rpc_pay_supplier'") && cash.includes('purchase_id: purchaseId'));
 assert.ok(cash.includes("rpc('rpc_pay_worker'") && cash.includes("'سلفة'") && cash.includes("'دفعة أجر'"));
 
+const db = read('preview/db.js');
+assert.ok(db.includes("'supplier_id'"));
+assert.ok(db.includes("expenses: [...BASE_FILTER_COLS, 'production_order_id']"));
+assert.ok(db.includes("worker_receipts: [...BASE_FILTER_COLS, 'employee_id']"));
+assert.ok(db.includes("orders: [...BASE_FILTER_COLS, 'id', 'status', 'template_id']"));
+
 const supplierMigration = read('supabase/migrations/0101_supplier_payment_invoice_links.sql');
 assert.ok(supplierMigration.includes('add column if not exists purchase_id'));
 assert.ok(supplierMigration.includes('v_purchase.supplier_id = v_sup.id') || supplierMigration.includes('supplier_id = v_sup.id'));
