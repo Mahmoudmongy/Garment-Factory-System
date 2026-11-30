@@ -358,6 +358,17 @@ begin
     perform public.fn_raise('E_ALREADY_VOID', 'return document is already voided');
   end if;
 
+  if exists (
+    select 1
+      from public.customer_return_lines rl
+      join public.customer_return_credit_lines crcl
+        on crcl.return_line_id = rl.id and crcl.is_active
+     where rl.return_id = v_row.id
+  ) then
+    perform public.fn_raise('E_RETURN_CREDIT_ACTIVE',
+      'reverse active credit notes before voiding this return');
+  end if;
+
   for v_variant in
     select distinct rl.color, rl.size
       from public.customer_return_lines rl
