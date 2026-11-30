@@ -36,6 +36,10 @@ async function pageWorkerPay() {
     view('work_submissions').catch(() => []),
   ]);
 
+  const payDateFilter = window.__workerPayDateFilter || (window.__workerPayDateFilter = { from: '', to: '', period: '', offset: 0 });
+  const inPayPeriod = (row, key) => inRange(row[key], payDateFilter.from, payDateFilter.to);
+  const shownSubmissions = submissions.filter((row) => inPayPeriod(row, 'submit_date'));
+  const shownReceipts = receipts.filter((row) => inPayPeriod(row, 'receipt_date'));
   const due = workers.filter((w) => Number(w.remaining_due) > 0);
   const totalDue = due.reduce((s, w) => s + Number(w.remaining_due), 0);
   const openByEmp = new Map();
@@ -44,7 +48,7 @@ async function pageWorkerPay() {
     openByEmp.get(r.employee_id).push(r);
   });
 
-  const recent = payments.filter((payment) => payment.status === 'active').slice(0, 25);
+  const recent = payments.filter((payment) => payment.status === 'active' && inPayPeriod(payment, 'payment_date')).slice(0, 25);
   /* worker_payments فيها employee_id بس. من غير الخريطة دي الجدول بيعرض
      UUID، والاسم موجود في workers اللي اقرأناه فوق بالفعل. */
   const nameById = new Map(workers.map((w) => [w.id, w.name]));
@@ -81,7 +85,7 @@ async function pageWorkerPay() {
     { label: 'سلّم', num: true, render: (s) => num(s.submitted_qty) },
     { label: 'متوقّع', num: true, render: (s) => amount(s.expected_amount) },
     { label: 'تاريخ التسليم', render: (s) => esc(dateAr(s.submit_date)) },
-  ], submissions, 'مفيش شغل مستني اعتماد — بيظهر هنا لما الصنايعي يسلّمه، وبيبقى فلوس لما يتعتمد.');
+  ], shownSubmissions, 'مفيش شغل مستني اعتماد — بيظهر هنا لما الصنايعي يسلّمه، وبيبقى فلوس لما يتعتمد.');
 
   /* مجموع المعتمد لازم يساوي إجمالي المستحق فوق — لو اختلفوا فيه عيب. */
   const approvedTable = () => tbl([
@@ -91,17 +95,25 @@ async function pageWorkerPay() {
     { label: 'مقبول', num: true, render: (r) => num(r.accepted) },
     { label: 'متبقي', num: true, render: (r) => amount(r.open_amount) },
     { label: 'التاريخ', render: (r) => esc(dateAr(r.receipt_date)) },
-  ], receipts, 'مفيش إيصالات معتمدة مفتوحة.');
+  ], shownReceipts, 'مفيش إيصالات معتمدة مفتوحة.');
 
   app.innerHTML = `
     ${pageHead('صرف الأجور', `${num(due.length)} صنايعي عليهم مستحقات`)}
+    <div class="period-btns" role="group" aria-label="فترة سجل الأجور">
+      ${datePeriodButtons(payDateFilter.period || '', false)}
+      <button class="btn btn-sm btn-ghost" id="workerPayDateClear" type="button">مسح الفترة</button>
+    </div>
+    <div class="period-dates">
+      <label><span class="label">من</span><input class="input date-in" id="workerPayFrom" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(payDateFilter.from))}"></label>
+      <label><span class="label">إلى</span><input class="input date-in" id="workerPayTo" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(payDateFilter.to))}"></label>
+    </div>
     <div class="kpi-row">
       <div class="kpi"><div class="lbl">إجمالي المستحق</div>
         <div class="val">${amount(totalDue)}</div></div>
       <div class="kpi"><div class="lbl">صنايعية عليهم مستحقات</div>
         <div class="val">${num(due.length)}</div></div>
       <div class="kpi"><div class="lbl">مستني اعتماد</div>
-        <div class="val">${num(submissions.length)}</div></div>
+        <div class="val">${num(shownSubmissions.length)}</div></div>
     </div>
 
     <section class="card">
@@ -144,6 +156,26 @@ async function pageWorkerPay() {
       Number(btn.dataset.due || 0),
     );
   });
+
+  const applyWorkerPayDates = (from, to) => {
+    payDateFilter.from = from || ''; payDateFilter.to = to || ''; payDateFilter.period = '';
+    pageWorkerPay();
+  };
+  onDateFilter('#workerPayFrom', (value) => applyWorkerPayDates(value, payDateFilter.to));
+  onDateFilter('#workerPayTo', (value) => applyWorkerPayDates(payDateFilter.from, value));
+  app.querySelectorAll('[data-range-kind]').forEach((button) => {
+    button.onclick = () => {
+      const kind = button.dataset.rangeKind;
+      payDateFilter.offset = payDateFilter.period === kind ? Number(payDateFilter.offset || 0) + 1 : 0;
+      payDateFilter.period = kind;
+      [payDateFilter.from, payDateFilter.to] = datePeriodRange(kind, payDateFilter.offset);
+      pageWorkerPay();
+    };
+  });
+  $('#workerPayDateClear').onclick = () => {
+    payDateFilter.from = ''; payDateFilter.to = ''; payDateFilter.period = ''; payDateFilter.offset = 0;
+    pageWorkerPay();
+  };
 
   bindSeg('worker-pay', (v) => { window.__workerPayTab = v; pageWorkerPay(); });
 }
