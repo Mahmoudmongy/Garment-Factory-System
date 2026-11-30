@@ -65,6 +65,7 @@ function stageAction(s) {
    التبويب بيتحفظ في الهاش (#order/<id>/<tab>) عشان تحديث الصفحة يرجّعك لنفس المكان. */
 const ORDER_TABS = [
   ['production', 'الإنتاج'],
+  ['cutting', 'أوامر القص'],
   ['bundles', 'الشنط'],
   ['delivery', 'التسليم والمرتجعات'],
   ['costing', 'التكلفة'],
@@ -104,7 +105,7 @@ function deliveryMatrix(order, bundles, deliveryReady, deliveries, returns, hasC
   returns.filter((r) => r.status === 'active').forEach((r) => {
     const row = touch(r.colour || '', r.size || '');
     row.returned += Number(r.quantity || 0);
-    if (r.disposition === 'stock') row.returnedStock += Number(r.quantity || 0);
+    if (r.disposition === 'stock') row.returnedStock += Math.max(0, Number(r.quantity || 0) - Number(r.credited_quantity || 0));
   });
 
   if (!rows.size) return '<div class="empty">لسه ما اتعملش قص</div>';
@@ -302,16 +303,32 @@ async function pageOrder(id, tab) {
      والمراجع معندهمش الصلاحية دي، وطلبها كان بيرجّع 42501 ويفشل رسم
      الأمر كله. بنسأل بس اللي المستخدم يقدر يقراه. */
   const canSeeMoney = can('expense.view');
-  const [orders, stages, bundles, deliveryReady, costing, timeline, deliveries, returns, exps, assigns, invoices, stockMoves, purchases] =
+  const requestedTab = tab || 'production';
+  const knownTab = ORDER_TABS.some(([key]) => key === requestedTab) ? requestedTab : 'production';
+  const activeRequest = knownTab === 'costing' && !canViewCosting ? 'production' : knownTab;
+  const needProduction = activeRequest === 'production';
+  const needDelivery = activeRequest === 'delivery';
+  const needCosting = activeRequest === 'costing';
+  const needLog = activeRequest === 'log';
+  const needCutting = activeRequest === 'cutting';
+  const [orders, stages, bundles, deliveryReady, costing, timeline, deliveries, returns, exps, assigns, invoices, stockMoves, purchases, cutOrders] =
     await Promise.all([
-      view('orders'), view('order_stages', { order_id: id }), view('bundles', { order_id: id }),
-      view('delivery_ready', { order_id: id }), canViewCosting ? view('costing') : Promise.resolve([]), view('timeline', { order_id: id }), table('deliveries', { order_id: id }),
-      view('returns', { order_id: id }), canSeeMoney ? view('expenses') : Promise.resolve([]),
-      view('assignments', { order_id: id }), view('invoices', { order_id: id }),
-      view('stock_moves', { production_order_id: id }),
-      canSeeMoney ? table('purchases') : Promise.resolve([]),
+      view('orders', { id }),
+      needProduction ? view('order_stages', { order_id: id }) : Promise.resolve([]),
+      view('bundles', { order_id: id }),
+      needDelivery ? view('delivery_ready', { order_id: id }) : Promise.resolve([]),
+      needCosting ? view('costing', { order_id: id }) : Promise.resolve([]),
+      needLog ? view('timeline', { order_id: id }) : Promise.resolve([]),
+      needDelivery ? table('deliveries', { order_id: id }) : Promise.resolve([]),
+      needDelivery ? view('returns', { order_id: id }) : Promise.resolve([]),
+      needCosting && canSeeMoney ? view('expenses', { production_order_id: id }) : Promise.resolve([]),
+      needCosting ? view('assignments', { order_id: id }) : Promise.resolve([]),
+      needCosting ? view('invoices', { order_id: id }) : Promise.resolve([]),
+      needCosting ? view('stock_moves', { production_order_id: id }) : Promise.resolve([]),
+      needCosting && canSeeMoney ? table('purchases', { production_order_id: id }) : Promise.resolve([]),
+      needCutting ? view('cut_orders', { order_id: id }) : Promise.resolve([]),
     ]);
-  const o = orders.find((x) => x.id === id);
+  const o = orders[0] || orders.find((x) => x.id === id);
   if (!o) { app.innerHTML = '<div class="err">الأمر مش موجود</div>'; return; }
 
   /* سطور التسليم بتتجاب لكل إذن على حدة: مفيش فلتر على مستوى الأمر في
@@ -326,7 +343,7 @@ async function pageOrder(id, tab) {
   const st = stages.filter((s) => s.order_id === id);
   const tl = timeline.filter((t) => t.order_id === id);
   const cost = costing.find((c) => c.id === id || c.order_id === id) || {};
-  const overheadLines = canViewOverhead ? await rpc('rpc_order_cost_overhead_lines', { p_order: id }) : [];
+  const overheadLines = needCosting && canViewOverhead ? await rpc('rpc_order_cost_overhead_lines', { p_order: id }) : [];
   const remaining = Number(o.quantity) - Number(o.cut_quantity);
   const visibleTabs = ORDER_TABS.filter(([k]) => k !== 'costing' || canViewCosting);
   const active = visibleTabs.some(([k]) => k === tab) ? tab : 'production';
@@ -427,10 +444,28 @@ async function pageOrder(id, tab) {
           <div id="cutInline"></div>` : ''}
       ` : ''}
 
+      ${active === 'cutting' ? `
+        <section class="card">
+          <div class="card-head"><h2>أوامر القص المرتبطة بأمر التشغيل</h2></div>
+          ${cutOrders.length ? tbl([
+            { label: 'كود أمر القص', render: (r) => `<a class="link" href="#cut-order/${esc(r.id)}">${esc(r.code)}</a>` },
+            { label: 'تاريخ القص', render: (r) => dateAr(r.cut_date) },
+            { label: 'الكمية المسجلة', num: true, render: (r) => num(r.declared_qty) },
+            { label: 'الشنط', num: true, render: (r) => num(r.bundle_count) },
+            { label: 'إجمالي المقصوص', num: true, render: (r) => num(r.cut_qty) },
+            { label: 'الفاقد', num: true, render: (r) => num(r.variance_qty) },
+            { label: 'الحالة', render: (r) => {
+              const labels = { active: ['مفتوح', 'chip-open'], corrected: ['اتعدّل', 'chip-warn'], cancelled: ['ملغي', 'chip-bad'] };
+              const [label, cls] = labels[r.status] || [r.status || '—', 'chip-idle'];
+              return `<span class="chip ${cls}">${esc(label)}</span>`;
+            } },
+          ], cutOrders, 'لسه مفيش أوامر قص للأمر ده. سجل القص من تبويب الإنتاج.') : '<div class="empty">لسه مفيش أوامر قص للأمر ده. سجل القص من تبويب الإنتاج.</div>'}
+        </section>
+      ` : ''}
+
       ${active === 'bundles' ? `
         <div class="phead-acts" style="margin-bottom:10px">
           <h2 style="margin:0">الشنط والأكواد</h2>
-          <a class="btn btn-ghost btn-sm" href="#cut-orders">أوامر القص</a>
           <span style="flex:1"></span>
           ${liveBundles.length ? `
             <button class="btn btn-primary btn-sm" id="mergeBundles" hidden>
@@ -473,18 +508,28 @@ async function pageOrder(id, tab) {
         { label: 'المقاس', render: (r) => esc(r.size || '—') },
         { label: 'الكمية', num: true, render: (r) => num(r.quantity) },
         { label: 'السبب', render: (r) => esc(r.reason || '—') },
-        { label: 'التصرف', render: (r) => esc(returnDispAr(r.disposition)) },
+        { label: 'الحالة', render: (r) => esc(returnDispAr(r.disposition)) },
         { label: 'الأثر المالي', render: (r) => r.disposition === 'rework'
-          ? 'إصلاح — بدون خصم'
-          : `مُعتمد دائنًا: ${num(r.credited_quantity || 0)} · متاح: ${num(r.creditable_quantity || 0)}` },
-        { label: 'الحالة', render: (r) => r.status === 'active' ? 'ساري' : 'ملغي' },
+          ? (r.rework_status === 'pending' ? 'لا أثر مالي — بانتظار إعادة المعالجة' : 'لا أثر مالي')
+          : r.disposition === 'scrap'
+            ? `اعتماد دائن تلقائي: ${money(r.credited_amount || 0)}`
+            : `متاح لإعادة التسليم · معتمد دائنًا: ${num(r.credited_quantity || 0)} · متاح للاعتماد: ${num(r.creditable_quantity || 0)}` },
+        { label: 'حالة المستند', render: (r) => r.status === 'active' ? 'ساري' : 'ملغي' },
         { label: '', render: (r) => {
-          const credit = r.status === 'active' && r.creditable_quantity > 0 && can('customer.creditnote.create')
+          const credit = r.status === 'active' && r.disposition !== 'rework'
+            && r.creditable_quantity > 0 && can('customer.creditnote.create')
             ? `<button class="btn btn-primary btn-sm" data-credit-return="${esc(r.return_line_id)}" data-return-id="${esc(r.return_id)}" data-max-credit="${r.creditable_quantity}">اعتماد دائن</button>` : '';
+          const rework = r.status === 'active' && r.disposition === 'rework'
+            && r.rework_status === 'pending' && can('production.delivery.return')
+            ? `<button class="btn btn-ghost btn-sm" data-complete-return-rework="${esc(r.return_line_id)}">اعتماد إعادة المعالجة</button>` : '';
+          const activeNotes = Array.isArray(r.active_credit_notes) ? r.active_credit_notes : [];
+          const reverseCredits = activeNotes.map((note) => can('customer.creditnote.void')
+            ? `<button class="btn btn-ghost btn-sm" data-void-credit-note="${esc(note.id)}">عكس الإشعار ${esc(note.code)}</button>`
+            : `<span class="hint">الإشعار ${esc(note.code)} يحتاج صلاحية الإلغاء</span>`).join('');
           const reverse = r.status === 'active' && (r.return_has_active_credit_note
-            ? '<span class="hint">ألغِ الإشعار أولًا</span>'
+            ? '<span class="hint">ألغِ الإشعار الدائن أولًا ثم اعكس المرتجع</span>'
             : can('production.delivery.return') ? `<button class="btn btn-danger btn-sm" data-void-return="${esc(r.return_id)}">عكس المرتجع</button>` : '');
-          return credit + reverse || '—';
+          return [credit, rework, reverseCredits, reverse].filter(Boolean).join(' ') || '—';
         } },
       ], returns, 'مفيش مرتجعات')}
 
@@ -671,6 +716,39 @@ async function pageOrder(id, tab) {
     } catch (e) { b.disabled = false; notifyErr(humanError(e)); }
   });
 
+  app.querySelectorAll('[data-void-credit-note]').forEach((b) => {
+    b.onclick = async () => {
+      const reason = window.prompt('اكتب سبب عكس الإشعار الدائن');
+      if (!reason || reason.trim().length < 3) return;
+      b.disabled = true;
+      try {
+        await rpc('rpc_void_credit_note', {
+          p_id: b.dataset.voidCreditNote, p_reason: reason.trim(),
+          p_key: 'void-return-credit-' + b.dataset.voidCreditNote + '-' + Date.now(),
+        });
+        notify('تم عكس الإشعار الدائن — تقدر الآن تعكس المرتجع');
+        pageOrder(id, 'delivery');
+      } catch (e) { b.disabled = false; notifyErr(humanError(e)); }
+    };
+  });
+
+  app.querySelectorAll('[data-complete-return-rework]').forEach((b) => {
+    b.onclick = async () => {
+      const reason = window.prompt('اكتب ملاحظة اعتماد إعادة المعالجة');
+      if (!reason || reason.trim().length < 3) return;
+      b.disabled = true;
+      try {
+        await rpc('rpc_complete_customer_return_rework', {
+          p_return_line: b.dataset.completeReturnRework,
+          p_reason: reason.trim(),
+          p_key: 'return-rework-done-' + b.dataset.completeReturnRework + '-' + Date.now(),
+        });
+        notify('تم اعتماد إعادة المعالجة وأصبحت الكمية متاحة لإعادة التسليم');
+        pageOrder(id, 'delivery');
+      } catch (e) { b.disabled = false; notifyErr(humanError(e)); }
+    };
+  });
+
   app.querySelectorAll('[data-void-return]').forEach((b) => {
     b.onclick = async () => {
       const reason = window.prompt('اكتب سبب عكس المرتجع');
@@ -756,7 +834,7 @@ async function pageOrder(id, tab) {
     try {
       const url = await OB.signedOrderImageUrl(o.model_image_path);
       const removeControl = can('production.order.edit')
-        ? '<button class="btn btn-danger btn-sm" id="oPhotoRemove" type="button">إزالة الصورة</button>' : '';
+        ? '<button class="btn btn-danger btn-sm" id="oPhotoRemove" type="button" title="إزالة الصورة" aria-label="إزالة الصورة" style="width:24px;height:24px;min-width:24px;padding:0;display:inline-grid;place-items:center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg></button>' : '';
       box.innerHTML = `<div class="stack-sm">${url
         ? `<button type="button" class="model-photo-trigger" data-photo-preview data-photo-path="${esc(o.model_image_path)}" aria-label="تكبير صورة الموديل">
              <img class="model-photo-thumb" alt="موديل ${esc(o.model_name || o.code)}" src="${esc(url)}"></button>`
@@ -871,12 +949,12 @@ function renderReturnForm(order, bundles, deliveries = [], deliveryLines = [], r
           <input id="rtReason" class="input" placeholder="مقاس غلط"></div>
         <div><label class="label">التصرف</label>
           <select id="rtDisp">
-            <option value="rework">إعادة تشغيل (بانتظار إعادة المعالجة)</option>
-            <option value="scrap">إعدام (تسجيل فقط)</option>
-            <option value="stock">إرجاع للمخزن / متاح لإعادة التسليم</option>
+            <option value="rework">إعادة تشغيل (بإنتظار إعادة المعالجة)</option>
+            <option value="stock">إرجاع للمخزن (متاح لإعادة التسليم)</option>
+            <option value="scrap" ${can('customer.creditnote.create') ? '' : 'disabled'}>إعدام (لا يصلح)${can('customer.creditnote.create') ? '' : ' — يتطلب صلاحية اعتماد دائن'}</option>
           </select></div>
       </div>
-      <p class="hint" style="margin-top:10px">المرتجع يُسجل على إذن التسليم الأصلي. خيار المخزن يضيف الكمية للمتاح لإعادة التسليم. إعادة التشغيل والإعدام لا يغيران الأجور أو المخزون أو المستحقات تلقائيًا حتى اعتماد سياسة المصنع والمحاسب.</p>
+      <p class="hint" style="margin-top:10px">إعادة التشغيل: لا تؤثر على حساب العميل وتظل معلّقة حتى اعتماد إعادة المعالجة. إرجاع للمخزن: تصبح الكمية متاحة لإعادة التسليم، ويمكن اعتماد إشعار دائن لها بشكل منفصل. الإعدام: ينشئ إشعارًا دائنًا تلقائيًا بقيمة سعر القطعة المثبت في إذن التسليم الأصلي.</p>
       <div style="display:flex;gap:8px;margin-top:12px">
         <button class="btn btn-primary" id="rtGo">تسجيل المرتجع</button>
         <button class="btn btn-ghost" id="rtCancel">إلغاء</button>
@@ -904,7 +982,7 @@ function renderReturnForm(order, bundles, deliveries = [], deliveryLines = [], r
     submit.disabled = true;
     submit.textContent = 'جارٍ التسجيل...';
     try {
-      await rpc('rpc_create_customer_return', {
+      const returnResult = await rpc('rpc_create_customer_return', {
         p_delivery: picked.delivery_id,
         p_lines: [{
           delivery_line_id: picked.delivery_line_id,
@@ -914,7 +992,10 @@ function renderReturnForm(order, bundles, deliveries = [], deliveryLines = [], r
         p_notes: null,
         p_key: returnRequestKey,
       });
-      notify('تم تسجيل المرتجع');
+      const autoCredit = returnResult && returnResult.automatic_credit_note;
+      notify(autoCredit
+        ? `تم تسجيل المرتجع وإنشاء إشعار دائن ${autoCredit.code || ''} بقيمة ${money(autoCredit.amount)}`
+        : 'تم تسجيل المرتجع');
       pageOrder(order.id, 'delivery');
     } catch (e) {
       if (submit.isConnected) {

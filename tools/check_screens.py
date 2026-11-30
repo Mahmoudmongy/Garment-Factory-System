@@ -21,12 +21,14 @@ def main() -> int:
     js = app_js_text()
     problems: list[str] = []
 
-    # Static font contract: the body is Noto Naskh Arabic and interactive
-    # controls inherit it. Runtime font loading still requires a real browser.
+    # Static font contract: the app uses Times New Roman and interactive
+    # controls inherit it. Runtime rendering still requires a real browser.
     index_path = Path(__file__).resolve().parents[1] / "preview" / "index.html"
     html = index_path.read_text(encoding="utf-8")
-    if "Noto+Naskh+Arabic" not in html or 'font-family:"Noto Naskh Arabic"' not in html:
-        problems.append("الخط الأساسي Noto Naskh Arabic غير مربوط فعليًا في الصفحة")
+    if 'font-family:"Times New Roman",Times,serif;' not in html or "Noto+Naskh+Arabic" in html:
+        problems.append("الخط الأساسي Times New Roman غير مربوط أو ما زال خط خارجي موجودًا")
+    if '.mono{font-family:"Times New Roman",Times,serif;' not in html:
+        problems.append("أكواد المستندات لا تستخدم Times New Roman")
     if "button,input,select,textarea{font-family:inherit}" not in html:
         problems.append("الأزرار والحقول لا ترث خط الواجهة الأساسي")
     db_source = (Path(__file__).resolve().parents[1] / "preview" / "db.js").read_text(encoding="utf-8")

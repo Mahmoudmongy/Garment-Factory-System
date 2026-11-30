@@ -33,10 +33,9 @@ for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
   count += 1;
 }
 
-/* الواجهة مقسّمة موديولات. التقارير 30-reports.js والترقيم 40-paging.js
-   والمساعدة 34-help.js وأوامر القص 12-cut-orders.js تظل ملفات منفصلة، وباقي
-   الوحدات تُلصق في app.js. */
-const STANDALONE = new Set(['30-reports.js', '34-help.js', '40-paging.js', '12-cut-orders.js']);
+/* التقارير والمساعدة والترقيم وأوامر القص وحدات مستقلة؛ باقي الشاشات
+   تُلصق في app.js. */
+const STANDALONE = new Set(['30-reports.js', '34-help.js', '40-paging.js', '12-cut-orders.js', '25-accounts.js', '26-expenses.js']);
 const jsDir = path.join(out, 'js');
 if (!fs.existsSync(jsDir)) {
   console.error('preview/js/ مش موجود — الواجهة مفيهاش موديولات');
@@ -59,7 +58,29 @@ fs.writeFileSync(
    يرفعه يدوياً، وده بيتنسى. بنحسبه من محتوى الملفات نفسها. */
 const crypto = require('crypto');
 
-const shellFiles = ['index.html', 'app.js', 'db.js', 'config.js', 'js/30-reports.js', 'js/40-paging.js', 'interaction-tables.css'];
+/* Version each immutable shell asset from its actual bytes. The HTML is
+   revalidated, while browsers can keep the versioned JS/CSS in their cache. */
+const versionedAssets = [
+  ['/config.js', path.join(out, 'config.js')],
+  ['/db.js', path.join(out, 'db.js')],
+  ['/app.js', path.join(out, 'app.js')],
+  ['/js/12-cut-orders.js', path.join(out, 'js/12-cut-orders.js')],
+  ['/js/25-accounts.js', path.join(out, 'js/25-accounts.js')],
+  ['/js/26-expenses.js', path.join(out, 'js/26-expenses.js')],
+  ['/js/30-reports.js', path.join(out, 'js/30-reports.js')],
+  ['/js/34-help.js', path.join(out, 'js/34-help.js')],
+  ['/js/40-paging.js', path.join(out, 'js/40-paging.js')],
+  ['/interaction-tables.css', path.join(out, 'interaction-tables.css')],
+];
+let html = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
+for (const [url, file] of versionedAssets) {
+  const version = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0, 12);
+  const escaped = url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  html = html.replace(new RegExp("(" + escaped + ")(?:\\?v=[^\"'\\s>]*)?", "g"), "$1?v=" + version);
+}
+fs.writeFileSync(path.join(out, 'index.html'), html);
+
+const shellFiles = ['index.html', 'app.js', 'db.js', 'config.js', 'js/12-cut-orders.js', 'js/25-accounts.js', 'js/26-expenses.js', 'js/30-reports.js', 'js/34-help.js', 'js/40-paging.js', 'interaction-tables.css'];
 const hash = crypto.createHash('sha256');
 for (const name of shellFiles) {
   hash.update(fs.readFileSync(path.join(out, name)));

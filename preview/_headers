@@ -4,13 +4,13 @@
 
 # الكود بيتغيّر كل نشر، فلازم المتصفح يسأل عنه كل مرة.
 /app.js
-  Cache-Control: no-cache
+  Cache-Control: public, max-age=31536000, immutable
 
 /db.js
-  Cache-Control: no-cache
+  Cache-Control: public, max-age=31536000, immutable
 
 /config.js
-  Cache-Control: no-cache
+  Cache-Control: public, max-age=31536000, immutable
 
 /index.html
   Cache-Control: no-cache
@@ -23,3 +23,9 @@
 
 /healthz
   Content-Type: text/plain; charset=utf-8
+
+/js/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/interaction-tables.css
+  Cache-Control: public, max-age=31536000, immutable

@@ -1,3 +1,4 @@
+/* ============================================================================
    المصروفات
    ========================================================================== */
 async function pageExpenses() {
@@ -35,11 +36,15 @@ async function pageExpenses() {
     ${pageHead('المصروفات', '',
       `<button class="btn btn-primary" id="xNew">${btnIcon('plus', 'مصروف جديد')}</button>`)}
 
+    <div class="period-btns" role="group" aria-label="فترة المصروفات">
+      ${datePeriodButtons(window.__expPeriod || '', false)}
+      <button type="button" class="btn btn-sm btn-ghost" id="xfClear">مسح الفلاتر</button>
+    </div>
     <div class="filters-grid">
         <div><label class="label" for="xfFrom">من</label>
-          <input id="xfFrom" class="input date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(f.from))}"></div>
+          <input id="xfFrom" class="input date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(f.from))}"></div>
         <div><label class="label" for="xfTo">إلى</label>
-          <input id="xfTo" class="input date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(f.to))}"></div>
+          <input id="xfTo" class="input date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(f.to))}"></div>
         <div><label class="label" for="xfCat">البند</label>
           <select id="xfCat" class="input">
             <option value="">كل البنود</option>
@@ -84,16 +89,33 @@ async function pageExpenses() {
       </div>
     </section>`;
 
-  const applyFilter = () => {
+  const applyFilter = (dateChanged = false) => {
+    if (dateChanged) { window.__expPeriod = ''; window.__expOffset = 0; }
     window.__expFilter = {
       from: parseDmy($('#xfFrom').value) || '', to: parseDmy($('#xfTo').value) || '',
       cat: $('#xfCat').value, order: $('#xfOrder').value,
     };
     pageExpenses();
   };
-  ['#xfFrom', '#xfTo', '#xfCat', '#xfOrder'].forEach((sel) => {
-    $(sel).onchange = applyFilter;
+  ['#xfFrom', '#xfTo'].forEach((sel) => { $(sel).onchange = () => applyFilter(true); });
+  ['#xfCat', '#xfOrder'].forEach((sel) => { $(sel).onchange = () => applyFilter(false); });
+  app.querySelectorAll('[data-range-kind]').forEach((button) => {
+    button.onclick = () => {
+      const kind = button.dataset.rangeKind;
+      const offset = window.__expPeriod === kind ? Number(window.__expOffset || 0) + 1 : 0;
+      window.__expPeriod = kind;
+      window.__expOffset = offset;
+      const [from, to] = datePeriodRange(kind, offset);
+      window.__expFilter = { ...f, from, to };
+      pageExpenses();
+    };
   });
+  $('#xfClear').onclick = () => {
+    window.__expPeriod = '';
+    window.__expOffset = 0;
+    window.__expFilter = { from: '', to: '', cat: '', order: '' };
+    pageExpenses();
+  };
 
   $('#xNew').onclick = () => openExpenseForm({
     cats: entryCats, orders, accounts: META.accounts || [], machines: machines || [],
@@ -175,7 +197,7 @@ function openExpenseForm({ cats, orders, accounts, machines, presetCat, onDone }
 
     <div class="field">
       <label class="label" for="xeDate">التاريخ</label>
-      <input class="input date-in" id="xeDate" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(todayISO()))}">
+      <input class="input date-in" id="xeDate" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(todayISO()))}">
     </div>
 
     <div class="field">
@@ -260,4 +282,4 @@ function openExpenseForm({ cats, orders, accounts, machines, presetCat, onDone }
   };
 }
 
-/* ============================================================================
+/* ============================================================================ */

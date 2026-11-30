@@ -51,31 +51,104 @@ def called_keys(src):
 
 
 def view_columns():
-    """Columns each v_ui_* view exposes, from the migrations (later wins).
+    """Columns each v_ui_* view exposes, from the latest migration definition.
 
-    A select item exposes either its `as alias` or, when there is no alias,
-    the last identifier in the expression (l.order_id → order_id).
+    Handle CTE-backed views by reading the SELECT/FROM at parenthesis depth 0;
+    inner CTE SELECTs are not the view's public column list.
     """
+    def clean_sql(text):
+        text = re.sub(r'/\*.*?\*/', ' ', text, flags=re.S)
+        return re.sub(r'--[^\n]*', ' ', text)
+
+    def top_level_select_list(text):
+        depth = 0
+        quote = None
+        start = None
+        i = 0
+        while i < len(text):
+            ch = text[i]
+            if quote:
+                if ch == quote:
+                    if quote == "'" and i + 1 < len(text) and text[i + 1] == "'":
+                        i += 2
+                        continue
+                    quote = None
+                i += 1
+                continue
+            if ch in ("'", '"'):
+                quote = ch
+                i += 1
+                continue
+            if ch == '(':
+                depth += 1
+                i += 1
+                continue
+            if ch == ')':
+                depth = max(0, depth - 1)
+                i += 1
+                continue
+            if depth == 0:
+                m = re.match(r'(?i)select\b', text[i:])
+                if m:
+                    start = i + m.end()
+                    i = start
+                    continue
+                m = re.match(r'(?i)from\b', text[i:])
+                if m and start is not None:
+                    return text[start:i]
+            i += 1
+        return None
+
+    def split_top_level(text):
+        items = []
+        depth = 0
+        quote = None
+        start = 0
+        i = 0
+        while i < len(text):
+            ch = text[i]
+            if quote:
+                if ch == quote:
+                    if quote == "'" and i + 1 < len(text) and text[i + 1] == "'":
+                        i += 2
+                        continue
+                    quote = None
+                i += 1
+                continue
+            if ch in ("'", '"'):
+                quote = ch
+            elif ch == '(':
+                depth += 1
+            elif ch == ')':
+                depth = max(0, depth - 1)
+            elif ch == ',' and depth == 0:
+                items.append(text[start:i].strip())
+                start = i + 1
+            i += 1
+        tail = text[start:].strip()
+        if tail:
+            items.append(tail)
+        return items
+
     cols = {}
     for path in sorted(MIGRATIONS.glob("*.sql")):
         sql = read(path)
         for name, body in re.findall(
-            r"create or replace view public\.(\w+) as(.*?);\n", sql, re.S | re.I
+            r'create or replace view public\.(\w+) as(.*?);\n', sql, re.S | re.I
         ):
-            cols.setdefault(name, set())
-            select = re.search(r"^\s*select\b(.*?)^\s*from\b", body, re.S | re.I | re.M)
-            if not select:
+            select_list = top_level_select_list(clean_sql(body))
+            if select_list is None:
                 continue
-            for item in select.group(1).split(","):
-                alias = re.search(r"\bas\s+(\w+)\s*$", item, re.I)
+            cols[name] = set()
+            for item in split_top_level(select_list):
+                alias = re.search(r'\bas\s+"?([a-z_]\w*)"?\s*$', item, re.I)
                 if alias:
                     cols[name].add(alias.group(1).lower())
                     continue
-                last = re.findall(r"\b([a-z_]\w*)\b", item, re.I)
-                if last:
-                    cols[name].add(last[-1].lower())
+                identifiers = re.findall(r'\b([a-z_]\w*)\b', item, re.I)
+                if identifiers:
+                    cols[name].add(identifiers[-1].lower())
     return cols
-
 
 def main():
     db = read(DB)

@@ -183,7 +183,7 @@ def main():
           public.ok(boolean,text), public.is(anycompatible,anycompatible,text),
           public.isnt(anycompatible,anycompatible,text), public.matches(text,text,text),
           public.cmp_ok(anycompatible,text,anycompatible,text),
-          public.throws_ok(text,text,text,text), public.lives_ok(text,text),
+          public.throws_ok(text,text), public.throws_ok(text,text,text), public.throws_ok(text,text,text,text), public.lives_ok(text,text),
           public.finish() to authenticated;
         grant select, insert on tap.results to authenticated;
         grant usage, select on all sequences in schema tap to authenticated;

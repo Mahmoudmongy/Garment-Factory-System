@@ -6,7 +6,21 @@ const ROUTES = {
   'cut-orders': pageCutOrders,
   templates: pageTemplates, warehouse: pageWarehouse, customers: pageCustomers,
   suppliers: pageSuppliers,
-  workers: pageWorkers, accounts: pageAccounts, expenses: pageExpenses,
+  workers: pageWorkers,
+  accounts: async () => {
+    const expected = (location.hash || '#home').slice(1);
+    loading();
+    await ensureScreenModule('accounts');
+    if ((location.hash || '#home').slice(1) !== expected) return;
+    return window.pageAccounts();
+  },
+  expenses: async () => {
+    const expected = (location.hash || '#home').slice(1);
+    loading();
+    await ensureScreenModule('expenses');
+    if ((location.hash || '#home').slice(1) !== expected) return;
+    return window.pageExpenses();
+  },
   'worker-pay': pageWorkerPay,
   supplies: pageSupplies, 'supplies-admin': pageSuppliesAdmin,
   machines: pageMachines, machine: pageMachines, analytics: pageAnalytics,
@@ -61,9 +75,39 @@ function deniedPage(key) {
       <a class="btn btn-ghost" href="#home" style="margin-top:10px">رجوع للرئيسية</a></div>`;
 }
 
+const __screenModulePromises = new Map();
+
+function ensureScreenModule(key) {
+  const src = window.__lazyScreenModules && window.__lazyScreenModules[key];
+  const ready = key === 'accounts'
+    ? typeof window.pageAccounts === 'function'
+    : key === 'expenses'
+      ? typeof window.pageExpenses === 'function'
+      : false;
+  if (ready) return Promise.resolve();
+  if (!src) return Promise.reject(new Error('E_SCREEN_MODULE|ملف الشاشة غير مهيأ'));
+  if (__screenModulePromises.has(key)) return __screenModulePromises.get(key);
+  const promise = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = src;
+    script.async = false;
+    script.onload = () => resolve();
+    script.onerror = () => {
+      __screenModulePromises.delete(key);
+      reject(new Error('E_SCREEN_MODULE|تعذر تحميل الشاشة. تحقق من الاتصال ثم أعد المحاولة'));
+    };
+    document.head.appendChild(script);
+  });
+  __screenModulePromises.set(key, promise);
+  return promise;
+}
+
 function route() {
-  stopScan();
   const hash = (location.hash || '#home').slice(1);
+  const sameRoute = window.__lastRouteHash === hash;
+  const previousScrollY = window.scrollY || 0;
+  window.__lastRouteHash = hash;
+  stopScan();
   const [key, param, sub] = hash.split('/');
 
   // العامل الذي لا يملك لوحة المدير يبدأ مباشرةً من شاشة شغله الشخصية.
@@ -107,7 +151,11 @@ function route() {
   if (key === 'reports' && param) window.__report = param;
 
   if (!run) { app.innerHTML = '<div class="err">الصفحة مش موجودة</div>'; return; }
-  Promise.resolve().then(run).then(foldHeadings).catch(fail);
+  Promise.resolve().then(run).then(foldHeadings).then(() => {
+    // Realtime refreshes rerender the active screen; keep the user's reading
+    // position instead of unexpectedly jumping to the top.
+    if (sameRoute) window.scrollTo(0, previousScrollY);
+  }).catch(fail);
 }
 
 /* المرجع بيحط عنوان كل قسم جوه الكارت بتاعه، وإحنا كنا بنطلعه برّا.
@@ -250,12 +298,39 @@ $('#scrim').onclick = () => {
   $('#scrim').classList.remove('on');
 };
 
-/* On touch screens, a horizontal swipe from the right edge opens the RTL
-   drawer; swiping it back toward the edge closes it. Vertical scrolling stays
-   untouched, and the gesture only starts in the narrow screen-edge zone. */
+/* On touch screens, an inward horizontal swipe from either screen edge
+   opens the RTL drawer. Swiping right while it is open closes it. The wider
+   edge target is easier to catch on phones; vertical scrolling is ignored. */
 let drawerTouchStart = null;
-document.addEventListener('touchstart',e=>{const t=e.touches?.length===1?e.touches[0]:null;drawerTouchStart=t?{x:t.clientX,y:t.clientY}:null;},{passive:true});
-document.addEventListener('touchend',e=>{const s=drawerTouchStart,t=e.changedTouches?.[0];drawerTouchStart=null;if(!s||!t||innerWidth>1023)return;const dx=t.clientX-s.x,dy=t.clientY-s.y;if(Math.abs(dx)<64||Math.abs(dx)<Math.abs(dy)*1.35)return;const sb=$('#sidebar'),sc=$('#scrim'),open=sb?.classList.contains('open');if(!sb||!sc)return;if(!open&&s.x>=innerWidth-24&&dx<0){sb.classList.add('open');sc.classList.add('on')}else if(open&&dx>0){sb.classList.remove('open');sc.classList.remove('on')}},{passive:true});
+document.addEventListener('touchstart', (e) => {
+  const touch = e.touches?.length === 1 ? e.touches[0] : null;
+  drawerTouchStart = touch ? { x: touch.clientX, y: touch.clientY } : null;
+}, { passive: true });
+document.addEventListener('touchend', (e) => {
+  const start = drawerTouchStart;
+  const touch = e.changedTouches?.[0];
+  drawerTouchStart = null;
+  if (!start || !touch || innerWidth > 1023) return;
+
+  const dx = touch.clientX - start.x;
+  const dy = touch.clientY - start.y;
+  if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.35) return;
+
+  const sidebar = $('#sidebar');
+  const scrim = $('#scrim');
+  if (!sidebar || !scrim) return;
+  const isOpen = sidebar.classList.contains('open');
+  const fromRightEdge = start.x >= innerWidth - 32;
+  const fromLeftEdge = start.x <= 32;
+
+  if (!isOpen && ((fromRightEdge && dx < 0) || (fromLeftEdge && dx > 0))) {
+    sidebar.classList.add('open');
+    scrim.classList.add('on');
+  } else if (isOpen && dx > 0) {
+    sidebar.classList.remove('open');
+    scrim.classList.remove('on');
+  }
+}, { passive: true });
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-menu-open]')) {
     $('#sidebar').classList.add('open');

@@ -11,9 +11,14 @@ async function pageOrders() {
     { label: 'الشنط', num: true, render: (r) => num(r.bundle_count) },
     { label: 'الحالة', render: (r) => chip(r.status) },
     { label: 'ميعاد التسليم', render: (r) => dateAr(r.due_date) },
-    { label: 'التقدم', render: (r) => `<div style="display:flex;align-items:center;gap:8px">
-      <div class="bar" style="width:70px"><i style="width:${r.cut_percent}%"></i></div>
-      <span class="hint">${r.cut_percent}%</span></div>` },
+    { label: 'التسليم', render: (r) => {
+      const ordered = Number(r.quantity || 0);
+      const delivered = Number(r.delivered_quantity || r.delivered || 0);
+      const pct = ordered > 0 ? Math.max(0, Math.min(100, Math.round(delivered / ordered * 100))) : 0;
+      return `<div style="display:flex;align-items:center;gap:8px">
+        <div class="bar" style="width:70px"><i style="width:${pct}%"></i></div>
+        <span class="hint">${pct}%</span></div>`;
+    } },
   ];
   let rows = [];
   let cursor = null;
@@ -131,7 +136,7 @@ async function pageOrderNew() {
         <div><label class="label" for="oQty">عدد القطع</label>
           <input id="oQty" class="input" type="number" min="1" value="0"></div>
         <div><label class="label" for="oDue">ميعاد التسليم</label>
-          <input class="input date-in" id="oDue" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10"></div>
+          <input class="input date-in" id="oDue" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10"></div>
       </div>
       <p class="hint">الألوان والمقاسات بتتحدد عند القص</p>
       <div style="margin-top:12px"><label class="label" for="oNotes">ملاحظات</label>
@@ -175,7 +180,7 @@ async function pageOrderNew() {
             <input class="input input-sm" type="number" min="0" step="0.01"
               data-price="${i}" value="${Number(s.piece_price || 0)}"></div>
           <div><label class="label">الميعاد</label>
-            <input class="input input-sm date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" data-due="${i}"
+            <input class="input input-sm date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" data-due="${i}"
               value="${esc(formatDmy(s.due_date))}"></div>
         </div>`).join('')}
       </div>

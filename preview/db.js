@@ -9,7 +9,7 @@
 
   if (!window.OB_LOCAL && (!SUPABASE_URL || !SUPABASE_KEY)) {
     document.body.innerHTML =
-      '<div style="padding:24px;font-family:Tahoma">إعدادات الاتصال ناقصة (OB_SUPABASE_URL / OB_SUPABASE_KEY).</div>';
+      '<div style="padding:24px;font-family:Times New Roman,Times,serif">إعدادات الاتصال ناقصة (OB_SUPABASE_URL / OB_SUPABASE_KEY).</div>';
     throw new Error('E_NO_CONFIG');
   }
 
@@ -240,7 +240,7 @@
 
   const FILTER_COLS = new Set([
     'order_id', 'customer_id', 'bundle_id', 'employee_id', 'template_id',
-    'delivery_id', 'machine_id', 'item_id', 'warehouse_id', 'code',
+    'delivery_id', 'machine_id', 'item_id', 'warehouse_id', 'code', 'supplier_id',
     'assignment_id', 'stage_code', 'production_order_id',
     'invoice_id', 'payment_id', 'purchase_invoice_id',
   ]);
@@ -333,7 +333,9 @@
   const BASE_FILTER_COLS = ['order_id', 'customer_id', 'bundle_id', 'code', 'stage_code'];
   const VIEW_FILTER_COLS = {
     template_stages: [...BASE_FILTER_COLS, 'template_id'],
-    orders: [...BASE_FILTER_COLS, 'template_id'],
+    orders: [...BASE_FILTER_COLS, 'id', 'status', 'template_id'],
+    expenses: [...BASE_FILTER_COLS, 'production_order_id'],
+    worker_receipts: [...BASE_FILTER_COLS, 'employee_id'],
     cash: [...BASE_FILTER_COLS, 'employee_id'],
     stock_moves: [...BASE_FILTER_COLS, 'production_order_id'],
   };
@@ -549,6 +551,7 @@
       p_amount: Math.abs(Number(a.p_amount) || 0),
       p_date: a.p_date,
       p_description: a.p_description,
+      p_key: a.p_key || null,
     }),
 
     /* The payment screen names the receipt and the invoice the way v1 did; the
@@ -562,6 +565,7 @@
       p_notes: a.p_notes || null,
       p_invoice: a.p_invoice || null,
       p_method: a.p_method || 'cash',
+      p_key: a.p_key || null,
     }),
   };
 

@@ -2,21 +2,10 @@
    ========================================================================== */
 /* لوحة المدير: نفس بنية المرجع — فترات، 5 مؤشرات، رسم يومي، مراحل وأسباب
    الرفض، أسبوعي خلص/اتسلّم، والأوامر اللي اتقفلت في الفترة. */
-const ANALYTICS_PERIODS = [
-  ['this_month', 'الشهر ده'],
-  ['last30', 'آخر 30 يوم'],
-  ['last90', 'آخر 3 شهور'],
-  ['custom', 'فترة مخصوصة'],
-];
-
-function analyticsRange(key, from, to) {
-  if (key === 'custom' && from && to) return [from, to];
-  const today = new Date();
-  const iso = (d) => localDateIso(d);
-  const back = (n) => { const x = new Date(today); x.setDate(x.getDate() - n); return iso(x); };
-  if (key === 'last30') return [back(29), iso(today)];
-  if (key === 'last90') return [back(89), iso(today)];
-  return [iso(new Date(today.getFullYear(), today.getMonth(), 1)), iso(today)];
+function analyticsRange(key, offset, from, to) {
+  if (key === 'custom') return [from || '', to || ''];
+  if (key === 'all') return ['', ''];
+  return datePeriodRange(key || 'month', offset || 0);
 }
 
 /* شريط أفقي بسيط بدل مكتبة رسوم: المرجع بيرسم أعمدة يومية،
@@ -39,10 +28,9 @@ function barChart(days, height) {
 
 async function pageAnalytics() {
   loading();
-  const period = window.__anPeriod || 'this_month';
-  const [defFrom, defTo] = analyticsRange(period);
-  const from = window.__anFrom || defFrom;
-  const to = window.__anTo || defTo;
+  const period = window.__anPeriod || 'month';
+  const offset = Number(window.__anOffset || 0);
+  const [from, to] = analyticsRange(period, offset, window.__anFrom, window.__anTo);
 
   const [assigns, orders, costing, deliveries, receipts, bundles] = await Promise.all([
     view('assignments'), view('orders'), view('costing'),
@@ -159,17 +147,16 @@ async function pageAnalytics() {
 
     <section class="card analytics-filter-card">
       <div class="card-head"><h2>الفترة الزمنية</h2><span class="hint">اختار الفترة اللي عايز تراجع أداء المصنع خلالها</span></div>
-      <div class="period-btns" role="group" aria-label="اختيار فترة التقرير">
-        ${ANALYTICS_PERIODS.map(([k, l]) =>
-    `<button type="button" class="btn ${k === period ? 'btn-primary' : 'btn-ghost'}"
-          data-period="${esc(k)}" aria-pressed="${k === period ? 'true' : 'false'}">${esc(l)}</button>`).join('')}
+      <div class="period-btns" role="group" aria-label="اختيار الفترة">
+        ${datePeriodButtons(period, false)}
+        <button type="button" class="btn btn-sm btn-ghost" id="anClear">مسح الفلاتر</button>
       </div>
-      ${period === 'custom' ? `<div class="period-dates">
+      <div class="period-dates">
         <label class="block"><span class="label">من</span>
-          <input class="input date-in" id="anFrom" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(from))}"></label>
+          <input class="input date-in" id="anFrom" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(from))}"></label>
         <label class="block"><span class="label">إلى</span>
-          <input class="input date-in" id="anTo" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(to))}"></label>
-      </div>` : ''}
+          <input class="input date-in" id="anTo" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(to))}"></label>
+      </div>
     </section>
 
     <div class="card kpi-strip">
@@ -253,16 +240,23 @@ async function pageAnalytics() {
     ], closed, 'مفيش أمر اتقفل في الفترة دي')}
     </section>`;
 
-  app.querySelectorAll('[data-period]').forEach((b) => {
+  app.querySelectorAll('[data-range-kind]').forEach((b) => {
     b.onclick = () => {
-      window.__anPeriod = b.dataset.period;
-      window.__anFrom = null;
-      window.__anTo = null;
+      const kind = b.dataset.rangeKind;
+      window.__anOffset = window.__anPeriod === kind ? Number(window.__anOffset || 0) + 1 : 0;
+      window.__anPeriod = kind;
+      const [a, z] = datePeriodRange(kind, window.__anOffset);
+      window.__anFrom = a; window.__anTo = z;
       pageAnalytics();
     };
   });
-  onDateFilter('#anFrom', (v) => { window.__anFrom = v; pageAnalytics(); });
-  onDateFilter('#anTo', (v) => { window.__anTo = v; pageAnalytics(); });
+  onDateFilter('#anFrom', (v) => { window.__anPeriod = 'custom'; window.__anFrom = v; pageAnalytics(); });
+  onDateFilter('#anTo', (v) => { window.__anPeriod = 'custom'; window.__anTo = v; pageAnalytics(); });
+  $('#anClear').onclick = () => {
+    window.__anPeriod = 'month'; window.__anOffset = 0;
+    window.__anFrom = null; window.__anTo = null;
+    pageAnalytics();
+  };
 }
 
 /* ============================================================================

@@ -5,9 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>نظام المصنع</title>
 <link rel="manifest" href="/manifest.json">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/interaction-tables.css">
 <meta name="theme-color" content="#0f5c50">
 <style>
@@ -35,10 +32,11 @@
   --sidebar:256px;
 }
 *{box-sizing:border-box}
-html,body{height:100%}
+html{min-height:100%;height:auto}
+body{min-height:100vh;height:auto;overflow-x:hidden;overflow-y:auto}
 body{
   margin:0;background:var(--paper);color:var(--ink);
-  font-family:"Noto Naskh Arabic","Times New Roman",Times,serif;
+  font-family:"Times New Roman",Times,serif;
   -webkit-text-size-adjust:100%;-webkit-font-smoothing:antialiased;
   font-size:16px;line-height:1.5;
 }
@@ -46,7 +44,7 @@ a{color:inherit;text-decoration:none}
 button,input,select,textarea{font-family:inherit}
 
 /* ---------- shell: fixed sidebar on desktop, drawer on mobile ---------- */
-.shell{display:flex;min-height:100vh}
+.shell{display:flex;min-height:100vh;min-height:100dvh;align-items:stretch}
 
 aside.sidebar{
   width:var(--sidebar);flex:0 0 var(--sidebar);
@@ -102,13 +100,13 @@ aside.sidebar{
   aside.sidebar.open{transform:translateX(0)}
 }
 
-main.content{flex:1;min-width:0;display:flex;flex-direction:column}
+main.content{flex:1;min-width:0;display:flex;flex-direction:column;min-height:100vh;overflow:visible}
 .topbar{display:none;align-items:center;gap:10px;height:56px;padding:0 12px;
   background:#fff;color:var(--ink);position:sticky;top:0;z-index:40;
   border-bottom:1px solid var(--paper-line)}
 .topbar .t-title{font-weight:700;font-size:15px}
 @media (max-width:1023px){ .topbar{display:flex} }
-.page{padding:32px 24px 40px;max-width:1152px;width:100%;margin:0 auto}
+.page{padding:32px 24px 40px;max-width:1152px;width:100%;margin:0 auto;flex:1 0 auto}
 @media (max-width:1023px){ .page{padding:20px 24px 96px} }
 @media (max-width:640px){ .page{padding:16px 12px 96px} }
 
@@ -359,13 +357,14 @@ select{min-height:39px;padding-block:0}
 .rtable tr.row-link{cursor:pointer}
 .rtable tr.row-link:hover{background:var(--paper)}
 .rtable tr.row-link:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
-/* التاريخ بيتكتب يوم/شهر/سنة، فالمحاذاة لليسار والأرقام بالترتيب الطبيعي
+/* التاريخ بيتكتب dd/mm/yyyy، فالمحاذاة لليسار والأرقام بالترتيب الطبيعي
    حتى في صفحة RTL — وإلا 05/03/2026 يظهر 2026/03/05. */
 .date-in{text-align:left;direction:ltr;font-variant-numeric:tabular-nums;
   letter-spacing:.02em}
+.date-in::placeholder{color:var(--ink-faint);opacity:1}
 .label{display:block;font-size:.85rem;font-weight:700;color:var(--ink-soft);margin-bottom:.375rem}
 .field{margin-bottom:12px}
-.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.05em}
+.mono{font-family:"Times New Roman",Times,serif;font-size:.96em;font-weight:600;letter-spacing:.025em;font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
 
 /* ---------- modal ---------- */
 .mask{position:fixed;inset:0;background:rgba(24,26,32,.45);display:flex;
@@ -736,26 +735,6 @@ body.auth-locked .topbar,body.auth-locked .tabbar{display:none}
   .kpis .kpi:nth-child(n+3){border-top:1px solid var(--paper-line)}
 }
 
-/* لوحة المدير: أزرار الفترات موحدة، واضحة، وتلتف بدون تزاحم على الهاتف. */
-.period-btns{
-  display:flex;flex-wrap:wrap;align-items:center;gap:8px;
-  padding:10px;border:1px solid var(--paper-line);border-radius:10px;background:var(--bg-soft)
-}
-.period-btns .btn{
-  min-width:112px;min-height:42px;padding:8px 14px;border:1px solid var(--paper-line);
-  border-radius:8px;background:#fff;color:var(--ink-soft);font-size:.9rem;
-  box-shadow:0 1px 1px rgba(28,36,48,.03)
-}
-.period-btns .btn-primary{
-  border-color:var(--brand);background:var(--brand);color:#fff;
-  box-shadow:0 2px 5px rgba(15,92,80,.16)
-}
-.period-btns .btn-ghost:hover{border-color:var(--brand);background:var(--brand-soft);color:var(--brand)}
-@media(max-width:639px){
-  .period-btns{gap:6px;padding:8px}
-  .period-btns .btn{flex:1 1 calc(50% - 6px);min-width:0;padding:7px 8px;font-size:.82rem}
-}
-
 /* نافذة إعدادات الليبل */
 .label-settings-checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;
   padding:10px;border:1px solid var(--paper-line);border-radius:9px;background:var(--bg-soft)}
@@ -768,6 +747,15 @@ body.auth-locked .topbar,body.auth-locked .tabbar{display:none}
 
 /* تاريخ دخول الخدمة يظهر كسطر مستقل تحت كود الماكينة */
 .mach-code+.mach-code{margin-top:3px;color:var(--ink-faint)}
+
+
+.kpi-strip{gap:10px;background:transparent;border:0;border-radius:0;overflow:visible}
+.kpi-strip .kpi-cell{border:1px solid var(--paper-line);border-radius:var(--radius);background:#fff;box-shadow:var(--shadow-card)}
+
+code,pre,kbd,samp{font-family:"Times New Roman",Times,serif}
+/* Every KPI is an independent card, including metrics embedded in profile grids. */
+.kpi{padding:14px 16px;border:1px solid var(--paper-line);border-radius:var(--radius);background:#fff;box-shadow:var(--shadow-card);min-width:0}
+.kpi:first-child{border-inline-start:1px solid var(--paper-line)}
 </style>
 </head>
 <body>
@@ -783,13 +771,14 @@ body.auth-locked .topbar,body.auth-locked .tabbar{display:none}
   </main>
 </div>
 <nav class="tabbar" id="tabbar"></nav>
-<script src="/config.js?v=62"></script>
-<script src="/db.js?v=62"></script>
-<script src="/js/12-cut-orders.js?v=1"></script>
-<script src="/js/30-reports.js?v=63"></script>
-<script src="/js/34-help.js?v=1"></script>
-<script src="/js/40-paging.js?v=1"></script>
-<script src="/app.js?v=62"></script>
+<script defer src="/config.js?v=62"></script>
+<script defer src="/db.js?v=62"></script>
+<script defer src="/js/12-cut-orders.js?v=1"></script>
+<script defer src="/js/30-reports.js?v=63"></script>
+<script defer src="/js/34-help.js?v=1"></script>
+<script defer src="/js/40-paging.js?v=1"></script>
+<script>window.__lazyScreenModules = { accounts: '/js/25-accounts.js?v=1', expenses: '/js/26-expenses.js?v=1' };</script>
+<script defer src="/app.js?v=62"></script>
 <script>
   // التسجيل بعد load عشان مايتنافسش مع تحميل الواجهة.
   if ('serviceWorker' in navigator) {

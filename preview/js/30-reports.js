@@ -16,43 +16,13 @@ const REPORTS = [
   ['cash', 'حركة الخزنة والبنوك'],
 ];
 
-/* الفترات الجاهزة. الأسبوع بيبدأ السبت، زي ما المصنع بيشتغل هنا. */
+/* فلاتر التقارير: اليوم/الأسبوع/الشهر/السنة. الأسبوع يبدأ السبت. */
 const REPORT_PAGE_SIZE = 50;
 
-const PERIODS = [
-  ['today', 'النهارده'],
-  ['yesterday', 'امبارح'],
-  ['this_week', 'الأسبوع ده'],
-  ['last_week', 'الأسبوع اللي فات'],
-  ['this_month', 'الشهر ده'],
-  ['last_month', 'الشهر اللي فات'],
-  ['this_year', 'السنة دي'],
-];
-
-function periodRange(key) {
-  const today = new Date();
-  const iso = (d) => localDateIso(d);
-  const shift = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
-
-  if (key === 'today') return [iso(today), iso(today)];
-  if (key === 'yesterday') { const y = shift(today, -1); return [iso(y), iso(y)]; }
-  if (key === 'this_week') {
-    const start = shift(today, -((today.getDay() + 1) % 7));
-    return [iso(start), iso(today)];
-  }
-  if (key === 'last_week') {
-    const start = shift(today, -((today.getDay() + 1) % 7) - 7);
-    return [iso(start), iso(shift(start, 6))];
-  }
-  if (key === 'this_month') {
-    return [iso(new Date(today.getFullYear(), today.getMonth(), 1)), iso(today)];
-  }
-  if (key === 'last_month') {
-    const first = new Date(today.getFullYear(), today.getMonth() - 1, 1);
-    const last = new Date(today.getFullYear(), today.getMonth(), 0);
-    return [iso(first), iso(last)];
-  }
-  return [iso(new Date(today.getFullYear(), 0, 1)), iso(today)];
+function periodRange(key, offset = 0) {
+  if (key === 'custom') return [window.__repFrom || '', window.__repTo || ''];
+  if (key === 'all') return ['', ''];
+  return datePeriodRange(key || 'month', offset);
 }
 
 /* أنواع التقارير التي لها عقد RPC مطابق لبيانات الشاشة الحالية.
@@ -102,10 +72,9 @@ function mapReportRpcRows(key, rows) {
 
 async function pageReports() {
   loading();
-  const period = window.__repPeriod || 'this_month';
-  const [defFrom, defTo] = periodRange(period);
-  const from = window.__repFrom || defFrom;
-  const to = window.__repTo || defTo;
+  const period = window.__repPeriod || 'month';
+  const offset = Number(window.__repOffset || 0);
+  const [from, to] = periodRange(period, offset);
   const sel = window.__report || 'worker';
 
   const selectedLabel = (REPORTS.find(([k]) => k === sel) || [, 'التقرير'])[1];
@@ -132,15 +101,14 @@ async function pageReports() {
           <span class="report-selected">${esc(selectedLabel)}</span>
         </div>
         <div class="rep-period" role="group" aria-label="اختيار الفترة">
-          ${PERIODS.map(([k, l]) =>
-    `<button type="button" class="btn btn-sm ${k === period ? 'btn-primary' : 'btn-ghost'}"
-          data-per="${esc(k)}" aria-pressed="${k === period ? 'true' : 'false'}">${esc(l)}</button>`).join('')}
+          ${datePeriodButtons(period, true)}
+          <button type="button" class="btn btn-sm btn-ghost" id="repClear">مسح الفلاتر</button>
         </div>
         <div class="rep-dates">
           <label class="block"><span class="label">من تاريخ</span>
-            <input class="input date-in" id="repFrom" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(from))}"></label>
+            <input class="input date-in" id="repFrom" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(from))}"></label>
           <label class="block"><span class="label">إلى تاريخ</span>
-            <input class="input date-in" id="repTo" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(to))}"></label>
+            <input class="input date-in" id="repTo" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(to))}"></label>
         </div>
       </div>
     </section>
@@ -155,28 +123,37 @@ async function pageReports() {
       pageReports();
     };
   });
-  app.querySelectorAll('[data-per]').forEach((b) => {
+  app.querySelectorAll('[data-range-kind]').forEach((b) => {
     b.onclick = () => {
-      window.__repPeriod = b.dataset.per;
+      const kind = b.dataset.rangeKind;
+      window.__repOffset = window.__repPeriod === kind ? Number(window.__repOffset || 0) + 1 : 0;
+      window.__repPeriod = kind;
+      [window.__repFrom, window.__repTo] = datePeriodRange(kind, window.__repOffset);
       window.__reportPageNumber = 0;
       window.__reportPageState = null;
-      window.__repFrom = null;
-      window.__repTo = null;
       pageReports();
     };
   });
   onDateFilter('#repFrom', (v) => {
     window.__reportPageNumber = 0;
     window.__reportPageState = null;
-    window.__repFrom = v;
+    if (!v) { window.__repPeriod = 'month'; window.__repOffset = 0; window.__repFrom = null; window.__repTo = null; }
+    else { window.__repPeriod = 'custom'; window.__repFrom = v; }
     pageReports();
   });
   onDateFilter('#repTo', (v) => {
     window.__reportPageNumber = 0;
     window.__reportPageState = null;
-    window.__repTo = v;
+    if (!v) { window.__repPeriod = 'month'; window.__repOffset = 0; window.__repFrom = null; window.__repTo = null; }
+    else { window.__repPeriod = 'custom'; window.__repTo = v; }
     pageReports();
   });
+  $('#repClear').onclick = () => {
+    window.__repPeriod = 'month'; window.__repOffset = 0;
+    window.__repFrom = null; window.__repTo = null;
+    window.__reportPageNumber = 0; window.__reportPageState = null;
+    pageReports();
+  };
   $('#repPrint').onclick = () => window.print();
   $('#repXls').onclick = () => exportTableCsv();
 
@@ -187,9 +164,7 @@ async function pageReports() {
 async function exportTableCsv() {
   const key = window.__report || 'worker';
   if (Object.prototype.hasOwnProperty.call(REPORT_RPC_COLUMNS, key)) {
-    const [defaultFrom, defaultTo] = periodRange(window.__repPeriod || 'this_month');
-    const from = window.__repFrom || defaultFrom;
-    const to = window.__repTo || defaultTo;
+    const [from, to] = periodRange(window.__repPeriod || 'month', window.__repOffset || 0);
     const rows = [];
     let cursor = null;
     let hasMore = true;

@@ -176,7 +176,7 @@ async function employeeDialog(onDone) {
     </div>
     <div class="field">
       <label class="label" for="emStart">تاريخ التعيين</label>
-      <input class="input date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" id="emStart" name="start" value="${esc(formatDmy(today))}">
+      <input class="input date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" id="emStart" name="start" value="${esc(formatDmy(today))}">
     </div>
     <div class="field">
       <label class="label" for="emIdPhoto">صورة البطاقة</label>
@@ -597,7 +597,7 @@ async function pageWorker(id) {
       <div class="grid g2" style="margin-top:10px">
         <div><label class="label" for="pbFrom">ساري من</label>
           <input id="pbFrom" class="input date-in" type="text" inputmode="numeric"
-            autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10"
+            autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10"
             value="${esc(formatDmy(todayIso()))}"></div>
         <div><label class="label" for="pbNotes">ملاحظة</label>
           <input id="pbNotes" class="input" placeholder="مثال: زيادة بعد العيد"></div>
