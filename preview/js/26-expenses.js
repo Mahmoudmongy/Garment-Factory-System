@@ -88,16 +88,33 @@ async function pageExpenses() {
       </div>
     </section>`;
 
-  const applyFilter = () => {
+  const applyFilter = (dateChanged = false) => {
+    if (dateChanged) { window.__expPeriod = ''; window.__expOffset = 0; }
     window.__expFilter = {
       from: parseDmy($('#xfFrom').value) || '', to: parseDmy($('#xfTo').value) || '',
       cat: $('#xfCat').value, order: $('#xfOrder').value,
     };
     pageExpenses();
   };
-  ['#xfFrom', '#xfTo', '#xfCat', '#xfOrder'].forEach((sel) => {
-    $(sel).onchange = applyFilter;
+  ['#xfFrom', '#xfTo'].forEach((sel) => { $(sel).onchange = () => applyFilter(true); });
+  ['#xfCat', '#xfOrder'].forEach((sel) => { $(sel).onchange = () => applyFilter(false); });
+  app.querySelectorAll('[data-range-kind]').forEach((button) => {
+    button.onclick = () => {
+      const kind = button.dataset.rangeKind;
+      const offset = window.__expPeriod === kind ? Number(window.__expOffset || 0) + 1 : 0;
+      window.__expPeriod = kind;
+      window.__expOffset = offset;
+      const [from, to] = datePeriodRange(kind, offset);
+      window.__expFilter = { ...f, from, to };
+      pageExpenses();
+    };
   });
+  $('#xfClear').onclick = () => {
+    window.__expPeriod = '';
+    window.__expOffset = 0;
+    window.__expFilter = { ...f, from: '', to: '' };
+    pageExpenses();
+  };
 
   $('#xNew').onclick = () => openExpenseForm({
     cats: entryCats, orders, accounts: META.accounts || [], machines: machines || [],
