@@ -151,6 +151,6 @@ Migration `0097_atomic_document_voids.sql`:
 ## حالة الفروع
 
 - PR #46: مجموعة العميل والجداول وصور الموديلات؛ CI وPreview smoke نجحا على آخر commit من فرعه، ولم يُدمج.
-- PR #47: يستهدف `main` ويحتوي تغييرات PR #46 كاملة بالإضافة إلى migrations `0096` و`0097`. آخر commit متحقق منه: `10f208053542b7eee2c3423a00acbd3bb8246aab`، وCI وSecret scan ناجحان.
+- PR #47: يستهدف `main` ويحتوي تغييرات PR #46 كاملة بالإضافة إلى migrations `0096` و`0097`. آخر تعديل برمجي متحقق منه: `10f208053542b7eee2c3423a00acbd3bb8246aab`، وCI وSecret scan ناجحان؛ commit `a040a97357e1ba6b6bbcf19784135400d4a613c2` تحديث توثيق فقط.
 - Preview المنشور والمتحقق منه: `https://garment-factory-system-pr-47.msfactory.workers.dev/` (42/42 smoke checks).
 - لا توجد كتابة على Supabase Production، ولا نشر Worker الإنتاج، ولا دمج في `main`.
