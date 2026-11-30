@@ -139,7 +139,7 @@ select lives_ok(
 select is(
   (select credit_notes_total::text from public.v_customer_balances
     where customer_id='44000000-0000-0000-0000-000000000102'),
-  '0.00', 'voiding the credit note restores the customer balance');
+  '0', 'voiding the credit note restores the customer balance');
 
 -- Rework is financially neutral and becomes redeliverable only after approval.
 select lives_ok(
