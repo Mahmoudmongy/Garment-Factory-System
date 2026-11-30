@@ -1,6 +1,6 @@
 -- Return disposition workflow: rework, stock, and automatic scrap credit.
 begin;
-select plan(15);
+select plan(21);
 
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 
@@ -162,11 +162,46 @@ select is(
   'stock:completed', 'completed rework becomes stock available for redelivery');
 
 select lives_ok(
-  $$ select public.rpc_create_delivery_lines(
+  $ select public.rpc_create_return_credit_note(
+       (select id from public.customer_returns where idempotency_key='retwf-rework-1'),
+       jsonb_build_array(jsonb_build_object(
+         'return_line_id', (select id from public.customer_return_lines
+           where return_id=(select id from public.customer_returns where idempotency_key='retwf-rework-1')),
+         'quantity', 1)),
+       'اعتماد قطعة من مرتجع المخزن', current_date, 'retwf-stock-credit-1') $,
+  'stock return can receive a separate manual credit approval');
+
+select is(
+  (select credited_quantity from public.v_ui_customer_returns
+    where return_line_id=(select id from public.customer_return_lines
+      where return_id=(select id from public.customer_returns where idempotency_key='retwf-rework-1'))),
+  1, 'only the manually credited stock quantity is financially approved');
+
+select is(
+  (select creditable_quantity from public.v_ui_customer_returns
+    where return_line_id=(select id from public.customer_return_lines
+      where return_id=(select id from public.customer_returns where idempotency_key='retwf-rework-1'))),
+  1, 'the remaining stock quantity can still be approved separately');
+
+select lives_ok(
+  $ select public.rpc_void_credit_note(
+       (select id from public.credit_notes
+         where customer_id='44000000-0000-0000-0000-000000000102' and status='active'),
+       'عكس اعتماد قطعة المخزن للاختبار', 'retwf-stock-credit-void') $,
+  'stock credit approval can be reversed');
+
+select is(
+  (select creditable_quantity from public.v_ui_customer_returns
+    where return_line_id=(select id from public.customer_return_lines
+      where return_id=(select id from public.customer_returns where idempotency_key='retwf-rework-1'))),
+  2, 'voiding the stock credit restores the full uncredited quantity');
+
+select lives_ok(
+  $ select public.rpc_create_delivery_lines(
        '64000000-0000-0000-0000-000000000102',
        '[{"colour":"كحلي","size":"M","quantity":2}]'::jsonb,
-       current_date, 'إعادة تسليم بعد إعادة المعالجة', 'retwf-redelivery-1') $$,
-  'completed rework creates capacity for a later delivery');
+       current_date, 'إعادة تسليم بعد إعادة المعالجة', 'retwf-redelivery-1') $,
+  'uncredited completed rework creates capacity for a later delivery');
 
 select * from finish();
 rollback;
