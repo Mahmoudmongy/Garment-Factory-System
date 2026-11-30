@@ -210,5 +210,6 @@ select lives_ok(
        current_date, 'إعادة تسليم بعد إعادة المعالجة', 'retwf-redelivery-1') $q$,
   'uncredited completed rework creates capacity for a later delivery');
 
+select n, label, detail from tap.results where not ok;
 select * from finish();
 rollback;
