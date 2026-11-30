@@ -330,7 +330,7 @@ async function pageDeleted() {
     const user = users.find((row) => row.id === id);
     return user ? (user.display_name || user.username) : 'النظام';
   };
-  const archivedActions = new Set(['void', 'cancel', 'delete', 'deactivate', 'stop', 'reverse']);
+  const archivedActions = new Set(['void', 'void_transfer', 'cancel', 'delete', 'deactivate', 'stop', 'reverse']);
   const latest = new Map();
   events.slice().sort((a, b) => String(a.occurred_at).localeCompare(String(b.occurred_at)))
     .forEach((event) => latest.set(event.entity_type + ':' + event.entity_id, event));
