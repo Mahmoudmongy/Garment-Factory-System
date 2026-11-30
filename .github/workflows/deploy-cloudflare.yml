@@ -79,6 +79,9 @@ jobs:
       - name: Test concurrent supplier payment retries
         run: python3 tools/test_concurrent_supplier_payments.py --container gfspg --db gf3
 
+      - name: Test concurrent customer receipt void and account withdrawal
+        run: python3 tools/test_concurrent_customer_payment_void.py --container gfspg --db gf3
+
       - name: Check the UI against the database
         run: |
           python3 tools/check_ui_contract.py --container gfspg --db gf3

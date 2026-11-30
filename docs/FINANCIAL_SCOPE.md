@@ -51,6 +51,14 @@ The owner has approved continuing with the existing subsidiary ledgers only:
 
 A full double-entry General Ledger, journal entries, trial balance, income statement, and balance sheet are **out of current scope**. The design should preserve clear source references, stable transaction identities, explicit reversals, and separation between operational documents and financial effects so a future General Ledger can be added without implementing it now or fabricating balancing entries.
 
+## Cash reversal controls
+
+- Reversing a customer receipt is a cash outflow, not a status-only operation. The customer payment must have exactly one original linked cash movement, and the original movement must match its account and amount.
+- Before the receipt is voided, the account row is locked and the available balance is checked through fn_assert_funds. If the receipt money has already been spent, the void is rejected atomically; neither the payment status nor the cash ledger changes.
+- The generic reversal RPC remains restricted to unlinked manual cash entries. Reversing a manual inflow also checks and locks the account before inserting the outgoing reversal.
+- These checks serialize against every other account withdrawal using the shared account-row lock in migration 0033; this prevents a concurrent withdrawal and reversal from jointly overdrawing a non-negative account.
+- Implementation is in migration 0099_customer_payment_void_controls.sql, with SQL and concurrency regressions in test 034 and tools/test_concurrent_customer_payment_void.py.
+
 ## Payroll calculation review — open before changing payout logic
 
 The current code supports four pay bases, but the existing tests do not yet prove the full effective-date history:
@@ -66,11 +74,11 @@ These are identified implementation risks, not an approved payroll policy. Do no
 
 1. How should fixed monthly/weekly/daily payroll be allocated to production orders (accepted pieces, labour hours, attendance days, or another basis)?
 2. **Payroll rule decision required:** monthly proration, weekly period boundaries/partial weeks, and treatment of mid-period pay-term changes as described above.
-2. What should happen to a month's general overhead when no pieces pass the final stage in that month (remain unallocated, carry forward, or another rule)?
-3. Does a return disposition of stock represent finished-goods inventory, customer-held stock, or simply quantity available for re-delivery? What valuation basis applies?
-4. What production stages, approvals, and wage adjustments are required for rework?
-5. How should scrap affect order cost, inventory, customer receivables, and credit notes?
-6. **Approved by the owner:** a customer return reduces receivables only after explicit approval as a credit note. A return designated for repair/rework never reduces the customer's balance.
-7. How should historical total-only delivery documents be allocated to colour/size before they can be returned or followed by another delivery?
+3. What should happen to a month's general overhead when no pieces pass the final stage in that month (remain unallocated, carry forward, or another rule)?
+4. Does a return disposition of stock represent finished-goods inventory, customer-held stock, or simply quantity available for re-delivery? What valuation basis applies?
+5. What production stages, approvals, and wage adjustments are required for rework?
+6. How should scrap affect order cost, inventory, customer receivables, and credit notes?
+7. **Approved by the owner:** a customer return reduces receivables only after explicit approval as a credit note. A return designated for repair/rework never reduces the customer's balance.
+8. How should historical total-only delivery documents be allocated to colour/size before they can be returned or followed by another delivery?
 
 Until these decisions are approved, the application must keep the affected amounts and effects explicit rather than inventing accounting rules.

@@ -89,6 +89,13 @@ credited=$("${PSQL[@]}" -A -t -c "select coalesce(sum(amount),0)::int
  where invoice_id='40000000-0000-0000-0000-000000000001' and status='active'")
 check "invoice was never credited more than it owed" 100 "$credited"
 
+say "== customer receipt void vs account withdrawal race =="
+if [ -n "$DSN" ]; then
+  python3 tools/test_concurrent_customer_payment_void.py --dsn "$DSN" || exit 1
+else
+  python3 tools/test_concurrent_customer_payment_void.py --container "$CONTAINER" --db gf3 || exit 1
+fi
+
 say "== fund check race: 2 x withdraw 40,000 against 50,000 on hand =="
 # Two is enough to expose it and keeps the window tight; with 20 sessions the
 # first one usually commits before the rest read, which hides the defect.
