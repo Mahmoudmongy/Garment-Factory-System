@@ -27,7 +27,6 @@ function bundlesTable(bundles, order) {
         <td>${esc(b.current_stage_name || (b.current_stage ? stageName(b.current_stage) : '—'))}</td>
         <td>${chip(b.status)}</td>
         <td class="actions">
-          <button class="btn btn-ghost btn-sm" data-label="${esc(b.code)}">${btnIcon('tag', 'باركود')}</button>
           <button class="btn btn-ghost btn-sm" data-editqty="${esc(b.id)}"
             data-qty="${esc(b.quantity)}" data-code="${esc(b.code)}">العدد</button>
           <button class="btn btn-ghost btn-sm" data-split="${esc(b.id)}"
@@ -483,8 +482,7 @@ async function pageOrder(id, tab) {
             <button class="btn btn-primary btn-sm" id="mergeBundles" hidden>
               دمج المحدد (<span id="mergeCount">0</span>)
             </button>
-            <button class="btn btn-primary btn-sm" id="printAllLabels">${btnIcon('printer', 'طباعة كل الليبلات')}</button>
-            ${can('system.settings.manage') ? `<button class="btn btn-ghost btn-sm" id="labelSetup">${btnIcon('cog', 'إعدادات الليبل')}</button>` : ''}` : ''}
+` : ''}
         </div>
         ${liveBundles.length ? `<p class="hint" style="margin:-4px 0 10px" id="mergeHint" hidden>
           الدمج لشنطتين أو أكتر من نفس اللون والمقاس، ومالهمش شغل.
@@ -599,10 +597,6 @@ async function pageOrder(id, tab) {
     };
   });
 
-  app.querySelectorAll('[data-label]').forEach((b) => {
-    b.onclick = () => printLabels(o, bundles.find((x) => x.code === b.dataset.label));
-  });
-
   const costCtx = { o, exps, assigns, invoices, stockMoves, purchases, overheadLines };
   app.querySelectorAll('.cost-drill').forEach((b) => {
     b.onclick = () => {
@@ -614,12 +608,6 @@ async function pageOrder(id, tab) {
       if (card) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     };
   });
-
-  const printAll = $('#printAllLabels');
-  if (printAll) printAll.onclick = () => printAllLabels(o, bundles);
-
-  const setup = $('#labelSetup');
-  if (setup) setup.onclick = () => openLabelSettingsDialog();
 
   app.querySelectorAll('[data-editqty]').forEach((b) => {
     b.onclick = async () => {
