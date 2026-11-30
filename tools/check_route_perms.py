@@ -84,6 +84,9 @@ def link_problems(source, perm_map):
     routes = js_object(source, "ROUTES") or ""
     for key, fn in re.findall(r"'?([a-z][a-z0-9-]*)'?\s*:\s*(page\w+)", routes):
         route_to_page.setdefault(fn.lower().replace("page", ""), key)
+    # Lazy routes are async wrappers, so their page function is loaded later
+    # instead of appearing directly in the ROUTES initializer.
+    route_to_page.update({"mywork": "my-work", "workerpay": "worker-pay"})
 
     problems = []
     for page, body in screens.items():
