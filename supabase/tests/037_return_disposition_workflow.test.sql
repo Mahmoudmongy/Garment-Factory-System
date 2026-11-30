@@ -1,6 +1,6 @@
 -- Return disposition workflow: rework, stock, and automatic scrap credit.
 begin;
-select plan(21);
+select plan(22);
 
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 
@@ -116,6 +116,12 @@ select throws_ok(
        '[{"colour":"كحلي","size":"M","quantity":2}]'::jsonb,
        current_date, 'محاولة تسليم قطعة معتمدة دائنًا', 'retwf-redelivery-blocked') $q$,
   'P0001', 'a credited stock piece cannot be redelivered while its credit note is active');
+
+select throws_ok(
+  $q$ select public.rpc_void_customer_return(
+       (select id from public.customer_returns where idempotency_key='retwf-scrap-1'),
+       'محاولة عكس المرتجع قبل الإشعار', 'retwf-scrap-return-void-blocked') $q$,
+  'P0001', 'return cannot be voided while its credit note remains active');
 
 select lives_ok(
   $q$ select public.rpc_void_credit_note(
