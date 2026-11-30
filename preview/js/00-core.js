@@ -781,7 +781,11 @@ const WAREHOUSE_KINDS = {
 };
 const warehouseKindAr = (k) => (k ? (WAREHOUSE_KINDS[k] || k) : '—');
 
-const RETURN_DISP = { rework: 'يتعاد تشغيله', scrap: 'يتعدم', stock: 'يرجع للمخزن' };
+const RETURN_DISP = {
+  rework: 'إعادة تشغيل (بإنتظار إعادة المعالجة)',
+  stock: 'إرجاع للمخزن (متاح لإعادة التسليم)',
+  scrap: 'إعدام (لا يصلح)',
+};
 const returnDispAr = (d) => (d ? (RETURN_DISP[d] || d) : '—');
 
 /* Must match items_category_check exactly — anything outside this set is
