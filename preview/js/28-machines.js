@@ -116,7 +116,7 @@ async function pageMachine(id) {
 
     <h2>سجل الصيانة</h2>
     <div class="period-btns" role="group" aria-label="فترة الصيانة">
-      ${datePeriodButtons(dateFilter.period || '', false)}
+      ${datePeriodButtons(dateFilter.period || '', false, dateFilter.from, dateFilter.to)}
       <button class="btn btn-sm btn-ghost" id="mtDateClear" type="button">مسح الفترة</button>
     </div>
     <div class="period-dates">
@@ -134,8 +134,7 @@ async function pageMachine(id) {
     dateFilter.from = from || ''; dateFilter.to = to || ''; dateFilter.period = '';
     pageMachine(id);
   };
-  onDateFilter('#mtFrom', (value) => applyMaintenanceDates(value, dateFilter.to));
-  onDateFilter('#mtTo', (value) => applyMaintenanceDates(dateFilter.from, value));
+  onDateRangeFilter('#mtFrom', '#mtTo', applyMaintenanceDates);
   app.querySelectorAll('[data-range-kind]').forEach((button) => {
     button.onclick = () => {
       const kind = button.dataset.rangeKind;
