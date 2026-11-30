@@ -104,8 +104,8 @@ async function pageAnalytics() {
     stageAgg[a.stage_code].tot += Number(a.accepted_qty || 0) + Number(a.rejected_qty || 0);
   });
   const stageList = Object.values(stageAgg)
-    .map((s) => ({ name: stageAr(s.code), rej: s.rej,
-      pct: s.tot ? (s.rej / s.tot * 100) : 0 }))
+    .map((stageSummary) => ({ name: stageAr(stageSummary.code), rej: stageSummary.rej,
+      pct: stageSummary.tot ? (stageSummary.rej / stageSummary.tot * 100) : 0 }))
     .sort((a, b) => b.rej - a.rej);
 
   const reasonAgg = {};
