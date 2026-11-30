@@ -44,9 +44,9 @@ for (const [file, marker] of [
   assert.ok(source.includes('data-range-kind'), `${file} must bind shared period buttons`);
 }
 assert.ok(read('preview/js/30-reports.js').includes('datePeriodButtons(period, true, from, to)'));
-assert.ok(read('preview/js/33-audit.js').includes('datePeriodButtons(window.__auditPeriod || \'\', false)'));
+assert.ok(read('preview/js/33-audit.js').includes('datePeriodButtons(window.__auditPeriod || \'\', false, st.from, st.to)'));
 assert.ok(read('preview/js/29-analytics.js').includes('datePeriodButtons(period, false, from, to)'));
-assert.ok(read('preview/js/26-expenses.js').includes('datePeriodButtons(window.__expPeriod || \'\', false)'));
+assert.ok(read('preview/js/26-expenses.js').includes('datePeriodButtons(window.__expPeriod || \'\', false, f.from, f.to)'));
 
 for (const file of ['preview/js/10-orders-list.js', 'preview/js/02-home.js']) {
   assert.ok(read(file).includes('delivered_quantity'), `${file} must base progress on delivered quantity`);
