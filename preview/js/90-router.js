@@ -62,8 +62,11 @@ function deniedPage(key) {
 }
 
 function route() {
-  stopScan();
   const hash = (location.hash || '#home').slice(1);
+  const sameRoute = window.__lastRouteHash === hash;
+  const previousScrollY = window.scrollY || 0;
+  window.__lastRouteHash = hash;
+  stopScan();
   const [key, param, sub] = hash.split('/');
 
   // العامل الذي لا يملك لوحة المدير يبدأ مباشرةً من شاشة شغله الشخصية.
@@ -107,7 +110,11 @@ function route() {
   if (key === 'reports' && param) window.__report = param;
 
   if (!run) { app.innerHTML = '<div class="err">الصفحة مش موجودة</div>'; return; }
-  Promise.resolve().then(run).then(foldHeadings).catch(fail);
+  Promise.resolve().then(run).then(foldHeadings).then(() => {
+    // Realtime refreshes rerender the active screen; keep the user's reading
+    // position instead of unexpectedly jumping to the top.
+    if (sameRoute) window.scrollTo(0, previousScrollY);
+  }).catch(fail);
 }
 
 /* المرجع بيحط عنوان كل قسم جوه الكارت بتاعه، وإحنا كنا بنطلعه برّا.
