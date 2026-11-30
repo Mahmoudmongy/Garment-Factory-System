@@ -286,8 +286,8 @@ async function renderReport(key, from, to, pageRequest) {
         agg[w.id].wage += Number(a.wage_amount || 0);
       });
       const rows = Object.values(agg);
-      const tot = rows.reduce((s, r) => ({
-        acc: s.acc + r.acc, rej: s.rej + r.rej, redo: s.redo + r.redo, wage: s.wage + r.wage,
+      const tot = rows.reduce((totals, r) => ({
+        acc: totals.acc + r.acc, rej: totals.rej + r.rej, redo: totals.redo + r.redo, wage: totals.wage + r.wage,
       }), { acc: 0, rej: 0, redo: 0, wage: 0 });
       body.innerHTML = head + tbl([
         { label: 'الكود', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
