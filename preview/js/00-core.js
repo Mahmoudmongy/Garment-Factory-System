@@ -28,6 +28,15 @@ const dateAr = (d) => {
   return `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')}/${x.getFullYear()}`;
 };
 
+const dateTimeAr = (d) => {
+  if (!d) return '—';
+  const x = new Date(String(d));
+  if (isNaN(x)) return '—';
+  const p = (n) => String(n).padStart(2, '0');
+  const hour = x.getHours();
+  return `${dateAr(x)} ${p(hour % 12 || 12)}:${p(x.getMinutes())} ${hour >= 12 ? 'PM' : 'AM'}`;
+};
+
 /* بدون السنة: بيستخدمه عنوان الأسبوع في لوحة المدير لأن الطرفين في نفس السنة. */
 const dateShort = (d) => {
   if (!d) return '—';
@@ -39,22 +48,7 @@ const dateShort = (d) => {
 /* «إمتى حصل» بشكل مقروء: اللحظة نفسها، وقبلها الدقيقة والساعة، وبعد يوم
    التاريخ والوقت. سجل الأخطاء وسجل التعديلات بيعرضوا آلاف الصفوف، والوقت
    النسبي بيخلي اللي حصل دلوقتي يبان من أول نظرة بدل ما تقارن تواريخ. */
-const whenAr = (d) => {
-  if (!d) return '—';
-  const x = new Date(d);
-  if (isNaN(x)) return '—';
-  const diff = Date.now() - x.getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return 'الآن';
-  if (mins < 60) return `قبل ${num(mins)} دقيقة`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `قبل ${num(hours)} ساعة`;
-  const days = Math.floor(hours / 24);
-  if (days === 1) return `امبارح ${dateAr(d)}`;
-  if (days < 7) return `قبل ${num(days)} يوم`;
-  const time = `${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`;
-  return `${dateAr(d)} · ${time}`;
-};
+const whenAr = (d) => dateTimeAr(d);
 
 /* حقل التاريخ نصّي بصيغة ثابتة: <input type="date"> بيرسم الشكل بلغة الجهاز،
    فبيطلع شهر/يوم/سنة على أجهزة en-US ويلخبط اللي بيكتب 05/03. */
@@ -89,7 +83,7 @@ const dateVal = (el, label) => {
   const raw = el.value;
   if (!String(raw).trim()) return null;
   const iso = parseDmy(raw);
-  if (!iso) throw new Error(`${label || 'التاريخ'} غير صحيح — اكتبه يوم/شهر/سنة، مثال 05/03/2026`);
+  if (!iso) throw new Error(`${label || 'التاريخ'} غير صحيح — اكتبه dd/mm/yyyy، مثال 05/03/2026`);
   return iso;
 };
 
@@ -101,7 +95,7 @@ const onDateFilter = (sel, apply) => {
   const run = () => {
     const iso = parseDmy(el.value);
     if (el.value.trim() && !iso) {
-      notifyErr('التاريخ غير صحيح — اكتبه يوم/شهر/سنة، مثال 05/03/2026');
+      notifyErr('التاريخ غير صحيح — اكتبه dd/mm/yyyy، مثال 05/03/2026');
       el.focus();
       return;
     }
@@ -131,7 +125,7 @@ const tsAr = (d) => {
   const x = new Date(String(d));
   if (isNaN(x)) return '—';
   const p = (n) => String(n).padStart(2, '0');
-  return `${dateAr(d)}, ${p(x.getHours())}:${p(x.getMinutes())}`;
+  return dateTimeAr(x);
 };
 
 const TABLE_AR = {
@@ -332,7 +326,6 @@ const NAV = [
     { key: 'my-work', label: 'شغلي', icon: 'worker', perm: 'production.self_assign', hideFor: 'production.order.view' },
     { key: 'foreman', label: 'رئيس العمال', icon: 'package', perm: 'production.assignment.create' },
     { key: 'orders', label: 'أوامر التشغيل', icon: 'scissors', perm: 'production.order.view' },
-    { key: 'cut-orders', label: 'أوامر القص', icon: 'box', perm: 'production.order.view' },
     { key: 'warehouse', label: 'المخزن', icon: 'store', perm: 'inventory.view' },
   ]},
   { group: 'الحسابات', items: [
@@ -421,6 +414,7 @@ function canScreen(key) {
 const gate = (perm, link, plain) => (can(perm) ? link : (plain || ''));
 
 function renderShell(activeKey) {
+  const navScrollTop = $('#sidebar .sb-nav')?.scrollTop || 0;
   const initial = (PROFILE?.display_name || 'م').trim().charAt(0);
   $('#sidebar').innerHTML = `
     <div class="sb-brand">
@@ -455,6 +449,8 @@ function renderShell(activeKey) {
       </div>
       <button class="sb-out" id="sbOut" type="button" aria-label="تسجيل الخروج" title="تسجيل الخروج">${icon('logout', 15)}<span>خروج</span></button>
     </div>`;
+  const nextNav = $('#sidebar .sb-nav');
+  if (nextNav) nextNav.scrollTop = navScrollTop;
 
   $('#tabbar').innerHTML = TABS
     .filter(([key, , , perm]) => (!perm || can(perm))
@@ -1022,7 +1018,7 @@ function formDialog(title, fields) {
     const field = (f) => {
       const dateInput = `<input class="input date-in" id="fd-${esc(f.key)}" name="${esc(f.key)}"
           type="text" inputmode="numeric" autocomplete="off" dir="ltr" maxlength="10"
-          placeholder="يوم/شهر/سنة" value="${esc(formatDmy(f.value))}" ${f.required ? 'required' : ''}>`;
+          placeholder="dd/mm/yyyy" value="${esc(formatDmy(f.value))}" ${f.required ? 'required' : ''}>`;
       /* الاختيار المتعدد مش زي select: القيمة مصفوفة، فبنرجّع كل المعلّم.
          select بيتيح اختيار واحد بس، والصنعة بتحتاج كذا مرحلة. */
       const chips = `<div class="chip-pick" data-chips="${esc(f.key)}">
@@ -1090,7 +1086,7 @@ function formDialog(title, fields) {
         if (!raw) { out[f.key] = ''; continue; }
         const iso = parseDmy(raw);
         if (!iso) {
-          notifyErr(`${f.label}: اكتب التاريخ يوم/شهر/سنة — مثال 05/03/2026`);
+          notifyErr(`${f.label}: اكتب التاريخ dd/mm/yyyy — مثال 05/03/2026`);
           form.elements[f.key].focus();
           return;
         }
