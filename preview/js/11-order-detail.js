@@ -303,17 +303,31 @@ async function pageOrder(id, tab) {
      والمراجع معندهمش الصلاحية دي، وطلبها كان بيرجّع 42501 ويفشل رسم
      الأمر كله. بنسأل بس اللي المستخدم يقدر يقراه. */
   const canSeeMoney = can('expense.view');
+  const requestedTab = tab || 'production';
+  const activeRequest = requestedTab === 'costing' && !canViewCosting ? 'production' : requestedTab;
+  const needProduction = activeRequest === 'production';
+  const needDelivery = activeRequest === 'delivery';
+  const needCosting = activeRequest === 'costing';
+  const needLog = activeRequest === 'log';
+  const needCutting = activeRequest === 'cutting';
   const [orders, stages, bundles, deliveryReady, costing, timeline, deliveries, returns, exps, assigns, invoices, stockMoves, purchases, cutOrders] =
     await Promise.all([
-      view('orders'), view('order_stages', { order_id: id }), view('bundles', { order_id: id }),
-      view('delivery_ready', { order_id: id }), canViewCosting ? view('costing') : Promise.resolve([]), view('timeline', { order_id: id }), table('deliveries', { order_id: id }),
-      view('returns', { order_id: id }), canSeeMoney ? view('expenses') : Promise.resolve([]),
-      view('assignments', { order_id: id }), view('invoices', { order_id: id }),
-      view('stock_moves', { production_order_id: id }),
-      canSeeMoney ? table('purchases') : Promise.resolve([]),
-      tab === 'cutting' ? view('cut_orders', { order_id: id }) : Promise.resolve([]),
+      view('orders', { id }),
+      needProduction ? view('order_stages', { order_id: id }) : Promise.resolve([]),
+      view('bundles', { order_id: id }),
+      needDelivery ? view('delivery_ready', { order_id: id }) : Promise.resolve([]),
+      needCosting ? view('costing', { order_id: id }) : Promise.resolve([]),
+      needLog ? view('timeline', { order_id: id }) : Promise.resolve([]),
+      needDelivery ? table('deliveries', { order_id: id }) : Promise.resolve([]),
+      needDelivery ? view('returns', { order_id: id }) : Promise.resolve([]),
+      needCosting && canSeeMoney ? view('expenses', { production_order_id: id }) : Promise.resolve([]),
+      needCosting ? view('assignments', { order_id: id }) : Promise.resolve([]),
+      needCosting ? view('invoices', { order_id: id }) : Promise.resolve([]),
+      needCosting ? view('stock_moves', { production_order_id: id }) : Promise.resolve([]),
+      needCosting && canSeeMoney ? table('purchases', { production_order_id: id }) : Promise.resolve([]),
+      needCutting ? view('cut_orders', { order_id: id }) : Promise.resolve([]),
     ]);
-  const o = orders.find((x) => x.id === id);
+  const o = orders[0] || orders.find((x) => x.id === id);
   if (!o) { app.innerHTML = '<div class="err">الأمر مش موجود</div>'; return; }
 
   /* سطور التسليم بتتجاب لكل إذن على حدة: مفيش فلتر على مستوى الأمر في
@@ -328,7 +342,7 @@ async function pageOrder(id, tab) {
   const st = stages.filter((s) => s.order_id === id);
   const tl = timeline.filter((t) => t.order_id === id);
   const cost = costing.find((c) => c.id === id || c.order_id === id) || {};
-  const overheadLines = canViewOverhead ? await rpc('rpc_order_cost_overhead_lines', { p_order: id }) : [];
+  const overheadLines = needCosting && canViewOverhead ? await rpc('rpc_order_cost_overhead_lines', { p_order: id }) : [];
   const remaining = Number(o.quantity) - Number(o.cut_quantity);
   const visibleTabs = ORDER_TABS.filter(([k]) => k !== 'costing' || canViewCosting);
   const active = visibleTabs.some(([k]) => k === tab) ? tab : 'production';
