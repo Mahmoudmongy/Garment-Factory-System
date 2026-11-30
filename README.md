@@ -31,8 +31,8 @@ npm start        # http://localhost:3000
 النشر يتم على **Cloudflare Workers مع Static Assets** باستخدام `wrangler.jsonc`
 وGitHub Actions. كل Pull Request له Worker معاينة مستقل، وأي دمج ناجح إلى `main` يحدّث
 Worker المعاينة المشترك `garment-factory-system-preview`. Worker الإنتاج
-`garment-factory-system` لا يُحدّث تلقائيًا؛ يتطلب تشغيل Workflow يدويًا واختيار
-`production` صراحةً من GitHub Actions.
+`gfs` ورابطه `https://gfs.msfactory.workers.dev/`؛ لا يُحدّث تلقائيًا، ويتطلب
+تشغيل Workflow يدويًا واختيار `production` صراحةً من GitHub Actions.
 الدليل الكامل: [`docs/DEPLOY_CLOUDFLARE.md`](docs/DEPLOY_CLOUDFLARE.md).
 
 ## الاختبارات
