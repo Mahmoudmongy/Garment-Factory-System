@@ -8,7 +8,7 @@
     workers: { key: 'id', order: 'asc', type: 'uuid' },
     stock: { key: 'item_id', order: 'asc', type: 'uuid' },
     cash: { key: 'txn_date', tie: 'id', order: 'desc', type: 'date_uuid' },
-    cut_orders: { key: 'id', order: 'asc', type: 'uuid' },
+    cut_orders: { key: 'cut_date', tie: 'id', order: 'desc', type: 'date_uuid' },
   };
   const FILTER_COLS = { orders: ['status'], cash: ['account_id'] };
   const SEARCH_COLS = {
