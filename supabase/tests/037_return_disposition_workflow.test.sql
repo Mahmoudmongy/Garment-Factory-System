@@ -1,6 +1,6 @@
 -- Return disposition workflow: rework, stock, and automatic scrap credit.
 begin;
-select plan(22);
+select plan(21);
 
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 
