@@ -205,6 +205,7 @@ select throws_ok(
   'P0001',null,'a second transfer void with a different key is rejected');
 
 -- A transfer cannot be reversed after its destination funds have been spent.
+delete from test_void_ids;
 insert into test_void_ids(transfer_group)
 select (public.rpc_transfer_funds(
   (select id from public.financial_accounts order by code limit 1),
@@ -220,7 +221,7 @@ values
 
 select throws_ok(
   $ select public.rpc_void_transfer(
-    (select transfer_group from test_void_ids order by transfer_group desc limit 1),
+    (select transfer_group from test_void_ids),
     'عكس بعد إنفاق الرصيد','transfer-void-insufficient-destination') $,
   'P0001',null,'transfer reversal is blocked when destination funds were spent');
 
@@ -249,7 +250,7 @@ values
  ('e5310000-0000-0000-0000-000000000002','PUR-VOID-2',current_date,'Void test supplier',
   (select id from public.financial_accounts order by code limit 1),20,0,'active',
   '11111111-1111-1111-1111-111111111111',
-  'e5000000-0000-0000-0000-000000000001',0);
+  'e5000000-0000-0000-0000-000000000001',10);
 
 insert into public.purchase_lines(purchase_id,item_id,quantity,unit,unit_cost)
 values
