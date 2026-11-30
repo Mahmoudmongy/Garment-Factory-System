@@ -74,7 +74,7 @@ on conflict (id) do nothing;
 
 -- Scrap creates the return and its credit note in one transaction.
 select lives_ok(
-  $$ select public.rpc_create_customer_return(
+  $q$ select public.rpc_create_customer_return(
        'a4000000-0000-0000-0000-000000000102',
        '[{"delivery_line_id":"a5000000-0000-0000-0000-000000000102","quantity":1,"reason":"تالف لا يصلح","disposition":"scrap"}]'::jsonb,
        current_date, null, 'retwf-scrap-1') $q$,
@@ -121,13 +121,13 @@ select lives_ok(
   $q$ select public.rpc_void_credit_note(
        (select id from public.credit_notes
          where customer_id='44000000-0000-0000-0000-000000000102' and status='active'),
-       'عكس إشعار الإعدام للاختبار', 'retwf-scrap-cn-void') $$,
+       'عكس إشعار الإعدام للاختبار', 'retwf-scrap-cn-void') $q$,
   'automatic scrap credit can be reversed with the credit-note RPC');
 
 select lives_ok(
-  $$ select public.rpc_void_customer_return(
+  $q$ select public.rpc_void_customer_return(
        (select id from public.customer_returns where idempotency_key='retwf-scrap-1'),
-       'عكس مرتجع الإعدام للاختبار', 'retwf-scrap-return-void') $$,
+       'عكس مرتجع الإعدام للاختبار', 'retwf-scrap-return-void') $q$,
   'scrap return can be reversed after its credit note is voided');
 
 select is(
@@ -137,10 +137,10 @@ select is(
 
 -- Rework is financially neutral and becomes redeliverable only after approval.
 select lives_ok(
-  $$ select public.rpc_create_customer_return(
+  $q$ select public.rpc_create_customer_return(
        'a4000000-0000-0000-0000-000000000102',
        '[{"delivery_line_id":"a5000000-0000-0000-0000-000000000102","quantity":2,"reason":"إصلاح خياطة","disposition":"rework"}]'::jsonb,
-       current_date, null, 'retwf-rework-1') $$,
+       current_date, null, 'retwf-rework-1') $q$,
   'rework return is recorded without a credit note');
 
 select is(
@@ -156,10 +156,10 @@ select is(
   0, 'pending rework has no creditable quantity');
 
 select lives_ok(
-  $$ select public.rpc_complete_customer_return_rework(
+  $q$ select public.rpc_complete_customer_return_rework(
        (select id from public.customer_return_lines
          where return_id=(select id from public.customer_returns where idempotency_key='retwf-rework-1')),
-       'تمت إعادة المعالجة والفحص', 'retwf-rework-done-1') $$,
+       'تمت إعادة المعالجة والفحص', 'retwf-rework-done-1') $q$,
   'authorized user can approve completed rework');
 
 select is(
@@ -175,7 +175,7 @@ select lives_ok(
          'return_line_id', (select id from public.customer_return_lines
            where return_id=(select id from public.customer_returns where idempotency_key='retwf-rework-1')),
          'quantity', 1)),
-       'اعتماد قطعة من مرتجع المخزن', current_date, 'retwf-stock-credit-1') $,
+       'اعتماد قطعة من مرتجع المخزن', current_date, 'retwf-stock-credit-1') $q$,
   'stock return can receive a separate manual credit approval');
 
 select is(
@@ -194,7 +194,7 @@ select lives_ok(
   $q$ select public.rpc_void_credit_note(
        (select id from public.credit_notes
          where customer_id='44000000-0000-0000-0000-000000000102' and status='active'),
-       'عكس اعتماد قطعة المخزن للاختبار', 'retwf-stock-credit-void') $,
+       'عكس اعتماد قطعة المخزن للاختبار', 'retwf-stock-credit-void') $q$,
   'stock credit approval can be reversed');
 
 select is(
@@ -207,7 +207,7 @@ select lives_ok(
   $q$ select public.rpc_create_delivery_lines(
        '64000000-0000-0000-0000-000000000102',
        '[{"colour":"كحلي","size":"M","quantity":2}]'::jsonb,
-       current_date, 'إعادة تسليم بعد إعادة المعالجة', 'retwf-redelivery-1') $,
+       current_date, 'إعادة تسليم بعد إعادة المعالجة', 'retwf-redelivery-1') $q$,
   'uncredited completed rework creates capacity for a later delivery');
 
 select * from finish();
