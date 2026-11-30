@@ -223,7 +223,9 @@ async function pageAccounts() {
       const type = typeBox.value;
       const amount = Number(amountBox.value || 0);
       if (!(amount > 0)) { notify('اكتب مبلغ أكبر من صفر'); return; }
-      const date = dateVal($('#tDate'), 'التاريخ');
+      let date;
+      try { date = dateVal($('#tDate'), 'التاريخ'); }
+      catch (error) { notifyErr(humanError(error)); return; }
       if (!date) { notify('التاريخ مطلوب'); return; }
       const notes = $('#tDesc').value.trim() || null;
       const button = $('#tSave');
