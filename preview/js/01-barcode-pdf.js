@@ -115,20 +115,22 @@ function printDocInline(title, bodyHtml, opts) {
   frame.setAttribute('aria-hidden', 'true');
   frame.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none;border:0;z-index:-1';
   document.body.appendChild(frame);
-  const o = Object.assign({ back: '#faf8f4' }, opts || {});
+  const theme = ['--ink', '--brand', '--ink-soft', '--ink-faint', '--paper-line', '--bg-soft']
+    .map((name) => name + ':' + getComputedStyle(document.documentElement).getPropertyValue(name).trim())
+    .filter((entry) => entry.split(':').slice(1).join(':')).join(';');
   const doc = frame.contentDocument;
   doc.open();
   doc.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${esc(title)}</title>
-    <style>
+    <style>:root{${theme}}</style><style>
       @page{size:A4;margin:14mm}*{box-sizing:border-box}
-      body{margin:0;font-family:"Times New Roman",Times,serif;color:#1c2430;background:#fff;font-size:13px;line-height:1.55}
+      body{margin:0;font-family:"Times New Roman",Times,serif;color:var(--ink);background:#fff;font-size:13px;line-height:1.55}
       .sheet{max-width:190mm;margin:0 auto;padding:6mm 0}
-      header.doc{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #0f5c50;padding-bottom:10px;margin-bottom:14px}
-      .doc-brand{display:flex;gap:10px;align-items:center}.doc-logo{width:40px;height:40px;border-radius:8px;background:#0f5c50;color:#fff;display:grid;place-items:center;font-weight:700;font-size:18px}
-      .doc-name{font-size:18px;font-weight:700}.doc-meta{font-size:11px;color:#4a5566}.doc-title{font-size:19px;margin:0 0 2px}.doc-code{font-size:12px;color:#4a5566}
-      .party{display:flex;gap:24px;flex-wrap:wrap;margin:14px 0}.party div{font-size:12px}.party b{display:block;font-size:11px;color:#636c7d;font-weight:700;margin-bottom:2px}
-      .foot{margin-top:22px;font-size:10px;color:#636c7d;text-align:center;border-top:1px solid #e3ded3;padding-top:8px}
-      .toolbar{display:none!important}th{background:${o.back}}
+      header.doc{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid var(--brand);padding-bottom:10px;margin-bottom:14px}
+      .doc-brand{display:flex;gap:10px;align-items:center}.doc-logo{width:40px;height:40px;border-radius:8px;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:700;font-size:18px}
+      .doc-name{font-size:18px;font-weight:700}.doc-meta{font-size:11px;color:var(--ink-soft)}.doc-title{font-size:19px;margin:0 0 2px}.doc-code{font-size:12px;color:var(--ink-soft)}
+      .party{display:flex;gap:24px;flex-wrap:wrap;margin:14px 0}.party div{font-size:12px}.party b{display:block;font-size:11px;color:var(--ink-faint);font-weight:700;margin-bottom:2px}
+      .foot{margin-top:22px;font-size:10px;color:var(--ink-faint);text-align:center;border-top:1px solid var(--paper-line);padding-top:8px}
+      .toolbar{display:none!important}th{background:var(--bg-soft)}
     </style></head><body><div class="sheet">${bodyHtml}</div></body></html>`);
   doc.close();
   const cleanup = () => { if (frame.isConnected) frame.remove(); };
