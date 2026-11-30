@@ -37,9 +37,9 @@ async function pageExpenses() {
 
     <div class="filters-grid">
         <div><label class="label" for="xfFrom">من</label>
-          <input id="xfFrom" class="input date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(f.from))}"></div>
+          <input id="xfFrom" class="input date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(f.from))}"></div>
         <div><label class="label" for="xfTo">إلى</label>
-          <input id="xfTo" class="input date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(f.to))}"></div>
+          <input id="xfTo" class="input date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(f.to))}"></div>
         <div><label class="label" for="xfCat">البند</label>
           <select id="xfCat" class="input">
             <option value="">كل البنود</option>
@@ -175,7 +175,7 @@ function openExpenseForm({ cats, orders, accounts, machines, presetCat, onDone }
 
     <div class="field">
       <label class="label" for="xeDate">التاريخ</label>
-      <input class="input date-in" id="xeDate" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(todayISO()))}">
+      <input class="input date-in" id="xeDate" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(todayISO()))}">
     </div>
 
     <div class="field">
