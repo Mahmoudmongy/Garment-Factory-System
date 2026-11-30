@@ -549,6 +549,7 @@
       p_amount: Math.abs(Number(a.p_amount) || 0),
       p_date: a.p_date,
       p_description: a.p_description,
+      p_key: a.p_key || null,
     }),
 
     /* The payment screen names the receipt and the invoice the way v1 did; the
@@ -562,6 +563,7 @@
       p_notes: a.p_notes || null,
       p_invoice: a.p_invoice || null,
       p_method: a.p_method || 'cash',
+      p_key: a.p_key || null,
     }),
   };
 
