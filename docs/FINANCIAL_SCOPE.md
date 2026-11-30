@@ -32,13 +32,17 @@ Other costing rules:
 
 ## Customer-return disposition behavior
 
-- **Stock**: the returned quantity is recorded against the original delivery line and becomes available for a later delivery. It is not posted to the supplies inventory ledger because that ledger has no finished-garment SKU/valuation model.
-- **Rework**: recorded as pending repair. It does not automatically reset production stages, create new worker assignments, change worker wages, or reduce the customer's balance. Rework return lines are not eligible for credit notes.
-- **Scrap**: recorded as scrap. It does not automatically post a write-off, expense, credit note, or customer refund.
-- Return creation requires a non-empty idempotency key, locks the parent order used by delivery creation, and validates the remaining quantity on the original delivery line. The UI keeps the same key for retries and disables the submit button while the request is in flight.
-- A stock return can be voided with a reason only if, for each affected colour/size, delivered quantity would not exceed final accepted production plus the remaining active stock returns for that same variant. An unused return of a different colour/size cannot cover a consumed return. Rework/scrap returns do not create redelivery capacity and do not need this stock-capacity check when reversed.
-- **Financial approval**: stock/scrap return lines may be approved separately as a credit note by an authorized finance user. The credit amount is calculated server-side from the approved quantity multiplied by the original delivery's frozen unit price. Partial approvals are supported; already credited quantities cannot be credited again. A return with an active linked credit note cannot be voided until that credit note is voided.
-- These are operational safeguards, not a substitute for an owner-approved finished-goods valuation.
+The return form exposes three explicit dispositions, with different operational and financial effects:
+
+- **Rework — pending reprocessing**: registration does not create a credit note and does not reduce the customer's receivable. The line remains pending and is not redeliverable yet. An authorized user completes rework through `rpc_complete_customer_return_rework`; this changes the line to **Stock** and makes its quantity available for redelivery. This completion step does not invent a new wage, reset a production stage, or create a worker assignment.
+- **Stock — available for redelivery**: the returned quantity immediately increases the available quantity for that exact colour/size. It does not automatically change the customer's balance. An authorized finance user may explicitly approve all or part of it as a credit note.
+- **Scrap — unusable**: registration atomically creates a credit note for the full scrapped quantity, valued at the frozen unit price on the original delivery. The caller must have both return permission and `customer.creditnote.create`. If the original delivery has no usable frozen unit price, the entire return transaction fails rather than recording an unvalued scrap credit.
+
+Return creation requires a non-empty idempotency key, locks the customer before the order (the financial lock order), then serializes against delivery creation on the parent order. It validates the remaining quantity on the original delivery line. The UI keeps the same key for retries and disables the submit button while the request is in flight. Automatic scrap credit and return creation commit or roll back together.
+
+A stock/rework-completed return can be voided with a reason only if, for each affected colour/size, delivered quantity would not exceed final accepted production plus the remaining active stock returns for that same variant. An unused return of a different colour/size cannot cover a consumed return. A return with an active linked credit note cannot be voided until that credit note is voided; the return screen provides the credit-note reversal action before the operational return reversal.
+
+Credit amounts are calculated server-side from the approved quantity multiplied by the original delivery's frozen unit price. Partial approvals are supported for stock returns; already credited quantities cannot be credited again. These are operational safeguards, not a substitute for an owner-approved finished-goods valuation.
 
 ## Approved financial scope
 
