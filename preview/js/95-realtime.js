@@ -32,6 +32,8 @@
   let reconnectTimer = null;
   let joinRef = null;
   let retryMs = 1000;
+  let socketFailures = 0;
+  let lastSocketErrorLoggedAt = 0;
   let stopped = false;
   let joined = false;
   const topic = 'realtime:ob';
@@ -136,6 +138,17 @@
      الأعطال الحقيقية. بنفرّق بالنص اللي بيرجّعه السرفر. */
   const isAuthRejection = (text) => /token|jwt|expired|unauthori[sz]ed|auth/i.test(text);
 
+  /* قطع الشبكة العابر شائع على الموبايل. لا نملأ سجل الأخطاء بكل onerror؛
+     نسجل فقط بعد خمس محاولات متتالية فاشلة، وبحد أقصى مرة كل 15 دقيقة. */
+  const noteSocketFailure = (message) => {
+    socketFailures += 1;
+    const now = Date.now();
+    if (socketFailures < 5 || now - lastSocketErrorLoggedAt < 15 * 60 * 1000) return;
+    lastSocketErrorLoggedAt = now;
+    OB.logError && OB.logError('E_REALTIME_SOCKET', 'realtime', topic,
+      `فشل اتصال Realtime بعد ${socketFailures} محاولات متتالية: ${message || 'websocket error'}`);
+  };
+
   const connect = async () => {
     if (stopped || connecting || !OB.supabaseUrl || !OB.supabaseKey) return;
     if (OB.currentUser && !OB.currentUser()) return;
@@ -154,7 +167,7 @@
     let current;
     try { current = new WebSocket(url()); }
     catch (e) {
-      OB.logError && OB.logError('E_REALTIME_SOCKET', 'realtime', topic, String(e.message || e));
+      noteSocketFailure(String(e.message || e));
       scheduleReconnect();
       return;
     }
@@ -175,6 +188,7 @@
         const status = msg.payload && msg.payload.status;
         if (status === 'ok' && String(msg.ref) === String(joinRef)) {
           joined = true;
+          socketFailures = 0;
           retryMs = 1000;
           /* أول ما ننضم، الشاشة ممكن تكون فاتتها أحداث وهي مش متصلة. */
           scheduleFlush('resync');
@@ -236,7 +250,7 @@
         try { current.close(); } catch (e) {}
         return;
       }
-      OB.logError && OB.logError('E_REALTIME_SOCKET', 'realtime', topic, 'websocket error');
+      noteSocketFailure('websocket error');
       try { current.close(); } catch (e) {}
     };
   };
