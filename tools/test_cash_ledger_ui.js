@@ -25,7 +25,7 @@ assert.ok(supplierMigration.includes('add column if not exists purchase_id'));
 assert.ok(supplierMigration.includes('v_purchase.supplier_id = v_sup.id') || supplierMigration.includes('supplier_id = v_sup.id'));
 assert.ok(supplierMigration.includes('v_amount > v_invoice_due'));
 assert.ok(supplierMigration.includes("'supplier_payment', v_row.id"));
-assert.ok(read('supabase/tests/036_supplier_payment_invoice_links.test.sql').includes('select plan(8)'));
+assert.ok(read('supabase/tests/036_supplier_payment_invoice_links.test.sql').includes('select plan(12)'));
 
 const core = read('preview/js/00-core.js');
 assert.ok(core.includes('const dateTimeAr ='));
