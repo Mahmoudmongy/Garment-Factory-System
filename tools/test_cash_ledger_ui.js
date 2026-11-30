@@ -52,6 +52,13 @@ const orderDetail = read('preview/js/11-order-detail.js');
 assert.ok(orderDetail.includes("['cutting', 'أوامر القص']"));
 assert.ok(orderDetail.includes("view('cut_orders', { order_id: id })"));
 assert.ok(orderDetail.includes('oPhotoRemove') && orderDetail.includes('<svg width="15"'));
+assert.ok(orderDetail.includes('إعادة تشغيل (بإنتظار إعادة المعالجة)'));
+assert.ok(orderDetail.includes('إرجاع للمخزن (متاح لإعادة التسليم)'));
+assert.ok(orderDetail.includes('إعدام (لا يصلح)'));
+assert.ok(orderDetail.includes('returnResult.automatic_credit_note'));
+assert.ok(orderDetail.includes('rpc_complete_customer_return_rework'));
+assert.ok(orderDetail.includes('rpc_void_credit_note'));
+
 
 const build = read('tools/build-static.js');
 assert.ok(build.includes('versionedAssets') && build.includes('"$1?v=" + version'));
