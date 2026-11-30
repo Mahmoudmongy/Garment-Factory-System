@@ -43,9 +43,9 @@ for (const [file, marker] of [
   assert.ok(source.includes(marker), `${file} must expose a clear-filters control`);
   assert.ok(source.includes('data-range-kind'), `${file} must bind shared period buttons`);
 }
-assert.ok(read('preview/js/30-reports.js').includes('datePeriodButtons(period, true)'));
+assert.ok(read('preview/js/30-reports.js').includes('datePeriodButtons(period, true, from, to)'));
 assert.ok(read('preview/js/33-audit.js').includes('datePeriodButtons(window.__auditPeriod || \'\', false)'));
-assert.ok(read('preview/js/29-analytics.js').includes('datePeriodButtons(period, false)'));
+assert.ok(read('preview/js/29-analytics.js').includes('datePeriodButtons(period, false, from, to)'));
 assert.ok(read('preview/js/26-expenses.js').includes('datePeriodButtons(window.__expPeriod || \'\', false)'));
 
 for (const file of ['preview/js/10-orders-list.js', 'preview/js/02-home.js']) {
@@ -106,7 +106,7 @@ assert.ok(perf.includes("'js/24-workers.js': (42, 11)")
   && perf.includes("'js/36-worker-pay.js': (18, 6)"));
 assert.ok(perf.includes("LAZY_ASSETS = {'js/24-workers.js', 'js/25-accounts.js', 'js/26-expenses.js', 'js/35-my-work.js', 'js/36-worker-pay.js'}"));
 const sw = read('preview/sw.js');
-assert.ok(!sw.includes("'/js/25-accounts.js'") && !sw.includes("'/js/26-expenses.js'"));
+assert.ok(sw.includes("'/js/25-accounts.js'") && sw.includes("'/js/26-expenses.js'"), 'standalone account and expense screens are precached');
 for (const name of ['/js/24-workers.js', '/js/35-my-work.js', '/js/36-worker-pay.js']) {
   assert.ok(sw.includes(name), `${name} is cached for offline use after install`);
 }
