@@ -25,7 +25,7 @@ const ROUTES = {
   supplies: pageSupplies, 'supplies-admin': pageSuppliesAdmin,
   machines: pageMachines, machine: pageMachines, analytics: pageAnalytics,
   reports: pageReports, users: pageUsers, import: pageImport, audit: pageAudit,
-  errors: pageErrors,
+  errors: pageErrors, deleted: pageDeleted,
   help: pageHelp,
 };
 
@@ -62,7 +62,7 @@ const ROUTE_PERM = {
   reports: 'reports.view',
   users: 'system.user.manage',
   import: 'system.user.manage',
-  audit: 'audit.view',
+  audit: 'audit.view', deleted: 'audit.view',
   errors: 'audit.view',
 };
 
