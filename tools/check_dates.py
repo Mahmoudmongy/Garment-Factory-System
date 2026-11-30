@@ -26,6 +26,7 @@ for i, line in enumerate(src.splitlines(), 1):
 FIELD_IDS = [
     'oDue', 'spDate', 'invDate', 'payDate', 'cnDate', 'emStart', 'tDate',
     'xfFrom', 'xfTo', 'xeDate', 'rcDate', 'pbDate', 'mtDate',
+    'workerStatementFrom', 'workerStatementTo',
     'anFrom', 'anTo', 'repFrom', 'repTo', 'aFrom', 'aTo', 'pbFrom', 'pwDate',
 ]
 for fid in FIELD_IDS:
