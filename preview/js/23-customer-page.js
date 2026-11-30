@@ -242,7 +242,7 @@ function customerTab(active, ctx) {
             <input class="input date-in" id="cnDate" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(todayIso()))}"></div>
           <div style="grid-column:span 3"><label class="label" for="cnReason">السبب</label>
             <input class="input" id="cnReason" placeholder="مثلاً: خصم على 20 قطعة"></div>
-          <p class="hint" style="grid-column:span 3">لو الإشعار بسبب مرتجع عميل، اعتمده من شاشة أمر التشغيل حتى يرتبط بالكمية وسعر التسليم الأصلي ولا يتكرر الخصم.</p>
+          <p class="hint" style="grid-column:span 3">إشعار المرتجع يُعتمد من شاشة أمر التشغيل.</p>
         </div>
         <div style="margin-top:12px"><button class="btn btn-primary" id="cnSave">تسجيل الإشعار</button></div>
       </div>` : ''}
