@@ -28,16 +28,17 @@ Other costing rules:
 - Cost per piece uses accepted final-stage quantity as the denominator.
 - Monthly/weekly/daily fixed salary payments are **not currently allocated to production orders**. The live schema has no order-level salary allocation table or approved allocation basis. The cost report includes accepted stage wages from work receipts, but not a guessed allocation of fixed payroll.
 - `worker_payment_allocations` allocates payments against worker earnings/receipts; it is not an additional production cost and must not be added a second time.
-- Invoice totals remain a separate measure from net delivered revenue. A return does not automatically create a credit note, refund, or receivable adjustment.
+- Invoice totals remain a separate measure from net delivered revenue. Recording a return never creates a credit note, refund, or receivable adjustment by itself. A receivable reduction occurs only through the explicit return-credit approval flow.
 
 ## Customer-return disposition behavior
 
 - **Stock**: the returned quantity is recorded against the original delivery line and becomes available for a later delivery. It is not posted to the supplies inventory ledger because that ledger has no finished-garment SKU/valuation model.
-- **Rework**: recorded as pending rework. It does not automatically reset production stages, create new worker assignments, or change worker wages.
+- **Rework**: recorded as pending repair. It does not automatically reset production stages, create new worker assignments, change worker wages, or reduce the customer's balance. Rework return lines are not eligible for credit notes.
 - **Scrap**: recorded as scrap. It does not automatically post a write-off, expense, credit note, or customer refund.
 - Return creation requires a non-empty idempotency key, locks the parent order used by delivery creation, and validates the remaining quantity on the original delivery line. The UI keeps the same key for retries and disables the submit button while the request is in flight.
 - A stock return can be voided with a reason only if, for each affected colour/size, delivered quantity would not exceed final accepted production plus the remaining active stock returns for that same variant. An unused return of a different colour/size cannot cover a consumed return. Rework/scrap returns do not create redelivery capacity and do not need this stock-capacity check when reversed.
-- These are operational safeguards, not a substitute for an owner-approved finished-goods valuation or financial-return policy.
+- **Financial approval**: stock/scrap return lines may be approved separately as a credit note by an authorized finance user. The credit amount is calculated server-side from the approved quantity multiplied by the original delivery's frozen unit price. Partial approvals are supported; already credited quantities cannot be credited again. A return with an active linked credit note cannot be voided until that credit note is voided.
+- These are operational safeguards, not a substitute for an owner-approved finished-goods valuation.
 
 ## Decisions required from the owner/accountant
 
@@ -47,7 +48,7 @@ Other costing rules:
 4. Does a return disposition of stock represent finished-goods inventory, customer-held stock, or simply quantity available for re-delivery? What valuation basis applies?
 5. What production stages, approvals, and wage adjustments are required for rework?
 6. How should scrap affect order cost, inventory, customer receivables, and credit notes?
-7. Should a customer return automatically create a credit note or only after a separate financial approval?
+7. **Approved by the owner:** a customer return reduces receivables only after explicit approval as a credit note. A return designated for repair/rework never reduces the customer's balance.
 8. How should historical total-only delivery documents be allocated to colour/size before they can be returned or followed by another delivery?
 
 Until these decisions are approved, the application must keep the affected amounts and effects explicit rather than inventing accounting rules.
