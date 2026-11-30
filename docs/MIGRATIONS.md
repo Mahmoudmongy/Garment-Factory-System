@@ -7,7 +7,7 @@
 - يحتوي `main` على **95 ملف SQL** داخل `supabase/migrations/`، وآخر ملف فيه هو `0094_cancelled_order_leaves_the_floor.sql`.
 - آخر migration مطبقة في Production وفق آخر تدقيق مباشر read-only: `0094_cancelled_order_leaves_the_floor.sql`؛ سجل `public.schema_migrations` كان متطابقًا مع تسلسل المستودع حتى هذا الإصدار.
 - PR #46 على الفرع `feat/finance-ledger-and-table-model-ui-20261129` يضيف `0095_customer_delivery_receivables.sql`.
-- PR #47 على الفرع `feat/accounting-controls-worker-payments-20261129` يحتوي المجموعة كاملة ويضيف `0096_accounting_controls_and_worker_payment_void.sql` و`0097_atomic_document_voids.sql` و`0098_return_credit_note_approval.sql` و`0099_customer_payment_void_controls.sql` فوق `0095`. **الترحيلات 0095–0099 غير مدموجة وغير مطبقة على Production**؛ وجودها في الفرع أو نجاح Preview لا يعني تطبيقها.
+- PR #47 على الفرع `feat/accounting-controls-worker-payments-20261129` يحتوي المجموعة كاملة ويضيف `0096_accounting_controls_and_worker_payment_void.sql` و`0097_atomic_document_voids.sql` و`0098_return_credit_note_approval.sql` و`0099_customer_payment_void_controls.sql` و`0100_subledger_void_source_integrity.sql` فوق `0095`. **الترحيلات 0095–0100 غير مدموجة وغير مطبقة على Production**؛ وجودها في الفرع أو نجاح Preview لا يعني تطبيقها.
 - migrations `0068`–`0094` مدموجة في `main`، وتشمل إصلاحات المخازن، الصلاحيات، العمال والأجور، التكاليف والتقارير، وأوامر التشغيل. راجع ملفاتها نفسها لمعرفة كل عقد وسلوك.
 - جدول التتبع المخصص للتطبيق هو `public.schema_migrations`، ويحتوي اسم الملف وchecksum وتاريخ التطبيق. يجب مطابقة الاسم والـchecksum، وليس الاسم وحده.
 - لا تعتبر غياب سجل Supabase CLI دليلًا على أن الترحيلات لم تطبق؛ المشروع يستخدم سجل التطبيق المخصص.
@@ -56,4 +56,4 @@
 - rpc_reverse_financial_transaction أصبح يفحص الرصيد عند عكس حركة يدوية واردة، مع إبقاء عكس الحركات المرتبطة بالمستندات داخل RPC المستند الأصلي.
 - اختبار SQL 034_customer_payment_void_controls.test.sql يغطي نقص النقدية، وسلامة الحالة والحركة، والعكس الناجح، وإعادة الطلب بنفس مفتاح idempotency، ورفض إيصال بلا حركة أصلية.
 - اختبار التزامن tools/test_concurrent_customer_payment_void.py يثبت أن إلغاء الإيصال والسحب المتزامن لا يمكن أن ينجحا معًا بما يؤدي إلى رصيد سالب.
-- لا تُطبق migration 0099 على Production قبل مراجعة سجل الترحيلات ودمج PR وفق مسار النشر المعتمد.
+- لا تُطبق migration 0099 على Production قبل مراجعة سجل الترحيلات ودمج PR وفق مسار النشر المعتمد.\n### تحديث 0100 — سلامة عكس المستندات في الدفاتر الفرعية\n\n- منع إلغاء فاتورة قديمة ما زال عليها إشعار دائن نشط؛ يجب عكس الإشعار الدائن صراحة أولاً. لا ينطبق القيد على فواتير التسليم لأن رصيدها مشتق من أذون التسليم.\n- إلغاء دفعة المورد والعامل يتطلب حركة خزنة أصلية واحدة فقط، باتجاه وحساب ومبلغ مطابقين لسجل الدفعة. الحركة المفقودة أو المكررة أو غير المطابقة تمنع الإلغاء دون أي حركة عكس جزئية.\n- اختبار SQL 035 يحتوي 15 assertion ويغطي الإشعار الدائن المرتبط بفاتورة قديمة، والحركات المكررة للمورد والعامل، وحركة العامل المفقودة.

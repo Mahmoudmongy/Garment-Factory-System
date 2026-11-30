@@ -59,7 +59,7 @@ A full double-entry General Ledger, journal entries, trial balance, income state
 - These checks serialize against every other account withdrawal using the shared account-row lock in migration 0033; this prevents a concurrent withdrawal and reversal from jointly overdrawing a non-negative account.
 - Implementation is in migration 0099_customer_payment_void_controls.sql, with SQL and concurrency regressions in test 034 and tools/test_concurrent_customer_payment_void.py.
 
-## Payroll calculation review — open before changing payout logic
+## Linked-document void integrity\n\n- Legacy invoices that have active invoice-linked credit notes cannot be voided alone; the credit note must be explicitly voided first. Delivery-backed invoices are excluded from this guard because their receivable is derived from deliveries, not the invoice header.\n- Supplier and worker payment voids require exactly one original cash movement whose direction, account, and amount match the payment row. Missing, duplicate, or mismatched movements stop the void before either ledger is changed.\n- Implementation is in migration 0100_subledger_void_source_integrity.sql; regression coverage is in test 035.\n\n## Payroll calculation review — open before changing payout logic
 
 The current code supports four pay bases, but the existing tests do not yet prove the full effective-date history:
 
