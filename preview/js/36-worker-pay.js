@@ -38,8 +38,10 @@ async function pageWorkerPay() {
 
   const payDateFilter = window.__workerPayDateFilter || (window.__workerPayDateFilter = { from: '', to: '', period: '', offset: 0 });
   const inPayPeriod = (row, key) => inRange(row[key], payDateFilter.from, payDateFilter.to);
-  const shownSubmissions = submissions.filter((row) => inPayPeriod(row, 'submit_date'));
-  const shownReceipts = receipts.filter((row) => inPayPeriod(row, 'receipt_date'));
+  const shownSubmissions = submissions.filter((row) => inPayPeriod(row, 'submit_date'))
+    .slice().sort((a, b) => String(b.submit_date || '').localeCompare(String(a.submit_date || '')));
+  const shownReceipts = receipts.filter((row) => inPayPeriod(row, 'receipt_date'))
+    .slice().sort((a, b) => String(b.receipt_date || '').localeCompare(String(a.receipt_date || '')));
   const due = workers.filter((w) => Number(w.remaining_due) > 0);
   const totalDue = due.reduce((s, w) => s + Number(w.remaining_due), 0);
   const openByEmp = new Map();
@@ -48,7 +50,8 @@ async function pageWorkerPay() {
     openByEmp.get(r.employee_id).push(r);
   });
 
-  const recent = payments.filter((payment) => payment.status === 'active' && inPayPeriod(payment, 'payment_date')).slice(0, 25);
+  const recent = payments.filter((payment) => payment.status === 'active' && inPayPeriod(payment, 'payment_date'))
+    .slice().sort((a, b) => String(b.payment_date || '').localeCompare(String(a.payment_date || ''))).slice(0, 25);
   /* worker_payments فيها employee_id بس. من غير الخريطة دي الجدول بيعرض
      UUID، والاسم موجود في workers اللي اقرأناه فوق بالفعل. */
   const nameById = new Map(workers.map((w) => [w.id, w.name]));
