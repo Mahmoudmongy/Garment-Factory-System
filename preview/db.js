@@ -240,7 +240,7 @@
 
   const FILTER_COLS = new Set([
     'order_id', 'customer_id', 'bundle_id', 'employee_id', 'template_id',
-    'delivery_id', 'machine_id', 'item_id', 'warehouse_id', 'code',
+    'delivery_id', 'machine_id', 'item_id', 'warehouse_id', 'code', 'supplier_id',
     'assignment_id', 'stage_code', 'production_order_id',
     'invoice_id', 'payment_id', 'purchase_invoice_id',
   ]);
