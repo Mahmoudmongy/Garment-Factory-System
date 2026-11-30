@@ -366,7 +366,7 @@ begin
      where rl.return_id = v_row.id
   ) then
     perform public.fn_raise('E_RETURN_CREDIT_ACTIVE',
-      'reverse active credit notes before voiding this return');
+      'void the active credit note before voiding this return');
   end if;
 
   for v_variant in
