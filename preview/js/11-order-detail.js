@@ -1422,7 +1422,7 @@ function renderDeliveryForm(order, deliveryReady, deliveryLines = [], returns = 
         p_notes: $('#dNotes').value.trim() || null,
         p_key: 'dlv-' + order.id + '-' + (crypto.randomUUID ? crypto.randomUUID() : Date.now()),
       });
-      notify('اتعمل الإذن ' + (r.code || ''));
+      notify('تم التسليم للعميل ' + (r.code || ''));
       // لا تفتح نافذة طباعة تلقائيًا بعد التسليم؛ طباعة الباركود من أمر القص.
       pageOrder(order.id);
     } catch (e) {
