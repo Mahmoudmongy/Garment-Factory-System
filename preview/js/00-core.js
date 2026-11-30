@@ -110,7 +110,40 @@ const localDateIso = (date = new Date()) => {
   const p = (n) => String(n).padStart(2, '0');
   return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}`;
 };
+
 const todayIso = () => localDateIso();
+
+/* فلاتر التاريخ المشتركة: الأسبوع يبدأ السبت، والضغط المتكرر يرجع فترة كاملة
+   للخلف؛ الفترة الحالية تنتهي بتاريخ اليوم ولا تعرض أيامًا مستقبلية. */
+const datePeriodRange = (kind, offset = 0) => {
+  const today = new Date();
+  const iso = (d) => localDateIso(d);
+  const shift = (d, days) => { const x = new Date(d); x.setDate(x.getDate() + days); return x; };
+  if (kind === 'day') {
+    const day = shift(today, -offset);
+    return [iso(day), iso(day)];
+  }
+  if (kind === 'week') {
+    const start = shift(today, -((today.getDay() + 1) % 7) - (offset * 7));
+    return [iso(start), offset === 0 ? iso(today) : iso(shift(start, 6))];
+  }
+  if (kind === 'month') {
+    const first = new Date(today.getFullYear(), today.getMonth() - offset, 1);
+    const last = new Date(first.getFullYear(), first.getMonth() + 1, 0);
+    return [iso(first), offset === 0 ? iso(today) : iso(last)];
+  }
+  if (kind === 'year') {
+    const first = new Date(today.getFullYear() - offset, 0, 1);
+    const last = new Date(first.getFullYear(), 11, 31);
+    return [iso(first), offset === 0 ? iso(today) : iso(last)];
+  }
+  return ['', ''];
+};
+const datePeriodButtons = (active, withYear = false) => {
+  const items = [['day', 'اليوم'], ['week', 'الأسبوع'], ['month', 'الشهر']];
+  if (withYear) items.push(['year', 'السنة']);
+  return items.map(([key, label]) => `<button type="button" class="btn btn-sm ${active === key ? 'btn-primary' : 'btn-ghost'}" data-range-kind="${key}" aria-pressed="${active === key ? 'true' : 'false'}">${label}</button>`).join('');
+};
 
 /* مقارنة تاريخ YYYY-MM-DD بدون تحويله إلى UTC؛ يحافظ على يوم المصنع المحلي. */
 const inRange = (value, from, to) => {
