@@ -41,6 +41,14 @@
         query.push('or=' + encodeURIComponent(expr));
       } else query.push(encodeURIComponent(key) + '=gt.' + encodeURIComponent(cursor));
     }
+    const dateRange = options.dateRange || null;
+    if (dateRange && (dateRange.from || dateRange.to)) {
+      if (name !== 'orders') throw new Error('E_PAGING_DATE_FILTER_UNSUPPORTED|' + name);
+      const conditions = [];
+      if (dateRange.from) conditions.push('order_date.gte.' + String(dateRange.from));
+      if (dateRange.to) conditions.push('order_date.lte.' + String(dateRange.to));
+      if (conditions.length) query.push('and=' + encodeURIComponent('(' + conditions.join(',') + ')'));
+    }
     const rawSearch = options.search && String(options.search.value || '').trim().slice(0, 100);
     if (rawSearch) {
       const allowed = SEARCH_COLS[name] || [];
