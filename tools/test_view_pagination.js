@@ -128,7 +128,7 @@ const OB = window.OB;
   const allOrders = await OB.viewAllPages('orders', { status: 'open' }, { limit: 100 });
   assert.equal(allOrders.length, 103); assert.equal(new Set(allOrders.map((row) => row.id)).size, 103);
   assert.equal(allOrders.every((row) => row.status === 'open'), true);
-  const end = await OB.viewPage('orders', { status: 'open' }, { limit: 100, cursor: id(999999) });
+  const end = await OB.viewPage('orders', { status: 'open' }, { limit: 100, cursor: { date: '2026-11-01', id: id(1) } });
   assert.equal(end.rows.length, 0); assert.equal(end.hasMore, false); assert.equal(end.nextCursor, null);
   await assert.rejects(OB.viewPage('orders', {}, { cursor: 'not-a-uuid' }), /E_PAGING_CURSOR/);
   await assert.rejects(OB.viewPage('fabric', {}), /E_PAGING_UNSUPPORTED/);
