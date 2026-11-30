@@ -52,7 +52,7 @@ async function pageAccounts() {
         <div><label class="label" for="tAmt">المبلغ</label>
           <input id="tAmt" class="input" type="number" step="0.01" min="0" required></div>
         <div><label class="label" for="tDate">التاريخ</label>
-          <input id="tDate" class="input date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(todayISO()))}"></div>
+          <input id="tDate" class="input date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(todayISO()))}"></div>
         <div><label class="label" for="tDesc">البيان</label>
           <input id="tDesc" class="input"></div>
         <div class="span-all"><button type="submit" class="btn btn-primary">تسجيل الحركة</button></div>
