@@ -186,6 +186,55 @@ revoke all on function public.rpc_create_return_credit_note(uuid, jsonb, text, d
 grant execute on function public.rpc_create_return_credit_note(uuid, jsonb, text, date, text)
   to authenticated, service_role;
 
+-- Small security-definer read helpers keep the return UI's credit summary
+-- correct for production users who can inspect returns but cannot read the
+-- customer financial ledger itself.
+create or replace function public.fn_customer_return_credited_quantity(p_return_line uuid)
+returns integer
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $function$
+  select case
+    when public.has_permission('production.delivery.return')
+      or public.has_permission('customer.creditnote.create')
+    then coalesce((
+      select sum(crcl.quantity)::integer
+        from public.customer_return_credit_lines crcl
+        join public.credit_notes cn on cn.id = crcl.credit_note_id and cn.status = 'active'
+       where crcl.return_line_id = p_return_line
+    ), 0)
+    else 0
+  end;
+$function$;
+
+create or replace function public.fn_customer_return_has_active_credit_note(p_return uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $function$
+  select case
+    when public.has_permission('production.delivery.return')
+      or public.has_permission('customer.creditnote.create')
+    then exists (
+      select 1
+        from public.customer_return_lines rl
+        join public.customer_return_credit_lines crcl on crcl.return_line_id = rl.id
+        join public.credit_notes cn on cn.id = crcl.credit_note_id
+       where rl.return_id = p_return and cn.status = 'active'
+    )
+    else false
+  end;
+$function$;
+
+revoke all on function public.fn_customer_return_credited_quantity(uuid) from public, anon;
+revoke all on function public.fn_customer_return_has_active_credit_note(uuid) from public, anon;
+grant execute on function public.fn_customer_return_credited_quantity(uuid) to authenticated, service_role;
+grant execute on function public.fn_customer_return_has_active_credit_note(uuid) to authenticated, service_role;
+
 -- Keep the existing return read contract and append creditable/credited counts.
 create or replace view public.v_ui_customer_returns
 with (security_invoker = true)
@@ -205,26 +254,14 @@ select cr.id as return_id,
        rl.quantity,
        rl.reason,
        rl.disposition,
-       coalesce(credited.quantity, 0)::integer as credited_quantity,
+       public.fn_customer_return_credited_quantity(rl.id) as credited_quantity,
        case when rl.disposition = 'rework' then 0
-            else greatest(rl.quantity - coalesce(credited.quantity, 0), 0)::integer
+            else greatest(rl.quantity - public.fn_customer_return_credited_quantity(rl.id), 0)::integer
        end as creditable_quantity,
-       exists (
-         select 1
-           from public.customer_return_lines all_rl
-           join public.customer_return_credit_lines all_crcl on all_crcl.return_line_id = all_rl.id
-           join public.credit_notes all_cn on all_cn.id = all_crcl.credit_note_id
-          where all_rl.return_id = cr.id and all_cn.status = 'active'
-       ) as return_has_active_credit_note
+       public.fn_customer_return_has_active_credit_note(cr.id) as return_has_active_credit_note
   from public.customer_returns cr
   join public.deliveries d on d.id = cr.delivery_id
-  join public.customer_return_lines rl on rl.return_id = cr.id
-  left join lateral (
-    select sum(crcl.quantity)::integer as quantity
-      from public.customer_return_credit_lines crcl
-      join public.credit_notes cn on cn.id = crcl.credit_note_id and cn.status = 'active'
-     where crcl.return_line_id = rl.id
-  ) credited on true;
+  join public.customer_return_lines rl on rl.return_id = cr.id;
 
 revoke all on public.v_ui_customer_returns from public, anon;
 grant select on public.v_ui_customer_returns to authenticated, service_role;
