@@ -22,8 +22,10 @@ const CUT_STATUS = {
 async function pageCutOrders() {
   loading();
   const q = (window.__cutQ || '').trim();
+  const dateFilter = window.__cutDateFilter || (window.__cutDateFilter = { from: '', to: '' });
   const page = await OB.viewPage('cut_orders', {}, {
-    limit: 100, search: { value: q, columns: ['code', 'order_code', 'customer_name'] },
+    limit: 100, dateRange: dateFilter,
+    search: { value: q, columns: ['code', 'order_code', 'customer_name'] },
   });
   const rows = page.rows;
 
@@ -60,9 +62,37 @@ async function pageCutOrders() {
         <input class="input" id="cutSearch" style="max-width:260px" placeholder="كود المستند أو الأمر أو العميل"
           value="${esc(q)}" autocomplete="off">
       </div>
+      <div class="period-btns" role="group" aria-label="فترة أوامر القص">
+        ${datePeriodButtons(window.__cutPeriod || '', false)}
+        <button class="btn btn-sm btn-ghost" id="cutDateClear" type="button">مسح الفترة</button>
+      </div>
+      <div class="period-dates">
+        <label><span class="label">من</span><input class="input date-in" id="cutFrom" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(dateFilter.from))}"></label>
+        <label><span class="label">إلى</span><input class="input date-in" id="cutTo" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(dateFilter.to))}"></label>
+      </div>
       ${rows.length ? `<div class="cust-list">${rows.map(card).join('')}</div>`
     : '<p class="hint">مفيش أوامر قص لسه. أمر القص بيتعمل لما تنفّذ القص من شاشة الأمر.</p>'}
     </section>`;
+
+  const applyCutDates = (from, to) => {
+    window.__cutDateFilter = { from: from || '', to: to || '' };
+    window.__cutPeriod = ''; pageCutOrders();
+  };
+  onDateFilter('#cutFrom', (value) => applyCutDates(value, dateFilter.to));
+  onDateFilter('#cutTo', (value) => applyCutDates(dateFilter.from, value));
+  app.querySelectorAll('[data-range-kind]').forEach((button) => {
+    button.onclick = () => {
+      const kind = button.dataset.rangeKind;
+      window.__cutOffset = window.__cutPeriod === kind ? Number(window.__cutOffset || 0) + 1 : 0;
+      window.__cutPeriod = kind;
+      const [from, to] = datePeriodRange(kind, window.__cutOffset);
+      window.__cutDateFilter = { from, to }; pageCutOrders();
+    };
+  });
+  $('#cutDateClear').onclick = () => {
+    window.__cutDateFilter = { from: '', to: '' }; window.__cutPeriod = ''; window.__cutOffset = 0;
+    pageCutOrders();
+  };
 
   const box = document.getElementById('cutSearch');
   if (box) {
