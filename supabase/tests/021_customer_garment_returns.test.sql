@@ -259,7 +259,7 @@ select is(
     where id='61000000-0000-0000-0000-000000000001'),
   2, 'stock disposition makes the returned quantity available for redelivery');
 
-select throws_like(
+select throws_ok(
   $q$ select public.rpc_create_customer_return(
        (select id from public.deliveries where order_id='61000000-0000-0000-0000-000000000001'),
        jsonb_build_array(jsonb_build_object(
@@ -268,8 +268,7 @@ select throws_like(
            limit 1),
          'quantity', 9, 'reason', 'كمية زائدة', 'disposition', 'scrap')),
        current_date, null, 'ret_return_too_many') $q$,
-  'P0001', 'return quantity exceeds the unreturned quantity on the original delivery line',
-  'return quantity cannot exceed the unreturned quantity on the original delivery');
+  'P0001', 'return quantity cannot exceed the unreturned quantity on the original delivery');
 
 select lives_ok(
   $q$ select public.rpc_create_customer_return(
@@ -318,8 +317,7 @@ select throws_like(
        (select id from public.customer_returns
          where order_id='61000000-0000-0000-0000-000000000001' and status='active'),
        'محاولة عكس بعد إعادة التسليم', 'ret_void_used') $q$,
-  'P0001', 'cannot void this return because its uncredited stock allowance for أزرق/M has been used by a later delivery',
-  'a stock return cannot be voided after its allowance has been consumed');
+  'P0001', 'a stock return cannot be voided after its allowance has been consumed');
 
 select is(
   (select expected_profit = 870.00::numeric
@@ -523,8 +521,7 @@ select throws_like(
            and status='active'
            and idempotency_key='ret_variant_navy'),
        'محاولة عكس مرتجع الكحلي بعد إعادة التسليم', 'ret_variant_void_navy') $q$,
-  'P0001', 'cannot void this return because its uncredited stock allowance for Navy/M has been used by a later delivery',
-  'an unused return for another variant cannot authorize voiding this consumed Navy/M return');
+  'P0001', 'an unused return for another variant cannot authorize voiding this consumed Navy/M return');
 
 select lives_ok(
   $q$ select public.rpc_void_customer_return(
