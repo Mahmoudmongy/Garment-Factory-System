@@ -138,7 +138,7 @@ function customerTab(active, ctx) {
   }
 
   if (active === 'invoices') {
-    const rows = myInv.slice().sort((a, b) => String(b.invoice_date).localeCompare(String(a.invoice_date)));
+    const rows = myInv.filter((invoice) => invoice.status === 'active').slice().sort((a, b) => String(b.invoice_date).localeCompare(String(a.invoice_date)));
     const st = Object.fromEntries((invStatus || []).map((r) => [r.id, r]));
     return `
       ${canInv ? `<div class="card">
@@ -177,7 +177,7 @@ function customerTab(active, ctx) {
   }
 
   if (active === 'payments') {
-    const rows = myPay.slice().sort((a, b) => String(b.payment_date).localeCompare(String(a.payment_date)));
+    const rows = myPay.filter((payment) => payment.status === 'active').slice().sort((a, b) => String(b.payment_date).localeCompare(String(a.payment_date)));
     const openInv = myInv.filter((i) => i.status === 'active');
     return `
       ${canPay ? `<div class="card">
@@ -226,7 +226,7 @@ function customerTab(active, ctx) {
   }
 
   if (active === 'credits') {
-    const rows = myNotes.slice().sort((a, b) => String(b.note_date).localeCompare(String(a.note_date)));
+    const rows = myNotes.filter((note) => note.status === 'active').slice().sort((a, b) => String(b.note_date).localeCompare(String(a.note_date)));
     const openInv = myInv.filter((i) => i.status === 'active');
     return `
       ${canCn ? `<div class="card">
