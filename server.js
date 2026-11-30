@@ -11,9 +11,8 @@ const ROOT = path.join(__dirname, 'preview');
 const JS_DIR = path.join(ROOT, 'js');
 const PORT = Number(process.env.PORT || 3000);
 
-/* الواجهة مقسّمة موديولات في preview/js/؛ أغلبها يتلصق في app.js.
-   التقارير والترقيم والمساعدة وأوامر القص تُقدَّم كملفات منفصلة. */
-const STANDALONE = new Set(['12-cut-orders.js', '25-accounts.js', '26-expenses.js', '30-reports.js', '34-help.js', '40-paging.js']);
+/* الشاشات الثقيلة والوحدات المساندة تُقدَّم منفصلة لتقليل تحميل أول فتح على الهاتف. */
+const STANDALONE = new Set(['12-cut-orders.js', '24-workers.js', '25-accounts.js', '26-expenses.js', '30-reports.js', '34-help.js', '35-my-work.js', '36-worker-pay.js', '40-paging.js']);
 const appJs = () => {
   const files = fs.readdirSync(JS_DIR)
     .filter((f) => f.endsWith('.js') && !STANDALONE.has(f))
