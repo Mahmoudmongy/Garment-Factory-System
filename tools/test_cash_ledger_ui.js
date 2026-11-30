@@ -72,12 +72,20 @@ assert.ok(coreCss.includes('border-radius:var(--radius);background:#fff;box-shad
 assert.ok(coreCss.includes('.mono{font-family:"Times New Roman",Times,serif'));
 assert.ok(!coreCss.includes('Noto+Naskh+Arabic'));
 assert.ok(coreCss.includes('<script defer src="/app.js'));
-assert.ok(build.includes("const STANDALONE = new Set(['30-reports.js', '34-help.js', '40-paging.js', '12-cut-orders.js'])"));
-assert.ok(!build.includes("'25-accounts.js'") && !build.includes("'26-expenses.js'"));
+assert.ok(build.includes("const STANDALONE = new Set(['30-reports.js', '34-help.js', '40-paging.js', '12-cut-orders.js', '25-accounts.js', '26-expenses.js'])"));
+assert.ok(coreCss.includes("accounts: '/js/25-accounts.js?v=1'"));
+assert.ok(coreCss.includes("expenses: '/js/26-expenses.js?v=1'"));
+assert.ok(!coreCss.includes('<script defer src="/js/25-accounts.js'));
+assert.ok(!coreCss.includes('<script defer src="/js/26-expenses.js'));
 const router = read('preview/js/90-router.js');
-assert.ok(router.includes('accounts: pageAccounts') && router.includes('expenses: pageExpenses'));
+assert.ok(router.includes("ensureScreenModule('accounts')") && router.includes("ensureScreenModule('expenses')"));
 const syntax = read('tools/check_js_syntax.py');
-assert.ok(!syntax.includes('"25-accounts.js"') && !syntax.includes('"26-expenses.js"'));
+assert.ok(syntax.includes('"25-accounts.js"') && syntax.includes('"26-expenses.js"'));
+const perf = read('tools/perf_check.py');
+assert.ok(perf.includes("'js/25-accounts.js': (20, 6)") && perf.includes("'js/26-expenses.js': (14, 5)"));
+assert.ok(perf.includes("LAZY_ASSETS = {'js/25-accounts.js', 'js/26-expenses.js'}"));
+const sw = read('preview/sw.js');
+assert.ok(!sw.includes("'/js/25-accounts.js'") && !sw.includes("'/js/26-expenses.js'"));
 assert.ok(core.includes('navScrollTop'));
 
 console.log('Cash ledger, date periods, order progress, cutting tab, scroll and performance regressions passed.');
