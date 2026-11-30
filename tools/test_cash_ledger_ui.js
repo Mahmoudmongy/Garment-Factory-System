@@ -44,6 +44,9 @@ for (const [file, marker] of [
   assert.ok(source.includes('data-range-kind'), `${file} must bind shared period buttons`);
 }
 assert.ok(read('preview/js/30-reports.js').includes('datePeriodButtons(period, true)'));
+assert.ok(read('preview/js/33-audit.js').includes('datePeriodButtons(window.__auditPeriod || \'\', false)'));
+assert.ok(read('preview/js/29-analytics.js').includes('datePeriodButtons(period, false)'));
+assert.ok(read('preview/js/26-expenses.js').includes('datePeriodButtons(window.__expPeriod || \'\', false)'));
 
 for (const file of ['preview/js/10-orders-list.js', 'preview/js/02-home.js']) {
   assert.ok(read(file).includes('delivered_quantity'), `${file} must base progress on delivered quantity`);
@@ -51,7 +54,7 @@ for (const file of ['preview/js/10-orders-list.js', 'preview/js/02-home.js']) {
 const orderDetail = read('preview/js/11-order-detail.js');
 assert.ok(orderDetail.includes("['cutting', 'أوامر القص']"));
 assert.ok(orderDetail.includes("view('cut_orders', { order_id: id })"));
-assert.ok(orderDetail.includes('oPhotoRemove') && orderDetail.includes('<svg width="15"'));
+assert.ok(orderDetail.includes('oPhotoRemove') && orderDetail.includes('<svg width="14"'));
 assert.ok(orderDetail.includes('إعادة تشغيل (بإنتظار إعادة المعالجة)'));
 assert.ok(orderDetail.includes('إرجاع للمخزن (متاح لإعادة التسليم)'));
 assert.ok(orderDetail.includes('إعدام (لا يصلح)'));
@@ -69,6 +72,8 @@ assert.ok(coreCss.includes('overflow-y:auto'));
 assert.ok(coreCss.includes('font-family:"Times New Roman",Times,serif;'));
 assert.ok(coreCss.includes('.kpi-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))'));
 assert.ok(coreCss.includes('border-radius:var(--radius);background:#fff;box-shadow:var(--shadow-card)'));
+assert.ok(coreCss.includes('.kpi{padding:14px 16px;border:1px solid var(--paper-line);border-radius:var(--radius);background:#fff;box-shadow:var(--shadow-card)'));
+assert.ok(orderDetail.includes('width:24px;height:24px;min-width:24px'));
 assert.ok(coreCss.includes('.mono{font-family:"Times New Roman",Times,serif'));
 assert.ok(!coreCss.includes('Noto+Naskh+Arabic'));
 assert.ok(coreCss.includes('<script defer src="/app.js'));
