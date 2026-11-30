@@ -247,9 +247,8 @@ begin
          join public.credit_notes cn on cn.id = crcl.credit_note_id
         where rl.return_id = old.id and cn.status = 'active'
      ) then
-    raise exception using
-      errcode = 'P0001',
-      message = 'void the active credit note before voiding this return';
+    perform public.fn_raise('E_RETURN_HAS_ACTIVE_CREDIT_NOTE',
+      'void the active credit note before voiding this return');
   end if;
   return new;
 end;
