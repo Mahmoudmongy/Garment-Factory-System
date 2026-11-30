@@ -169,7 +169,7 @@ async function pageErrors() {
       <div class="error-loading-mark"><span class="spin"></span></div>
       <div><strong>جاري تحميل سجل الأخطاء</strong><div class="hint">بنجيب أحدث الأخطاء المسجلة…</div></div>
     </section>`;
-  const st = window.__errors || (window.__errors = { show: 'open', q: '', shown: PER_PAGE });
+  const st = window.__errors || (window.__errors = { show: 'open', q: '', shown: PER_PAGE, from: '', to: '', period: '', offset: 0 });
 
   /* الجدول بيتقرأ مباشرة (RLS بتقصرها على audit.view). لو الشاشة اتفتحت
      والجدول لسه مش متطبّق على السرفر، بنقولها بصراحة بدل شاشة فاضية. */
@@ -198,6 +198,7 @@ async function pageErrors() {
   const shown = rows
     .filter((r) => (st.show === 'open' ? isOpen(r) : st.show === 'today'
       ? String(r.last_seen_at || '').slice(0, 10) === today : true))
+    .filter((r) => inRange(String(r.last_seen_at || '').slice(0, 10), st.from, st.to))
     .filter((r) => {
       if (!st.q) return true;
       return [r.code, codeAr(r.code), r.screen, r.operation, r.message_ar]
@@ -238,6 +239,14 @@ async function pageErrors() {
     </div>
 
     <div class="card">
+      <div class="period-btns" role="group" aria-label="فترة سجل الأخطاء">
+        ${datePeriodButtons(st.period || '', false)}
+        <button class="btn btn-sm btn-ghost" id="eDateClear" type="button">مسح الفترة</button>
+      </div>
+      <div class="period-dates">
+        <label><span class="label">من</span><input class="input date-in" id="eFrom" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(st.from))}"></label>
+        <label><span class="label">إلى</span><input class="input date-in" id="eTo" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(st.to))}"></label>
+      </div>
       <div class="filters-grid">
         <div><label class="label" for="eShow">اعرض</label>
           <select id="eShow" class="input">
@@ -263,7 +272,25 @@ async function pageErrors() {
       ` : '<div class="empty">مفيش أخطاء في الفلتر ده — الحمد لله</div>'}
     </div>`;
 
-  $('#eShow').onchange = (e) => { st.show = e.target.value; st.shown = PER_PAGE; pageErrors(); };
+  const applyErrorDates = (from, to) => {
+    st.from = from || ''; st.to = to || ''; st.period = ''; st.shown = PER_PAGE; pageErrors();
+  };
+  onDateFilter('#eFrom', (value) => applyErrorDates(value, st.to));
+  onDateFilter('#eTo', (value) => applyErrorDates(st.from, value));
+  app.querySelectorAll('[data-range-kind]').forEach((button) => {
+    button.onclick = () => {
+      const kind = button.dataset.rangeKind;
+      st.offset = st.period === kind ? Number(st.offset || 0) + 1 : 0;
+      st.period = kind;
+      [st.from, st.to] = datePeriodRange(kind, st.offset);
+      st.shown = PER_PAGE; pageErrors();
+    };
+  });
+  $('#eDateClear').onclick = () => {
+    st.from = ''; st.to = ''; st.period = ''; st.offset = 0; st.shown = PER_PAGE; pageErrors();
+  };
+
+    $('#eShow').onchange = (e) => { st.show = e.target.value; st.shown = PER_PAGE; pageErrors(); };
   $('#eQ').oninput = (e) => { st.q = e.target.value.trim(); st.shown = PER_PAGE; pageErrors(); };
   if ($('#eMore')) $('#eMore').onclick = () => { st.shown += PER_PAGE; pageErrors(); };
 
