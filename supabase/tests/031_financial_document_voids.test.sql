@@ -71,7 +71,7 @@ values
    current_date,25,'missing cash movement','11111111-1111-1111-1111-111111111111');
 
 select throws_ok(
-  $ select public.rpc_void_supplier_payment(
+  $$ select public.rpc_void_supplier_payment(
     'e5100000-0000-0000-0000-000000000002',
     'محاولة عكس بدون حركة نقدية','supplier-void-missing-cash') $$,
   'P0001',null,'supplier payment without its cash movement cannot be voided');
@@ -140,7 +140,7 @@ values
    12,current_date,'missing cash movement','11111111-1111-1111-1111-111111111111');
 
 select throws_ok(
-  $ select public.rpc_void_expense(
+  $$ select public.rpc_void_expense(
     'e5200000-0000-0000-0000-000000000002',
     'محاولة عكس بدون حركة نقدية','expense-void-missing-cash') $$,
   'P0001',null,'expense without its cash movement cannot be voided');
@@ -220,7 +220,7 @@ values
    '11111111-1111-1111-1111-111111111111');
 
 select throws_ok(
-  $ select public.rpc_void_transfer(
+  $$ select public.rpc_void_transfer(
     (select transfer_group from test_void_ids),
     'عكس بعد إنفاق الرصيد','transfer-void-insufficient-destination') $$,
   'P0001',null,'transfer reversal is blocked when destination funds were spent');
