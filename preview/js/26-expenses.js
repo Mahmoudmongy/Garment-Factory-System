@@ -269,8 +269,8 @@ function openExpenseForm({ cats, orders, accounts, machines, presetCat, onDone }
     const btn = form.querySelector('button[type=submit]');
     btn.disabled = true;
     try {
-      const category = cats.map((name) => (window.__expenseCategoryRows || []).find((row) =>
-        normCat(row.name_ar) === normCat(name))).find((row) => row && normCat(row.name_ar) === normCat(cat));
+      const category = (window.__expenseCategoryRows || []).find((row) =>
+        row.is_active !== false && normCat(row.name_ar) === normCat(cat));
       if (!category) throw new Error('بند المصروف غير مربوط بتصنيف معتمد في قاعدة البيانات');
       const description = form.querySelector('#xeDesc').value.trim() || cat;
       if (description.length < 3) throw new Error('بيان المصروف لازم يكون ٣ حروف على الأقل');
