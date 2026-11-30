@@ -474,9 +474,23 @@ async function pageOrder(id, tab) {
         { label: 'الكمية', num: true, render: (r) => num(r.quantity) },
         { label: 'السبب', render: (r) => esc(r.reason || '—') },
         { label: 'التصرف', render: (r) => esc(returnDispAr(r.disposition)) },
+        { label: 'الأثر المالي', render: (r) => r.disposition === 'rework'
+          ? 'إصلاح — بدون خصم'
+          : `مُعتمد دائنًا: ${num(r.credited_quantity || 0)} · متاح: ${num(r.creditable_quantity || 0)}` },
         { label: 'الحالة', render: (r) => r.status === 'active' ? 'ساري' : 'ملغي' },
-        { label: '', render: (r) => r.status === 'active' && can('production.delivery.return')
-          ? `<button class="btn btn-danger btn-sm" data-void-return="${esc(r.return_id)}">عكس المرتجع</button>` : '—' },
+        { label: '', render: (r) => {
+          const actions = [];
+          if (r.status === 'active' && Number(r.creditable_quantity || 0) > 0
+              && can('customer.creditnote.create')) {
+            actions.push(`<button class="btn btn-primary btn-sm" data-credit-return="${esc(r.return_line_id)}"
+              data-return-id="${esc(r.return_id)}" data-return-code="${esc(r.code)}"
+              data-max-credit="${Number(r.creditable_quantity)}">اعتماد كإشعار دائن</button>`);
+          }
+          if (r.status === 'active' && can('production.delivery.return')) {
+            actions.push(`<button class="btn btn-danger btn-sm" data-void-return="${esc(r.return_id)}">عكس المرتجع</button>`);
+          }
+          return actions.join(' ') || '—';
+        } },
       ], returns, 'مفيش مرتجعات')}
 
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">
@@ -641,6 +655,41 @@ async function pageOrder(id, tab) {
       }
     };
   }
+
+  app.querySelectorAll('[data-credit-return]').forEach((b) => {
+    b.onclick = async () => {
+      if (b.disabled) return;
+      const max = Number(b.dataset.maxCredit || 0);
+      const v = await formDialog('اعتماد المرتجع كإشعار دائن', [
+        { key: 'quantity', label: 'الكمية المعتمدة', type: 'number', required: true,
+          value: String(max), hint: `الحد المتاح ${num(max)} قطعة. القيمة تُحسب تلقائيًا بسعر القطعة الأصلي في إذن التسليم.` },
+        { key: 'reason', label: 'سبب اعتماد الإشعار', required: true,
+          value: 'اعتماد مرتجع العميل كإشعار دائن' },
+      ]);
+      if (!v) return;
+      const quantity = Number(v.quantity);
+      if (!Number.isInteger(quantity) || quantity <= 0 || quantity > max) {
+        notify('الكمية لازم تكون عددًا صحيحًا ولا تتجاوز الكمية المتاحة للاعتماد');
+        return;
+      }
+      b.disabled = true;
+      try {
+        const result = await rpc('rpc_create_return_credit_note', {
+          p_return: b.dataset.returnId,
+          p_lines: [{ return_line_id: b.dataset.creditReturn, quantity }],
+          p_reason: v.reason.trim(),
+          p_date: todayISO(),
+          p_key: 'return-credit-' + b.dataset.creditReturn + '-'
+            + (crypto.randomUUID ? crypto.randomUUID() : Date.now()),
+        });
+        notify(`تم إصدار إشعار دائن بقيمة ${money(result.amount)}`);
+        pageOrder(id, 'delivery');
+      } catch (e) {
+        b.disabled = false;
+        notifyErr(humanError(e));
+      }
+    };
+  });
 
   app.querySelectorAll('[data-void-return]').forEach((b) => {
     b.onclick = async () => {
