@@ -669,6 +669,10 @@ async function pageOrder(id, tab) {
       if (!Number.isInteger(quantity) || quantity <= 0 || quantity > max) {
         notify('اكتب كمية صحيحة لا تتجاوز المتاح'); return;
       }
+      if (b.dataset.creditQty !== String(quantity)) {
+        b.dataset.creditQty = String(quantity);
+        b.dataset.creditKey = 'return-credit-' + b.dataset.creditReturn + '-' + Date.now();
+      }
       b.disabled = true;
       try {
         const result = await rpc('rpc_create_return_credit_note', {
@@ -676,8 +680,10 @@ async function pageOrder(id, tab) {
           p_lines: [{ return_line_id: b.dataset.creditReturn, quantity }],
           p_reason: 'اعتماد مرتجع العميل كإشعار دائن',
           p_date: todayISO(),
-          p_key: 'return-credit-' + b.dataset.creditReturn + '-' + Date.now(),
+          p_key: b.dataset.creditKey,
         });
+        delete b.dataset.creditKey;
+        delete b.dataset.creditQty;
         notify(`تم إصدار إشعار دائن بقيمة ${money(result.amount)}`);
         pageOrder(id, 'delivery');
       } catch (e) {
