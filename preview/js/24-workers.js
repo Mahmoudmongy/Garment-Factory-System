@@ -517,7 +517,7 @@ async function pageWorker(id) {
     .slice().sort((a, b) => String(b.received_at || b.assigned_at || '').localeCompare(String(a.received_at || a.assigned_at || '')));
   const myCash = cash.filter((t) => t.employee_id === id && inStatementPeriod(t.txn_date))
     .slice().sort((a, b) => String(b.txn_date || '').localeCompare(String(a.txn_date || '')));
-  const myPayments = payments.filter((p) => p.status === 'active' && inStatementPeriod(p.payment_date))
+  const myPayments = payments.filter((p) => inStatementPeriod(p.payment_date))
     .slice().sort((a, b) => String(b.payment_date || '').localeCompare(String(a.payment_date || '')));
   const myRates = rates.filter((r) => inStatementPeriod(r.effective_from))
     .slice().sort((a, b) => String(b.effective_from || '').localeCompare(String(a.effective_from || '')));
