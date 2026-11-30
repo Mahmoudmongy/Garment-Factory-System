@@ -359,13 +359,14 @@ select{min-height:39px;padding-block:0}
 .rtable tr.row-link{cursor:pointer}
 .rtable tr.row-link:hover{background:var(--paper)}
 .rtable tr.row-link:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
-/* التاريخ بيتكتب يوم/شهر/سنة، فالمحاذاة لليسار والأرقام بالترتيب الطبيعي
+/* التاريخ بيتكتب dd/mm/yyyy، فالمحاذاة لليسار والأرقام بالترتيب الطبيعي
    حتى في صفحة RTL — وإلا 05/03/2026 يظهر 2026/03/05. */
 .date-in{text-align:left;direction:ltr;font-variant-numeric:tabular-nums;
-  letter-spacing:.02em}
+  letter-spacing:.02em;background-color:#fff}
+.date-in::placeholder{color:#8b929e;opacity:1}
 .label{display:block;font-size:.85rem;font-weight:700;color:var(--ink-soft);margin-bottom:.375rem}
 .field{margin-bottom:12px}
-.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.05em}
+.mono{font-family:inherit;letter-spacing:normal;font-variant-numeric:tabular-nums}
 
 /* ---------- modal ---------- */
 .mask{position:fixed;inset:0;background:rgba(24,26,32,.45);display:flex;
