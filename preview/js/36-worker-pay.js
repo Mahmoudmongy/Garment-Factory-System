@@ -44,7 +44,7 @@ async function pageWorkerPay() {
     openByEmp.get(r.employee_id).push(r);
   });
 
-  const recent = payments.slice(0, 25);
+  const recent = payments.filter((payment) => payment.status === 'active').slice(0, 25);
   /* worker_payments فيها employee_id بس. من غير الخريطة دي الجدول بيعرض
      UUID، والاسم موجود في workers اللي اقرأناه فوق بالفعل. */
   const nameById = new Map(workers.map((w) => [w.id, w.name]));
