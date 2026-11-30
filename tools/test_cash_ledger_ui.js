@@ -59,6 +59,7 @@ assert.ok(read('preview/sw.js').includes("new Request(url, { cache: 'reload' })"
 const coreCss = read('preview/index.html');
 assert.ok(coreCss.includes('font-family:inherit;letter-spacing:normal'));
 assert.ok(coreCss.includes('overflow-y:auto'));
+assert.ok(coreCss.includes('media="print" onload="this.media=\'all\'"'), 'webfont must not block first paint');
 assert.ok(coreCss.includes('<script defer src="/app.js'));
 const router = read('preview/js/90-router.js');
 assert.ok(router.includes('sameRoute') && router.includes('window.scrollTo(0, previousScrollY)'));
