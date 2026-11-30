@@ -80,7 +80,7 @@ Workflow الأساسي: `.github/workflows/deploy-cloudflare.yml`.
 
 ## 6. نتيجة CI النهائية — PR #47
 
-على commit `4166fd2d976ec8d0d0db3a3cd15b4c85e9bec21c` (Deploy workflow #515، Secret scan #434):
+على commit `10f208053542b7eee2c3423a00acbd3bb8246aab` (Deploy workflow #522، Secret scan #451):
 - إعادة بناء قاعدة الاختبار من 98 migration.
 - RPC contract: 84 passed / 0 failed.
 - SQL suites: 45/45 passed، وتشمل اختبارات 029 و030 و031.
@@ -92,4 +92,6 @@ Workflow الأساسي: `.github/workflows/deploy-cloudflare.yml`.
 - Secret scan: passed.
 - Preview Worker: `https://garment-factory-system-pr-47.msfactory.workers.dev/`.
 - Model photo preview contract: 12/12 passed، بما فيها تجديد رابط الصورة الموقّع عند فتح معاينة تفاصيل الأمر.
+- Customer invoice delivery contract: 11/11 passed؛ شاشة العميل تستخدم إذن التسليم ولا ترسل مبلغًا يدويًا، والاختبار يثبت خصم الدفعات السابقة وعرض المتبقي.
+- Payroll pay-basis fixture: تاريخ بدء الأجر الشهري مثبت على أول الشهر قبل 3 أشهر، لتظل توقعات 4 أشهر ثابتة حتى في آخر يوم من الشهر.
 - Preview smoke: 42/42 checks passed.
