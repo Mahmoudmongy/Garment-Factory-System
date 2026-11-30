@@ -117,5 +117,6 @@ select is(
   15000.00::numeric,
   'الشاشة بتعرض نفس المستحق اللي السيرفر بيحسبه للشهري');
 
+select n,label,detail from tap.results where not ok;
 select * from finish();
 rollback;
