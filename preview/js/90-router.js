@@ -6,7 +6,7 @@ const ROUTES = {
   'cut-orders': pageCutOrders,
   templates: pageTemplates, warehouse: pageWarehouse, customers: pageCustomers,
   suppliers: pageSuppliers,
-  workers: pageWorkers, accounts: pageAccounts, expenses: pageExpenses,
+  workers: pageWorkers,
   'worker-pay': pageWorkerPay,
   supplies: pageSupplies, 'supplies-admin': pageSuppliesAdmin,
   machines: pageMachines, machine: pageMachines, analytics: pageAnalytics,
@@ -61,6 +61,33 @@ function deniedPage(key) {
       <a class="btn btn-ghost" href="#home" style="margin-top:10px">رجوع للرئيسية</a></div>`;
 }
 
+const __screenModulePromises = new Map();
+
+function ensureScreenModule(key) {
+  const src = window.__lazyScreenModules && window.__lazyScreenModules[key];
+  const ready = key === 'accounts'
+    ? typeof window.pageAccounts === 'function'
+    : key === 'expenses'
+      ? typeof window.pageExpenses === 'function'
+      : false;
+  if (ready) return Promise.resolve();
+  if (!src) return Promise.reject(new Error('E_SCREEN_MODULE|ملف الشاشة غير مهيأ'));
+  if (__screenModulePromises.has(key)) return __screenModulePromises.get(key);
+  const promise = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = src;
+    script.async = false;
+    script.onload = () => resolve();
+    script.onerror = () => {
+      __screenModulePromises.delete(key);
+      reject(new Error('E_SCREEN_MODULE|تعذر تحميل الشاشة. تحقق من الاتصال ثم أعد المحاولة'));
+    };
+    document.head.appendChild(script);
+  });
+  __screenModulePromises.set(key, promise);
+  return promise;
+}
+
 function route() {
   const hash = (location.hash || '#home').slice(1);
   const sameRoute = window.__lastRouteHash === hash;
@@ -102,6 +129,18 @@ function route() {
   if (need && !can(need)) { app.innerHTML = deniedPage(key); return; }
 
   let run = ROUTES[key];
+  if (key === 'accounts') run = async () => {
+    loading();
+    await ensureScreenModule('accounts');
+    if ((location.hash || '#home').slice(1) !== hash) return;
+    return window.pageAccounts();
+  };
+  if (key === 'expenses') run = async () => {
+    loading();
+    await ensureScreenModule('expenses');
+    if ((location.hash || '#home').slice(1) !== hash) return;
+    return window.pageExpenses();
+  };
   if (key === 'order' && param) run = () => pageOrder(param, sub);
   if (key === 'cut-order' && param) run = () => pageCutOrder(param);
   if (key === 'customer' && param) run = () => pageCustomer(param, sub);
