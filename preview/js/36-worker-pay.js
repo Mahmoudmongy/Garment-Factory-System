@@ -104,7 +104,7 @@ async function pageWorkerPay() {
   app.innerHTML = `
     ${pageHead('صرف الأجور', `${num(due.length)} صنايعي عليهم مستحقات`)}
     <div class="period-btns" role="group" aria-label="فترة سجل الأجور">
-      ${datePeriodButtons(payDateFilter.period || '', false)}
+      ${datePeriodButtons(payDateFilter.period || '', false, payDateFilter.from, payDateFilter.to)}
       <button class="btn btn-sm btn-ghost" id="workerPayDateClear" type="button">مسح الفترة</button>
     </div>
     <div class="period-dates">
@@ -165,8 +165,7 @@ async function pageWorkerPay() {
     payDateFilter.from = from || ''; payDateFilter.to = to || ''; payDateFilter.period = '';
     pageWorkerPay();
   };
-  onDateFilter('#workerPayFrom', (value) => applyWorkerPayDates(value, payDateFilter.to));
-  onDateFilter('#workerPayTo', (value) => applyWorkerPayDates(payDateFilter.from, value));
+  onDateRangeFilter('#workerPayFrom', '#workerPayTo', applyWorkerPayDates);
   app.querySelectorAll('[data-range-kind]').forEach((button) => {
     button.onclick = () => {
       const kind = button.dataset.rangeKind;
