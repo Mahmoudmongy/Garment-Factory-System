@@ -28,9 +28,10 @@ async function pageExpenses() {
     if (f.to && day > f.to) return false;
     return true;
   };
-  const rows = expenses.filter((e) => inRange(e.expense_date)
+  const rows = expenses.filter((e) => e.status === 'active' && inRange(e.expense_date)
     && (!f.cat || normCat(catLabel(e.category)) === normCat(f.cat))
-    && (!f.order || e.order_id === f.order));
+    && (!f.order || e.order_id === f.order))
+    .sort((a, b) => String(b.expense_date || b.created_at || '').localeCompare(String(a.expense_date || a.created_at || '')));
   const total = rows.reduce((s, e) => s + Number(e.amount || 0), 0);
 
   app.innerHTML = `
