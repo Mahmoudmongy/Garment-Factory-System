@@ -7,7 +7,7 @@
 ## إعداد Wrangler
 
 ملف `wrangler.jsonc` هو مصدر إعداد النشر:
-- Worker الإنتاج: `garment-factory-system`.
+- Worker الإنتاج الحالي: `gfs`.
 - Worker معاينة PR: `garment-factory-system-pr-<رقم PR>`.
 - Push أو merge إلى `main` يحدّث Worker معاينة مشتركًا: `garment-factory-system-preview`.
 - النشر اليدوي إلى preview يستخدم Worker المعاينة المشترك نفسه.
@@ -16,7 +16,7 @@
 
 ## الروابط
 
-- الإنتاج (الوحيد): `https://garment-factory-system.msfactory.workers.dev`
+- الإنتاج (الرابط المعتمد): `https://gfs.msfactory.workers.dev/`
 
 مشروع Cloudflare Pages القديم (`garment-factory`) كان بيقدم نفس الملفات من
 مسار تاني. اتساب لأن حد ممكن يكون محفوظ عنده اللينك، لكنه **مش بيتحدّث**
@@ -37,9 +37,9 @@
 | فتح/تحديث Pull Request إلى `main` | Worker معاينة مستقل للـPR |
 | Push أو merge إلى `main` | Worker المعاينة المشترك `garment-factory-system-preview` |
 | تشغيل Workflow يدويًا واختيار `preview` | Worker المعاينة المشترك |
-| تشغيل Workflow يدويًا واختيار `production` صراحةً | Worker الإنتاج `garment-factory-system` |
+| تشغيل Workflow يدويًا واختيار `production` صراحةً | Worker الإنتاج `gfs` |
 
-**حماية الإنتاج:** الدمج إلى `main` لا ينشر Worker الإنتاج؛ إنه يحدّث المعاينة المشتركة فقط. نشر `garment-factory-system` يتطلب تشغيل Workflow يدويًا واختيار `production` صراحةً. لا تغيّر هذا الفصل أو تنشر الإنتاج تلقائيًا دون قرار صريح من صاحب المشروع.
+**حماية الإنتاج:** الدمج إلى `main` لا ينشر Worker الإنتاج؛ إنه يحدّث المعاينة المشتركة فقط. نشر `gfs` يتطلب تشغيل Workflow يدويًا واختيار `production` صراحةً. لا تغيّر هذا الفصل أو تنشر الإنتاج تلقائيًا دون قرار صريح من صاحب المشروع.
 
 ## بوابة النشر
 
