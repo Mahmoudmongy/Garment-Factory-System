@@ -198,6 +198,282 @@ revoke execute on function public.rpc_create_customer_return(uuid, jsonb, date, 
 grant execute on function public.rpc_create_customer_return(uuid, jsonb, date, text, text)
   to authenticated, service_role;
 
+-- A credited stock return is no longer available for redelivery. This prevents
+-- giving the customer both a credit and a replacement for the same pieces.
+create or replace function public.rpc_create_delivery_lines(
+  p_order uuid,
+  p_lines jsonb,
+  p_date date default null,
+  p_notes text default null,
+  p_key text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $function$
+declare
+  v_order public.production_orders;
+  v_row public.deliveries;
+  v_line record;
+  v_finished integer;
+  v_delivered integer;
+  v_stock_returned integer;
+  v_total integer := 0;
+  v_hash text := public.fn_request_hash(jsonb_build_object(
+    'order', p_order, 'lines', p_lines, 'date', p_date, 'notes', p_notes
+  ));
+  v_prev jsonb;
+  v_result jsonb;
+begin
+  perform public.fn_require('production.delivery.create');
+
+  if jsonb_typeof(p_lines) <> 'array' or jsonb_array_length(p_lines) = 0 then
+    perform public.fn_raise('E_REQUIRED', 'enter at least one delivery line');
+  end if;
+
+  select * into v_order from public.production_orders
+   where id = p_order for update;
+  if not found then perform public.fn_raise('E_NOT_FOUND', 'order not found'); end if;
+
+  v_prev := public.fn_replay('rpc_create_delivery_lines', p_key, v_hash);
+  if v_prev is not null then return v_prev; end if;
+
+  if exists (
+    select 1 from public.deliveries d
+    join public.delivery_lines dl on dl.delivery_id = d.id
+    where d.order_id = p_order and dl.legacy_unallocated
+  ) then
+    perform public.fn_raise('E_LEGACY_DELIVERY_UNALLOCATED',
+      'allocate the old delivery documents by colour and size before creating another delivery');
+  end if;
+
+  if exists (
+    select 1 from jsonb_to_recordset(p_lines) as x(colour text, size text, quantity integer)
+    where coalesce(btrim(size), '') = '' or coalesce(quantity, 0) <= 0
+  ) then
+    perform public.fn_raise('E_INVALID', 'each line needs a size and a positive quantity');
+  end if;
+
+  if exists (
+    select 1 from jsonb_to_recordset(p_lines) as x(colour text, size text, quantity integer)
+    group by coalesce(colour, ''), size having count(*) > 1
+  ) then
+    perform public.fn_raise('E_DUPLICATE', 'combine duplicate colour/size lines');
+  end if;
+
+  for v_line in
+    select coalesce(x.colour, '') as color, x.size, x.quantity
+    from jsonb_to_recordset(p_lines) as x(colour text, size text, quantity integer)
+  loop
+    select coalesce(sum(wr.accepted), 0)::integer into v_finished
+    from public.work_receipts wr
+    join public.work_assignments wa on wa.id = wr.assignment_id
+    join public.bundles b on b.id = wa.bundle_id
+    join public.production_order_stages st
+      on st.order_id = b.order_id and st.stage_code = wa.stage_code
+    where b.order_id = p_order
+      and coalesce(b.color, '') = v_line.color
+      and coalesce(b.size, '') = v_line.size
+      and st.seq = (select max(seq) from public.production_order_stages where order_id = p_order);
+
+    select coalesce(sum(dl.quantity), 0)::integer into v_delivered
+    from public.delivery_lines dl
+    join public.deliveries d on d.id = dl.delivery_id
+    where d.order_id = p_order and not dl.legacy_unallocated
+      and dl.color = v_line.color and dl.size = v_line.size;
+
+    select coalesce(sum(greatest(rl.quantity - coalesce((
+             select sum(crcl.quantity)::integer
+               from public.customer_return_credit_lines crcl
+              where crcl.return_line_id = rl.id and crcl.is_active
+           ), 0), 0)), 0)::integer into v_stock_returned
+    from public.customer_returns cr
+    join public.customer_return_lines rl on rl.return_id = cr.id
+    where cr.order_id = p_order and cr.status = 'active'
+      and rl.disposition = 'stock'
+      and rl.color = v_line.color and rl.size = v_line.size;
+
+    if v_delivered + v_line.quantity > v_finished + v_stock_returned then
+      perform public.fn_raise('E_INVALID',
+        'delivery quantity exceeds the ready balance for colour/size ' ||
+        v_line.color || '/' || v_line.size);
+    end if;
+    v_total := v_total + v_line.quantity;
+  end loop;
+
+  insert into public.deliveries
+    (order_id, code, quantity, delivery_date, unit_price, notes, created_by)
+  values
+    (p_order, public.fn_next_code('DLV'), v_total, coalesce(p_date, current_date),
+     v_order.unit_price, nullif(btrim(coalesce(p_notes, '')), ''), auth.uid())
+  returning * into v_row;
+
+  insert into public.delivery_lines (delivery_id, color, size, quantity)
+  select v_row.id, coalesce(x.colour, ''), x.size, x.quantity
+  from jsonb_to_recordset(p_lines) as x(colour text, size text, quantity integer);
+
+  v_result := to_jsonb(v_row) || jsonb_build_object('lines', p_lines);
+  perform public.fn_audit('insert', 'deliveries', v_row.id::text, null, v_result);
+  perform public.fn_remember('rpc_create_delivery_lines', p_key, v_hash, v_result);
+  return v_result;
+end;
+$function$;
+
+create or replace function public.rpc_void_customer_return(
+  p_id uuid,
+  p_reason text,
+  p_key text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $function$
+declare
+  v_row public.customer_returns;
+  v_order_id uuid;
+  v_hash text := public.fn_request_hash(jsonb_build_object('id', p_id, 'reason', p_reason));
+  v_prev jsonb;
+  v_variant record;
+  v_finished integer;
+  v_delivered integer;
+  v_other_stock_returns integer;
+begin
+  perform public.fn_require('production.delivery.return');
+
+  if length(btrim(coalesce(p_reason, ''))) < 3 then
+    perform public.fn_raise('E_REQUIRED', 'enter a reason of at least 3 characters');
+  end if;
+
+  select order_id into v_order_id from public.customer_returns where id = p_id;
+  if not found then perform public.fn_raise('E_NOT_FOUND', 'return document not found'); end if;
+
+  perform 1 from public.production_orders where id = v_order_id for update;
+  select * into v_row from public.customer_returns where id = p_id for update;
+
+  v_prev := public.fn_replay('rpc_void_customer_return', p_key, v_hash);
+  if v_prev is not null then return v_prev; end if;
+  if v_row.status <> 'active' then
+    perform public.fn_raise('E_ALREADY_VOID', 'return document is already voided');
+  end if;
+
+  for v_variant in
+    select distinct rl.color, rl.size
+      from public.customer_return_lines rl
+     where rl.return_id = v_row.id and rl.disposition = 'stock'
+  loop
+    select coalesce(sum(wr.accepted), 0)::integer into v_finished
+      from public.work_receipts wr
+      join public.work_assignments wa on wa.id = wr.assignment_id
+      join public.bundles b on b.id = wa.bundle_id
+      join public.production_order_stages st
+        on st.order_id = b.order_id and st.stage_code = wa.stage_code
+     where b.order_id = v_row.order_id
+       and coalesce(b.color, '') = coalesce(v_variant.color, '')
+       and coalesce(b.size, '') = coalesce(v_variant.size, '')
+       and st.seq = (select max(seq) from public.production_order_stages where order_id = v_row.order_id);
+
+    select coalesce(sum(dl.quantity), 0)::integer into v_delivered
+      from public.delivery_lines dl
+      join public.deliveries d on d.id = dl.delivery_id
+     where d.order_id = v_row.order_id and not dl.legacy_unallocated
+       and dl.color = v_variant.color and dl.size = v_variant.size;
+
+    select coalesce(sum(greatest(rl.quantity - coalesce((
+             select sum(crcl.quantity)::integer
+               from public.customer_return_credit_lines crcl
+              where crcl.return_line_id = rl.id and crcl.is_active
+           ), 0), 0)), 0)::integer into v_other_stock_returns
+      from public.customer_returns cr
+      join public.customer_return_lines rl on rl.return_id = cr.id
+     where cr.order_id = v_row.order_id and cr.status = 'active'
+       and cr.id <> v_row.id and rl.disposition = 'stock'
+       and rl.color = v_variant.color and rl.size = v_variant.size;
+
+    if v_delivered > v_finished + v_other_stock_returns then
+      perform public.fn_raise('E_RETURN_ALREADY_USED',
+        'cannot void this return because its uncredited stock allowance for ' ||
+        v_variant.color || '/' || v_variant.size || ' has been used by a later delivery');
+    end if;
+  end loop;
+
+  update public.customer_returns
+     set status = 'voided', void_reason = btrim(p_reason),
+         voided_by = auth.uid(), voided_at = now()
+   where id = p_id returning * into v_row;
+
+  perform public.fn_audit('void', 'customer_returns', p_id::text, null, to_jsonb(v_row), p_reason);
+  perform public.fn_remember('rpc_void_customer_return', p_key, v_hash, to_jsonb(v_row));
+  return to_jsonb(v_row);
+end;
+$function$;
+
+create or replace view public.v_ui_orders
+with (security_invoker = true)
+as
+select o.id, o.code, o.customer_id, c.name as customer_name, c.name as customer,
+       o.model, o.model as model_name, o.unit_price, o.unit_price as piece_price,
+       o.quantity, o.order_date, o.due_date, o.closed_at, o.status, o.notes,
+       o.template_id, o.model_image_path,
+       coalesce(dq.delivered, 0) as delivered_quantity,
+       coalesce(dq.delivered, 0) as delivered,
+       coalesce(fq.finished, 0) as finished_quantity,
+       coalesce(cq.cut, 0) as cut_quantity,
+       coalesce(bq.bundles, 0) as bundle_count,
+       coalesce(rq.ready, 0) as ready_quantity,
+       case when o.quantity > 0
+            then round(coalesce(cq.cut, 0)::numeric / o.quantity::numeric * 100)::integer
+            else 0 end as cut_percent,
+       coalesce(rq.returned, 0) as returned_quantity
+  from public.production_orders o
+  join public.customers c on c.id = o.customer_id
+  left join lateral (
+    select sum(d.quantity)::integer as delivered from public.deliveries d where d.order_id = o.id
+  ) dq on true
+  left join lateral (
+    select sum(b.quantity)::integer as cut from public.bundles b where b.order_id = o.id
+  ) cq on true
+  left join lateral (
+    select count(*)::integer as bundles from public.bundles b where b.order_id = o.id
+  ) bq on true
+  left join lateral (
+    select sum(wr.accepted)::integer as finished
+      from public.work_receipts wr
+      join public.work_assignments wa on wa.id = wr.assignment_id
+      join public.bundles b on b.id = wa.bundle_id
+      join public.production_order_stages st on st.order_id = b.order_id and st.stage_code = wa.stage_code
+     where b.order_id = o.id
+       and st.seq = (select max(s2.seq) from public.production_order_stages s2 where s2.order_id = o.id)
+  ) fq on true
+  left join lateral (
+    select coalesce(sum(rl.quantity), 0)::integer as returned,
+           coalesce(sum(greatest(rl.quantity - coalesce((
+             select sum(crcl.quantity)::integer
+               from public.customer_return_credit_lines crcl
+              where crcl.return_line_id = rl.id and crcl.is_active
+           ), 0), 0)) filter (where rl.disposition = 'stock'), 0)::integer as returned_stock
+      from public.customer_returns cr
+      join public.customer_return_lines rl on rl.return_id = cr.id
+     where cr.order_id = o.id and cr.status = 'active'
+  ) ret_totals on true
+  left join lateral (
+    select greatest(coalesce(fq2.finished, 0) - coalesce(dq2.delivered, 0)
+                    + coalesce(ret_totals.returned_stock, 0), 0)::integer as ready,
+           coalesce(ret_totals.returned, 0)::integer as returned
+      from (select coalesce(sum(wr.accepted), 0)::integer as finished
+              from public.work_receipts wr
+              join public.work_assignments wa on wa.id = wr.assignment_id
+              join public.bundles b on b.id = wa.bundle_id
+              join public.production_order_stages st on st.order_id = b.order_id and st.stage_code = wa.stage_code
+             where b.order_id = o.id
+               and st.seq = (select max(s3.seq) from public.production_order_stages s3 where s3.order_id = o.id)
+           ) fq2,
+           (select coalesce(sum(d.quantity), 0)::integer as delivered
+              from public.deliveries d where d.order_id = o.id
+           ) dq2
+  ) rq on true;
+
 -- Complete a pending rework line. It transitions to stock only after explicit
 -- approval, so it cannot be redelivered while still marked as awaiting repair.
 create or replace function public.rpc_complete_customer_return_rework(
