@@ -141,7 +141,8 @@ const datePeriodButtons = (active, withYear = false, from = '', to = '') => {
   const items = [['day', 'اليوم'], ['week', 'الأسبوع'], ['month', 'الشهر']];
   if (withYear) items.push(['year', 'السنة']);
   const quick = items.map(([key, label]) => `<button type="button" class="btn btn-sm ${active === key ? 'btn-primary' : 'btn-ghost'}" data-range-kind="${key}" aria-pressed="${active === key ? 'true' : 'false'}">${label}</button>`).join('');
-  const summary = from || to ? `من ${formatDmy(from) || '…'} إلى ${formatDmy(to) || '…'}` : 'تحديد الفترة';
+  const summary = (!active || active === 'custom') && (from || to)
+    ? `من ${formatDmy(from) || '…'} إلى ${formatDmy(to) || '…'}` : 'تحديد الفترة';
   return quick + `<button type="button" class="btn btn-sm btn-ghost period-custom-trigger" data-period-toggle aria-expanded="false">${summary}</button>`;
 };
 
@@ -200,7 +201,9 @@ const onDateRangeFilter = (fromSel, toSel, apply) => {
     controls.dataset.periodSummaryBound = 'true';
     controls.addEventListener('click', (event) => {
       const button = event.target.closest('button');
-      if (button && (button.hasAttribute('data-range-kind') || /clear/i.test(button.id))) {
+      if (button && button.hasAttribute('data-range-kind')) {
+        if (toggle) toggle.textContent = 'تحديد الفترة';
+      } else if (button && /clear/i.test(button.id)) {
         setTimeout(updateSummary, 0);
       }
     });
