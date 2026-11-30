@@ -22,6 +22,13 @@ const fetch = async (url, init = {}) => {
   let rows = parsed.pathname.endsWith('/v_ui_orders') ? orders
     : parsed.pathname.endsWith('/v_ui_customers') ? customers
       : parsed.pathname.endsWith('/v_ui_cash') ? cash : [];
+  const orderRange = parsed.searchParams.get('and');
+  if (parsed.pathname.endsWith('/v_ui_orders') && orderRange) {
+    const from = orderRange.match(/order_date\.gte\.(\d{4}-\d{2}-\d{2})/);
+    const to = orderRange.match(/order_date\.lte\.(\d{4}-\d{2}-\d{2})/);
+    if (from) rows = rows.filter((row) => row.order_date >= from[1]);
+    if (to) rows = rows.filter((row) => row.order_date <= to[1]);
+  }
   const status = parsed.searchParams.get('status');
   if (status && status.startsWith('eq.')) rows = rows.filter((row) => row.status === status.slice(3));
   const account = parsed.searchParams.get('account_id');
@@ -59,6 +66,13 @@ const OB = window.OB;
   assert.equal(calls.at(-1).url.searchParams.get('limit'), '101');
   assert.equal(calls.at(-1).url.searchParams.get('status'), 'eq.open');
   assert.equal(calls.at(-1).init.headers.Authorization, 'Bearer test-access-token');
+  const rangedOrders = await OB.viewPage('orders', { status: 'open' }, {
+    limit: 100, dateRange: { from: '2026-11-10', to: '2026-11-20' },
+  });
+  assert.ok(rangedOrders.rows.every((row) => row.order_date >= '2026-11-10' && row.order_date <= '2026-11-20'));
+  assert.match(calls.at(-1).url.searchParams.get('and'), /order_date\.gte\.2026-11-10/);
+  assert.match(calls.at(-1).url.searchParams.get('and'), /order_date\.lte\.2026-11-20/);
+
   const second = await OB.viewPage('orders', { status: 'open' }, { limit: 100, cursor: first.nextCursor });
   assert.ok(second.rows[0].order_date < first.nextCursor.date || (second.rows[0].order_date === first.nextCursor.date && second.rows[0].id < first.nextCursor.id));
   assert.equal(new Set([...first.rows, ...second.rows].map((row) => row.id)).size, first.rows.length + second.rows.length);
