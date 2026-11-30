@@ -469,7 +469,9 @@ td.nowrap{white-space:nowrap}
   .rtable td>.input,.rtable td>select{display:inline-block;width:9.5rem;max-width:60%}
   .rtable td a:not(.btn):not([class*="btn-"]){display:inline-block;padding-block:.4rem}
   .rtable td[dir="ltr"]{text-align:left!important}
-  .tbl-wrap{overflow:visible}
+  .tbl-wrap{overflow-x:auto;overflow-y:visible;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+  .tbl:not(.rtable){width:max-content;min-width:100%;table-layout:auto}
+  .tbl:not(.rtable) th,.tbl:not(.rtable) td{white-space:nowrap;overflow-wrap:normal;word-break:normal}
   .btn,.btn-primary,.btn-ghost,.btn-danger,.input{min-height:2.75rem}
   h1{font-size:1.375rem!important;line-height:1.3}
 }
