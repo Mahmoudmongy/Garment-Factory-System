@@ -6,11 +6,13 @@ async function pageWarehouse() {
     view('fabric'), view('customers'), view('fabric_moves'),
   ]);
   const custFilter = window.__whCust || '';
+  const moveDateFilter = window.__whDateFilter || (window.__whDateFilter = { from: '', to: '' });
   const shown = custFilter ? fabric.filter((f) => f.customer_id === custFilter) : fabric;
   const sortedMoves = [...moves].sort((a, b) =>
     String(b.txn_date || b.created_at).localeCompare(String(a.txn_date || a.created_at)));
-  const shownMoves = custFilter
-    ? sortedMoves.filter((m) => m.customer_id === custFilter) : sortedMoves;
+  const shownMoves = sortedMoves.filter((move) => (!custFilter || move.customer_id === custFilter)
+    && (!moveDateFilter.from || String(move.txn_date || move.created_at || '').slice(0, 10) >= moveDateFilter.from)
+    && (!moveDateFilter.to || String(move.txn_date || move.created_at || '').slice(0, 10) <= moveDateFilter.to));
 
   app.innerHTML = `
     ${pageHead('المخزن', 'قماش العملاء',
@@ -36,7 +38,15 @@ async function pageWarehouse() {
     </section>
 
     <section class="card">
-      <h2 style="margin-top:0">آخر الحركات</h2>
+      <h2 style="margin-top:0">حركات المخزن</h2>
+      <div class="period-btns" role="group" aria-label="فترة حركات المخزن">
+        ${datePeriodButtons(window.__whPeriod || '', false)}
+        <button class="btn btn-sm btn-ghost" id="whDateClear" type="button">مسح الفترة</button>
+      </div>
+      <div class="period-dates">
+        <label><span class="label">من</span><input class="input date-in" id="whFrom" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(moveDateFilter.from))}"></label>
+        <label><span class="label">إلى</span><input class="input date-in" id="whTo" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(moveDateFilter.to))}"></label>
+      </div>
       ${tbl([
         { label: 'التاريخ', render: (r) => dateAr(r.txn_date || r.created_at) },
         { label: 'الحركة', render: (r) => esc(moveAr(r.movement || r.kind)) },
@@ -50,6 +60,26 @@ async function pageWarehouse() {
           ? `<button class="btn btn-sm btn-ghost" data-fabric="${esc(r.id)}">تعديل</button>` : '') },
       ], shownMoves.slice(0, 40), 'مفيش حركات')}
     </section>`;
+
+  const applyWarehouseDates = (from, to) => {
+    window.__whDateFilter = { from: from || '', to: to || '' };
+    window.__whPeriod = ''; pageWarehouse();
+  };
+  onDateFilter('#whFrom', (value) => applyWarehouseDates(value, moveDateFilter.to));
+  onDateFilter('#whTo', (value) => applyWarehouseDates(moveDateFilter.from, value));
+  app.querySelectorAll('[data-range-kind]').forEach((button) => {
+    button.onclick = () => {
+      const kind = button.dataset.rangeKind;
+      window.__whOffset = window.__whPeriod === kind ? Number(window.__whOffset || 0) + 1 : 0;
+      window.__whPeriod = kind;
+      const [from, to] = datePeriodRange(kind, window.__whOffset);
+      window.__whDateFilter = { from, to }; pageWarehouse();
+    };
+  });
+  $('#whDateClear').onclick = () => {
+    window.__whDateFilter = { from: '', to: '' }; window.__whPeriod = ''; window.__whOffset = 0;
+    pageWarehouse();
+  };
 
   $('#whCustFilter').onchange = (e) => {
     window.__whCust = e.target.value;
