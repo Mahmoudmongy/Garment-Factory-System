@@ -357,6 +357,18 @@ async function pageOrder(id, tab) {
     colour: b.colour || '', size: b.size || '', cut_qty: Number(b.quantity || 0),
   }));
   const hasColour = cutRows.some((r) => r.colour);
+  const redeliveredQuantity = (returned) => {
+    if (returned.disposition !== 'stock') return 0;
+    const returnedAt = returned.created_at ? String(returned.created_at) : String(returned.returned_on || '').slice(0, 10);
+    const quantity = deliveries.filter((delivery) => delivery.id !== returned.delivery_id
+      && (delivery.created_at ? String(delivery.created_at) > returnedAt
+        : String(delivery.delivery_date || delivery.delivered_on || '').slice(0, 10) >= returnedAt.slice(0, 10)))
+      .flatMap((delivery) => delivery.lines || [])
+      .filter((line) => (line.colour || line.color || '') === (returned.colour || '')
+        && (line.size || '') === (returned.size || ''))
+      .reduce((sum, line) => sum + Number(line.quantity || 0), 0);
+    return Math.min(Number(returned.quantity || 0), quantity);
+  };
 
   /* المباشر جاي من v_order_costing؛ حسابه هنا بيضاعفه. */
   const directExps = Number(cost.direct_expenses || 0);
@@ -507,6 +519,7 @@ async function pageOrder(id, tab) {
         { label: 'اللون', render: (r) => esc(colourAr(r.colour)) },
         { label: 'المقاس', render: (r) => esc(r.size || '—') },
         { label: 'الكمية', num: true, render: (r) => num(r.quantity) },
+        { label: 'أعيد تسليمها', num: true, render: (r) => redeliveredQuantity(r) ? num(redeliveredQuantity(r)) : '—' },
         { label: 'السبب', render: (r) => esc(r.reason || '—') },
         { label: 'الحالة', render: (r) => esc(returnDispAr(r.disposition)) },
         { label: 'الأثر المالي', render: (r) => r.disposition === 'rework'
@@ -514,7 +527,7 @@ async function pageOrder(id, tab) {
           : r.disposition === 'scrap'
             ? `اعتماد دائن تلقائي: ${money(r.credited_amount || 0)}`
             : `متاح لإعادة التسليم · معتمد دائنًا: ${num(r.credited_quantity || 0)} · متاح للاعتماد: ${num(r.creditable_quantity || 0)}` },
-        { label: 'حالة المستند', render: (r) => r.status === 'active' ? 'ساري' : 'ملغي' },
+        { label: 'حالة المستند', render: (r) => redeliveredQuantity(r) >= Number(r.quantity || 0) && Number(r.quantity || 0) > 0 ? 'تمت إعادة التسليم' : r.status === 'active' ? 'ساري' : 'ملغي' },
         { label: '', render: (r) => {
           const credit = r.status === 'active' && r.disposition !== 'rework'
             && r.creditable_quantity > 0 && can('customer.creditnote.create')
@@ -526,10 +539,12 @@ async function pageOrder(id, tab) {
           const reverseCredits = activeNotes.map((note) => can('customer.creditnote.void')
             ? `<button class="btn btn-ghost btn-sm" data-void-credit-note="${esc(note.id)}">عكس الإشعار ${esc(note.code)}</button>`
             : `<span class="hint">الإشعار ${esc(note.code)} يحتاج صلاحية الإلغاء</span>`).join('');
-          const reverse = r.status === 'active' && (r.return_has_active_credit_note
+          const wasRedelivered = Number(r.quantity || 0) > 0
+            && redeliveredQuantity(r) >= Number(r.quantity || 0);
+          const reverse = r.status === 'active' && !wasRedelivered && (r.return_has_active_credit_note
             ? '<span class="hint">ألغِ الإشعار الدائن أولًا ثم اعكس المرتجع</span>'
             : can('production.delivery.return') ? `<button class="btn btn-danger btn-sm" data-void-return="${esc(r.return_id)}">عكس المرتجع</button>` : '');
-          return [credit, rework, reverseCredits, reverse].filter(Boolean).join(' ') || '—';
+          return [credit, rework, reverseCredits, wasRedelivered ? '<span class="chip chip-done">أعيد تسليمها</span>' : reverse].filter(Boolean).join(' ') || '—';
         } },
       ], returns.filter((r) => r.status === 'active'), 'مفيش مرتجعات')}
 
