@@ -1195,7 +1195,14 @@ document.addEventListener('input', (e) => {
     event.preventDefault(); event.stopImmediatePropagation(); commit(event.target);
   }, true);
   document.addEventListener('focusout', (event) => {
-    if (isSearch(event.target)) commit(event.target);
+    const el = event.target;
+    if (!isSearch(el)) return;
+    /* الانتقال لحقل إدخال آخر لا يطبّق البحث قبل أن يكمل المستخدم إدخال
+       الفلتر التالي. أما النقر على زر/رابط أو مساحة خارجية فيطبّقه بعد
+       انتهاء حدث النقر حتى لا يُزال الزر قبل تنفيذ ضغطته. */
+    const next = event.relatedTarget;
+    if (next && next.matches && next.matches('input,select,textarea,[contenteditable="true"]')) return;
+    setTimeout(() => { if (el.isConnected) commit(el); }, 0);
   }, true);
 })();
 
