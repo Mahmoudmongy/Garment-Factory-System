@@ -80,7 +80,7 @@ async function pageSupplies() {
     <section class="card">
       <div class="card-head"><h2>المشتريات</h2></div>
       <div class="period-btns" role="group" aria-label="فترة المشتريات">
-        ${datePeriodButtons(window.__purchasePeriod || '', false)}
+        ${datePeriodButtons(window.__purchasePeriod || '', false, purchaseFilter.from, purchaseFilter.to)}
         <button class="btn btn-sm btn-ghost" id="purchaseDateClear" type="button">مسح الفترة</button>
       </div>
       <div class="period-dates">
@@ -112,8 +112,7 @@ async function pageSupplies() {
       window.__purchasePeriod = '';
       pageSupplies();
     };
-    onDateFilter('#purchaseFrom', (value) => applyPurchaseDates(value, purchaseFilter.to));
-    onDateFilter('#purchaseTo', (value) => applyPurchaseDates(purchaseFilter.from, value));
+    onDateRangeFilter('#purchaseFrom', '#purchaseTo', applyPurchaseDates);
     app.querySelectorAll('[data-range-kind]').forEach((button) => {
       button.onclick = () => {
         const kind = button.dataset.rangeKind;
