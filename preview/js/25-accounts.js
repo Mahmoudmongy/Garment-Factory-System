@@ -5,9 +5,10 @@ async function pageAccounts() {
   loading();
   const accounts = await view('accounts');
   const sel = window.__acctSel || (accounts[0] && accounts[0].id) || '';
+  const cashDateFilter = window.__cashDateFilter || (window.__cashDateFilter = { from: '', to: '' });
   const cur = accounts.find((a) => a.id === sel) || accounts[0];
   const firstPage = cur
-    ? await OB.viewPage('cash', { account_id: sel }, { limit: 100 })
+    ? await OB.viewPage('cash', { account_id: sel }, { limit: 100, dateRange: cashDateFilter })
     : { rows: [], nextCursor: null, hasMore: false };
   const mine = firstPage.rows.slice();
   let cursor = firstPage.nextCursor;
@@ -78,11 +79,41 @@ async function pageAccounts() {
 
     <section class="card">
       <div class="card-head"><h2>حركات ${esc(cur.name)}</h2></div>
+      <div class="period-btns" role="group" aria-label="فترة حركات الحساب">
+        ${datePeriodButtons(window.__cashPeriod || '', false)}
+        <button class="btn btn-sm btn-ghost" id="cashDateClear" type="button">مسح الفترة</button>
+      </div>
+      <div class="period-dates">
+        <label><span class="label">من</span><input class="input date-in" id="cashFrom" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(cashDateFilter.from))}"></label>
+        <label><span class="label">إلى</span><input class="input date-in" id="cashTo" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(cashDateFilter.to))}"></label>
+      </div>
       ${tbl(cashCols, mine, 'مفيش حركات', null, null, { tbodyId: 'cashRows' })}
       <div style="display:flex;justify-content:center;margin-top:12px">
         <button class="btn btn-ghost" id="cashMore" ${hasMore ? '' : 'hidden'}>تحميل المزيد</button>
       </div>
     </section>` : ''}`;
+
+  if (cur) {
+    const applyCashDates = (from, to) => {
+      window.__cashDateFilter = { from: from || '', to: to || '' };
+      window.__cashPeriod = ''; pageAccounts();
+    };
+    onDateFilter('#cashFrom', (value) => applyCashDates(value, cashDateFilter.to));
+    onDateFilter('#cashTo', (value) => applyCashDates(cashDateFilter.from, value));
+    app.querySelectorAll('[data-range-kind]').forEach((button) => {
+      button.onclick = () => {
+        const kind = button.dataset.rangeKind;
+        window.__cashOffset = window.__cashPeriod === kind ? Number(window.__cashOffset || 0) + 1 : 0;
+        window.__cashPeriod = kind;
+        const [from, to] = datePeriodRange(kind, window.__cashOffset);
+        window.__cashDateFilter = { from, to }; pageAccounts();
+      };
+    });
+    $('#cashDateClear').onclick = () => {
+      window.__cashDateFilter = { from: '', to: '' }; window.__cashPeriod = ''; window.__cashOffset = 0;
+      pageAccounts();
+    };
+  }
 
   app.querySelectorAll('[data-acct]').forEach((b) => {
     b.onclick = () => { window.__acctSel = b.dataset.acct; pageAccounts(); };
