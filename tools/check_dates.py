@@ -28,6 +28,9 @@ FIELD_IDS = [
     'xfFrom', 'xfTo', 'xeDate', 'rcDate', 'pbDate', 'mtDate',
     'workerStatementFrom', 'workerStatementTo', 'myWorkFrom', 'myWorkTo',
     'anFrom', 'anTo', 'repFrom', 'repTo', 'aFrom', 'aTo', 'pbFrom', 'pwDate',
+    'ordersFrom', 'ordersTo', 'purchaseFrom', 'purchaseTo', 'customerDateFrom', 'customerDateTo',
+    'cutFrom', 'cutTo', 'cashFrom', 'cashTo', 'whFrom', 'whTo', 'mtFrom', 'mtTo',
+    'workerPayFrom', 'workerPayTo', 'eFrom', 'eTo', 'trashFrom', 'trashTo',
 ]
 for fid in FIELD_IDS:
     m = re.search(r'<input[^>]*\bid="' + re.escape(fid) + r'"[^>]*>', src)
