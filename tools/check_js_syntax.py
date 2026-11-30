@@ -89,7 +89,7 @@ def main():
                 print("    " + line)
         sys.exit(1)
 
-    print("SYNTAX CHECK: bundled app, db.js, reports, paging, router, and realtime parse")
+    print("SYNTAX CHECK: bundled app, db.js, and all standalone modules parse")
 
 
 if __name__ == "__main__":
