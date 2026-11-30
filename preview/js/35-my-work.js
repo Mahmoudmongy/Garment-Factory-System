@@ -20,15 +20,17 @@ async function pageMyWork() {
   ]);
   const tab = window.__myWorkTab || 'holding';
   const dateFilters = window.__myWorkDateFilters || (window.__myWorkDateFilters = {});
-  const dateState = dateFilters[tab] || (dateFilters[tab] = { from: '', to: '', period: '', offset: 0 });
-  const filterWorkRows = (rows, key, fallbackKey) => (rows || [])
-    .filter((row) => inRange(row[key] || (fallbackKey ? row[fallbackKey] : ''), dateState.from, dateState.to))
-    .slice().sort((a, b) => String(b[key] || b[fallbackKey] || '').localeCompare(String(a[key] || a[fallbackKey] || '')));
+  const stateFor = (key) => dateFilters[key] || (dateFilters[key] = { from: '', to: '', period: '', offset: 0 });
+  const dateState = stateFor(tab);
+  const filterWorkRows = (rows, key, fallbackKey, state) => (rows || [])
+    .filter((row) => inRange(row[key] || (fallbackKey ? row[fallbackKey] : ''), state.from, state.to))
+    .slice().sort((a, b) => String(b[key] || (fallbackKey ? b[fallbackKey] : '') || '')
+      .localeCompare(String(a[key] || (fallbackKey ? a[fallbackKey] : '') || '')));
   const available = data.available || [];
-  const holding = filterWorkRows(data.holding, 'assigned_at');
-  const submitted = filterWorkRows(data.submitted, 'receipt_date', 'approved_at');
-  const pending = filterWorkRows(data.pending, 'submit_date', 'submitted_at');
-  const halted = filterWorkRows(data.halted, 'halted_at');
+  const holding = filterWorkRows(data.holding, 'assigned_at', null, stateFor('holding'));
+  const submitted = filterWorkRows(data.submitted, 'receipt_date', 'approved_at', stateFor('submitted'));
+  const pending = filterWorkRows(data.pending, 'submit_date', 'submitted_at', stateFor('pending'));
+  const halted = filterWorkRows(data.halted, 'halted_at', null, stateFor('halted'));
   const basisAr = { piece: 'بالقطعة', monthly: 'شهري', weekly: 'أسبوعي' };
 
   /* Accepted is what he actually earns; pending sits next to it so the two
