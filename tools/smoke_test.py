@@ -96,7 +96,8 @@ def main():
 
     # The service worker is what makes the app open offline. If it 404s the
     # browser silently degrades to online-only, so check it explicitly.
-    status, sw = get(base + "/sw.js")
+    # Static assets may reach the edge a few seconds after the first ready route.
+    status, sw = get(base + "/sw.js", retry_404=True)
     check("/sw.js is served", status == 200, f"status={status}")
     if status == 200:
         check("/sw.js never caches cross-origin API calls",
@@ -109,7 +110,7 @@ def main():
               "/interaction-tables.css" in sw,
               "the UI stylesheet must be available to the offline shell")
 
-    status, config = get(base + "/config.js")
+    status, config = get(base + "/config.js", retry_404=True)
     ok = status == 200
     check("/config.js is served", ok, f"status={status}")
     if ok:
