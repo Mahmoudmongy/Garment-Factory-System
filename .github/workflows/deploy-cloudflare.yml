@@ -67,12 +67,33 @@ jobs:
       - name: Test concurrent customer returns
         run: python3 tools/test_concurrent_returns.py --container gfspg --db gf3
 
+      - name: Test concurrent customer return credit approvals
+        run: python3 tools/test_concurrent_return_credit_notes.py --container gfspg --db gf3
+
+      - name: Test concurrent customer payment allocations
+        run: python3 tools/test_concurrent_payment_allocations.py --container gfspg --db gf3
+
+      - name: Test concurrent worker payroll payments
+        run: python3 tools/test_concurrent_worker_payments.py --container gfspg --db gf3
+
+      - name: Test concurrent supplier payment retries
+        run: python3 tools/test_concurrent_supplier_payments.py --container gfspg --db gf3
+
+      - name: Test concurrent customer receipt void and account withdrawal
+        run: python3 tools/test_concurrent_customer_payment_void.py --container gfspg --db gf3
+
       - name: Check the UI against the database
         run: |
           python3 tools/check_ui_contract.py --container gfspg --db gf3
           python3 tools/check_view_columns.py --container gfspg --db gf3
           python3 tools/check_select_columns.py --self-test
           python3 tools/check_select_columns.py --container gfspg --db gf3
+
+      - name: Check the model photo preview contract
+        run: python3 tools/check_model_photo_preview.py
+
+      - name: Check the customer invoice delivery contract
+        run: python3 tools/check_customer_invoice_delivery.py
 
       - name: Check the source against itself
         run: |

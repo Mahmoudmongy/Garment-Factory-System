@@ -28,26 +28,63 @@ Other costing rules:
 - Cost per piece uses accepted final-stage quantity as the denominator.
 - Monthly/weekly/daily fixed salary payments are **not currently allocated to production orders**. The live schema has no order-level salary allocation table or approved allocation basis. The cost report includes accepted stage wages from work receipts, but not a guessed allocation of fixed payroll.
 - `worker_payment_allocations` allocates payments against worker earnings/receipts; it is not an additional production cost and must not be added a second time.
-- Invoice totals remain a separate measure from net delivered revenue. A return does not automatically create a credit note, refund, or receivable adjustment.
+- Invoice totals remain a separate measure from net delivered revenue. Recording a return never creates a credit note, refund, or receivable adjustment by itself. A receivable reduction occurs only through the explicit return-credit approval flow.
 
 ## Customer-return disposition behavior
 
 - **Stock**: the returned quantity is recorded against the original delivery line and becomes available for a later delivery. It is not posted to the supplies inventory ledger because that ledger has no finished-garment SKU/valuation model.
-- **Rework**: recorded as pending rework. It does not automatically reset production stages, create new worker assignments, or change worker wages.
+- **Rework**: recorded as pending repair. It does not automatically reset production stages, create new worker assignments, change worker wages, or reduce the customer's balance. Rework return lines are not eligible for credit notes.
 - **Scrap**: recorded as scrap. It does not automatically post a write-off, expense, credit note, or customer refund.
 - Return creation requires a non-empty idempotency key, locks the parent order used by delivery creation, and validates the remaining quantity on the original delivery line. The UI keeps the same key for retries and disables the submit button while the request is in flight.
 - A stock return can be voided with a reason only if, for each affected colour/size, delivered quantity would not exceed final accepted production plus the remaining active stock returns for that same variant. An unused return of a different colour/size cannot cover a consumed return. Rework/scrap returns do not create redelivery capacity and do not need this stock-capacity check when reversed.
-- These are operational safeguards, not a substitute for an owner-approved finished-goods valuation or financial-return policy.
+- **Financial approval**: stock/scrap return lines may be approved separately as a credit note by an authorized finance user. The credit amount is calculated server-side from the approved quantity multiplied by the original delivery's frozen unit price. Partial approvals are supported; already credited quantities cannot be credited again. A return with an active linked credit note cannot be voided until that credit note is voided.
+- These are operational safeguards, not a substitute for an owner-approved finished-goods valuation.
 
-## Decisions required from the owner/accountant
+## Approved financial scope
 
-1. Should the product remain a factory-management/sub-ledger system, or must it become a full double-entry accounting system?
-2. How should fixed monthly/weekly/daily payroll be allocated to production orders (accepted pieces, labour hours, attendance days, or another basis)?
+The owner has approved continuing with the existing subsidiary ledgers only:
+
+- **Customer ledger:** delivery invoices, credit notes, collections, outstanding balances, and source-document traceability.
+- **Supplier ledger:** purchase documents, returns, supplier payments, outstanding balances, and source-document traceability.
+- **Cash/financial accounts ledger:** receipts, payments, expenses, transfers, and balances reconciled to actual source transactions.
+- **Worker ledger:** daily/weekly/monthly wage entitlements as currently supported, advances, payments, and remaining balances per worker.
+
+A full double-entry General Ledger, journal entries, trial balance, income statement, and balance sheet are **out of current scope**. The design should preserve clear source references, stable transaction identities, explicit reversals, and separation between operational documents and financial effects so a future General Ledger can be added without implementing it now or fabricating balancing entries.
+
+## Cash reversal controls
+
+- Reversing a customer receipt is a cash outflow, not a status-only operation. The customer payment must have exactly one original linked cash movement, and the original movement must match its account and amount.
+- Before the receipt is voided, the account row is locked and the available balance is checked through fn_assert_funds. If the receipt money has already been spent, the void is rejected atomically; neither the payment status nor the cash ledger changes.
+- The generic reversal RPC remains restricted to unlinked manual cash entries. Reversing a manual inflow also checks and locks the account before inserting the outgoing reversal.
+- These checks serialize against every other account withdrawal using the shared account-row lock in migration 0033; this prevents a concurrent withdrawal and reversal from jointly overdrawing a non-negative account.
+- Implementation is in migration 0099_customer_payment_void_controls.sql, with SQL and concurrency regressions in test 034 and tools/test_concurrent_customer_payment_void.py.
+
+## Linked-document void integrity
+
+- Legacy invoices that have active invoice-linked credit notes cannot be voided alone; the credit note must be explicitly voided first. Delivery-backed invoices are excluded from this guard because their receivable is derived from deliveries, not the invoice header.
+- Supplier and worker payment voids require exactly one original cash movement whose direction, account, and amount match the payment row. Missing, duplicate, or mismatched movements stop the void before either ledger is changed.
+- Implementation is in migration 0100_subledger_void_source_integrity.sql; regression coverage is in test 035.
+
+## Payroll calculation review — open before changing payout logic
+
+The current code supports four pay bases, but the existing tests do not yet prove the full effective-date history:
+
+- `fn_worker_due` reads only the pay term effective today and calculates monthly/weekly accrual from that term's `effective_from`; a later term can therefore omit earlier accrued periods.
+- `fn_period_due` reads the term effective on `p_to` and applies that one rate/basis across the entire requested period. A mid-period rate or basis change is not segmented.
+- Weekly accrual currently rounds the number of days in the period to a whole number of weeks; it does not establish a payroll-week calendar or partial-week rule.
+- Daily accrual uses recorded attendance, but the expected treatment of term changes during a period and attendance corrections after a payout needs explicit coverage.
+
+These are identified implementation risks, not an approved payroll policy. Do not patch the calculations by guessing. Before changing them, define whether monthly pay is prorated by calendar days or treated as a full month, how weekly periods are anchored and partial weeks handled, and whether a mid-period change is prorated from its effective date or starts on the next payroll period. Existing paid documents must remain immutable; any correction should be represented by a controlled adjustment/reversal rather than silently rewriting past earnings.
+
+## Decisions still required from the owner/accountant
+
+1. How should fixed monthly/weekly/daily payroll be allocated to production orders (accepted pieces, labour hours, attendance days, or another basis)?
+2. **Payroll rule decision required:** monthly proration, weekly period boundaries/partial weeks, and treatment of mid-period pay-term changes as described above.
 3. What should happen to a month's general overhead when no pieces pass the final stage in that month (remain unallocated, carry forward, or another rule)?
 4. Does a return disposition of stock represent finished-goods inventory, customer-held stock, or simply quantity available for re-delivery? What valuation basis applies?
 5. What production stages, approvals, and wage adjustments are required for rework?
 6. How should scrap affect order cost, inventory, customer receivables, and credit notes?
-7. Should a customer return automatically create a credit note or only after a separate financial approval?
+7. **Approved by the owner:** a customer return reduces receivables only after explicit approval as a credit note. A return designated for repair/rework never reduces the customer's balance.
 8. How should historical total-only delivery documents be allocated to colour/size before they can be returned or followed by another delivery?
 
 Until these decisions are approved, the application must keep the affected amounts and effects explicit rather than inventing accounting rules.

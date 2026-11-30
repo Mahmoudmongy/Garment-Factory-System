@@ -474,9 +474,18 @@ async function pageOrder(id, tab) {
         { label: 'الكمية', num: true, render: (r) => num(r.quantity) },
         { label: 'السبب', render: (r) => esc(r.reason || '—') },
         { label: 'التصرف', render: (r) => esc(returnDispAr(r.disposition)) },
+        { label: 'الأثر المالي', render: (r) => r.disposition === 'rework'
+          ? 'إصلاح — بدون خصم'
+          : `مُعتمد دائنًا: ${num(r.credited_quantity || 0)} · متاح: ${num(r.creditable_quantity || 0)}` },
         { label: 'الحالة', render: (r) => r.status === 'active' ? 'ساري' : 'ملغي' },
-        { label: '', render: (r) => r.status === 'active' && can('production.delivery.return')
-          ? `<button class="btn btn-danger btn-sm" data-void-return="${esc(r.return_id)}">عكس المرتجع</button>` : '—' },
+        { label: '', render: (r) => {
+          const credit = r.status === 'active' && r.creditable_quantity > 0 && can('customer.creditnote.create')
+            ? `<button class="btn btn-primary btn-sm" data-credit-return="${esc(r.return_line_id)}" data-return-id="${esc(r.return_id)}" data-max-credit="${r.creditable_quantity}">اعتماد دائن</button>` : '';
+          const reverse = r.status === 'active' && (r.return_has_active_credit_note
+            ? '<span class="hint">ألغِ الإشعار أولًا</span>'
+            : can('production.delivery.return') ? `<button class="btn btn-danger btn-sm" data-void-return="${esc(r.return_id)}">عكس المرتجع</button>` : '');
+          return credit + reverse || '—';
+        } },
       ], returns, 'مفيش مرتجعات')}
 
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">
@@ -642,6 +651,26 @@ async function pageOrder(id, tab) {
     };
   }
 
+  app.querySelectorAll('[data-credit-return]').forEach((b) => b.onclick = async () => {
+    const max = +b.dataset.maxCredit, raw = window.prompt(`اعتماد من ${num(max)} قطعة بسعر التسليم الأصلي`, String(max));
+    if (raw === null) return;
+    const quantity = +raw;
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > max) return notify('كمية غير صحيحة');
+    if (b.dataset.creditQty != quantity) {
+      b.dataset.creditQty = quantity;
+      b.dataset.creditKey = 'ret-cn-' + b.dataset.creditReturn + '-' + Date.now();
+    }
+    b.disabled = true;
+    try {
+      const r = await rpc('rpc_create_return_credit_note', {
+        p_return: b.dataset.returnId, p_lines: [{ return_line_id: b.dataset.creditReturn, quantity }],
+        p_reason: 'إشعار دائن عن مرتجع', p_key: b.dataset.creditKey,
+      });
+      delete b.dataset.creditQty; delete b.dataset.creditKey;
+      notify(`إشعار دائن ${money(r.amount)}`); pageOrder(id, 'delivery');
+    } catch (e) { b.disabled = false; notifyErr(humanError(e)); }
+  });
+
   app.querySelectorAll('[data-void-return]').forEach((b) => {
     b.onclick = async () => {
       const reason = window.prompt('اكتب سبب عكس المرتجع');
@@ -729,9 +758,8 @@ async function pageOrder(id, tab) {
       const removeControl = can('production.order.edit')
         ? '<button class="btn btn-danger btn-sm" id="oPhotoRemove" type="button">إزالة الصورة</button>' : '';
       box.innerHTML = `<div class="stack-sm">${url
-        ? `<a href="${esc(url)}" target="_blank" rel="noopener">
-             <img alt="موديل ${esc(o.model_name || o.code)}" src="${esc(url)}"
-               style="max-width:260px;border-radius:8px;border:1px solid var(--paper-line)"></a>`
+        ? `<button type="button" class="model-photo-trigger" data-photo-preview data-photo-path="${esc(o.model_image_path)}" aria-label="تكبير صورة الموديل">
+             <img class="model-photo-thumb" alt="موديل ${esc(o.model_name || o.code)}" src="${esc(url)}"></button>`
         : '<div class="hint">مش قادر أعرض الصورة</div>'}${removeControl}</div>`;
     } catch (e) {
       box.innerHTML = '<div class="hint">مش قادر أعرض الصورة</div>';

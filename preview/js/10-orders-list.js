@@ -187,10 +187,13 @@ async function pageOrderNew() {
   /* الصورة بتتعرض من الملف المحلي قبل الرفع — الرفع نفسه بيحصل بعد إنشاء
      الأمر، لأن مسار التخزين فيه كود الأمر اللي مش معروف غير بعد الحفظ. */
   let modelPhoto = null;
+  let modelPhotoPreviewUrl = null;
   const photoInput = $('#oModelPhoto');
   photoInput.onchange = () => {
     const f = photoInput.files && photoInput.files[0];
     const box = $('#oModelPhotoPreview');
+    if (modelPhotoPreviewUrl) URL.revokeObjectURL(modelPhotoPreviewUrl);
+    modelPhotoPreviewUrl = null;
     if (!f) { modelPhoto = null; box.innerHTML = ''; return; }
     if (!f.type.startsWith('image/')) {
       notifyErr('الملف لازم يكون صورة');
@@ -200,8 +203,9 @@ async function pageOrderNew() {
       return;
     }
     modelPhoto = f;
-    box.innerHTML = `<img alt="صورة الموديل" src="${esc(URL.createObjectURL(f))}"
-      style="max-width:180px;border-radius:8px;border:1px solid var(--paper-line)">`;
+    modelPhotoPreviewUrl = URL.createObjectURL(f);
+    box.innerHTML = `<button type="button" class="model-photo-trigger" data-photo-preview aria-label="تكبير صورة الموديل">
+      <img class="model-photo-thumb" alt="صورة الموديل" src="${esc(modelPhotoPreviewUrl)}"></button>`;
     $('#oModelPhotoHint').textContent = 'هتترفع مع الأمر';
   };
 
@@ -254,10 +258,12 @@ async function pageOrderNew() {
           await rpc('rpc_set_order_model_image', { p_order: r.id, p_path: path });
         } catch (err) {
           notifyErr('الأمر اتعمل بس الصورة ما اترفعتش: ' + humanError(err));
+          if (modelPhotoPreviewUrl) URL.revokeObjectURL(modelPhotoPreviewUrl);
           go('#order/' + r.id);
           return;
         }
       }
+      if (modelPhotoPreviewUrl) URL.revokeObjectURL(modelPhotoPreviewUrl);
       go('#order/' + r.id);
     } catch (e) { notifyErr(humanError(e)); }
   };

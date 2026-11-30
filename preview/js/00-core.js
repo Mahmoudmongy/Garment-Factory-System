@@ -258,9 +258,22 @@ const ERRORS = {
   E_LETTER_NOT_LATIN: 'حرف التشغيل لازم يكون حرف إنجليزي (A–Z) — الباركود مش بيقرا العربي',
   E_IMAGE_TOO_BIG: 'الصورة كبيرة أوي — صوّرها تاني بجودة أقل',
   E_UPLOAD_TIMEOUT: 'الرفع خد وقت طويل والنت قطع — جرّب تاني على نت أحسن',
+  E_NO_UNINVOICED_DELIVERY: 'أذون التسليم المختارة اتفوترت بالكامل أو مفيهاش كميات متاحة للفوترة',
+  E_SOURCE_LINKED: 'الحركة دي مرتبطة بمستند أصلي. ألغِ المستند من شاشته بدل عكس الحركة النقدية وحدها',
+  E_MISSING_FINANCIAL_TRANSACTION: 'مش لاقيين حركة الخزنة الأصلية المرتبطة بالدفعة؛ تم إيقاف الإلغاء لحماية الحسابات',
+  E_INVALID_FINANCIAL_TRANSACTION: 'حركة الخزنة لا تطابق المستند',
+  E_INVOICE_HAS_CREDIT_NOTES: 'ألغِ الإشعار الدائن أولاً',
+  E_MISSING_INVENTORY_MOVEMENT: 'تفاصيل الشراء لا تطابق حركات استلام المخزون الأصلية؛ راجع سجل المخزون قبل الإلغاء',
+  E_STOCK_INSUFFICIENT: 'لا يمكن إلغاء الشراء لأن الكمية لم تعد متاحة في المخزن الأصلي. أعد الكمية للمخزن أولاً أو راجع حركات المخزون',
+  E_INVALID_TRANSFER: 'حركة التحويل غير مكتملة أو غير متطابقة؛ تم إيقاف الإلغاء لحماية أرصدة الحسابات',
+
+
   E_LEGACY_DELIVERY_UNALLOCATED: 'فيه إذن تسليم قديم غير موزع على اللون والمقاس. لازم مسؤول النظام يراجع بياناته قبل تسجيل تسليم أو مرتجع جديد',
   E_RETURN_EXCEEDS_DELIVERY: 'كمية المرتجع أكبر من الكمية المتبقية في إذن التسليم الأصلي',
   E_RETURN_ALREADY_USED: 'لا يمكن إلغاء المرتجع؛ كمية المخزون المرتجعة استُخدمت في تسليم لاحق',
+  E_RETURN_REWORK_NOT_CREDITABLE: 'مرتجع الإصلاح لا يخصم من حساب العميل',
+  E_RETURN_ALREADY_CREDITED: 'تم اعتماد هذه الكمية كإشعار دائن من قبل',
+  E_RETURN_HAS_ACTIVE_CREDIT_NOTE: 'ألغِ الإشعار الدائن أولًا قبل عكس المرتجع',
 };
 /* المستخدم في المصنع مش لازم يشوف إنجليزي ولا أسماء جداول ولا أكواد.
    القاعدة بترمي رسايل إنجليزي (this category already exists) وأخطاء PostgREST
@@ -592,6 +605,42 @@ document.addEventListener('keydown', (e) => {
   if (!row || e.target !== row) return;
   e.preventDefault();
   location.hash = row.dataset.rowHref;
+});
+
+
+/* صورة الموديل: مصغّر داخل الشاشة، وتكبير مركزي قابل للإغلاق بالنقر خارجها أو Esc. */
+let modelPhotoOverlay = null;
+function closeModelPhotoPreview() {
+  if (!modelPhotoOverlay) return;
+  modelPhotoOverlay.remove();
+  modelPhotoOverlay = null;
+  document.body.style.overflow = '';
+}
+document.addEventListener('click', (event) => {
+  if (modelPhotoOverlay) {
+    if (event.target === modelPhotoOverlay || event.target.closest('[data-photo-close]')) {
+      closeModelPhotoPreview();
+    }
+    return;
+  }
+  const thumb = event.target.closest('[data-photo-preview]');
+  if (!thumb) return;
+  event.preventDefault();
+  modelPhotoOverlay = document.createElement('div');
+  modelPhotoOverlay.className = 'photo-preview-mask';
+  modelPhotoOverlay.setAttribute('role', 'dialog');
+  modelPhotoOverlay.setAttribute('aria-modal', 'true');
+  modelPhotoOverlay.setAttribute('aria-label', 'صورة الموديل');
+  modelPhotoOverlay.innerHTML = `
+    <button type="button" class="photo-preview-close" data-photo-close aria-label="إغلاق">×</button>
+    <img class="photo-preview-image" alt="${esc(thumb.alt || 'صورة الموديل')}" src="${esc(thumb.currentSrc || thumb.src)}">
+  `;
+  document.body.appendChild(modelPhotoOverlay);
+  document.body.style.overflow = 'hidden';
+  modelPhotoOverlay.querySelector('[data-photo-close]').focus();
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && modelPhotoOverlay) closeModelPhotoPreview();
 });
 
 function tblAppendRows(tbody, cols, rows, href) {
@@ -1091,3 +1140,87 @@ document.addEventListener('input', (e) => {
   if (e.target && e.target.setCustomValidity) e.target.setCustomValidity('');
 }, true);
 
+
+
+/* معاينة صورة الموديل: نفس السلوك لمعاينة الملف المحلي في إنشاء الأمر
+   وللصورة ذات الرابط الموقّع في تفاصيل الأمر. */
+let closeActivePhotoPreview = null;
+
+function openPhotoPreview(src, alt, trigger) {
+  if (!src) return;
+  if (closeActivePhotoPreview) closeActivePhotoPreview();
+
+  const mask = document.createElement('div');
+  mask.className = 'photo-preview-mask';
+  mask.setAttribute('role', 'dialog');
+  mask.setAttribute('aria-modal', 'true');
+  mask.setAttribute('aria-label', alt || 'معاينة صورة الموديل');
+  mask.tabIndex = -1;
+
+  const closeButton = document.createElement('button');
+  closeButton.type = 'button';
+  closeButton.className = 'photo-preview-close';
+  closeButton.setAttribute('aria-label', 'إغلاق المعاينة');
+  closeButton.textContent = '×';
+
+  const image = document.createElement('img');
+  image.className = 'photo-preview-image';
+  image.alt = alt || 'صورة الموديل';
+  image.src = src;
+
+  const previousOverflow = document.body.style.overflow;
+  const close = () => {
+    document.removeEventListener('keydown', onKeydown);
+    mask.remove();
+    document.body.style.overflow = previousOverflow;
+    if (closeActivePhotoPreview === close) closeActivePhotoPreview = null;
+    if (trigger && typeof trigger.focus === 'function' && trigger.isConnected) trigger.focus();
+  };
+  const onKeydown = (event) => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    close();
+  };
+
+  closeButton.addEventListener('click', close);
+  mask.addEventListener('click', (event) => {
+    if (event.target === mask) close();
+  });
+  mask.append(closeButton, image);
+  document.body.appendChild(mask);
+  document.body.style.overflow = 'hidden';
+  document.addEventListener('keydown', onKeydown);
+  closeActivePhotoPreview = close;
+  closeButton.focus();
+}
+
+document.addEventListener('click', async (event) => {
+  const target = event.target && event.target.closest ? event.target : null;
+  const trigger = target && target.closest('[data-photo-preview]');
+  if (!trigger) return;
+  const image = trigger.tagName === 'IMG' ? trigger : trigger.querySelector('img');
+  const src = image && (image.currentSrc || image.src);
+  if (!src) return;
+  event.preventDefault();
+
+  /* رابط الصورة في تفاصيل الأمر مؤقت (5 دقائق)، فنجدد التوقيع عند
+     الضغط حتى تعمل المعاينة حتى لو الشاشة مفتوحة من فترة طويلة. */
+  const path = trigger.getAttribute('data-photo-path');
+  if (path && typeof OB !== 'undefined' && OB
+      && typeof OB.signedOrderImageUrl === 'function') {
+    try {
+      const freshUrl = await OB.signedOrderImageUrl(path);
+      if (!freshUrl || !trigger.isConnected) {
+        if (typeof notifyErr === 'function') notifyErr('تعذر تحميل صورة الموديل');
+        return;
+      }
+      image.src = freshUrl;
+      openPhotoPreview(freshUrl, image.alt || 'صورة الموديل', trigger);
+      return;
+    } catch (error) {
+      if (typeof notifyErr === 'function') notifyErr('تعذر تحميل صورة الموديل');
+      return;
+    }
+  }
+  openPhotoPreview(src, image.alt || 'صورة الموديل', trigger);
+});

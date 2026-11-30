@@ -105,6 +105,9 @@ def main():
         check("/sw.js ignores query strings when caching",
               "pathname" in sw and "keyOf" in sw,
               "cache key must drop ?v= or offline lookups miss")
+        check("/sw.js precaches the table/photo stylesheet",
+              "/interaction-tables.css" in sw,
+              "the UI stylesheet must be available to the offline shell")
 
     status, config = get(base + "/config.js")
     ok = status == 200
@@ -146,13 +149,14 @@ def main():
         ("/db.js", "javascript", ("window.OB = {", "OB_SUPABASE_URL")),
         ("/js/30-reports.js", "javascript", ("async function pageReports", "reportRows")),
         ("/js/40-paging.js", "javascript", ("const viewPage", "viewAllPages")),
+        ("/interaction-tables.css", "text/css", (".photo-preview-mask", ".model-photo-thumb", ".rtable")),
     ]
     for asset, expected_type, markers in assets:
         status, body, content_type = get_asset(base + asset)
         check(f"{asset} is served", status == 200, f"status={status}")
         if status != 200:
             continue
-        type_ok = content_type == expected_type if expected_type == "text/html" else "javascript" in content_type
+        type_ok = content_type == expected_type if expected_type in ("text/html", "text/css") else "javascript" in content_type
         check(f"{asset} has the expected content type", type_ok, f"content-type={content_type}")
         if expected_type != "text/html":
             check(f"{asset} is not an HTML fallback", not body.lstrip().lower().startswith("<!doctype html"))

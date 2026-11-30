@@ -11,10 +11,11 @@ select plan(8);
 -- ---------------------------------------------------------------- fixtures
 insert into public.employees (id, code, full_name, job_title, status, start_date)
 values ('e7600000-0000-0000-0000-000000000001', 'TSTB_M1',
-        'صنايعي شهري اختبار', 'خياط', 'active', current_date - 90);
+        'صنايعي شهري اختبار', 'خياط', 'active', (date_trunc('month', current_date) - interval '3 months')::date);
 
 insert into public.employee_pay_terms (employee_id, pay_basis, monthly_salary, effective_from)
-values ('e7600000-0000-0000-0000-000000000001', 'monthly', 5000, current_date - 90);
+values ('e7600000-0000-0000-0000-000000000001', 'monthly', 5000,
+        (date_trunc('month', current_date) - interval '3 months')::date);
 
 insert into public.customers (id, code, name)
 values ('e7600000-0000-0000-0000-0000000000c1', 'TSTB_C1', 'عميل اختبار أساس الأجر');
@@ -117,5 +118,6 @@ select is(
   15000.00::numeric,
   'الشاشة بتعرض نفس المستحق اللي السيرفر بيحسبه للشهري');
 
+select n,label,detail from tap.results where not ok;
 select * from finish();
 rollback;

@@ -59,7 +59,7 @@ fs.writeFileSync(
    يرفعه يدوياً، وده بيتنسى. بنحسبه من محتوى الملفات نفسها. */
 const crypto = require('crypto');
 
-const shellFiles = ['index.html', 'app.js', 'db.js', 'config.js', 'js/30-reports.js', 'js/40-paging.js'];
+const shellFiles = ['index.html', 'app.js', 'db.js', 'config.js', 'js/30-reports.js', 'js/40-paging.js', 'interaction-tables.css'];
 const hash = crypto.createHash('sha256');
 for (const name of shellFiles) {
   hash.update(fs.readFileSync(path.join(out, name)));
@@ -75,7 +75,7 @@ if (!/^const VERSION = '[^']*';$/m.test(sw)) {
 fs.writeFileSync(swPath, sw.replace(/^const VERSION = '[^']*';$/m, `const VERSION = '${version}';`));
 
 /* لو الملفات دي ضاعت، النشر بيبان أخضر وهو مكسور. */
-for (const required of ['index.html', 'app.js', 'db.js', 'config.js', 'sw.js']) {
+for (const required of ['index.html', 'app.js', 'db.js', 'config.js', 'sw.js', 'interaction-tables.css']) {
   if (!fs.existsSync(path.join(out, required))) {
     console.error(`ملف ناقص في النسخة الناتجة: ${required}`);
     process.exit(1);
