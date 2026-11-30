@@ -112,4 +112,5 @@ select is(
  (select status from public.supplier_payments where idempotency_key='supplier-invoice-link-1'),
  'void','linked supplier payment retains its invoice reference after void');
 
+select * from finish();
 rollback;
