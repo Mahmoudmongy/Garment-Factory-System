@@ -11,9 +11,14 @@ async function pageOrders() {
     { label: 'الشنط', num: true, render: (r) => num(r.bundle_count) },
     { label: 'الحالة', render: (r) => chip(r.status) },
     { label: 'ميعاد التسليم', render: (r) => dateAr(r.due_date) },
-    { label: 'التقدم', render: (r) => `<div style="display:flex;align-items:center;gap:8px">
-      <div class="bar" style="width:70px"><i style="width:${r.cut_percent}%"></i></div>
-      <span class="hint">${r.cut_percent}%</span></div>` },
+    { label: 'التسليم', render: (r) => {
+      const ordered = Number(r.quantity || 0);
+      const delivered = Number(r.delivered_quantity || r.delivered || 0);
+      const pct = ordered > 0 ? Math.max(0, Math.min(100, Math.round(delivered / ordered * 100))) : 0;
+      return `<div style="display:flex;align-items:center;gap:8px">
+        <div class="bar" style="width:70px"><i style="width:${pct}%"></i></div>
+        <span class="hint">${pct}%</span></div>`;
+    } },
   ];
   let rows = [];
   let cursor = null;
