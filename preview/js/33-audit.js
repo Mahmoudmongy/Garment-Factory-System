@@ -24,7 +24,7 @@ async function pageAudit() {
   };
   const ACTION_CHIP = {
     insert: 'chip-done', update: 'chip-open', delete: 'chip-bad',
-    deactivate: 'chip-bad', stop: 'chip-bad', activate: 'chip-done', restart: 'chip-done',
+    deactivate: 'chip-bad', stop: 'chip-bad', purge: 'chip-bad', activate: 'chip-done', restart: 'chip-done',
   };
 
   /* The log carries entity_type, not table_name, and names the actor by user_id.
