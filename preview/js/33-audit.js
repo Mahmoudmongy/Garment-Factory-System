@@ -283,3 +283,110 @@ async function pageErrors() {
 }
 
 /* ============================================================================
+
+/* ============================================================================
+   المحذوفات — سجل موحد للمستندات الملغاة والمحذوفة/الموقوفة.
+   الحذف النهائي متاح فقط لأمر إنتاج ملغي بلا أي سجل تشغيلي أو مالي تابع.
+   ========================================================================== */
+async function pageDeleted() {
+  loading();
+  let events;
+  try { events = await table('audit_events'); }
+  catch (error) {
+    app.innerHTML = pageHead('المحذوفات', 'المستندات الملغاة والسجلات المحذوفة')
+      + `<div class="card"><div class="err">${esc(humanError(error))}</div></div>`;
+    return;
+  }
+
+  const users = await view('users').catch(() => []);
+  const userName = (id) => {
+    const user = users.find((row) => row.id === id);
+    return user ? (user.display_name || user.username) : 'النظام';
+  };
+  const archivedActions = new Set(['void', 'cancel', 'delete', 'deactivate', 'stop', 'reverse']);
+  const latest = new Map();
+  events.slice().sort((a, b) => String(a.occurred_at).localeCompare(String(b.occurred_at)))
+    .forEach((event) => latest.set(event.entity_type + ':' + event.entity_id, event));
+  const rows = [...latest.values()]
+    .filter((event) => event.entity_id && archivedActions.has(event.action))
+    .sort((a, b) => String(b.occurred_at).localeCompare(String(a.occurred_at)));
+  const purgeable = (event) => event.entity_type === 'production_orders'
+    && event.action === 'cancel' && event.new_values?.status === 'cancelled';
+  const actionLabel = (action) => ({
+    void: 'مستند ملغي', cancel: 'أمر إنتاج ملغي', delete: 'محذوف',
+    deactivate: 'موقوف', stop: 'متوقف', reverse: 'حركة معكوسة',
+  }[action] || action);
+  const codeOf = (event) => event.new_values?.code || event.old_values?.code
+    || event.new_values?.name || event.old_values?.name || event.entity_id;
+  const selectedIds = () => [...app.querySelectorAll('[data-trash-select]:checked')].map((box) => box.value);
+  const selectedRows = () => rows.filter((event) => selectedIds().includes(String(event.id)) && purgeable(event));
+
+  app.innerHTML = `
+    ${pageHead('المحذوفات', 'سجل مركزي للمستندات الملغاة والعناصر المحذوفة أو الموقوفة')}
+    <div class="notice notice-warn">
+      الحذف النهائي متاح فقط لأمر إنتاج ملغي لا يرتبط بأي تشغيل أو تسليم أو حركة مخزنية أو مالية.
+      الدفعات والمستندات المالية تظل محفوظة في سجل التدقيق وكشف الحساب لضمان سلامة الأرصدة.
+    </div>
+    <section class="card">
+      <div class="card-head">
+        <h2>العناصر المؤرشفة <span class="hint" id="trashCount">(${num(rows.length)})</span></h2>
+        <label class="inline-check"><input type="checkbox" id="trashSelectAll"> تحديد الكل القابل للحذف</label>
+      </div>
+      <div class="toolbar" style="justify-content:space-between;align-items:center">
+        <span class="hint" id="trashSelectedCount">لم يتم تحديد عناصر</span>
+        <button class="btn btn-danger" id="trashPurge" disabled>حذف نهائي للمحدد</button>
+      </div>
+      ${rows.length ? `<div class="tbl-wrap"><table class="rtable">
+        <thead><tr><th>تحديد</th><th>المستند</th><th>النوع</th><th>التاريخ</th><th>السبب</th><th>بواسطة</th><th>الإجراء</th></tr></thead>
+        <tbody>${rows.map((event) => `<tr>
+          <td data-label="تحديد">${purgeable(event) ? `<input type="checkbox" data-trash-select value="${esc(event.id)}" aria-label="تحديد ${esc(codeOf(event))}">` : '<span class="hint">—</span>'}</td>
+          <td data-label="المستند"><b>${esc(codeOf(event))}</b></td>
+          <td data-label="النوع"><span class="chip chip-bad">${esc(actionLabel(event.action))}</span><div class="hint">${esc(tableAr(event.entity_type))}</div></td>
+          <td data-label="التاريخ">${esc(tsAr(event.occurred_at))}</td>
+          <td data-label="السبب">${esc(event.reason || '—')}</td>
+          <td data-label="بواسطة">${esc(userName(event.user_id))}</td>
+          <td data-label="الإجراء">${purgeable(event) ? '<span class="chip chip-open">قابل للحذف النهائي بعد الفحص</span>' : '<span class="hint">محفوظ لحماية السجل المالي والتشغيلي</span>'}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>` : '<div class="empty">لا توجد عناصر محذوفة أو ملغاة.</div>'}
+    </section>`;
+
+  const refreshSelection = () => {
+    const boxes = [...app.querySelectorAll('[data-trash-select]')];
+    const selected = boxes.filter((box) => box.checked).length;
+    $('#trashSelectedCount').textContent = selected ? `تم تحديد ${num(selected)} أمر قابل للحذف` : 'لم يتم تحديد عناصر';
+    $('#trashPurge').disabled = selected === 0;
+    $('#trashSelectAll').checked = boxes.length > 0 && selected === boxes.length;
+    $('#trashSelectAll').indeterminate = selected > 0 && selected < boxes.length;
+  };
+  app.querySelectorAll('[data-trash-select]').forEach((box) => { box.onchange = refreshSelection; });
+  $('#trashSelectAll').onchange = (event) => {
+    app.querySelectorAll('[data-trash-select]').forEach((box) => { box.checked = event.target.checked; });
+    refreshSelection();
+  };
+  $('#trashPurge').onclick = async () => {
+    const selected = selectedRows();
+    if (!selected.length) return;
+    const reason = await confirmDialog({
+      title: 'حذف نهائي',
+      body: `سيتم حذف ${num(selected.length)} أمر إنتاج ملغي نهائيًا. لا يمكن التراجع عن العملية. أي أمر له شغل أو تسليم أو حركة مرتبطة سيرفضه الخادم تلقائيًا.`,
+      confirmLabel: 'حذف نهائي', danger: true, reason: 'سبب الحذف النهائي',
+    });
+    if (!reason) return;
+    const button = $('#trashPurge');
+    button.disabled = true;
+    let deleted = 0;
+    const blocked = [];
+    for (const event of selected) {
+      try {
+        await rpc('rpc_purge_cancelled_order', { p_id: event.entity_id, p_reason: reason });
+        deleted += 1;
+      } catch (error) {
+        blocked.push(codeOf(event) + ': ' + humanError(error));
+      }
+    }
+    if (deleted) notify(`تم الحذف النهائي لـ ${num(deleted)} أمر`);
+    if (blocked.length) notifyErr(`تعذر حذف ${num(blocked.length)} عنصر حفاظًا على ارتباطاته. ${blocked.slice(0, 2).join(' — ')}`);
+    pageDeleted();
+  };
+  refreshSelection();
+}
