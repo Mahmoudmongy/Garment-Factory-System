@@ -30,12 +30,9 @@ DIST = ROOT / 'dist'
 # 2026-11-30: app.js رُفع 1KB خامًا لرسائل أخطاء حماية الدفاتر؛ سقف النقل المضغوط 105KB لم يتغير.
 # db.js رُفع من 40 إلى 42KB لفحص معاملات uuid الفاضية قبل ما تروح للسيرفر;
 # السقف كان عند حده بالظبط، والفحص ده اللي بيمنع 22P02 من إنه يوصل كعطل غامض.
-# 2026-11-30: فصل الخزنة والمصروفات عن app.js للحفاظ على سقف الملف الخام دون زيادة سقف النقل.
 BUDGETS = {
     'app.js': (481, 105),
     'js/12-cut-orders.js': (16, 5),
-    'js/25-accounts.js': (20, 6),
-    'js/26-expenses.js': (14, 5),
     'js/30-reports.js': (24, 8),
     'js/34-help.js': (8, 3),
     'js/40-paging.js': (8, 3),
@@ -45,7 +42,6 @@ BUDGETS = {
 }
 
 # إجمالي اللي بيتحمّل أول فتح — أهم رقم للمستخدم على موبايل بطيء.
-LAZY_ASSETS = {'js/25-accounts.js', 'js/26-expenses.js'}
 TOTAL_WIRE_KB = 135
 
 
@@ -69,7 +65,6 @@ def main():
 
     fails = []
     total_wire = 0.0
-    lazy_wire = 0.0
     rows = []
 
     for name, (raw_budget, wire_budget) in BUDGETS.items():
@@ -85,10 +80,7 @@ def main():
         if raw > raw_budget:
             fails.append(f'{name}: {raw:.0f}KB خام > السقف {raw_budget}KB')
         if wire is not None:
-            if name in LAZY_ASSETS:
-                lazy_wire += wire
-            else:
-                total_wire += wire
+            total_wire += wire
             if wire > wire_budget:
                 fails.append(f'{name}: {wire:.0f}KB على الشبكة > السقف {wire_budget}KB')
             rows.append(f'  {name:<12} {raw:>6.0f}KB خام  →  {wire:>6.0f}KB على الشبكة'
@@ -103,7 +95,6 @@ def main():
     for r in rows:
         print(r)
     print(f'  إجمالي أول فتح: {total_wire:.0f}KB على الشبكة (سقف {TOTAL_WIRE_KB}KB)')
-    print(f'  وحدات مؤجلة عند فتح شاشتها: {lazy_wire:.0f}KB على الشبكة')
 
     if fails:
         print('\nPERF CHECK: FAIL')
