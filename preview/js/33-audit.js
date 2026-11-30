@@ -330,12 +330,14 @@ async function pageDeleted() {
     const user = users.find((row) => row.id === id);
     return user ? (user.display_name || user.username) : 'النظام';
   };
+  const dateFilter = window.__trashDateFilter || (window.__trashDateFilter = { from: '', to: '', period: '', offset: 0 });
   const archivedActions = new Set(['void', 'void_transfer', 'cancel', 'delete', 'deactivate', 'stop', 'reverse']);
   const latest = new Map();
   events.slice().sort((a, b) => String(a.occurred_at).localeCompare(String(b.occurred_at)))
     .forEach((event) => latest.set(event.entity_type + ':' + event.entity_id, event));
   const rows = [...latest.values()]
-    .filter((event) => event.entity_id && archivedActions.has(event.action))
+    .filter((event) => event.entity_id && archivedActions.has(event.action)
+      && inRange(String(event.occurred_at || '').slice(0, 10), dateFilter.from, dateFilter.to))
     .sort((a, b) => String(b.occurred_at).localeCompare(String(a.occurred_at)));
   const canPurge = can('system.user.manage');
   const purgeable = (event) => canPurge && event.entity_type === 'production_orders'
@@ -354,6 +356,14 @@ async function pageDeleted() {
     <div class="notice notice-warn">
       الحذف النهائي متاح لمدير النظام فقط، ولأمر إنتاج ملغي لا يرتبط بأي تشغيل أو تسليم أو حركة مخزنية أو مالية.
       الدفعات والمستندات المالية تظل محفوظة في سجل التدقيق وكشف الحساب لضمان سلامة الأرصدة.
+    </div>
+    <div class="period-btns" role="group" aria-label="فترة المحذوفات">
+      ${datePeriodButtons(dateFilter.period || '', false)}
+      <button class="btn btn-sm btn-ghost" id="trashDateClear" type="button">مسح الفترة</button>
+    </div>
+    <div class="period-dates">
+      <label><span class="label">من</span><input class="input date-in" id="trashFrom" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(dateFilter.from))}"></label>
+      <label><span class="label">إلى</span><input class="input date-in" id="trashTo" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(dateFilter.to))}"></label>
     </div>
     <section class="card">
       <div class="card-head">
@@ -377,6 +387,26 @@ async function pageDeleted() {
         </tr>`).join('')}</tbody>
       </table></div>` : '<div class="empty">لا توجد عناصر محذوفة أو ملغاة.</div>'}
     </section>`;
+
+  const applyTrashDates = (from, to) => {
+    dateFilter.from = from || ''; dateFilter.to = to || ''; dateFilter.period = '';
+    pageDeleted();
+  };
+  onDateFilter('#trashFrom', (value) => applyTrashDates(value, dateFilter.to));
+  onDateFilter('#trashTo', (value) => applyTrashDates(dateFilter.from, value));
+  app.querySelectorAll('[data-range-kind]').forEach((button) => {
+    button.onclick = () => {
+      const kind = button.dataset.rangeKind;
+      dateFilter.offset = dateFilter.period === kind ? Number(dateFilter.offset || 0) + 1 : 0;
+      dateFilter.period = kind;
+      [dateFilter.from, dateFilter.to] = datePeriodRange(kind, dateFilter.offset);
+      pageDeleted();
+    };
+  });
+  $('#trashDateClear').onclick = () => {
+    dateFilter.from = ''; dateFilter.to = ''; dateFilter.period = ''; dateFilter.offset = 0;
+    pageDeleted();
+  };
 
   const refreshSelection = () => {
     const boxes = [...app.querySelectorAll('[data-trash-select]')];
