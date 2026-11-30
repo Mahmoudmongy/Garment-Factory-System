@@ -80,9 +80,8 @@ begin
     end if;
   end loop;
 
-  delete from public.production_order_stages where order_id = p_id;
-
   begin
+    delete from public.production_order_stages where order_id = p_id;
     delete from public.production_orders where id = p_id;
   exception when foreign_key_violation then
     perform public.fn_raise('E_PURGE_BLOCKED',
