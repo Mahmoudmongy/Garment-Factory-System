@@ -179,7 +179,11 @@ function openExpenseForm({ cats, orders, accounts, machines, presetCat, onDone }
       <div class="row-gap">
         <select class="input" id="xeCat" required>
           <option value="">اختار…</option>
-          ${cats.map((c) => `<option value="${esc(c)}"${c === presetCat ? ' selected' : ''}>${esc(c)}</option>`).join('')}
+          ${cats.map((name) => {
+            const row = (window.__expenseCategoryRows || []).find((item) =>
+              item.is_active !== false && normCat(item.name_ar) === normCat(name));
+            return `<option value="${esc(row ? row.id : name)}"${name === presetCat ? ' selected' : ''}>${esc(name)}</option>`;
+          }).join('')}
         </select>
         <button type="button" class="btn btn-ghost nowrap" id="xeNewCat">+ بند جديد</button>
       </div>
@@ -251,10 +255,11 @@ function openExpenseForm({ cats, orders, accounts, machines, presetCat, onDone }
       if (created && created.id) window.__expenseCategoryRows = [...(window.__expenseCategoryRows || []), { id: created.id, name_ar: created.name_ar || name, is_active: true }];
       const sel = mask.querySelector('#xeCat');
       const opt = document.createElement('option');
-      opt.value = name;
-      opt.textContent = name;
+      if (!created || !created.id) throw new Error('البند اتسجل لكن ما رجعش معرّفه من قاعدة البيانات — حدّث الشاشة قبل تسجيل المصروف');
+      opt.value = created.id;
+      opt.textContent = created.name_ar || name;
       sel.appendChild(opt);
-      sel.value = name;
+      sel.value = created.id;
       notify('اتضاف البند');
     } catch (e) { notifyErr(humanError(e)); }
   };
@@ -272,9 +277,9 @@ function openExpenseForm({ cats, orders, accounts, machines, presetCat, onDone }
     btn.disabled = true;
     try {
       const category = (window.__expenseCategoryRows || []).find((row) =>
-        row.is_active !== false && normCat(row.name_ar) === normCat(cat));
+        row.is_active !== false && (String(row.id) === String(cat) || normCat(row.name_ar) === normCat(cat)));
       if (!category) throw new Error('بند المصروف غير مربوط بتصنيف معتمد في قاعدة البيانات');
-      const description = form.querySelector('#xeDesc').value.trim() || cat;
+      const description = form.querySelector('#xeDesc').value.trim() || category.name_ar;
       if (description.length < 3) throw new Error('بيان المصروف لازم يكون ٣ حروف على الأقل');
       await rpc('rpc_record_expense', {
         p: {
