@@ -491,12 +491,12 @@ async function pageOrder(id, tab) {
         </p>
         ${deliveryMatrix(o, liveBundles, deliveryReady, deliveries, returns, hasColour)}
 
-        <h2>أذونات التسليم</h2>
+        <h2>عمليات التسليم للعميل</h2>
         ${tbl([
         { label: 'الكود', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
         { label: 'التاريخ', render: (r) => dateAr(r.delivered_on || r.delivery_date) },
         { label: 'ملاحظات', render: (r) => esc(r.notes || '—') },
-        { label: '', render: (r) => `<button class="btn btn-ghost btn-sm" data-doc="${esc(r.id)}">${btnIcon('printer', 'إذن')}</button>` },
+        { label: '', render: (r) => `<button class="btn btn-ghost btn-sm" data-doc="${esc(r.id)}">${btnIcon('printer', 'طباعة التسليم')}</button>` },
       ], deliveries, 'لسه مفيش تسليم')}
 
         <h2>مرتجع العميل</h2>
@@ -534,7 +534,7 @@ async function pageOrder(id, tab) {
       ], returns, 'مفيش مرتجعات')}
 
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">
-          ${readyQty > 0 && can('production.delivery.create') ? '<button class="btn btn-primary" id="deliverBtn">إنشاء إذن تسليم</button>' : ''}
+          ${readyQty > 0 && can('production.delivery.create') ? '<button class="btn btn-primary" id="deliverBtn">تسليم للعميل</button>' : ''}
           ${Number(o.delivered_quantity) > 0 && can('production.delivery.return')
         ? `<button class="btn btn-ghost" id="returnBtn">${btnIcon('return', 'مرتجع من العميل')}</button>` : ''}
         </div>
@@ -988,7 +988,7 @@ function renderReturnForm(order, bundles, deliveries = [], deliveryLines = [], r
           delivery_line_id: picked.delivery_line_id,
           quantity: qty, reason, disposition: $('#rtDisp').value,
         }],
-        p_date: new Date().toISOString().slice(0, 10),
+        p_date: todayISO(),
         p_notes: null,
         p_key: returnRequestKey,
       });
@@ -1384,18 +1384,18 @@ function renderDeliveryForm(order, deliveryReady, deliveryLines = [], returns = 
     .sort((a, b) => (a.colour || '').localeCompare(b.colour || '', 'ar') || sizeCmp(a.size, b.size));
   box.innerHTML = `
     <div class="card">
-      <h2 style="margin-top:0">إذن تسليم جديد</h2>
+      <h2 style="margin-top:0">تسليم للعميل</h2>
       <p class="hint">المتاح للتسليم: <b>${num(order.ready_quantity)}</b> قطعة</p>
       ${legacy ? '<div class="notice notice-warn">يوجد إذن تسليم قديم غير موزع على اللون والمقاس. راجع تخصيصه قبل إنشاء إذن جديد.</div>' : ''}
       ${groups.length ? `<div class="tbl-wrap" style="margin-top:10px"><table class="rtable">
         <thead><tr><th>اللون</th><th>المقاس</th><th class="th-num">المتاح</th><th class="th-num">الكمية</th></tr></thead>
         <tbody>${groups.map((g, i) => `<tr>
           <td>${esc(g.label)}</td><td>${esc(g.size)}</td><td class="num">${num(g.qty)}</td>
-          <td class="num"><input class="input d-qty" data-i="${i}" type="number" min="0" value="0" style="max-width:110px"></td>
+          <td class="num"><input class="input d-qty" data-i="${i}" type="number" min="0" value="${num(g.qty)}" style="max-width:110px"></td>
         </tr>`).join('')}</tbody></table></div>` : '<div class="empty">مفيش شنط جاهزة</div>'}
       <div style="margin-top:12px"><label class="label">ملاحظات</label><input id="dNotes" class="input"></div>
       <div style="margin-top:12px;display:flex;gap:8px">
-        <button class="btn btn-primary" id="dGo" ${legacy || !groups.length ? 'disabled' : ''}>إنشاء الإذن</button>
+        <button class="btn btn-primary" id="dGo" ${legacy || !groups.length ? 'disabled' : ''}>تأكيد التسليم</button>
         <button class="btn btn-ghost" id="dCancel">إلغاء</button>
       </div>
     </div>`;
