@@ -106,7 +106,7 @@ function openSupplierPayment(sup, onDone) {
           ${(accounts || []).map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}
         </select></label>
       <label class="block"><span class="label">التاريخ</span>
-        <input class="input date-in" id="spDate" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(todayIso()))}"></label>
+        <input class="input date-in" id="spDate" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(todayIso()))}"></label>
       <label class="block"><span class="label">ملاحظات</span>
         <input class="input" id="spNotes"></label>
       <div class="acts">

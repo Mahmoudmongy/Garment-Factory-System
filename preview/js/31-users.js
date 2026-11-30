@@ -47,7 +47,7 @@ async function pageUsers() {
         { label: 'الحالة', render: (r) => r.is_active
             ? '<span style="color:var(--good)">شغّال</span>'
             : '<span style="color:var(--bad)">موقوف</span>' },
-        { label: 'اتعمل في', render: (r) => `<span class="hint">${esc(dateTimeAr(r.created_at))}</span>` },
+        { label: 'اتعمل في', render: (r) => `<span class="hint">${esc(dateAr(r.created_at))}</span>` },
         { label: '', render: (r) => (r.roles || []).includes('super_admin')
           ? '<span class="chip">حساب Super Admin محمي</span>'
           : `<button class="btn btn-sm btn-ghost" data-manage="${esc(r.id)}">إدارة</button>` },

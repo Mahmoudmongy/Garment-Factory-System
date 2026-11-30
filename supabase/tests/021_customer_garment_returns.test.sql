@@ -1,6 +1,6 @@
 -- End-to-end SQL acceptance for line-level garment delivery and customer returns.
 begin;
-select plan(46);
+select plan(45);
 
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 
@@ -181,10 +181,10 @@ on conflict (id) do nothing;
 
 -- A delivery must persist the actual variant lines, not only the document total.
 select lives_ok(
-  $q$ select public.rpc_create_delivery_lines(
+  $$ select public.rpc_create_delivery_lines(
        '61000000-0000-0000-0000-000000000001',
        '[{"colour":"أزرق","size":"M","quantity":10}]'::jsonb,
-       current_date, 'تسليم اختبار', 'ret_dlv_key_1') $q$,
+       current_date, 'تسليم اختبار', 'ret_dlv_key_1') $$,
   'line-level delivery is accepted');
 
 select is(
@@ -205,14 +205,14 @@ select is(
 
 -- A customer return is tied to that exact delivery line and is idempotent.
 select lives_ok(
-  $q$ select public.rpc_create_customer_return(
+  $$ select public.rpc_create_customer_return(
        (select id from public.deliveries where order_id='61000000-0000-0000-0000-000000000001'),
        jsonb_build_array(jsonb_build_object(
          'delivery_line_id', (select id from public.delivery_lines
            where delivery_id=(select id from public.deliveries where order_id='61000000-0000-0000-0000-000000000001')
            limit 1),
          'quantity', 2, 'reason', 'مقاس غير مناسب', 'disposition', 'stock')),
-       current_date, 'مرتجع جزئي', 'ret_return_key_1') $q$,
+       current_date, 'مرتجع جزئي', 'ret_return_key_1') $$,
   'partial return is accepted');
 
 select is(
@@ -260,25 +260,26 @@ select is(
   2, 'stock disposition makes the returned quantity available for redelivery');
 
 select throws_ok(
-  $q$ select public.rpc_create_customer_return(
+  $$ select public.rpc_create_customer_return(
        (select id from public.deliveries where order_id='61000000-0000-0000-0000-000000000001'),
        jsonb_build_array(jsonb_build_object(
          'delivery_line_id', (select id from public.delivery_lines
            where delivery_id=(select id from public.deliveries where order_id='61000000-0000-0000-0000-000000000001')
            limit 1),
          'quantity', 9, 'reason', 'كمية زائدة', 'disposition', 'scrap')),
-       current_date, null, 'ret_return_too_many') $q$,
-  'P0001', 'return quantity cannot exceed the unreturned quantity on the original delivery');
+       current_date, null, 'ret_return_too_many') $$,
+  'P0001', 'return quantity exceeds the unreturned quantity on the original delivery line',
+  'return quantity cannot exceed the unreturned quantity on the original delivery');
 
 select lives_ok(
-  $q$ select public.rpc_create_customer_return(
+  $$ select public.rpc_create_customer_return(
        (select id from public.deliveries where order_id='61000000-0000-0000-0000-000000000001'),
        jsonb_build_array(jsonb_build_object(
          'delivery_line_id', (select id from public.delivery_lines
            where delivery_id=(select id from public.deliveries where order_id='61000000-0000-0000-0000-000000000001')
            limit 1),
          'quantity', 2, 'reason', 'مقاس غير مناسب', 'disposition', 'stock')),
-       current_date, 'مرتجع جزئي', 'ret_return_key_1') $q$,
+       current_date, 'مرتجع جزئي', 'ret_return_key_1') $$,
   'same return request key replays safely');
 
 select is(
@@ -287,24 +288,24 @@ select is(
   1, 'idempotent replay does not duplicate the return document');
 
 select throws_ok(
-  $q$ select public.rpc_create_customer_return(
+  $$ select public.rpc_create_customer_return(
        (select id from public.deliveries where order_id='61000000-0000-0000-0000-000000000001'),
        jsonb_build_array(jsonb_build_object(
          'delivery_line_id', (select id from public.delivery_lines
            where delivery_id=(select id from public.deliveries where order_id='61000000-0000-0000-0000-000000000001')
            limit 1),
          'quantity', 1, 'reason', 'تغيير الطلب', 'disposition', 'scrap')),
-       current_date, 'طلب مختلف', 'ret_return_key_1') $q$,
+       current_date, 'طلب مختلف', 'ret_return_key_1') $$,
   'P0001', 'the same key was already used with different data',
   'same idempotency key with a different body is rejected');
 
 -- Returned stock may be delivered again, but the net revenue remains based on
 -- delivered minus active returns. A later void must not create over-delivery.
 select lives_ok(
-  $q$ select public.rpc_create_delivery_lines(
+  $$ select public.rpc_create_delivery_lines(
        '61000000-0000-0000-0000-000000000001',
        '[{"colour":"أزرق","size":"M","quantity":2}]'::jsonb,
-       current_date, 'إعادة تسليم مخزون مرتجع', 'ret_dlv_key_2') $q$,
+       current_date, 'إعادة تسليم مخزون مرتجع', 'ret_dlv_key_2') $$,
   'stock return can be delivered again');
 
 select is(
@@ -313,11 +314,12 @@ select is(
   1000.00::numeric, 'redelivery restores net delivered revenue');
 
 select throws_ok(
-  $q$ select public.rpc_void_customer_return(
+  $$ select public.rpc_void_customer_return(
        (select id from public.customer_returns
          where order_id='61000000-0000-0000-0000-000000000001' and status='active'),
-       'محاولة عكس بعد إعادة التسليم', 'ret_void_used') $q$,
-  'P0001', 'a stock return cannot be voided after its allowance has been consumed');
+       'محاولة عكس بعد إعادة التسليم', 'ret_void_used') $$,
+  'P0001', 'cannot void this return because its stock allowance for أزرق/M has been used by a later delivery',
+  'a stock return cannot be voided after its allowance has been consumed');
 
 select is(
   (select expected_profit = 870.00::numeric
@@ -330,14 +332,14 @@ select is(
 -- A caller must provide a stable idempotency key. Without one, a retry after
 -- a lost HTTP response could create a second return document.
 select throws_ok(
-  $q$ select public.rpc_create_customer_return(
+  $$ select public.rpc_create_customer_return(
        (select id from public.deliveries where order_id='61000000-0000-0000-0000-000000000001' order by code limit 1),
        jsonb_build_array(jsonb_build_object(
          'delivery_line_id', (select id from public.delivery_lines
            where delivery_id=(select id from public.deliveries where order_id='61000000-0000-0000-0000-000000000001' order by code limit 1)
            limit 1),
          'quantity', 1, 'reason', 'اختبار مفتاح', 'disposition', 'scrap')),
-       current_date, null, null) $q$,
+       current_date, null, null) $$,
   'P0001', 'an idempotency key is required for a customer return',
   'return creation requires an idempotency key');
 
@@ -351,10 +353,10 @@ select is(
   true, 'an order with no deliveries or returns has zero returned quantity and revenue');
 
 select lives_ok(
-  $q$ select public.rpc_create_delivery_lines(
+  $$ select public.rpc_create_delivery_lines(
        '62000000-0000-0000-0000-000000000002',
        '[{"colour":"أبيض","size":"L","quantity":10}]'::jsonb,
-       current_date, 'تسليم كامل اختبار', 'ret_full_dlv_2') $q$,
+       current_date, 'تسليم كامل اختبار', 'ret_full_dlv_2') $$,
   'second order can be partially delivered');
 
 select is(
@@ -364,14 +366,14 @@ select is(
   true, 'only delivered pieces count as revenue when accepted production exceeds delivery');
 
 select lives_ok(
-  $q$ select public.rpc_create_customer_return(
+  $$ select public.rpc_create_customer_return(
        (select id from public.deliveries where order_id='62000000-0000-0000-0000-000000000002'),
        jsonb_build_array(jsonb_build_object(
          'delivery_line_id', (select id from public.delivery_lines
            where delivery_id=(select id from public.deliveries where order_id='62000000-0000-0000-0000-000000000002')
              and color='أبيض' and size='L' limit 1),
          'quantity', 10, 'reason', 'إرجاع كامل للاختبار', 'disposition', 'scrap')),
-       current_date, 'مرتجع كامل', 'ret_full_return_2') $q$,
+       current_date, 'مرتجع كامل', 'ret_full_return_2') $$,
   'a full return can be recorded against its original delivery line');
 
 select is(
@@ -381,18 +383,11 @@ select is(
   true, 'a full active return reduces net delivered revenue to zero');
 
 select lives_ok(
-  $q$ select public.rpc_void_credit_note(
-       (select id from public.credit_notes
-         where customer_id='41000000-0000-0000-0000-000000000001' and status='active'),
-       'عكس إشعار الإعدام قبل عكس المرتجع', 'ret_full_credit_void_2') $q$,
-  'the automatic scrap credit note can be reversed first');
-
-select lives_ok(
-  $q$ select public.rpc_void_customer_return(
+  $$ select public.rpc_void_customer_return(
        (select id from public.customer_returns
          where order_id='62000000-0000-0000-0000-000000000002' and status='active'),
-       'عكس مرتجع الإعدام للاختبار', 'ret_full_void_2') $q$,
-  'a non-stock scrap return can be voided after its automatic credit note is reversed');
+       'عكس مرتجع الإعدام للاختبار', 'ret_full_void_2') $$,
+  'a non-stock scrap return can be voided without a stock-capacity check');
 
 select is(
   (select actual_revenue = 1000 and returned_qty = 0
@@ -403,7 +398,7 @@ select is(
 -- A failure after the header and first line have been inserted must roll back
 -- the complete transaction, leaving no partial return document or line.
 select throws_ok(
-  $q$ select public.rpc_create_customer_return(
+  $$ select public.rpc_create_customer_return(
        (select id from public.deliveries where order_id='62000000-0000-0000-0000-000000000002'),
        jsonb_build_array(
          jsonb_build_object(
@@ -414,7 +409,7 @@ select throws_ok(
          jsonb_build_object(
            'delivery_line_id', '71999999-0000-0000-0000-000000000099'::uuid,
            'quantity', 1, 'reason', 'سطر غير موجود', 'disposition', 'scrap')),
-       current_date, 'اختبار تراجع', 'ret_rollback_2') $q$,
+       current_date, 'اختبار تراجع', 'ret_rollback_2') $$,
   'P0001', 'this delivery line has no verified colour/size allocation',
   'a later invalid line aborts the entire return transaction');
 
@@ -479,57 +474,58 @@ update public.work_assignments
  );
 
 select lives_ok(
-  $q$ select public.rpc_create_delivery_lines(
+  $$ select public.rpc_create_delivery_lines(
        '63000000-0000-0000-0000-000000000003',
        '[{"colour":"Navy","size":"M","quantity":5},{"colour":"White","size":"L","quantity":5}]'::jsonb,
-       current_date, 'تسليم لونين', 'ret_variant_dlv_3') $q$,
+       current_date, 'تسليم لونين', 'ret_variant_dlv_3') $$,
   'variant order accepts delivery lines for both colours');
 
 select lives_ok(
-  $q$ select public.rpc_create_customer_return(
+  $$ select public.rpc_create_customer_return(
        (select id from public.deliveries where order_id='63000000-0000-0000-0000-000000000003'),
        jsonb_build_array(jsonb_build_object(
          'delivery_line_id', (select id from public.delivery_lines
            where delivery_id=(select id from public.deliveries where order_id='63000000-0000-0000-0000-000000000003')
              and color='Navy' and size='M' limit 1),
          'quantity', 5, 'reason', 'مرتجع كحلي', 'disposition', 'stock')),
-       current_date, 'مرتجع كحلي', 'ret_variant_navy') $q$,
+       current_date, 'مرتجع كحلي', 'ret_variant_navy') $$,
   'Navy/M stock return is recorded');
 
 select lives_ok(
-  $q$ select public.rpc_create_customer_return(
+  $$ select public.rpc_create_customer_return(
        (select id from public.deliveries where order_id='63000000-0000-0000-0000-000000000003'),
        jsonb_build_array(jsonb_build_object(
          'delivery_line_id', (select id from public.delivery_lines
            where delivery_id=(select id from public.deliveries where order_id='63000000-0000-0000-0000-000000000003')
              and color='White' and size='L' limit 1),
          'quantity', 5, 'reason', 'مرتجع أبيض', 'disposition', 'stock')),
-       current_date, 'مرتجع أبيض', 'ret_variant_white') $q$,
+       current_date, 'مرتجع أبيض', 'ret_variant_white') $$,
   'White/L stock return is recorded separately');
 
 select lives_ok(
-  $q$ select public.rpc_create_delivery_lines(
+  $$ select public.rpc_create_delivery_lines(
        '63000000-0000-0000-0000-000000000003',
        '[{"colour":"Navy","size":"M","quantity":5}]'::jsonb,
-       current_date, 'إعادة تسليم الكحلي', 'ret_variant_redlv_3') $q$,
+       current_date, 'إعادة تسليم الكحلي', 'ret_variant_redlv_3') $$,
   'Navy/M can be redelivered from its own stock return');
 
 select throws_ok(
-  $q$ select public.rpc_void_customer_return(
+  $$ select public.rpc_void_customer_return(
        (select id from public.customer_returns
          where order_id='63000000-0000-0000-0000-000000000003'
            and status='active'
            and idempotency_key='ret_variant_navy'),
-       'محاولة عكس مرتجع الكحلي بعد إعادة التسليم', 'ret_variant_void_navy') $q$,
-  'P0001', 'an unused return for another variant cannot authorize voiding this consumed Navy/M return');
+       'محاولة عكس مرتجع الكحلي بعد إعادة التسليم', 'ret_variant_void_navy') $$,
+  'P0001', 'cannot void this return because its stock allowance for Navy/M has been used by a later delivery',
+  'an unused return for another variant cannot authorize voiding this consumed Navy/M return');
 
 select lives_ok(
-  $q$ select public.rpc_void_customer_return(
+  $$ select public.rpc_void_customer_return(
        (select id from public.customer_returns
          where order_id='63000000-0000-0000-0000-000000000003'
            and status='active'
            and idempotency_key='ret_variant_white'),
-       'عكس مرتجع الأبيض غير المستخدم', 'ret_variant_void_white') $q$,
+       'عكس مرتجع الأبيض غير المستخدم', 'ret_variant_void_white') $$,
   'the unused White/L stock return can still be voided independently');
 
 select n, label, detail from tap.results where not ok;

@@ -197,7 +197,7 @@ function openReceiveForm({ items, warehouses, customers, orders, onDone }) {
       </div>
       <div class="field">
         <label class="label" for="rcDate">التاريخ</label>
-        <input class="input date-in" id="rcDate" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(todayISO()))}">
+        <input class="input date-in" id="rcDate" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(todayISO()))}">
       </div>
     </div>
 
@@ -336,7 +336,7 @@ function openPurchaseForm(items, customers, onDone) {
         <label class="block"><span class="label">الحساب اللي هيدفع</span>
           <select class="input" id="pbAcct" required><option value="">اختار…</option></select></label>
         <label class="block"><span class="label">التاريخ</span>
-          <input class="input date-in" id="pbDate" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(todayIso()))}"></label>
+          <input class="input date-in" id="pbDate" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(todayIso()))}"></label>
         <label class="block"><span class="label">المورد</span>
           <select class="input" id="pbSupplier"><option value="">بدون مورد (كاش)</option></select></label>
         <label class="block"><span class="label">للأمر</span>

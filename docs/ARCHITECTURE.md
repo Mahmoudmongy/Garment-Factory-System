@@ -93,7 +93,7 @@
 - `npm run build` ينشئ `dist/` ويجمع الوحدات في `app.js` ويحدّث بصمة Service Worker.
 - GitHub Actions يبني التطبيق ويشغل اختبارات SQL/RPC والسلوك وعقود الواجهة وفحوص المصدر والحجم.
 - كل Pull Request يحصل على Worker معاينة منفصل.
-- أي Push أو دمج إلى `main` يحدّث Worker المعاينة المشترك `garment-factory-system-preview` فقط. نشر Worker الإنتاج `garment-factory-system` يتطلب تشغيل Workflow يدويًا واختيار `production` صراحةً.
+- أي دمج ناجح إلى `main` ينشر Worker الإنتاج تلقائيًا. هذه نقطة تشغيلية حرجة.
 - Pages القديم يبقى مسار رجوع منفصلًا إلى أن يتم إيقافه بقرار مستقل.
 
 ## 8. الأداء وحدود القراءة

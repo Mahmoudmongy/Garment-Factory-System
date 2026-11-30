@@ -1,7 +1,7 @@
 """مصدر app.js بعد التقسيم.
 
 الواجهة اتقسّمت لموديولات في `preview/js/` مرتبة بالاسم. أغلبها يتلصق في
-`/app.js`، بينما وحدات القص والخزنة والمصروفات والتقارير والمساعدة والترقيم تُقدّم منفصلة. أدوات الفحص الثابت تحتاج
+`/app.js`، بينما `30-reports.js` يُقدّم منفصلًا. أدوات الفحص الثابت تحتاج
 قراءة كل المصدر حتى لو لم يكن كله داخل app.js.
 
 لو أي أداة قرأت `preview/app.js` مباشرة بعد التقسيم هتلاقي ملف مش موجود،
@@ -25,9 +25,9 @@ def app_js_text() -> str:
 
 
 def app_bundle_text() -> str:
-    """النص الفعلي داخل app.js بعد استبعاد الوحدات المستقلة."""
+    """النص الفعلي داخل app.js؛ وحدة التقارير تُحمّل كملف منفصل."""
     return "".join(
         p.read_text(encoding="utf-8")
         for p in app_js_files()
-        if p.name not in {"12-cut-orders.js", "25-accounts.js", "26-expenses.js", "30-reports.js", "34-help.js", "40-paging.js"}
+        if p.name not in {"12-cut-orders.js", "30-reports.js", "34-help.js", "40-paging.js"}
     )

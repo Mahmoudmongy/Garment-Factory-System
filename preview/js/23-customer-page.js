@@ -144,7 +144,7 @@ function customerTab(active, ctx) {
         <h2 style="margin-top:0">فاتورة جديدة</h2>
         <div class="grid g3">
           <div><label class="label" for="invDate">التاريخ</label>
-            <input class="input date-in" id="invDate" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(todayIso()))}"></div>
+            <input class="input date-in" id="invDate" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(todayIso()))}"></div>
           <div><label class="label">إجمالي الفاتورة</label>
             <div class="input" id="invAmountPreview" aria-live="polite">0.00 ج.م</div></div>
           <div><label class="label" for="invDesc">البيان</label>
@@ -190,7 +190,7 @@ function customerTab(active, ctx) {
           <div><label class="label" for="payAmount">المبلغ</label>
             <input class="input" id="payAmount" type="number" min="0" step="0.01"></div>
           <div><label class="label" for="payDate">التاريخ</label>
-            <input class="input date-in" id="payDate" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(todayIso()))}"></div>
+            <input class="input date-in" id="payDate" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(todayIso()))}"></div>
           <div><label class="label" for="payReceipt">رقم الإيصال (اختياري)</label>
             <input class="input" id="payReceipt" dir="ltr"></div>
           <div><label class="label" for="payNotes">ملاحظات</label>
@@ -239,7 +239,7 @@ function customerTab(active, ctx) {
           <div><label class="label" for="cnAmount">المبلغ</label>
             <input class="input" id="cnAmount" type="number" min="0" step="0.01"></div>
           <div><label class="label" for="cnDate">التاريخ</label>
-            <input class="input date-in" id="cnDate" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(todayIso()))}"></div>
+            <input class="input date-in" id="cnDate" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="يوم/شهر/سنة" maxlength="10" value="${esc(formatDmy(todayIso()))}"></div>
           <div style="grid-column:span 3"><label class="label" for="cnReason">السبب</label>
             <input class="input" id="cnReason" placeholder="مثلاً: خصم على 20 قطعة"></div>
           <p class="hint" style="grid-column:span 3">إشعار المرتجع يُعتمد من شاشة أمر التشغيل.</p>

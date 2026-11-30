@@ -28,15 +28,6 @@ const dateAr = (d) => {
   return `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')}/${x.getFullYear()}`;
 };
 
-const dateTimeAr = (d) => {
-  if (!d) return '—';
-  const x = new Date(String(d));
-  if (isNaN(x)) return '—';
-  const p = (n) => String(n).padStart(2, '0');
-  const hour = x.getHours();
-  return `${dateAr(x)} ${p(hour % 12 || 12)}:${p(x.getMinutes())} ${hour >= 12 ? 'PM' : 'AM'}`;
-};
-
 /* بدون السنة: بيستخدمه عنوان الأسبوع في لوحة المدير لأن الطرفين في نفس السنة. */
 const dateShort = (d) => {
   if (!d) return '—';
@@ -45,8 +36,25 @@ const dateShort = (d) => {
   return `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')}`;
 };
 
-/* تنسيق موحّد لكل الطوابع الزمنية: dd/mm/yyyy hh:mm AM/PM. */
-const whenAr = (d) => dateTimeAr(d);
+/* «إمتى حصل» بشكل مقروء: اللحظة نفسها، وقبلها الدقيقة والساعة، وبعد يوم
+   التاريخ والوقت. سجل الأخطاء وسجل التعديلات بيعرضوا آلاف الصفوف، والوقت
+   النسبي بيخلي اللي حصل دلوقتي يبان من أول نظرة بدل ما تقارن تواريخ. */
+const whenAr = (d) => {
+  if (!d) return '—';
+  const x = new Date(d);
+  if (isNaN(x)) return '—';
+  const diff = Date.now() - x.getTime();
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return 'الآن';
+  if (mins < 60) return `قبل ${num(mins)} دقيقة`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `قبل ${num(hours)} ساعة`;
+  const days = Math.floor(hours / 24);
+  if (days === 1) return `امبارح ${dateAr(d)}`;
+  if (days < 7) return `قبل ${num(days)} يوم`;
+  const time = `${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`;
+  return `${dateAr(d)} · ${time}`;
+};
 
 /* حقل التاريخ نصّي بصيغة ثابتة: <input type="date"> بيرسم الشكل بلغة الجهاز،
    فبيطلع شهر/يوم/سنة على أجهزة en-US ويلخبط اللي بيكتب 05/03. */
@@ -81,7 +89,7 @@ const dateVal = (el, label) => {
   const raw = el.value;
   if (!String(raw).trim()) return null;
   const iso = parseDmy(raw);
-  if (!iso) throw new Error(`${label || 'التاريخ'} غير صحيح — اكتبه dd/mm/yyyy، مثال 05/03/2026`);
+  if (!iso) throw new Error(`${label || 'التاريخ'} غير صحيح — اكتبه يوم/شهر/سنة، مثال 05/03/2026`);
   return iso;
 };
 
@@ -93,7 +101,7 @@ const onDateFilter = (sel, apply) => {
   const run = () => {
     const iso = parseDmy(el.value);
     if (el.value.trim() && !iso) {
-      notifyErr('التاريخ غير صحيح — اكتبه dd/mm/yyyy، مثال 05/03/2026');
+      notifyErr('التاريخ غير صحيح — اكتبه يوم/شهر/سنة، مثال 05/03/2026');
       el.focus();
       return;
     }
@@ -108,40 +116,7 @@ const localDateIso = (date = new Date()) => {
   const p = (n) => String(n).padStart(2, '0');
   return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}`;
 };
-
 const todayIso = () => localDateIso();
-
-/* فلاتر التاريخ المشتركة: الأسبوع يبدأ السبت، والضغط المتكرر يرجع فترة كاملة
-   للخلف؛ الفترة الحالية تنتهي بتاريخ اليوم ولا تعرض أيامًا مستقبلية. */
-const datePeriodRange = (kind, offset = 0) => {
-  const today = new Date();
-  const iso = (d) => localDateIso(d);
-  const shift = (d, days) => { const x = new Date(d); x.setDate(x.getDate() + days); return x; };
-  if (kind === 'day') {
-    const day = shift(today, -offset);
-    return [iso(day), iso(day)];
-  }
-  if (kind === 'week') {
-    const start = shift(today, -((today.getDay() + 1) % 7) - (offset * 7));
-    return [iso(start), offset === 0 ? iso(today) : iso(shift(start, 6))];
-  }
-  if (kind === 'month') {
-    const first = new Date(today.getFullYear(), today.getMonth() - offset, 1);
-    const last = new Date(first.getFullYear(), first.getMonth() + 1, 0);
-    return [iso(first), offset === 0 ? iso(today) : iso(last)];
-  }
-  if (kind === 'year') {
-    const first = new Date(today.getFullYear() - offset, 0, 1);
-    const last = new Date(first.getFullYear(), 11, 31);
-    return [iso(first), offset === 0 ? iso(today) : iso(last)];
-  }
-  return ['', ''];
-};
-const datePeriodButtons = (active, withYear = false) => {
-  const items = [['day', 'اليوم'], ['week', 'الأسبوع'], ['month', 'الشهر']];
-  if (withYear) items.push(['year', 'السنة']);
-  return items.map(([key, label]) => `<button type="button" class="btn btn-sm ${active === key ? 'btn-primary' : 'btn-ghost'}" data-range-kind="${key}" aria-pressed="${active === key ? 'true' : 'false'}">${label}</button>`).join('');
-};
 
 /* مقارنة تاريخ YYYY-MM-DD بدون تحويله إلى UTC؛ يحافظ على يوم المصنع المحلي. */
 const inRange = (value, from, to) => {
@@ -156,7 +131,7 @@ const tsAr = (d) => {
   const x = new Date(String(d));
   if (isNaN(x)) return '—';
   const p = (n) => String(n).padStart(2, '0');
-  return dateTimeAr(x);
+  return `${dateAr(d)}, ${p(x.getHours())}:${p(x.getMinutes())}`;
 };
 
 const TABLE_AR = {
@@ -357,6 +332,7 @@ const NAV = [
     { key: 'my-work', label: 'شغلي', icon: 'worker', perm: 'production.self_assign', hideFor: 'production.order.view' },
     { key: 'foreman', label: 'رئيس العمال', icon: 'package', perm: 'production.assignment.create' },
     { key: 'orders', label: 'أوامر التشغيل', icon: 'scissors', perm: 'production.order.view' },
+    { key: 'cut-orders', label: 'أوامر القص', icon: 'box', perm: 'production.order.view' },
     { key: 'warehouse', label: 'المخزن', icon: 'store', perm: 'inventory.view' },
   ]},
   { group: 'الحسابات', items: [
@@ -445,7 +421,6 @@ function canScreen(key) {
 const gate = (perm, link, plain) => (can(perm) ? link : (plain || ''));
 
 function renderShell(activeKey) {
-  const navScrollTop = $('#sidebar .sb-nav')?.scrollTop || 0;
   const initial = (PROFILE?.display_name || 'م').trim().charAt(0);
   $('#sidebar').innerHTML = `
     <div class="sb-brand">
@@ -480,8 +455,6 @@ function renderShell(activeKey) {
       </div>
       <button class="sb-out" id="sbOut" type="button" aria-label="تسجيل الخروج" title="تسجيل الخروج">${icon('logout', 15)}<span>خروج</span></button>
     </div>`;
-  const nextNav = $('#sidebar .sb-nav');
-  if (nextNav) nextNav.scrollTop = navScrollTop;
 
   $('#tabbar').innerHTML = TABS
     .filter(([key, , , perm]) => (!perm || can(perm))
@@ -781,11 +754,7 @@ const WAREHOUSE_KINDS = {
 };
 const warehouseKindAr = (k) => (k ? (WAREHOUSE_KINDS[k] || k) : '—');
 
-const RETURN_DISP = {
-  rework: 'إعادة تشغيل (بإنتظار إعادة المعالجة)',
-  stock: 'إرجاع للمخزن (متاح لإعادة التسليم)',
-  scrap: 'إعدام (لا يصلح)',
-};
+const RETURN_DISP = { rework: 'يتعاد تشغيله', scrap: 'يتعدم', stock: 'يرجع للمخزن' };
 const returnDispAr = (d) => (d ? (RETURN_DISP[d] || d) : '—');
 
 /* Must match items_category_check exactly — anything outside this set is
@@ -1053,7 +1022,7 @@ function formDialog(title, fields) {
     const field = (f) => {
       const dateInput = `<input class="input date-in" id="fd-${esc(f.key)}" name="${esc(f.key)}"
           type="text" inputmode="numeric" autocomplete="off" dir="ltr" maxlength="10"
-          placeholder="dd/mm/yyyy" value="${esc(formatDmy(f.value))}" ${f.required ? 'required' : ''}>`;
+          placeholder="يوم/شهر/سنة" value="${esc(formatDmy(f.value))}" ${f.required ? 'required' : ''}>`;
       /* الاختيار المتعدد مش زي select: القيمة مصفوفة، فبنرجّع كل المعلّم.
          select بيتيح اختيار واحد بس، والصنعة بتحتاج كذا مرحلة. */
       const chips = `<div class="chip-pick" data-chips="${esc(f.key)}">
@@ -1121,7 +1090,7 @@ function formDialog(title, fields) {
         if (!raw) { out[f.key] = ''; continue; }
         const iso = parseDmy(raw);
         if (!iso) {
-          notifyErr(`${f.label}: اكتب التاريخ dd/mm/yyyy — مثال 05/03/2026`);
+          notifyErr(`${f.label}: اكتب التاريخ يوم/شهر/سنة — مثال 05/03/2026`);
           form.elements[f.key].focus();
           return;
         }

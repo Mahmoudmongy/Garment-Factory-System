@@ -40,7 +40,7 @@ for fid in FIELD_IDS:
 
 # 2ب. عدّاد مستقل عن القائمة: كل حقل تاريخ لازم يكون date-in، مهما كان اسمه.
 # القائمة الثابتة فوق بتنسى أي حقل جديد، فالعدّاد ده بيمسك اللي يضيع.
-DATE_FIELDS = re.findall(r'<input[^>]*placeholder="dd/mm/yyyy"[^>]*>', src)
+DATE_FIELDS = re.findall(r'<input[^>]*placeholder="يوم/شهر/سنة"[^>]*>', src)
 DYNAMIC = 2  # formDialog (id ديناميكي) + data-due (لكل مرحلة)
 if len(DATE_FIELDS) != len(FIELD_IDS) + DYNAMIC:
     fails.append(f'app.js: عدد حقول التاريخ {len(DATE_FIELDS)} مش '

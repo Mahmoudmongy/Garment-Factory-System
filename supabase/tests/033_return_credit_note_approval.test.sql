@@ -62,7 +62,7 @@ select is(
 select is(
   (select creditable_quantity from public.v_ui_customer_returns
     where return_line_id = 'a3000000-0000-0000-0000-000000000098'),
-  3, 'non-rework return lines await explicit financial approval');
+  3, 'non-rework returned pieces await explicit financial approval');
 
 select throws_ok(
   $$ select public.rpc_create_return_credit_note(

@@ -1,6 +1,6 @@
 # النشر على Cloudflare Workers + Static Assets
 
-> **آخر مراجعة:** 2026-11-30
+> **آخر مراجعة:** 2026-11-26
 
 التطبيق الثابت يُبنى من `preview/` إلى `dist/` بواسطة `npm run build`. Worker الحالي يقدم Static Assets؛ المتصفح يتصل بـ Supabase مباشرة باستخدام جلسة المستخدم وpublishable key.
 
@@ -9,8 +9,7 @@
 ملف `wrangler.jsonc` هو مصدر إعداد النشر:
 - Worker الإنتاج: `garment-factory-system`.
 - Worker معاينة PR: `garment-factory-system-pr-<رقم PR>`.
-- Push أو merge إلى `main` يحدّث Worker معاينة مشتركًا: `garment-factory-system-preview`.
-- النشر اليدوي إلى preview يستخدم Worker المعاينة المشترك نفسه.
+- النشر اليدوي إلى preview يستخدم Worker معاينة مشتركًا: `garment-factory-system-preview`.
 - مجلد الملفات: `./dist`.
 - Workers.dev subdomain: `msfactory`.
 
@@ -35,11 +34,11 @@
 | الحدث | الهدف |
 |---|---|
 | فتح/تحديث Pull Request إلى `main` | Worker معاينة مستقل للـPR |
-| Push أو merge إلى `main` | Worker المعاينة المشترك `garment-factory-system-preview` |
+| Push أو merge إلى `main` | **Worker الإنتاج تلقائيًا** |
 | تشغيل Workflow يدويًا واختيار `preview` | Worker المعاينة المشترك |
-| تشغيل Workflow يدويًا واختيار `production` صراحةً | Worker الإنتاج `garment-factory-system` |
+| تشغيل Workflow يدويًا واختيار `production` | Worker الإنتاج |
 
-**حماية الإنتاج:** الدمج إلى `main` لا ينشر Worker الإنتاج؛ إنه يحدّث المعاينة المشتركة فقط. نشر `garment-factory-system` يتطلب تشغيل Workflow يدويًا واختيار `production` صراحةً. لا تغيّر هذا الفصل أو تنشر الإنتاج تلقائيًا دون قرار صريح من صاحب المشروع.
+**تحذير:** الدمج إلى `main` ينشر الإنتاج تلقائيًا. لا تدمج PR على افتراض أنه سيحدّث المعاينة فقط. راجع المعاينة والاختبارات ووافق على النشر قبل الدمج.
 
 ## بوابة النشر
 

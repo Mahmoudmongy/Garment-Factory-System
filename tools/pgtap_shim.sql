@@ -71,7 +71,7 @@ begin
   return case when v_ok then 'ok' else 'not ok' end;
 end $$;
 
-create or replace function public.throws_ok(p_sql text, p_sqlstate text, p_message text, p_label text)
+create or replace function public.throws_ok(p_sql text, p_sqlstate text, p_message text default null, p_label text default null)
 returns text language plpgsql as $$
 declare v_state text; v_msg text; v_ok boolean;
 begin
@@ -87,20 +87,6 @@ begin
           else 'expected ' || coalesce(p_sqlstate,'any') || ', got ' || coalesce(v_state || ' (' || v_msg || ')','no error') end);
   return case when v_ok then 'ok' else 'not ok' end;
 end $$;
-
--- Two-argument pgTAP form: assert SQLSTATE only.
-create or replace function public.throws_ok(p_sql text, p_sqlstate text)
-returns text language sql as $body$
-  select public.throws_ok(p_sql, p_sqlstate, null::text, null::text)
-$body$;
-
--- pgTAP's three-argument form treats the third argument as a test description,
--- not as an expected exception message. Keep the four-argument extension below
--- for suites that explicitly assert message text.
-create or replace function public.throws_ok(p_sql text, p_sqlstate text, p_label text)
-returns text language sql as $body$
-  select public.throws_ok(p_sql, p_sqlstate, null::text, p_label)
-$body$;
 
 create or replace function public.lives_ok(p_sql text, p_label text default null)
 returns text language plpgsql as $$
@@ -146,7 +132,7 @@ end $$;
 grant execute on function public.no_plan(), public.plan(int), public.ok(boolean,text),
   public.is(anycompatible,anycompatible,text), public.isnt(anycompatible,anycompatible,text),
   public.matches(text,text,text), public.cmp_ok(anycompatible,text,anycompatible,text),
-  public.throws_ok(text,text), public.throws_ok(text,text,text), public.throws_ok(text,text,text,text), public.lives_ok(text,text), public.finish()
+  public.throws_ok(text,text,text,text), public.lives_ok(text,text), public.finish()
   to anon, authenticated, service_role;
 
 -- The helpers are not security definer, so a suite that switches identity with
