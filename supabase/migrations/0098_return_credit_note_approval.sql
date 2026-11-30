@@ -20,6 +20,11 @@ create index if not exists customer_return_credit_lines_return_line_idx
   on public.customer_return_credit_lines(return_line_id);
 
 alter table public.customer_return_credit_lines enable row level security;
+drop policy if exists customer_return_credit_lines_read on public.customer_return_credit_lines;
+create policy customer_return_credit_lines_read on public.customer_return_credit_lines
+  for select to authenticated
+  using (public.has_permission('production.delivery.return')
+      or public.has_permission('customer.creditnote.create'));
 revoke all on public.customer_return_credit_lines from public, anon, authenticated;
 grant select on public.customer_return_credit_lines to authenticated, service_role;
 
