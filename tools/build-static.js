@@ -33,9 +33,8 @@ for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
   count += 1;
 }
 
-/* الواجهة مقسّمة موديولات. التقارير 30-reports.js والترقيم 40-paging.js
-   والمساعدة 34-help.js وأوامر القص 12-cut-orders.js تظل ملفات منفصلة، وباقي
-   الوحدات تُلصق في app.js. */
+/* الوحدات المستقلة لا تُلصق في app.js: أوامر القص، الخزنة، المصروفات،
+   التقارير، المساعدة، والترقيم. باقي الشاشات تُلصق في app.js. */
 const STANDALONE = new Set(['30-reports.js', '34-help.js', '40-paging.js', '12-cut-orders.js', '25-accounts.js', '26-expenses.js']);
 const jsDir = path.join(out, 'js');
 if (!fs.existsSync(jsDir)) {
