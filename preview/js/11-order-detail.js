@@ -455,8 +455,9 @@ async function pageOrder(id, tab) {
             { label: 'إجمالي المقصوص', num: true, render: (r) => num(r.cut_qty) },
             { label: 'الفاقد', num: true, render: (r) => num(r.variance_qty) },
             { label: 'الحالة', render: (r) => {
-              const labels = { draft: 'مسودة', posted: 'معتمد', corrected: 'اتعدّل', cancelled: 'ملغي' };
-              return esc(labels[r.status] || r.status || '—');
+              const labels = { active: ['مفتوح', 'chip-open'], corrected: ['اتعدّل', 'chip-warn'], cancelled: ['ملغي', 'chip-bad'] };
+              const [label, cls] = labels[r.status] || [r.status || '—', 'chip-idle'];
+              return `<span class="chip ${cls}">${esc(label)}</span>`;
             } },
           ], cutOrders, 'لسه مفيش أوامر قص للأمر ده. سجل القص من تبويب الإنتاج.') : '<div class="empty">لسه مفيش أوامر قص للأمر ده. سجل القص من تبويب الإنتاج.</div>'}
         </section>
