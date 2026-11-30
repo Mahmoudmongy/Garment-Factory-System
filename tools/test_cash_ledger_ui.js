@@ -47,6 +47,9 @@ assert.ok(orderDetail.includes("['cutting', 'أوامر القص']"));
 assert.ok(orderDetail.includes("view('cut_orders', { order_id: id })"));
 assert.ok(orderDetail.includes('oPhotoRemove') && orderDetail.includes('<svg width="15"'));
 
+const build = read('tools/build-static.js');
+assert.ok(build.includes('versionedAssets') && build.includes("'$1?v=' + version"));
+assert.ok(read('preview/sw.js').includes("new Request(url, { cache: 'reload' })"));
 const coreCss = read('preview/index.html');
 assert.ok(coreCss.includes('font-family:inherit;letter-spacing:normal'));
 assert.ok(coreCss.includes('overflow-y:auto'));
