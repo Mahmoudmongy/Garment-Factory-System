@@ -42,7 +42,8 @@ async function pageOrders() {
       const page = await OB.viewPage('orders', filter === 'all' ? {} : { status: filter }, {
         limit: 100, cursor, dateRange: dateFilter,
       });
-      rows.push(...page.rows);
+      const visibleRows = page.rows.filter((row) => row.status !== 'cancelled');
+      rows.push(...visibleRows);
       cursor = page.nextCursor;
       hasMore = page.hasMore;
       if (first) {
@@ -97,7 +98,7 @@ async function pageOrders() {
         const button = $('#ordersMore');
         if (button) button.onclick = () => loadNext(false);
       } else {
-        tblAppendRows($('#ordersRows'), cols, page.rows, rowHref);
+        tblAppendRows($('#ordersRows'), cols, visibleRows, rowHref);
       }
     } catch (error) {
       /* القائمة كانت بتعرض «مفيش أوامر» لما القراءة نفسها تفشل، فاللي عنده
