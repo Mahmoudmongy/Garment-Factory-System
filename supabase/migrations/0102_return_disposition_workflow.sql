@@ -560,22 +560,29 @@ grant execute on function public.rpc_complete_customer_return_rework(uuid, text,
 -- them direct SELECT access to the customer financial ledger.
 create or replace function public.fn_ui_active_return_credit_notes(p_return_line uuid)
 returns jsonb
-language sql
+language plpgsql
 stable
-security invoker
+security definer
 set search_path = public, pg_temp
 as $function$
-  select case when public.has_permission('customer.financial.view')
-    then coalesce((
-      select jsonb_agg(jsonb_build_object(
-               'id', cn.id, 'code', cn.code, 'amount', cn.amount
-             ) order by cn.note_date, cn.code)
-        from public.customer_return_credit_lines crcl
-        join public.credit_notes cn on cn.id = crcl.credit_note_id and cn.status = 'active'
-       where crcl.return_line_id = p_return_line and crcl.is_active
-    ), '[]'::jsonb)
-    else '[]'::jsonb
-  end;
+declare
+  v_result jsonb;
+begin
+  if not public.has_permission('customer.creditnote.void') then
+    return '[]'::jsonb;
+  end if;
+  perform public.fn_require('customer.creditnote.void');
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'id', cn.id, 'code', cn.code, 'amount', cn.amount
+         ) order by cn.note_date, cn.code), '[]'::jsonb)
+    into v_result
+    from public.customer_return_credit_lines crcl
+    join public.credit_notes cn on cn.id = crcl.credit_note_id and cn.status = 'active'
+   where crcl.return_line_id = p_return_line and crcl.is_active;
+
+  return v_result;
+end;
 $function$;
 
 revoke all on function public.fn_ui_active_return_credit_notes(uuid) from public, anon;
