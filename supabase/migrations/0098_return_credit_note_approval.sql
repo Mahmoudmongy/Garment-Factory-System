@@ -67,7 +67,8 @@ begin
   if nullif(btrim(p_key), '') is null then
     perform public.fn_raise('E_REQUIRED', 'an idempotency key is required');
   end if;
-  if jsonb_typeof(p_lines) <> 'array' or jsonb_array_length(p_lines) = 0 then
+  if coalesce(jsonb_typeof(p_lines), '') <> 'array'
+     or jsonb_array_length(coalesce(p_lines, '[]'::jsonb)) = 0 then
     perform public.fn_raise('E_REQUIRED', 'select at least one returned line');
   end if;
   if length(btrim(coalesce(p_reason, ''))) < 3 then
