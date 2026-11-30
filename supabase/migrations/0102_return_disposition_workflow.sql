@@ -299,19 +299,12 @@ select cr.id as return_id,
        rl.quantity,
        rl.reason,
        rl.disposition,
-       rl.rework_status,
-       rl.rework_completed_at,
+       -- Preserve the existing public column order; append new columns only.
        coalesce((
          select sum(crcl.quantity)::integer
            from public.customer_return_credit_lines crcl
           where crcl.return_line_id = rl.id and crcl.is_active
        ), 0)::integer as credited_quantity,
-       coalesce((
-         select sum(crcl.amount)::numeric(14,2)
-           from public.customer_return_credit_lines crcl
-           join public.credit_notes cn on cn.id = crcl.credit_note_id and cn.status = 'active'
-          where crcl.return_line_id = rl.id
-       ), 0)::numeric(14,2) as credited_amount,
        case when rl.disposition = 'rework' then 0
             else greatest(rl.quantity - coalesce((
               select sum(crcl.quantity)::integer
@@ -319,6 +312,21 @@ select cr.id as return_id,
                where crcl.return_line_id = rl.id and crcl.is_active
             ), 0), 0)::integer
        end as creditable_quantity,
+       exists (
+         select 1
+           from public.customer_return_lines all_rl
+           join public.customer_return_credit_lines all_crcl on all_crcl.return_line_id = all_rl.id
+           join public.credit_notes all_cn on all_cn.id = all_crcl.credit_note_id and all_cn.status = 'active'
+          where all_rl.return_id = cr.id
+       ) as return_has_active_credit_note,
+       rl.rework_status,
+       rl.rework_completed_at,
+       coalesce((
+         select sum(crcl.amount)::numeric(14,2)
+           from public.customer_return_credit_lines crcl
+           join public.credit_notes cn on cn.id = crcl.credit_note_id and cn.status = 'active'
+          where crcl.return_line_id = rl.id
+       ), 0)::numeric(14,2) as credited_amount,
        coalesce((
          select jsonb_agg(jsonb_build_object(
                   'id', cn.id, 'code', cn.code, 'amount', cn.amount
@@ -326,18 +334,10 @@ select cr.id as return_id,
            from public.customer_return_credit_lines crcl
            join public.credit_notes cn on cn.id = crcl.credit_note_id and cn.status = 'active'
           where crcl.return_line_id = rl.id
-       ), '[]'::jsonb) as active_credit_notes,
-       exists (
-         select 1
-           from public.customer_return_lines all_rl
-           join public.customer_return_credit_lines all_crcl on all_crcl.return_line_id = all_rl.id
-           join public.credit_notes all_cn on all_cn.id = all_crcl.credit_note_id and all_cn.status = 'active'
-          where all_rl.return_id = cr.id
-       ) as return_has_active_credit_note
+       ), '[]'::jsonb) as active_credit_notes
   from public.customer_returns cr
   join public.deliveries d on d.id = cr.delivery_id
   join public.customer_return_lines rl on rl.return_id = cr.id;
-
 revoke all on public.v_ui_customer_returns from public, anon;
 grant select on public.v_ui_customer_returns to authenticated, service_role;
 
