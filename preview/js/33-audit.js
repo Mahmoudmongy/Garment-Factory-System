@@ -147,8 +147,9 @@ async function pageAudit() {
   });
   $('#aClear').onclick = () => {
     window.__auditPeriod = ''; window.__auditOffset = 0;
-    st.from = ''; st.to = ''; st.shown = PER_PAGE;
+    st.from = ''; st.to = ''; st.table = ''; st.actor = ''; st.q = ''; st.shown = PER_PAGE;
     $('#aFrom').value = ''; $('#aTo').value = '';
+    $('#aTable').value = ''; $('#aActor').value = ''; $('#aQ').value = '';
     clearPeriodSelection();
     drawList();
   };
