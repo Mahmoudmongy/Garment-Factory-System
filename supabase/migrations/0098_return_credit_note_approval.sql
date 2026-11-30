@@ -207,7 +207,14 @@ select cr.id as return_id,
        coalesce(credited.quantity, 0)::integer as credited_quantity,
        case when rl.disposition = 'rework' then 0
             else greatest(rl.quantity - coalesce(credited.quantity, 0), 0)::integer
-       end as creditable_quantity
+       end as creditable_quantity,
+       exists (
+         select 1
+           from public.customer_return_lines all_rl
+           join public.customer_return_credit_lines all_crcl on all_crcl.return_line_id = all_rl.id
+           join public.credit_notes all_cn on all_cn.id = all_crcl.credit_note_id
+          where all_rl.return_id = cr.id and all_cn.status = 'active'
+       ) as return_has_active_credit_note
   from public.customer_returns cr
   join public.deliveries d on d.id = cr.delivery_id
   join public.customer_return_lines rl on rl.return_id = cr.id
@@ -220,5 +227,39 @@ select cr.id as return_id,
 
 revoke all on public.v_ui_customer_returns from public, anon;
 grant select on public.v_ui_customer_returns to authenticated, service_role;
+
+
+-- A return with an active credit note cannot be voided until that credit note
+-- itself is voided. This prevents an operational reversal from leaving a live
+-- financial credit behind.
+create or replace function public.fn_guard_customer_return_void_with_credit()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $function$
+begin
+  if old.status = 'active' and new.status = 'voided'
+     and exists (
+       select 1
+         from public.customer_return_lines rl
+         join public.customer_return_credit_lines crcl on crcl.return_line_id = rl.id
+         join public.credit_notes cn on cn.id = crcl.credit_note_id
+        where rl.return_id = old.id and cn.status = 'active'
+     ) then
+    raise exception using
+      errcode = 'P0001',
+      message = 'void the active credit note before voiding this return';
+  end if;
+  return new;
+end;
+$function$;
+
+drop trigger if exists customer_return_credit_void_guard on public.customer_returns;
+create trigger customer_return_credit_void_guard
+before update of status on public.customer_returns
+for each row execute function public.fn_guard_customer_return_void_with_credit();
+
+revoke all on function public.fn_guard_customer_return_void_with_credit() from public, anon, authenticated;
 
 commit;
