@@ -2,64 +2,99 @@
 
 > **آخر مراجعة:** 2026-12-01
 
-التطبيق الثابت يُبنى من `preview/` إلى `dist/` بواسطة `npm run build`. Worker الحالي يقدم Static Assets؛ المتصفح يتصل بـ Supabase مباشرة باستخدام جلسة المستخدم وpublishable key.
+التطبيق الثابت يُبنى من `preview/` إلى `dist/` بواسطة `npm run build`. Worker يقدم Static Assets، والمتصفح يتصل بمشروع Supabase Production المعتمد باستخدام جلسة المستخدم وPublishable Key فقط.
 
 ## إعداد Wrangler
 
 ملف `wrangler.jsonc` هو مصدر إعداد النشر:
-- Worker الإنتاج الحالي: `gfs`.
+- Worker الإنتاج: `gfs`.
 - Worker معاينة PR: `garment-factory-system-pr-<رقم PR>`.
-- Push أو merge إلى `main` يحدّث Worker معاينة مشتركًا: `garment-factory-system-preview`.
-- النشر اليدوي إلى preview يستخدم Worker المعاينة المشترك نفسه.
+- Push إلى `main` يحدّث Worker المعاينة المشترك: `garment-factory-system-preview`.
 - مجلد الملفات: `./dist`.
 - Workers.dev subdomain: `msfactory`.
 
 ## الروابط
 
-- الإنتاج (الرابط المعتمد): `https://gfs.msfactory.workers.dev/`
+- الإنتاج: `https://gfs.msfactory.workers.dev/`
+- المعاينة المشتركة: `https://garment-factory-system-preview.msfactory.workers.dev/`
+- معاينة PR: `https://garment-factory-system-pr-<رقم PR>.msfactory.workers.dev/`
 
-مشروع Cloudflare Pages القديم (`garment-factory`) كان بيقدم نفس الملفات من
-مسار تاني. اتساب لأن حد ممكن يكون محفوظ عنده اللينك، لكنه **مش بيتحدّث**
-مع الـWorker — أي تعديل بيتنشر على Workers بس. متحققش من أي تغيير عليه.
+مشروع Cloudflare Pages القديم (`garment-factory`) لا يُحدّث مع Workers؛ لا تعتبره دليلاً على نشر النسخة الحالية.
 
 ## إعدادات GitHub Actions
 
 من GitHub → Settings → Secrets and variables → Actions:
 
-**Cloudflare**
+**Repository secrets**
 - `CLOUDFLARE_API_TOKEN`: توكن بصلاحية Workers Scripts Edit المناسبة للحساب.
 - `CLOUDFLARE_ACCOUNT_ID`: معرّف حساب Cloudflare.
+- `SUPABASE_PRODUCTION_PUBLISHABLE_KEY`: مفتاح Publishable الخاص بمشروع Production المحدد أدناه.
 
-**Supabase Production**
-- `SUPABASE_PRODUCTION_PUBLISHABLE_KEY`: المفتاح Publishable الخاص بمشروع Production المحدد في هذا المستودع.
-- عنوان المشروع ثابت: `https://xfttxitgwqvqztssbxra.supabase.co`.
+**Repository variable**
+- `PRODUCTION_AUTO_DEPLOY_ENABLED=true`: لا تضبطه إلا بعد إعداد GitHub Environment باسم `production` والتحقق من أن المستخدم صاحب المشروع هو Required reviewer الوحيد/المطلوب. اترك المتغير غير موجود أو بقيمة أخرى إذا لم يتم التحقق من بوابة الموافقة؛ عندها لن يعمل Job نشر Production.
 
-يستخدم كل من Worker المعاينة وWorker الإنتاج نفس قاعدة Production، مع استخدام Publishable Key فقط وترك حماية البيانات لصلاحيات RLS. لا تضع Service Role Key في إعدادات الواجهة أو ملفات البناء أو Git.
+عنوان Supabase ثابت: `https://xfttxitgwqvqztssbxra.supabase.co`.
+
+## قاعدة البيانات في المعاينة والإنتاج
+
+كل Workers المنشورة على Cloudflare، بما فيها معاينات PR والمعاينة المشتركة، تتصل بقاعدة Supabase Production نفسها باستخدام Publishable Key فقط.
+
+- لا توجد قاعدة Testing بديلة لمعاينات Cloudflare.
+- Worker المعاينة مستقل تماماً عن Worker الإنتاج؛ مشاركة قاعدة البيانات لا تعني نشر كود المعاينة على `gfs`.
+- لا يُستخدم Service Role Key في المتصفح أو ملفات البناء أو Git.
+- لا تنفذ المعاينة حذفاً أو تنظيفاً جماعياً أو تغييرات بنيوية أو Migrations على Production.
+- أي كتابة اختبارية على البيانات الحية يجب أن تكون محدودة، مصرحاً بها، قابلة للعكس، ولا تفسد بيانات التشغيل. الافتراضي هو القراءة أولاً.
+- اختبارات SQL وRPC الآلية تعمل على PostgreSQL مؤقت داخل GitHub Actions، ولا تنفذ Migrations على Supabase Production.
 
 ## متى يتم النشر؟
 
-| الحدث | الهدف |
+| الحدث | النتيجة |
 |---|---|
-| فتح/تحديث Pull Request إلى `main` | Worker معاينة مستقل للـPR ومتصل بقاعدة Production |
-| Push أو merge إلى `main` | تحديث Worker المعاينة المشترك، دون نشر Production |
-| موافقة المستخدم الصريحة على Commit محدد عبر بوابة Production المحمية | نشر تلقائي إلى Worker الإنتاج `gfs` بعد نجاح جميع الفحوص |
+| فتح/تحديث Pull Request إلى `main` | اختبارات CI ثم نشر Worker معاينة مستقل للـPR متصل بقاعدة Production |
+| Push أو merge إلى `main` | اختبارات CI ثم تحديث Worker المعاينة المشترك |
+| Push إلى `main` مع تفعيل `PRODUCTION_AUTO_DEPLOY_ENABLED=true` | يبدأ Job نشر Production وينتظر موافقة المستخدم من GitHub Environment المحمي |
+| موافقة المستخدم على Commit المحدد | يستكمل Workflow النشر تلقائياً إلى `gfs` ثم Smoke Test والتحقق من Supabase |
 
-**قاعدة المعاينة:** جميع معاينات Cloudflare تتصل بقاعدة Production الفعلية. يجب أن تكون اختبارات المعاينة غير إتلافية؛ لا حذف أو تنظيف جماعي أو تغييرات بنيوية أو Migrations على قاعدة Production من خلال المعاينة. أي كتابة اختبارية يجب أن تكون محدودة ومصرحاً بها وقابلة للعكس.
+**لا يوجد `workflow_dispatch` للنشر ولا اختيار يدوي لهدف Production.** لا يؤدي نجاح CI أو دمج PR وحده إلى نشر Production؛ يجب أن تمر وظيفة النشر ببوابة Environment.
 
-**بوابة نشر Production:** لا يوجد تشغيل يدوي لـWorkflow ولا اختيار يدوي لهدف Production. بعد نجاح CI والمراجعات، يطلب النظام موافقة المستخدم على Commit محدد عبر GitHub Environment محمي. عند منح الموافقة، يستكمل Workflow النشر تلقائياً إلى `gfs` ثم ينفذ Smoke Test والتحقق من الاتصال. لا تُقبل موافقة قديمة إذا تغير Commit بعد طلبها. يجب إعداد GitHub Environment باسم `production` مع المستخدم صاحب المشروع كمراجع مطلوب؛ لا تعتبر البوابة فعالة حتى يتم التحقق من إعداد Required reviewers فعلياً.
+## إعداد بوابة Production المطلوبة
 
-## بوابة النشر
+قبل تفعيل المتغير `PRODUCTION_AUTO_DEPLOY_ENABLED`:
 
-Workflow: `.github/workflows/deploy-cloudflare.yml`.
+1. افتح Repository → Settings → Environments.
+2. أنشئ Environment باسم `production` حرفياً.
+3. فعّل Required reviewers وأضف حساب مالك المشروع كمراجع مطلوب.
+4. فعّل منع الموافقة الذاتية إذا كان ذلك متاحاً، ولا تضف Agents أو مراجعين بدلاء.
+5. احفظ الإعدادات وتأكد من ظهور Required reviewers في صفحة Environment.
+6. بعد التحقق فقط، أضف Repository variable باسم `PRODUCTION_AUTO_DEPLOY_ENABLED` وقيمته `true`.
 
-يتضمن البناء، migrations وRPC contract على PostgreSQL مؤقت، اختبارات السلوك والتزامن، فحوص توافق الواجهة مع قاعدة البيانات، فحوص المصدر، ميزانية الحزمة، التحقق من Wrangler، ثم نشر المعاينة أو النشر الإنتاجي بعد الموافقة، مع Smoke Test واتصال Supabase.
+**حالة الإعداد:** ملف Workflow يطلب Environment باسم `production` ويظل نشر Production معطلاً افتراضياً حتى تفعيل المتغير. إعداد Required reviewers داخل GitHub هو إعداد إداري منفصل؛ لا تعتبر بوابة الموافقة فعالة قبل التحقق منها يدوياً في Settings → Environments.
 
-إذا لم تتوفر أسرار Cloudflare أو مفتاح Production، يفشل النشر بوضوح. لا تعتبر نجاح البناء وحده دليلاً على تحديث Worker أو اتصال قاعدة البيانات.
+الموافقة مرتبطة بتشغيل Workflow وCommit محدد. إذا تحرك فرع `main` أثناء انتظار الموافقة، تُلغى التشغيلات الأقدم بسبب concurrency، كما يعيد Job فحص SHA الحالي قبل النشر؛ أي اختلاف يؤدي إلى إيقاف النشر وطلب موافقة جديدة على Commit الأحدث.
 
-## نشر محلي
+## Workflow
 
-لا تستخدم أوامر نشر محلية لتجاوز بوابة موافقة Production. النشر الإنتاجي يتم حصراً من GitHub Actions بعد موافقة المستخدم عبر Environment المحمي. يمكن استخدام أوامر النشر المحلية للمعاينة فقط عند الحاجة، وبما يتفق مع قواعد هذا الملف.
+الملف: `.github/workflows/deploy-cloudflare.yml`.
+
+يتضمن:
+- Build وفحوص المصدر.
+- Migrations/RPC واختبارات السلوك والتزامن على PostgreSQL مؤقت.
+- فحوص توافق الواجهة مع قاعدة البيانات وميزانية الحزمة.
+- نشر Preview إلى Worker مستقل مع التحقق من عنوان Supabase Production الفعلي.
+- Job منفصل لنشر Production باستخدام Environment approval، ثم إعادة التحقق من SHA ونشر `gfs` وSmoke Test.
+
+إذا غاب مفتاح Supabase أو بيانات Cloudflare يفشل Job بوضوح. لا يُسمح بنشر Worker دون Smoke Test يثبت عنوان Supabase المتوقع.
+
+## نشر معاينة محلياً
+
+السكربت `tools/deploy-cloudflare.sh` مخصص للمعاينة المشتركة فقط، ويشترط:
+- `BUILD_TARGET=preview`
+- `SUPABASE_PRODUCTION_PUBLISHABLE_KEY`
+- `CLOUDFLARE_API_TOKEN`
+- `CLOUDFLARE_ACCOUNT_ID`
+
+لا يحتوي السكربت على مسار نشر Production. لا تستخدم أوامر Wrangler محلية لنشر `gfs` أو تجاوز موافقة GitHub Environment.
 
 ## التراجع
 
-احتفظ بنسخة Pages إلى أن يكتمل اختبار قبول Worker. لا توقف Pages ولا تغيّر DNS أو Supabase كجزء من إصلاحات التطبيق دون قرار منفصل. التراجع عن Worker يجب أن يتم عبر نشر commit معروف سليم ومراجعته، لا بتعديل ملفات الإنتاج يدويًا.
+احتفظ بنسخة Pages القديمة إلى أن يكتمل اختبار قبول Worker. لا توقف Pages ولا تغيّر DNS أو Supabase كجزء من إصلاحات التطبيق دون قرار منفصل. التراجع عن Worker الإنتاج يجب أن يتم عبر Workflow معتمد وبعد موافقة صريحة جديدة، وليس بتعديل ملفات الإنتاج يدوياً.
