@@ -34,13 +34,12 @@ for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
   count += 1;
 }
 
-/* لا تُنسخ أي إعدادات اتصال من ملفات المصدر إلى Worker المعاينة.
-   Preview يبدأ بلا اتصال، أو يُحقن له مشروع Testing صريح من GitHub Actions. */
+/* لا تُنسخ إعدادات الاتصال من ملفات المصدر. كل Cloudflare Preview
+   يُبنى بمشروع Production عبر Publishable Key من GitHub Actions. */
 const supabaseConfig = buildSupabaseConfig({
   target: process.env.BUILD_TARGET || 'preview',
   url: process.env.SUPABASE_URL || '',
   key: process.env.SUPABASE_PUBLISHABLE_KEY || '',
-  testProjectRef: process.env.SUPABASE_TEST_PROJECT_REF || '',
 });
 fs.writeFileSync(path.join(out, 'config.js'), supabaseConfig);
 
