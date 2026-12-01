@@ -16,9 +16,9 @@
 
 set -euo pipefail
 
-TARGET="\${BUILD_TARGET:-}"
+TARGET="${BUILD_TARGET:-}"
 PRODUCTION_REF="xfttxitgwqvqztssbxra"
-SUBDOMAIN="\${CF_WORKERS_SUBDOMAIN:-msfactory}"
+SUBDOMAIN="${CF_WORKERS_SUBDOMAIN:-msfactory}"
 
 if [[ "$TARGET" != "preview" && "$TARGET" != "production" ]]; then
   echo "BUILD_TARGET must be set explicitly to preview or production." >&2
@@ -26,28 +26,28 @@ if [[ "$TARGET" != "preview" && "$TARGET" != "production" ]]; then
 fi
 
 if [[ "$TARGET" == "production" ]]; then
-  WORKER="\${CF_WORKER_NAME:-gfs}"
+  WORKER="${CF_WORKER_NAME:-gfs}"
   if [[ "$WORKER" != "gfs" ]]; then
     echo "Production target is restricted to the canonical Worker gfs." >&2
     exit 1
   fi
-  if [[ -z "\${SUPABASE_PRODUCTION_PUBLISHABLE_KEY:-}" ]]; then
+  if [[ -z "${SUPABASE_PRODUCTION_PUBLISHABLE_KEY:-}" ]]; then
     echo "SUPABASE_PRODUCTION_PUBLISHABLE_KEY is required for a Production build." >&2
     exit 1
   fi
-  export SUPABASE_URL="https://\${PRODUCTION_REF}.supabase.co"
+  export SUPABASE_URL="https://${PRODUCTION_REF}.supabase.co"
   export SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PRODUCTION_PUBLISHABLE_KEY"
   EXPECTED_SUPABASE_URL="$SUPABASE_URL"
   STATIC_ONLY=false
 else
-  WORKER="\${CF_WORKER_NAME:-garment-factory-system-preview}"
+  WORKER="${CF_WORKER_NAME:-garment-factory-system-preview}"
   if [[ "$WORKER" != "garment-factory-system-preview" ]]; then
     echo "Preview target is restricted to garment-factory-system-preview." >&2
     exit 1
   fi
 
-  TEST_REF="\${SUPABASE_TEST_PROJECT_REF:-}"
-  TEST_KEY="\${SUPABASE_TEST_PUBLISHABLE_KEY:-}"
+  TEST_REF="${SUPABASE_TEST_PROJECT_REF:-}"
+  TEST_KEY="${SUPABASE_TEST_PUBLISHABLE_KEY:-}"
   if [[ -z "$TEST_REF" && -z "$TEST_KEY" ]]; then
     export SUPABASE_URL=""
     export SUPABASE_PUBLISHABLE_KEY=""
@@ -62,7 +62,7 @@ else
       echo "Preview requires a valid Testing project ref different from Production." >&2
       exit 1
     fi
-    export SUPABASE_URL="https://\${TEST_REF}.supabase.co"
+    export SUPABASE_URL="https://${TEST_REF}.supabase.co"
     export SUPABASE_PUBLISHABLE_KEY="$TEST_KEY"
     export SUPABASE_TEST_PROJECT_REF="$TEST_REF"
     EXPECTED_SUPABASE_URL="$SUPABASE_URL"
@@ -74,11 +74,11 @@ export BUILD_TARGET="$TARGET"
 export CF_WORKER_NAME="$WORKER"
 API="https://api.cloudflare.com/client/v4"
 
-if [[ -z "\${CLOUDFLARE_API_TOKEN:-}" ]]; then
+if [[ -z "${CLOUDFLARE_API_TOKEN:-}" ]]; then
   echo "CLOUDFLARE_API_TOKEN is required." >&2
   exit 1
 fi
-if [[ -z "\${CLOUDFLARE_ACCOUNT_ID:-}" ]]; then
+if [[ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]]; then
   echo "CLOUDFLARE_ACCOUNT_ID is required." >&2
   exit 1
 fi
