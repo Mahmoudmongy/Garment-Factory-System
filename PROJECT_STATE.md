@@ -366,4 +366,9 @@ Garment Factory تطبيق ويب عربي RTL لإدارة مصنع ملابس 
 - جميع Pull Requests وتحديثات `main` تستخدم رابط المعاينة المشترك `https://garment-factory-system-preview.msfactory.workers.dev/`؛ نشر نسخة جديدة يستبدل النسخة السابقة ولا ينشئ Worker إضافيًا.
 - عمليات نشر المعاينة متسلسلة على مجموعة concurrency واحدة، ولا تلغي النشر الجاري. قبل النشر يُتحقق من أن Commit الخاص بالـPR أو `main` لا يزال الأحدث؛ Commit قديم يُرفض حتى لا يعيد معاينة أقدم فوق الأحدث.
 - لا توجد معاينات مستقلة متزامنة لعدة PRs؛ رابط المعاينة يعرض آخر نشر ناجح فقط.
-- تم تحديث Workflow و`AGENTS.md` و`docs/DEPLOY_CLOUDFLARE.md` وحارس `tools/check_preview_config.py` لتثبيت السياسة. إزالة Workers القديمة من حساب Cloudflare والتحقق النهائي من وجود Workerين فقط تتم بعد نجاح نشر النسخة المشتركة الجديدة.
+- تم تحديث Workflow و`AGENTS.md` و`docs/DEPLOY_CLOUDFLARE.md` وحارس `tools/check_preview_config.py` لتثبيت السياسة.
+- نجح نشر المعاينة المشتركة من PR #58 على `https://garment-factory-system-preview.msfactory.workers.dev/` في Workflow `46603510142`، بما يشمل فحص حداثة الـCommit وSmoke test لاتصال Supabase Production. Job الإنتاج تخطاه التنفيذ كما هو مطلوب.
+- تم حذف Workers القديمة الخاصة بمعاينات PR. كان Worker `garment-factory-system-pr-37` مرتبطًا بإصدار تاريخي رقم 11 من Worker الإنتاج، بينما الإصدار الحالي رقم 28 لا يحتوي Service Bindings؛ حُذف Worker القديم بعد التحقق من عدم وجود ارتباط في الإصدار الحالي. قد لا يكون الرجوع إلى إصدار الإنتاج التاريخي 11 ممكنًا بسبب إزالة الخدمة القديمة.
+- تحقق Cloudflare النهائي: لا يوجد للمشروع سوى Workerين: `garment-factory-system-preview` و`gfs`.
+- أضيف فحص حداثة إضافي لمرجع PR merge نفسه، حتى يُرفض نشر معاينة PR إذا تغير فرع `main` أثناء انتظار دور النشر، حتى لو لم يتغير فرع PR.
+- لا دمج لـPR #58 ولا نشر إنتاجي؛ المعاينة المشتركة فقط هي التي تم تحديثها.
