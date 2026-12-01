@@ -28,7 +28,8 @@ permissions:
 env:
   WORKER_NAME: ${{ github.event_name == 'pull_request' && format('garment-factory-system-pr-{0}', github.event.number) || (github.event_name == 'workflow_dispatch' && inputs.target == 'production' && 'gfs' || 'garment-factory-system-preview') }}
   WORKER_SUBDOMAIN: msfactory
-  BUILD_TARGET: ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'production' && 'production' || 'preview' }}
+  # PR and shared preview Workers intentionally use the live Garment Factory database.
+  BUILD_TARGET: production
 
 jobs:
   deploy:
@@ -40,47 +41,18 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Configure isolated Supabase target
+      - name: Configure Garment Factory Production Supabase
         id: supabase
         env:
-          TARGET: ${{ env.BUILD_TARGET }}
-          TEST_PROJECT_REF: ${{ vars.SUPABASE_TEST_PROJECT_REF }}
-          TEST_KEY: ${{ secrets.SUPABASE_TEST_PUBLISHABLE_KEY }}
           PRODUCTION_KEY: ${{ secrets.SUPABASE_PRODUCTION_PUBLISHABLE_KEY }}
         run: |
-          if [ "$TARGET" = "production" ]; then
-            if [ -z "$PRODUCTION_KEY" ]; then
-              echo "::error::Production deployment is blocked until SUPABASE_PRODUCTION_PUBLISHABLE_KEY is configured."
-              exit 1
-            fi
-            echo "SUPABASE_URL=https://xfttxitgwqvqztssbxra.supabase.co" >> "$GITHUB_ENV"
-            echo "SUPABASE_PUBLISHABLE_KEY=$PRODUCTION_KEY" >> "$GITHUB_ENV"
-            echo "SUPABASE_CONFIGURED=true" >> "$GITHUB_ENV"
-          else
-            if [ -z "$TEST_PROJECT_REF" ] && [ -z "$TEST_KEY" ]; then
-              echo "SUPABASE_URL=" >> "$GITHUB_ENV"
-              echo "SUPABASE_PUBLISHABLE_KEY=" >> "$GITHUB_ENV"
-              echo "SUPABASE_TEST_PROJECT_REF=" >> "$GITHUB_ENV"
-              echo "SUPABASE_CONFIGURED=false" >> "$GITHUB_ENV"
-              echo "::warning::Supabase Testing is not configured. Preview will be deployed with database access disabled."
-            elif [ -z "$TEST_PROJECT_REF" ] || [ -z "$TEST_KEY" ]; then
-              echo "::error::Configure both SUPABASE_TEST_PROJECT_REF and SUPABASE_TEST_PUBLISHABLE_KEY, or leave both unset."
-              exit 1
-            else
-              if ! [[ "$TEST_PROJECT_REF" =~ ^[a-z0-9]{20}$ ]]; then
-                echo "::error::SUPABASE_TEST_PROJECT_REF must be a 20-character Supabase project ref."
-                exit 1
-              fi
-              if [ "$TEST_PROJECT_REF" = "xfttxitgwqvqztssbxra" ]; then
-                echo "::error::Preview cannot use the Production Supabase project."
-                exit 1
-              fi
-              echo "SUPABASE_URL=https://$TEST_PROJECT_REF.supabase.co" >> "$GITHUB_ENV"
-              echo "SUPABASE_PUBLISHABLE_KEY=$TEST_KEY" >> "$GITHUB_ENV"
-              echo "SUPABASE_TEST_PROJECT_REF=$TEST_PROJECT_REF" >> "$GITHUB_ENV"
-              echo "SUPABASE_CONFIGURED=true" >> "$GITHUB_ENV"
-            fi
+          if [ -z "$PRODUCTION_KEY" ]; then
+            echo "::error::SUPABASE_PRODUCTION_PUBLISHABLE_KEY is required for preview and production Workers."
+            exit 1
           fi
+          echo "SUPABASE_URL=https://xfttxitgwqvqztssbxra.supabase.co" >> "$GITHUB_ENV"
+          echo "SUPABASE_PUBLISHABLE_KEY=$PRODUCTION_KEY" >> "$GITHUB_ENV"
+          echo "SUPABASE_CONFIGURED=true" >> "$GITHUB_ENV"
 
       - name: Build
         run: |
