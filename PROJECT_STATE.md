@@ -1,17 +1,17 @@
 # حالة المشروع — Garment Factory System
 
 > **آخر تحديث:** 2026-12-01  
-> **الفرع المرجعي:** `main`  
+> **الفرع المرجعي:** `main` عند `42e7d88cb798d8f8e5d4ec1302704b8b3aa8d74c`  
 > **آخر دمج وظيفي على main:** `35da1193b9c2e9b2578eeb07ebe347cbdbd9065b` (دمج PR #55)  
-> **فرع العمل الحالي:** لا يوجد — PR #55 مدمج ومغلق.  
-> **حالة العمل الحالي:** اكتملت إصلاحات PWA وصرف الأجور وفلاتر الفترة وسجل الأخطاء. نجح CI الخاص بـPR #55 (`46539701695`) ونشر Main إلى معاينة المشروع عبر Workflow `46540006189` بنجاح. المعاينة المشتركة: `https://garment-factory-system-preview.msfactory.workers.dev/`. فحص النشر الحي أكد خدمة `manifest.json` وأيقونتي PNG وملف Service Worker وملف الإعدادات واتصال Supabase. تم حذف 30 سجل خطأ تاريخيًا، والعدد المتبقي صفر. لا يوجد نشر Production حتى الآن؛ Worker الإنتاج `gfs` يحتاج تشغيل Workflow يدويًا باختيار `main` وTarget `production`.
+> **فرع الصيانة الحالي:** `fix/preview-supabase-isolation-20261201` — عزل إعدادات Preview عن Production.  
+> **حالة العمل الحالي:** PR #55 مدمج؛ CI وPreview المشتركة نجحا. آخر نشر Production Worker `gfs` كان 2026-11-30 23:01:04 UTC بالإصدار `6296e215-cc6c-41dd-9430-53933de80e7d`، أي قبل دمج PR #55؛ لذلك إصلاحات PR #55 ليست على Production. المعاينة المشتركة الحالية ما زالت مبنية من `main` الذي يحتوي إعداد Production في `preview/config.js`؛ فرع الصيانة الحالي يزيل الإعداد الثابت ويجعل Preview بلا اتصال افتراضيًا إلى أن تُضبط Supabase Testing. لا توجد Supabase Development Branches حاليًا. جدول `app_errors` يحتوي صفر سجلات بعد التطهير السابق، ولم يحدث أي تغيير على Production في هذه الصيانة.
 
 هذا الملف هو نقطة البداية لمعرفة الحالة الحالية. فهرس المستندات ومسؤولية كل ملف موجود في [docs/PROJECT_INDEX.md](docs/PROJECT_INDEX.md). عند التعارض، تكون ملفات التطبيق والترحيلات المطبقة ونتائج CI/قاعدة البيانات أحدث من أي وصف تاريخي.
 
 ## تحديث رابط الإنتاج — 2026-11-30
 
 - الرابط المعتمد حاليًا: `https://gfs.msfactory.workers.dev/`، واسم Production Worker هو `gfs` بدل الاسم السابق `garment-factory-system`.
-- تحقق Cloudflare API في حساب المشروع من وجود Worker باسم `gfs` وتفعيل workers.dev subdomain؛ آخر تعديل ظاهر للـWorker كان `2026-11-30T13:10:21Z`.
+- تحقق Cloudflare API في حساب المشروع من وجود Worker باسم `gfs` وتفعيل workers.dev subdomain؛ آخر نشر موثق للـWorker كان `2026-11-30T23:01:04Z` (version `6296e215-cc6c-41dd-9430-53933de80e7d`).
 - تحديث إعدادات النشر والتوثيق لهذا الاسم يتم على فرع `chore/update-production-worker-url-gfs-20261130`؛ لا يتضمن هذا التحديث نشرًا إلى Production أو تعديلًا على قاعدة البيانات.
 
 ## 1. ملخص تنفيذي
@@ -31,7 +31,7 @@ Garment Factory تطبيق ويب عربي RTL لإدارة مصنع ملابس 
 
 | العنصر | الحالة |
 |---|---:|
-| ملفات SQL في `supabase/migrations/` على main | 101 ملفًا |
+| ملفات SQL في `supabase/migrations/` على main (تحقق 2026-12-01) | 105 ملفًا |
 | أعلى رقم migration مطبق | 0104 |
 | آخر migration مطبقة | `0104_worker_portal_net_due.sql` (2026-11-30 22:37 UTC) |
 | جداول public الأساسية | 55 |
