@@ -23,6 +23,7 @@ button:disabled{opacity:.45}pre{white-space:pre-wrap;direction:ltr;text-align:le
 <main>
 <h1>فحص تثبيت تطبيق المصنع</h1>
 <p>هذه صفحة تشخيص فقط. لا تسجل دخولًا ولا تقرأ أو تعدّل أي بيانات من قاعدة المصنع.</p>
+<p class="wait">تنبيه: قبول نافذة التثبيت أو حدث appinstalled لا يثبت وحده أن Android أنشأ WebAPK أو أن التطبيق ظهر في قائمة التطبيقات. تحقق من ظهوره في App Management.</p>
 <div id="checks">جارٍ فحص إعدادات المتصفح والتطبيق…</div>
 <p><button id="install" hidden disabled>اختبار تثبيت التطبيق</button></p>
 <div id="result" role="status"></div>
@@ -55,7 +56,7 @@ button:disabled{opacity:.45}pre{white-space:pre-wrap;direction:ltr;text-align:le
     install.disabled = false;
   });
   window.addEventListener('appinstalled', () => {
-    add('حدث appinstalled', 'تم تأكيد التثبيت من المتصفح', 'ok');
+    add('حدث appinstalled', 'وصل الحدث فقط؛ لا يثبت ظهور التطبيق في App Management أو إنشاء WebAPK', 'wait');
     install.hidden = true;
   });
   (async () => {
