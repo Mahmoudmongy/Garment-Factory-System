@@ -31,7 +31,7 @@
 - `SUPABASE_PRODUCTION_PUBLISHABLE_KEY`: مفتاح Publishable الخاص بمشروع Production المحدد أدناه.
 
 **Repository variable**
-- `PRODUCTION_AUTO_DEPLOY_ENABLED=true`: لا تضبطه إلا بعد إعداد GitHub Environment باسم `production` والتحقق من أن المستخدم صاحب المشروع هو Required reviewer الوحيد/المطلوب. اترك المتغير غير موجود أو بقيمة أخرى إذا لم يتم التحقق من بوابة الموافقة؛ عندها لن يعمل Job نشر Production.
+- `PRODUCTION_AUTO_DEPLOY_ENABLED=true`: يفعّل Job نشر Production تلقائياً عند كل Push إلى `main` (بما في ذلك دمج PR).
 
 عنوان Supabase ثابت: `https://xfttxitgwqvqztssbxra.supabase.co`.
 
@@ -52,25 +52,18 @@ Worker المعاينة المشترك وWorker الإنتاج فقط يتصلا
 |---|---|
 | فتح/تحديث Pull Request إلى `main` | اختبارات CI ثم تحديث Worker المعاينة المشترك نفسه؛ رابط المعاينة ثابت ويعرض آخر نسخة نُشرت |
 | Push أو merge إلى `main` | اختبارات CI ثم تحديث Worker المعاينة المشترك نفسه |
-| Push إلى `main` مع تفعيل `PRODUCTION_AUTO_DEPLOY_ENABLED=true` | يبدأ Job نشر Production وينتظر موافقة المستخدم من GitHub Environment المحمي |
-| موافقة المستخدم على Commit المحدد | يستكمل Workflow النشر تلقائياً إلى `gfs` ثم Smoke Test والتحقق من Supabase |
+| Push أو merge إلى `main` مع تفعيل `PRODUCTION_AUTO_DEPLOY_ENABLED=true` وبعد نجاح الاختبارات | ينشر Workflow تلقائياً إلى `gfs` ثم ينفذ Smoke Test والتحقق من Supabase |
 
 **لا يوجد `workflow_dispatch` للنشر ولا اختيار يدوي لهدف Production.** لا يؤدي نجاح CI أو دمج PR وحده إلى نشر Production؛ يجب أن تمر وظيفة النشر ببوابة Environment.
 
-## إعداد بوابة Production المطلوبة
+## إعداد بيئة Production للنشر التلقائي
 
-قبل تفعيل المتغير `PRODUCTION_AUTO_DEPLOY_ENABLED`:
+1. افتح Repository → Settings → Environments → `production`.
+2. احتفظ بالبيئة باسم `production` لأنها نقطة ربط أسرار الإنتاج.
+3. أزل Required reviewers وأي Deployment protection rule تتطلب موافقة يدوية؛ وجودها سيوقف النشر التلقائي بعد الدمج.
+4. تأكد أن Repository variable `PRODUCTION_AUTO_DEPLOY_ENABLED` قيمته `true`.
 
-1. افتح Repository → Settings → Environments.
-2. أنشئ Environment باسم `production` حرفياً.
-3. فعّل Required reviewers وأضف حساب مالك المشروع كمراجع مطلوب.
-4. فعّل منع الموافقة الذاتية إذا كان ذلك متاحاً، ولا تضف Agents أو مراجعين بدلاء.
-5. احفظ الإعدادات وتأكد من ظهور Required reviewers في صفحة Environment.
-6. بعد التحقق فقط، أضف Repository variable باسم `PRODUCTION_AUTO_DEPLOY_ENABLED` وقيمته `true`.
-
-**حالة الإعداد:** ملف Workflow يطلب Environment باسم `production` ويظل نشر Production معطلاً افتراضياً حتى تفعيل المتغير. إعداد Required reviewers داخل GitHub هو إعداد إداري منفصل؛ لا تعتبر بوابة الموافقة فعالة قبل التحقق منها يدوياً في Settings → Environments.
-
-الموافقة مرتبطة بتشغيل Workflow وCommit محدد. إذا تحرك فرع `main` أثناء انتظار الموافقة، تُلغى التشغيلات الأقدم بسبب concurrency، كما يعيد Job فحص SHA الحالي قبل النشر؛ أي اختلاف يؤدي إلى إيقاف النشر وطلب موافقة جديدة على Commit الأحدث.
+**مهم:** إعداد Required reviewers مستقل عن ملف Workflow ولا يمكن إلغاؤه بتعديل YAML. يجب إزالة شرط المراجعة من إعدادات GitHub Environment نفسها.
 
 ## Workflow
 
@@ -81,7 +74,7 @@ Worker المعاينة المشترك وWorker الإنتاج فقط يتصلا
 - Migrations/RPC واختبارات السلوك والتزامن على PostgreSQL مؤقت.
 - فحوص توافق الواجهة مع قاعدة البيانات وميزانية الحزمة.
 - نشر Preview إلى Worker مشترك واحد فقط (`garment-factory-system-preview`) مع تسلسل عمليات النشر ورفض commits القديمة، والتحقق من عنوان Supabase Production الفعلي.
-- Job منفصل لنشر Production باستخدام Environment approval، ثم إعادة التحقق من SHA ونشر `gfs` وSmoke Test.
+- Job منفصل لنشر Production تلقائياً عند Push إلى `main` بعد نجاح الاختبارات، مع إعادة التحقق من SHA ونشر `gfs` وSmoke Test.
 
 إذا غاب مفتاح Supabase أو بيانات Cloudflare يفشل Job بوضوح. لا يُسمح بنشر Worker دون Smoke Test يثبت عنوان Supabase المتوقع.
 
