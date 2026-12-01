@@ -1,7 +1,7 @@
 name: Deploy to Cloudflare Workers
 
-# Pull requests get isolated previews; pushes to main update the shared preview Worker.
-# Production is deployed only by an explicit workflow_dispatch selecting target=production.
+# Pull requests get isolated preview Workers; pushes to main update the shared preview Worker.
+# A manually dispatched run can promote the selected branch to Production by selecting target=production.
 on:
   push:
     branches: [main]
@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: "Deployment target (production requires an explicit manual selection)"
+        description: "Choose preview, or manually promote the selected branch to Production (gfs)"
         required: true
         type: choice
         default: preview
