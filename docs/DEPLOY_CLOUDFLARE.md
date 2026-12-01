@@ -30,60 +30,35 @@
 - `CLOUDFLARE_API_TOKEN`: توكن بصلاحية Workers Scripts Edit المناسبة للحساب.
 - `CLOUDFLARE_ACCOUNT_ID`: معرّف حساب Cloudflare.
 
-**Supabase Testing للمعاينات**
-- `SUPABASE_TEST_PROJECT_REF` في Actions Variables: معرّف مشروع/فرع اختبار خاص بـGarment Factory داخل نفس مؤسسة Supabase؛ لا تستخدم Production أو أي مشروع آخر.
-- `SUPABASE_TEST_PUBLISHABLE_KEY` في Actions Secrets: المفتاح publishable الخاص ببيئة الاختبار.
+**Supabase Production**
+- `SUPABASE_PRODUCTION_PUBLISHABLE_KEY`: المفتاح Publishable الخاص بمشروع Production المحدد في هذا المستودع.
+- عنوان المشروع ثابت: `https://xfttxitgwqvqztssbxra.supabase.co`.
 
-**Supabase Production للنشر اليدوي فقط**
-- `SUPABASE_PRODUCTION_PUBLISHABLE_KEY` في Actions Secrets: المفتاح publishable لمشروع Production المحدد في هذا المستودع.
-
-يبني Workflow عنوان Production من الـProject Ref الثابت `xfttxitgwqvqztssbxra`، ويكوّن عنوان Testing من `SUPABASE_TEST_PROJECT_REF`. لا يُقبل عنوان Testing إذا ساوى Production أو لم يطابق الـref المحدد.
-
-إذا لم تُضبط متغيرات Testing، تُنشر المعاينة بملفاتها الثابتة فقط وبإعداد Supabase فارغ (**fail-closed**)؛ لا يمكنها قراءة أو كتابة أي قاعدة بيانات. إذا ضُبط أحد متغيري Testing دون الآخر يفشل التحقق بدلاً من الرجوع إلى Production. أما اختيار `production` يدويًا فيتطلب مفتاح Production منفصلًا، وإلا يتوقف Workflow قبل النشر.
-
-لا تضع Service Role Key في أي من هذه الإعدادات. لا تضع التوكن أو المفاتيح في ملفات المشروع أو في المتصفح أو في Git؛ مفتاح publishable ليس بديلاً عن صلاحيات RLS.
+يستخدم كل من Worker المعاينة وWorker الإنتاج نفس قاعدة Production، مع استخدام Publishable Key فقط وترك حماية البيانات لصلاحيات RLS. لا تضع Service Role Key في إعدادات الواجهة أو ملفات البناء أو Git.
 
 ## متى يتم النشر؟
 
 | الحدث | الهدف |
 |---|---|
-| فتح/تحديث Pull Request إلى `main` | Worker معاينة مستقل للـPR |
-| Push أو merge إلى `main` | Worker المعاينة المشترك `garment-factory-system-preview` |
-| تشغيل Workflow يدويًا واختيار `preview` | Worker المعاينة المشترك |
-| تشغيل Workflow يدويًا واختيار `production` صراحةً | Worker الإنتاج `gfs` |
+| فتح/تحديث Pull Request إلى `main` | Worker معاينة مستقل للـPR ومتصل بقاعدة Production |
+| Push أو merge إلى `main` | تحديث Worker المعاينة المشترك، دون نشر Production |
+| موافقة المستخدم الصريحة على Commit محدد عبر بوابة Production المحمية | نشر تلقائي إلى Worker الإنتاج `gfs` بعد نجاح جميع الفحوص |
 
-**حماية الإنتاج والترقية اليدوية:** الدمج إلى `main` أو تحديث أي PR لا ينشر Worker الإنتاج؛ بل يحدّث Worker المعاينة المناسب فقط. يمكن ترقية نفس كود أي فرع (بما فيه فرع المعاينة/PR) إلى Worker الإنتاج `gfs` يدويًا: افتح Actions → Deploy to Cloudflare Workers → Run workflow، واختر الفرع المطلوب من قائمة Branch، ثم اختر `production` في Target. هذا ينشر الكود الموجود على الفرع المحدد إلى `https://gfs.msfactory.workers.dev/`. اختيار `preview` يظل ينشر إلى Worker المعاينة ولا يلمس `gfs`. لا يحدث نشر إنتاج تلقائيًا.
+**قاعدة المعاينة:** جميع معاينات Cloudflare تتصل بقاعدة Production الفعلية. يجب أن تكون اختبارات المعاينة غير إتلافية؛ لا حذف أو تنظيف جماعي أو تغييرات بنيوية أو Migrations على قاعدة Production من خلال المعاينة. أي كتابة اختبارية يجب أن تكون محدودة ومصرحاً بها وقابلة للعكس.
 
-**عزل قواعد البيانات:** `preview/config.js` قالب فارغ؛ `tools/build-static.js` يحقن الإعدادات من بيئة البناء فقط. كل PR وPush إلى `main` يستخدمان Supabase Testing المحددة صراحةً، أو يُنشئان معاينة static-only إذا لم تُضبط بيانات الاختبار. لا يجوز أن تتصل أي معاينة بقاعدة Production. خادم `tools/preview_server.py` يستخدم PostgreSQL المحلي ويولّد `OB_LOCAL` بنفسه.
+**بوابة نشر Production:** لا يوجد تشغيل يدوي لـWorkflow ولا اختيار يدوي لهدف Production. بعد نجاح CI والمراجعات، يطلب النظام موافقة المستخدم على Commit محدد عبر GitHub Environment محمي. عند منح الموافقة، يستكمل Workflow النشر تلقائياً إلى `gfs` ثم ينفذ Smoke Test والتحقق من الاتصال. لا تُقبل موافقة قديمة إذا تغير Commit بعد طلبها. يجب إعداد GitHub Environment باسم `production` مع المستخدم صاحب المشروع كمراجع مطلوب؛ لا تعتبر البوابة فعالة حتى يتم التحقق من إعداد Required reviewers فعلياً.
 
 ## بوابة النشر
 
 Workflow: `.github/workflows/deploy-cloudflare.yml`.
 
-يتضمن البناء، migrations وRPC contract، اختبارات السلوك والتزامن، فحوص توافق الواجهة مع قاعدة البيانات، فحوص المصدر، ميزانية الحزمة، التحقق من Wrangler، ثم النشر وsmoke test واتصال Supabase عند توافر الأسرار.
+يتضمن البناء، migrations وRPC contract على PostgreSQL مؤقت، اختبارات السلوك والتزامن، فحوص توافق الواجهة مع قاعدة البيانات، فحوص المصدر، ميزانية الحزمة، التحقق من Wrangler، ثم نشر المعاينة أو النشر الإنتاجي بعد الموافقة، مع Smoke Test واتصال Supabase.
 
-إذا لم تتوفر أسرار Cloudflare، يمكن أن تنجح اختبارات المصدر بينما يتم تخطي خطوة النشر؛ اقرأ ملخص الـWorkflow ولا تعتبر نجاح البناء وحده دليلًا على تحديث Worker.
+إذا لم تتوفر أسرار Cloudflare أو مفتاح Production، يفشل النشر بوضوح. لا تعتبر نجاح البناء وحده دليلاً على تحديث Worker أو اتصال قاعدة البيانات.
 
-## النشر اليدوي
+## نشر محلي
 
-يجب تحديد الهدف صراحةً قبل تشغيل السكربت؛ لن يخمّن السكربت أن المطلوب Production.
-
-**معاينة آمنة بلا قاعدة بيانات** (تُستخدم عندما لا تكون بيئة Testing مجهزة):
-```bash
-BUILD_TARGET=preview bash tools/deploy-cloudflare.sh
-```
-
-**معاينة وظيفية** بعد إعداد مشروع Testing مستقل:
-```bash
-BUILD_TARGET=preview SUPABASE_TEST_PROJECT_REF=<20-char-testing-ref> SUPABASE_TEST_PUBLISHABLE_KEY=<testing-publishable-key> bash tools/deploy-cloudflare.sh
-```
-
-**Production** — هذا هو مسار الترقية اليدوية لنسخة الفرع المحدد إلى Worker الإنتاج `gfs`؛ لا يتم تشغيله تلقائيًا:
-```bash
-BUILD_TARGET=production SUPABASE_PRODUCTION_PUBLISHABLE_KEY=<production-publishable-key> bash tools/deploy-cloudflare.sh
-```
-
-السكربت يقيد Preview إلى Worker المعاينة المشترك `garment-factory-system-preview`، ويقيد Production إلى `gfs`. يرفض إعداد Testing الجزئي أو الذي يشير إلى Production، ويتوقف إذا غاب مفتاح Production. لا تضع أي مفتاح في Git أو سجل الأوامر؛ مرره من مدير أسرار آمن.
+لا تستخدم أوامر نشر محلية لتجاوز بوابة موافقة Production. النشر الإنتاجي يتم حصراً من GitHub Actions بعد موافقة المستخدم عبر Environment المحمي. يمكن استخدام أوامر النشر المحلية للمعاينة فقط عند الحاجة، وبما يتفق مع قواعد هذا الملف.
 
 ## التراجع
 
