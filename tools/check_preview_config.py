@@ -41,6 +41,8 @@ if "group: garment-factory-system-preview" not in workflow or "cancel-in-progres
     problems.append("shared Preview deployments must be serialized without cancelling the active deployment")
 if "refs/pull/" not in workflow or "Reject stale Preview commits" not in workflow:
     problems.append("Preview workflow must reject stale PR commits before deployment")
+if "PR_MERGE_SHA" not in workflow or "refs/pull/${PR_NUMBER}/merge" not in workflow:
+    problems.append("Preview workflow must reject stale PR merge commits when the main base changes")
 if "refs/heads/main" not in workflow:
     problems.append("Preview workflow must reject stale main commits before deployment")
 if "environment:\n      name: production" not in workflow:
