@@ -64,12 +64,31 @@ Workflow: `.github/workflows/deploy-cloudflare.yml`.
 
 إذا لم تتوفر أسرار Cloudflare، يمكن أن تنجح اختبارات المصدر بينما يتم تخطي خطوة النشر؛ اقرأ ملخص الـWorkflow ولا تعتبر نجاح البناء وحده دليلًا على تحديث Worker.
 
-## نشر يدوي اختياري
+## النشر اليدوي
 
+يجب تحديد الهدف صراحةً قبل تشغيل السكربت؛ لن يخمّن السكربت أن المطلوب Production.
+
+**معاينة آمنة بلا قاعدة بيانات** (تُستخدم عندما لا تكون بيئة Testing مجهزة):
 ```bash
-npm ci
+BUILD_TARGET=preview bash tools/deploy-cloudflare.sh
+```
+
+**معاينة وظيفية** بعد إعداد مشروع Testing مستقل:
+```bash
+BUILD_TARGET=preview \\
+SUPABASE_TEST_PROJECT_REF=<20-char-testing-ref> \\
+SUPABASE_TEST_PUBLISHABLE_KEY=<testing-publishable-key> \\
 bash tools/deploy-cloudflare.sh
 ```
+
+**Production** — لا تستخدم هذا الأمر إلا بعد موافقة صريحة على النشر:
+```bash
+BUILD_TARGET=production \\
+SUPABASE_PRODUCTION_PUBLISHABLE_KEY=<production-publishable-key> \\
+bash tools/deploy-cloudflare.sh
+```
+
+السكربت يقيد Preview إلى Worker المعاينة المشترك `garment-factory-system-preview`، ويقيد Production إلى `gfs`. يرفض إعداد Testing الجزئي أو الذي يشير إلى Production، ويتوقف إذا غاب مفتاح Production. لا تضع أي مفتاح في Git أو سجل الأوامر؛ مرره من مدير أسرار آمن.
 
 ## التراجع
 
