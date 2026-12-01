@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Guard that Preview cannot inherit the Production Supabase configuration."""
+"""Guard that every Cloudflare Worker target uses the canonical Production Supabase project."""
 import os
 import pathlib
 import re
@@ -22,35 +22,37 @@ build = (ROOT / "tools" / "build-static.js").read_text(encoding="utf-8")
 helper = (ROOT / "tools" / "preview_config.js").read_text(encoding="utf-8")
 workflow = (ROOT / ".github" / "workflows" / "deploy-cloudflare.yml").read_text(encoding="utf-8")
 docs = (ROOT / "docs" / "DEPLOY_CLOUDFLARE.md").read_text(encoding="utf-8")
-local_server = (ROOT / "tools" / "preview_server.py").read_text(encoding="utf-8")
 manual_deploy = (ROOT / "tools" / "deploy-cloudflare.sh").read_text(encoding="utf-8")
 
 if "buildSupabaseConfig" not in build:
     problems.append("static build must generate config.js through buildSupabaseConfig")
-for token in ("SUPABASE_TEST_PROJECT_REF", "SUPABASE_TEST_PUBLISHABLE_KEY",
-              "SUPABASE_PRODUCTION_PUBLISHABLE_KEY", "SUPABASE_CONFIGURED"):
+for token in ("SUPABASE_PRODUCTION_PUBLISHABLE_KEY", "SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY"):
     if token not in workflow:
-        problems.append(f"deploy workflow is missing the isolated target guard: {token}")
-if "--static-only" not in workflow:
-    problems.append("deploy workflow must use static-only smoke when Testing is not configured")
-if "SUPABASE_TEST_PROJECT_REF" not in docs or "fail-closed" not in docs:
-    problems.append("Cloudflare deployment docs must explain Testing configuration and fail-closed Preview")
-if 'if parsed.path == "/config.js":' not in local_server or "PREVIEW_LOCAL_CONFIG" in local_server:
-    problems.append("local Postgres preview must always serve OB_LOCAL config, never the static Supabase config")
-if "PRODUCTION_PROJECT_REF" not in helper or "target === 'preview'" not in helper:
-    problems.append("build helper must explicitly distinguish Preview from Production")
-if 'TARGET="${BUILD_TARGET:-}"' not in manual_deploy:
-    problems.append("manual deploy must require an explicit BUILD_TARGET")
-for token in ("SUPABASE_PRODUCTION_PUBLISHABLE_KEY", "SUPABASE_TEST_PROJECT_REF",
-              "SUPABASE_TEST_PUBLISHABLE_KEY", "--static-only", "--expected-supabase-url"):
+        problems.append(f"deploy workflow is missing the Production Supabase configuration: {token}")
+if "SUPABASE_TEST_PROJECT_REF" in workflow or "SUPABASE_TEST_PUBLISHABLE_KEY" in workflow:
+    problems.append("Cloudflare workflow must not configure a separate Testing Supabase project")
+if "workflow_dispatch:" in workflow:
+    problems.append("Cloudflare deployment workflow must not expose manual dispatch")
+if "environment:\n      name: production" not in workflow:
+    problems.append("Production deploy job must use the protected production Environment")
+if "PRODUCTION_AUTO_DEPLOY_ENABLED" not in workflow:
+    problems.append("Production auto-deploy must remain fail-closed until the approval Environment is configured")
+if "git ls-remote" not in workflow or "GITHUB_SHA" not in workflow:
+    problems.append("Production deploy must reject an approval if main has advanced beyond the approved commit")
+if "--expected-supabase-url" not in workflow:
+    problems.append("deployed Worker smoke test must assert the exact Production Supabase URL")
+if "SUPABASE_TEST_PROJECT_REF" in docs or "SUPABASE_TEST_PUBLISHABLE_KEY" in docs:
+    problems.append("Cloudflare deployment docs must not instruct use of a separate Testing project")
+for token in ("Production", "Publishable Key", "PRODUCTION_AUTO_DEPLOY_ENABLED"):
+    if token not in docs:
+        problems.append(f"Cloudflare deployment docs must explain {token}")
+if "BUILD_TARGET=production" in manual_deploy:
+    problems.append("manual deploy script must not offer a Production deployment path")
+for token in ("SUPABASE_PRODUCTION_PUBLISHABLE_KEY", "garment-factory-system-preview", "--expected-supabase-url"):
     if token not in manual_deploy:
-        problems.append(f"manual deploy is missing target isolation guard: {token}")
-if 'WORKER="${CF_WORKER_NAME:-garment-factory-system-preview}"' not in manual_deploy:
-    problems.append("manual Preview must default to the dedicated shared Preview Worker")
-if 'if [[ "$WORKER" != "gfs" ]]' not in manual_deploy:
-    problems.append("manual Production deploy must be restricted to the canonical gfs Worker")
-if 'if [[ "$WORKER" != "garment-factory-system-preview" ]]' not in manual_deploy:
-    problems.append("manual Preview deploy must be restricted to the shared Preview Worker")
+        problems.append(f"manual Preview script is missing the Production-backed Preview guard: {token}")
+if "PRODUCTION_SUPABASE_URL" not in helper or "target === 'preview'" not in helper:
+    problems.append("build helper must validate the fixed Production project for Preview")
 
 dist_config = ROOT / "dist" / "config.js"
 if dist_config.exists():
@@ -62,19 +64,11 @@ if dist_config.exists():
     target = os.environ.get("BUILD_TARGET", "preview")
     if not url_match or not key_match:
         problems.append("dist/config.js must declare both Supabase settings")
-    elif target == "preview":
-        ref = os.environ.get("SUPABASE_TEST_PROJECT_REF", "").strip()
-        if not url and not key and not ref:
-            pass
-        elif not ref or not url or not key:
-            problems.append("Preview dist/config.js has partial Testing configuration")
-        elif ref == PRODUCTION_REF or url != f"https://{ref}.supabase.co":
-            problems.append("Preview dist/config.js does not match the dedicated Testing project ref")
-    elif target == "production":
-        if url != PRODUCTION_URL or not key:
-            problems.append("Production dist/config.js must use the fixed Garment Factory Production URL and a publishable key")
-    else:
-        problems.append("BUILD_TARGET must be preview or production")
+    elif target == "preview" and not url and not key:
+        # Allowed for local static-only builds; the Cloudflare workflow requires credentials.
+        pass
+    elif url != PRODUCTION_URL or not key:
+        problems.append(f"{target} dist/config.js must use the fixed Production URL and a publishable key")
     if "service_role" in key.lower() or key.startswith("sb_secret_"):
         problems.append("dist/config.js must never contain a service_role/secret key")
 
@@ -83,4 +77,4 @@ if problems:
         print("ERROR:", problem)
     sys.exit(1)
 
-print("Preview Supabase isolation contract passed.")
+print("Cloudflare Production Supabase and approval-gate contract passed.")
