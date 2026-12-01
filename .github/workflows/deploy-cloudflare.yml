@@ -256,11 +256,11 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Reject stale approval if main has advanced
+      - name: Reject stale deployment if main has advanced
         run: |
           CURRENT_MAIN=$(git ls-remote origin refs/heads/main | cut -f1)
           if [ "$CURRENT_MAIN" != "$GITHUB_SHA" ]; then
-            echo "::error::Approval is stale: main is now $CURRENT_MAIN, but this run targets $GITHUB_SHA."
+            echo "::error::Deployment is stale: main is now $CURRENT_MAIN, but this run targets $GITHUB_SHA."
             exit 1
           fi
 
@@ -299,11 +299,11 @@ jobs:
       - name: Validate Production Worker configuration
         run: npx --yes wrangler@4.166.0 deploy --dry-run --config wrangler.jsonc --name gfs
 
-      - name: Recheck approved commit immediately before deployment
+      - name: Recheck main commit immediately before deployment
         run: |
           CURRENT_MAIN=$(git ls-remote origin refs/heads/main | cut -f1)
           if [ "$CURRENT_MAIN" != "$GITHUB_SHA" ]; then
-            echo "::error::Commit changed while approval was pending; a new approval is required."
+            echo "::error::main changed before deployment; this run is stopped so the latest commit can deploy."
             exit 1
           fi
 
