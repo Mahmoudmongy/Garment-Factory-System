@@ -52,7 +52,7 @@
 | تشغيل Workflow يدويًا واختيار `preview` | Worker المعاينة المشترك |
 | تشغيل Workflow يدويًا واختيار `production` صراحةً | Worker الإنتاج `gfs` |
 
-**حماية الإنتاج:** الدمج إلى `main` لا ينشر Worker الإنتاج؛ إنه يحدّث المعاينة المشتركة فقط. نشر `gfs` يتطلب تشغيل Workflow يدويًا واختيار `production` صراحةً. لا تغيّر هذا الفصل أو تنشر الإنتاج تلقائيًا دون قرار صريح من صاحب المشروع.
+**حماية الإنتاج والترقية اليدوية:** الدمج إلى `main` أو تحديث أي PR لا ينشر Worker الإنتاج؛ بل يحدّث Worker المعاينة المناسب فقط. يمكن ترقية نفس كود أي فرع (بما فيه فرع المعاينة/PR) إلى Worker الإنتاج `gfs` يدويًا: افتح Actions → Deploy to Cloudflare Workers → Run workflow، واختر الفرع المطلوب من قائمة Branch، ثم اختر `production` في Target. هذا ينشر الكود الموجود على الفرع المحدد إلى `https://gfs.msfactory.workers.dev/`. اختيار `preview` يظل ينشر إلى Worker المعاينة ولا يلمس `gfs`. لا يحدث نشر إنتاج تلقائيًا.
 
 **عزل قواعد البيانات:** `preview/config.js` قالب فارغ؛ `tools/build-static.js` يحقن الإعدادات من بيئة البناء فقط. كل PR وPush إلى `main` يستخدمان Supabase Testing المحددة صراحةً، أو يُنشئان معاينة static-only إذا لم تُضبط بيانات الاختبار. لا يجوز أن تتصل أي معاينة بقاعدة Production. خادم `tools/preview_server.py` يستخدم PostgreSQL المحلي ويولّد `OB_LOCAL` بنفسه.
 
@@ -78,7 +78,7 @@ BUILD_TARGET=preview bash tools/deploy-cloudflare.sh
 BUILD_TARGET=preview SUPABASE_TEST_PROJECT_REF=<20-char-testing-ref> SUPABASE_TEST_PUBLISHABLE_KEY=<testing-publishable-key> bash tools/deploy-cloudflare.sh
 ```
 
-**Production** — لا تستخدم هذا الأمر إلا بعد موافقة صريحة على النشر:
+**Production** — هذا هو مسار الترقية اليدوية لنسخة الفرع المحدد إلى Worker الإنتاج `gfs`؛ لا يتم تشغيله تلقائيًا:
 ```bash
 BUILD_TARGET=production SUPABASE_PRODUCTION_PUBLISHABLE_KEY=<production-publishable-key> bash tools/deploy-cloudflare.sh
 ```
