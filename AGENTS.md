@@ -657,6 +657,7 @@
 - كل معاينة PR تُنشر على Worker مستقل باسم `garment-factory-system-pr-<رقم>`، وتتصل بقاعدة Supabase Production `xfttxitgwqvqztssbxra` عبر Publishable Key.
 - نشر المعاينة لا ينشر Worker الإنتاج `gfs` ولا يغيّر قاعدة البيانات أو بنيتها.
 - بعد موافقة المستخدم الصريحة على Commit محدد من خلال بوابة Production المحمية، ينفذ GitHub Actions نشر Worker `gfs` تلقائياً ثم يتحقق من النشر؛ لا يوجد تشغيل يدوي لعملية النشر أو اختيار يدوي للهدف Production.
+- يظل نشر Production معطلاً افتراضياً؛ لا يُفعّل Repository variable `PRODUCTION_AUTO_DEPLOY_ENABLED=true` إلا بعد إعداد GitHub Environment `production` والتحقق من Required reviewers. إذا لم تكن البوابة مؤكدة، يجب إبقاء المتغير غير مفعّل.
 - أي تغيير في Commit بعد الموافقة يتطلب موافقة جديدة.
 - فحوصات المصدر: `npm run check:all`. البناء: `npm run build`.
 - فحوصات المصدر: `npm run check:all`. البناء: `npm run build`.
