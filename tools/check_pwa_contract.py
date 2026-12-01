@@ -49,7 +49,7 @@ for url in [*required_icons.values(), "/js/25-accounts.js", "/js/26-expenses.js"
         problems.append(f"service worker does not precache {url}")
 
 index = (PREVIEW / "index.html").read_text(encoding="utf-8")
-for snippet in ('rel="manifest"', 'rel="apple-touch-icon"', "serviceWorker.register('/sw.js')"):
+for snippet in ('rel="manifest"', 'rel="apple-touch-icon"', 'rel="icon"', "serviceWorker.register('/sw.js')"):
     if snippet not in index:
         problems.append(f"index.html is missing PWA setup: {snippet}")
 
