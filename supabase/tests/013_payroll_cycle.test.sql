@@ -97,12 +97,12 @@ select lives_ok(
 
 select lives_ok(
   $$select public.rpc_set_pay_terms(
-      'e1000000-0000-0000-0000-000000000002', 'monthly', 0, 9000, 0, 0, null, current_date - 40)$$,
+      'e1000000-0000-0000-0000-000000000002', 'monthly', 0, 9000, 0, 0, null, current_date - 90)$$,
   'a monthly salary of 9000 is recorded for the foreman');
 
 select lives_ok(
   $$select public.rpc_set_pay_terms(
-      'e1000000-0000-0000-0000-000000000003', 'daily', 0, 0, 0, 300, null, current_date - 40)$$,
+      'e1000000-0000-0000-0000-000000000003', 'daily', 0, 0, 0, 300, null, current_date - 90)$$,
   'a daily wage of 300 is recorded for the daily worker');
 
 select is(
