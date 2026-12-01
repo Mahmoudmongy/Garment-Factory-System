@@ -47,6 +47,12 @@ for token in ("SUPABASE_PRODUCTION_PUBLISHABLE_KEY", "SUPABASE_TEST_PROJECT_REF"
         problems.append(f"manual deploy is missing target isolation guard: {token}")
 if 'WORKER="${CF_WORKER_NAME:-gfs}"' in manual_deploy:
     problems.append("manual Preview must not default to the Production Worker")
+if 'WORKER="${CF_WORKER_NAME:-garment-factory-system-preview}"' not in manual_deploy:
+    problems.append("manual Preview must default to the dedicated shared Preview Worker")
+if 'if [[ "$WORKER" != "gfs" ]]' not in manual_deploy:
+    problems.append("manual Production deploy must be restricted to the canonical gfs Worker")
+if 'if [[ "$WORKER" != "garment-factory-system-preview" ]]' not in manual_deploy:
+    problems.append("manual Preview deploy must be restricted to the shared Preview Worker")
 
 dist_config = ROOT / "dist" / "config.js"
 if dist_config.exists():
