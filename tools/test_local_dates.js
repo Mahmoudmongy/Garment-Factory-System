@@ -40,4 +40,29 @@ for (const file of ['preview/js/02-home.js', 'preview/js/29-analytics.js', 'prev
     file + ' must use the shared local-date formatter');
 }
 
+
+/* The shared date picker uses a Saturday-first 6-week grid and preserves ISO dates. */
+const gridStart = core.indexOf('const datePickerMonthGrid =');
+const gridEnd = core.indexOf('\n\nlet activeDatePickerInput', gridStart);
+assert.notEqual(gridStart, -1, 'shared calendar grid helper must exist');
+assert.notEqual(gridEnd, -1, 'calendar grid helper must have a stable end marker');
+const calendarContext = {};
+vm.runInNewContext(core.slice(0, 0) +
+  core.slice(core.indexOf('const localDateIso ='), core.indexOf('\n\n/* وقت واسم جدول', core.indexOf('const localDateIso =')))
+  + '\n' + core.slice(gridStart, gridEnd)
+  + '\nglobalThis.__grid = datePickerMonthGrid;', calendarContext);
+const marchGrid = calendarContext.__grid(2026, 2);
+assert.equal(marchGrid.length, 42, 'calendar must render six complete weeks');
+assert.equal(marchGrid[0], '2026-02-28', 'March 2026 grid must begin on Saturday');
+assert.equal(marchGrid[7], '2026-03-07', 'each calendar row must start on Saturday');
+assert.equal(marchGrid.includes('2026-03-31'), true, 'calendar must include month end');
+assert.equal(core.includes("event.target.closest('input.date-in')"), true,
+  'all shared date-in fields must open the calendar on click');
+assert.equal(core.includes("input.value = formatDmy(iso)"), true,
+  'calendar selection must write the existing manual-entry format');
+assert.equal(core.includes("inputmode=\"numeric\""), false,
+  'the calendar must not replace manual typing with a native date input');
+assert.equal(core.includes("type=\"date\""), false,
+  'native date inputs are not allowed because browser locale changes display order');
+
 console.log('LOCAL DATE TEST: Egypt midnight boundary and inclusive range checks passed');
