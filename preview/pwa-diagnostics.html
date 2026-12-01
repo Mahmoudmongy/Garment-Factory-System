@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#0f5c50">
 <title>فحص تثبيت تطبيق المصنع</title>
 <link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/app-192.png">
 <style>
 :root{font-family:Tahoma,Arial,sans-serif;color:#17212b;background:#f6f4ef}
 body{max-width:760px;margin:24px auto;padding:0 14px;line-height:1.7}
@@ -74,7 +75,18 @@ button:disabled{opacity:.45}pre{white-space:pre-wrap;direction:ltr;text-align:le
           const icon = (manifest.icons || []).find(x => x.sizes === size && x.type === 'image/png');
           if (!icon) { add('أيقونة '+size, 'غير معرفة', 'bad'); continue; }
           const ir = await fetch(icon.src, {cache:'no-store'});
-          add('أيقونة '+size, ir.status+' / '+(ir.headers.get('content-type')||''), ir.ok && /image\/png/i.test(ir.headers.get('content-type')||'') ? 'ok':'bad');
+          const mime = ir.headers.get('content-type')||'';
+          add('تحميل أيقونة '+size, ir.status+' / '+mime, ir.ok && /image\\/png/i.test(mime) ? 'ok':'bad');
+          if (ir.ok && /image\\/png/i.test(mime)) {
+            try {
+              const bitmap = await createImageBitmap(await ir.blob());
+              const decodedSize = bitmap.width+'x'+bitmap.height;
+              add('فك ترميز أيقونة '+size, decodedSize, decodedSize === size ? 'ok':'bad');
+              bitmap.close();
+            } catch (error) {
+              add('فك ترميز أيقونة '+size, String(error), 'bad');
+            }
+          }
         }
       }
     } catch (error) { add('قراءة Manifest', String(error), 'bad'); }
