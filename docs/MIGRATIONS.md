@@ -4,14 +4,24 @@
 
 ## لقطة الحالة الحالية
 
-- يحتوي `main` بعد دمج PR #47 على **101 ملف SQL** داخل `supabase/migrations/`، وآخر ملف هو `0100_subledger_void_source_integrity.sql`.
-- نجح Workflow تطبيق migrations رقم `46360818228` بتاريخ 2026-11-30، وتضمن خطوة Apply؛ وبذلك اكتمل تطبيق migrations `0095–0100` عبر مسار النشر المعتمد.
-- PR #47 الذي ضم تغييرات PR #46 وmigrations `0095–0100` مدمج في `main` عند commit `e026ea33d1c244b0ea1fdec563e3c74372f2f170`.
-- نجح Workflow نشر Worker الإنتاج رقم `46360818123` بعد الدمج.
-- PR #48 يضيف migration `0101_supplier_payment_invoice_links.sql`؛ ما زالت على فرع PR فقط ولم تُطبق على Production.
-- migrations `0068`–`0094` مدموجة في `main`، وتشمل إصلاحات المخازن، الصلاحيات، العمال والأجور، التكاليف والتقارير، وأوامر التشغيل. راجع ملفاتها نفسها لمعرفة كل عقد وسلوك.
+- يحتوي `main` على **105 ملف SQL** داخل `supabase/migrations/`، منتهية بالملف `0104_worker_portal_net_due.sql`.
+- يحتوي `public.schema_migrations` في Production على **105 سجل تطبيق**؛ العدد يطابق عدد ملفات migrations الحالية. تمت مطابقة أسماء وchecksums آخر أربع migrations مباشرةً، ويجب تشغيل `tools/apply_migrations.py --status` قبل أي إصدار جديد لمطابقة السلسلة كاملة.
+- آخر migration مطبقة: `0104_worker_portal_net_due.sql` بتاريخ **2026-11-30 22:37:30 UTC**.
+- PR #48 دُمج بتاريخ 2026-11-30 11:14:40 UTC؛ migration 0101 و0102 طُبقتا بعده في Production عند 11:16:31 و11:16:32 UTC.
+- PR #54 دُمج بتاريخ 2026-11-30 22:35:37 UTC؛ migration 0103 و0104 طُبقتا عند 22:37:29 و22:37:30 UTC.
+- PR #55 دُمج بتاريخ 2026-11-30 23:49:32 UTC ولا يضيف migrations.
+- آخر نشر Production Worker موثق في Cloudflare هو `gfs` بتاريخ 2026-11-30 23:01:04 UTC، بالإصدار `6296e215-cc6c-41dd-9430-53933de80e7d`. هذا النشر سبق دمج PR #55؛ لذلك إصلاحات PR #55 موجودة في `main` والمعاينة المشتركة، وليست في Production حتى موافقة المستخدم على النشر.
 - جدول التتبع المخصص للتطبيق هو `public.schema_migrations`، ويحتوي اسم الملف وchecksum وتاريخ التطبيق. يجب مطابقة الاسم والـchecksum، وليس الاسم وحده.
 - لا تعتبر غياب سجل Supabase CLI دليلًا على أن الترحيلات لم تطبق؛ المشروع يستخدم سجل التطبيق المخصص.
+
+### آخر أربع migrations مطبقة
+
+| Migration | Checksum في Production | وقت التطبيق UTC | الحالة |
+|---|---|---|---|
+| `0101_supplier_payment_invoice_links.sql` | `1d59fa5d2742250b` | 2026-11-30 11:16:31 | مطبقة |
+| `0102_return_disposition_workflow.sql` | `34880a98936b9eb8` | 2026-11-30 11:16:32 | مطبقة |
+| `0103_safe_trash_purge.sql` | `4687c8b071eb36fc` | 2026-11-30 22:37:29 | مطبقة |
+| `0104_worker_portal_net_due.sql` | `073440d4068f6e26` | 2026-11-30 22:37:30 | مطبقة |
 
 ## قواعد إلزامية
 
