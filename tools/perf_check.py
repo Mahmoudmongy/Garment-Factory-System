@@ -43,7 +43,8 @@ BUDGETS = {
     'js/40-paging.js': (8, 3),
     'db.js': (42, 13),
     'index.html': (46, 14),
-    'interaction-tables.css': (4, 2),
+    # Calendar picker styles are shared across all date fields; compressed wire cap stays 2KB.
+    'interaction-tables.css': (6, 2),
 }
 
 # إجمالي اللي بيتحمّل أول فتح — أهم رقم للمستخدم على موبايل بطيء.
