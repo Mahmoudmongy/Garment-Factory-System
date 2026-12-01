@@ -92,6 +92,7 @@ jobs:
           python3 tools/static_sql_check.py
           python3 tools/check_code_maps.py
           python3 tools/check_preview_config.py
+          bash -n tools/deploy-cloudflare.sh
 
       # Apply every migration to disposable Postgres and exercise the RPC contract.
       - name: Run the migrations and the RPC contract
@@ -143,6 +144,7 @@ jobs:
         run: |
           python3 tools/check_pwa_contract.py
           python3 tools/check_preview_config.py
+          bash -n tools/deploy-cloudflare.sh
           node tools/test_preview_config.js
           python3 tools/static_sql_check.py
           python3 tools/check_code_maps.py
