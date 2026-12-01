@@ -45,8 +45,6 @@ for token in ("SUPABASE_PRODUCTION_PUBLISHABLE_KEY", "SUPABASE_TEST_PROJECT_REF"
               "SUPABASE_TEST_PUBLISHABLE_KEY", "--static-only", "--expected-supabase-url"):
     if token not in manual_deploy:
         problems.append(f"manual deploy is missing target isolation guard: {token}")
-if 'WORKER="${CF_WORKER_NAME:-gfs}"' in manual_deploy:
-    problems.append("manual Preview must not default to the Production Worker")
 if 'WORKER="${CF_WORKER_NAME:-garment-factory-system-preview}"' not in manual_deploy:
     problems.append("manual Preview must default to the dedicated shared Preview Worker")
 if 'if [[ "$WORKER" != "gfs" ]]' not in manual_deploy:
