@@ -118,7 +118,7 @@ begin
 end $$;
 
 create or replace function public.finish() returns setof text language plpgsql as $$
-declare r record; v_total int; v_failed int := 0; v_declared int;
+declare r record; v_total int; v_failed int := 0; v_declared int; v_failures text;
 begin
   select count(*) into v_total from tap.results;
   return next '1..' || v_total;
@@ -138,7 +138,18 @@ begin
     raise exception 'plan(%) but % assertions ran', v_declared, v_total using errcode = 'P0001';
   end if;
   if v_failed > 0 then
-    raise exception '% of %s assertions FAILED', v_failed, v_total using errcode = 'P0001';
+    select string_agg(
+      format('%s - %s%s', n, coalesce(label, ''),
+             case when detail is null then '' else ' # ' || detail end),
+      E'\n' order by n
+    )
+      into v_failures
+      from tap.results
+     where not ok;
+
+    raise exception '% of %s assertions FAILED: %', v_failed, v_total,
+      coalesce(v_failures, 'failed assertion details unavailable')
+      using errcode = 'P0001';
   end if;
 end $$;
 
