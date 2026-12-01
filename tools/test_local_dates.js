@@ -61,6 +61,9 @@ assert.equal(core.includes("event.target.closest('input.date-in')"), true,
 assert.equal(core.includes("input.value = formatDmy(iso)"), true,
   'calendar selection must write the existing manual-entry format');
 const pickerCss = fs.readFileSync(path.join(root, 'preview/interaction-tables.css'), 'utf8');
+const indexHtml = fs.readFileSync(path.join(root, 'preview/index.html'), 'utf8');
+assert.equal(indexHtml.includes('.date-picker-popover{'), false,
+  'calendar styling must stay out of the first HTML document');
 assert.equal(pickerCss.includes('.date-picker-popover{'), true,
   'the shared calendar popover must have responsive styling');
 assert.equal(pickerCss.includes('date-in{padding-inline-end:'), true,
