@@ -1,6 +1,7 @@
 name: Deploy to Cloudflare Workers
 
-# PRs deploy isolated preview Workers; main updates the shared preview.
+# Every PR and main preview updates the single shared Preview Worker.
+# Deployments are serialized and stale commits are rejected.
 # Production is a separate job behind the protected GitHub Environment.
 on:
   push:
@@ -131,8 +132,13 @@ jobs:
     needs: verify
     if: github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: ubuntu-latest
+    concurrency:
+      group: garment-factory-system-preview
+      cancel-in-progress: false
     env:
-      WORKER_NAME: ${{ github.event_name == 'pull_request' && format('garment-factory-system-pr-{0}', github.event.number) || 'garment-factory-system-preview' }}
+      WORKER_NAME: garment-factory-system-preview
+      PR_NUMBER: ${{ github.event.pull_request.number || '' }}
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
       WORKER_SUBDOMAIN: msfactory
       BUILD_TARGET: preview
       SUPABASE_URL: https://xfttxitgwqvqztssbxra.supabase.co
@@ -174,6 +180,20 @@ jobs:
               raise SystemExit("Workers Scripts API access denied: %s" % data.get("errors"))
           print("Workers Scripts API is reachable.")
           PY
+
+      - name: Reject stale Preview commits
+        run: |
+          if [ -n "$PR_NUMBER" ]; then
+            CURRENT_PREVIEW_SHA=$(git ls-remote origin "refs/pull/${PR_NUMBER}/head" | cut -f1)
+            EXPECTED_PREVIEW_SHA="$PR_HEAD_SHA"
+          else
+            CURRENT_PREVIEW_SHA=$(git ls-remote origin refs/heads/main | cut -f1)
+            EXPECTED_PREVIEW_SHA="$GITHUB_SHA"
+          fi
+          if [ -z "$CURRENT_PREVIEW_SHA" ] || [ "$CURRENT_PREVIEW_SHA" != "$EXPECTED_PREVIEW_SHA" ]; then
+            echo "::error::Preview commit is stale; refusing to overwrite the shared Preview Worker."
+            exit 1
+          fi
 
       - name: Validate Worker configuration
         run: npx --yes wrangler@4.166.0 deploy --dry-run --config wrangler.jsonc --name "$WORKER_NAME"
