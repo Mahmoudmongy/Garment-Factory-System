@@ -5,21 +5,74 @@ import pathlib
 import re
 import struct
 import sys
+import zlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PREVIEW = ROOT / "preview"
 manifest = json.loads((PREVIEW / "manifest.json").read_text(encoding="utf-8"))
 problems = []
 
-if manifest.get("start_url") != "/" or manifest.get("scope") != "/" or manifest.get("display") != "standalone":
-    problems.append("manifest must define root start_url/scope and standalone display")
+
+def validate_png(data, expected_size):
+    """Validate PNG chunk CRCs and decode the complete compressed image stream."""
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("invalid PNG signature")
+    offset = 8
+    idat = bytearray()
+    width = height = None
+    saw_iend = False
+    while offset + 12 <= len(data):
+        length = struct.unpack(">I", data[offset:offset + 4])[0]
+        chunk_type = data[offset + 4:offset + 8]
+        end = offset + 12 + length
+        if end > len(data):
+            raise ValueError("truncated PNG chunk")
+        chunk_data = data[offset + 8:offset + 8 + length]
+        expected_crc = struct.unpack(">I", data[offset + 8 + length:end])[0]
+        actual_crc = zlib.crc32(chunk_type + chunk_data) & 0xffffffff
+        if actual_crc != expected_crc:
+            raise ValueError("PNG chunk CRC mismatch")
+        if chunk_type == b"IHDR":
+            if length != 13:
+                raise ValueError("invalid IHDR length")
+            width, height = struct.unpack(">II", chunk_data[:8])
+        elif chunk_type == b"IDAT":
+            idat.extend(chunk_data)
+        elif chunk_type == b"IEND":
+            if length != 0:
+                raise ValueError("invalid IEND")
+            saw_iend = True
+            offset = end
+            break
+        offset = end
+    if not saw_iend or offset != len(data):
+        raise ValueError("missing IEND or trailing PNG bytes")
+    if (width, height) != (expected_size, expected_size):
+        raise ValueError(f"decoded dimensions are {width}x{height}")
+    if not idat:
+        raise ValueError("PNG has no IDAT data")
+    zlib.decompress(bytes(idat))
+
+
+if not manifest.get("name") or not manifest.get("short_name"):
+    problems.append("manifest must define name and short_name")
+if manifest.get("id") != "/" or manifest.get("start_url") != "/" or manifest.get("scope") != "/" or manifest.get("display") != "standalone":
+    problems.append("manifest must define stable root id/start_url/scope and standalone display")
+if manifest.get("prefer_related_applications", False) is not False:
+    problems.append("prefer_related_applications must be false or absent")
 
 required_icons = {192: "/icons/app-192.png", 512: "/icons/app-512.png"}
-icons = {icon.get("sizes"): icon for icon in manifest.get("icons", [])}
+manifest_icons = manifest.get("icons", [])
+icons = {icon.get("sizes"): icon for icon in manifest_icons}
+for icon in manifest_icons:
+    src = icon.get("src", "")
+    if not src.startswith("/") or src.startswith("//") or icon.get("type") != "image/png":
+        problems.append(f"icon must use a same-origin PNG URL, not a data/external source: {src!r}")
+
 for size, url in required_icons.items():
     icon = icons.get(f"{size}x{size}")
-    if not icon or icon.get("src") != url or icon.get("type") != "image/png":
-        problems.append(f"manifest is missing the {size}x{size} PNG install icon")
+    if not icon or icon.get("src") != url or icon.get("type") != "image/png" or "any" not in icon.get("purpose", "any").split():
+        problems.append(f"manifest is missing the {size}x{size} PNG install icon with purpose any")
         continue
     path = PREVIEW / url.lstrip("/")
     if not path.is_file():
@@ -30,6 +83,11 @@ for size, url in required_icons.items():
         problems.append(f"icon is not a PNG: {url}")
     elif len(data) < 24 or struct.unpack(">II", data[16:24]) != (size, size):
         problems.append(f"icon dimensions do not match {size}x{size}: {url}")
+    else:
+        try:
+            validate_png(data, size)
+        except (ValueError, zlib.error) as error:
+            problems.append(f"icon cannot be decoded as a valid PNG: {url} ({error})")
 
 sw = (PREVIEW / "sw.js").read_text(encoding="utf-8")
 match = re.search(r"const PRECACHE = \[(.*?)\];", sw, re.S)
@@ -39,9 +97,13 @@ for url in [*required_icons.values(), "/js/25-accounts.js", "/js/26-expenses.js"
         problems.append(f"service worker does not precache {url}")
 
 index = (PREVIEW / "index.html").read_text(encoding="utf-8")
-for snippet in ('rel="manifest"', 'rel="apple-touch-icon"', "serviceWorker.register('/sw.js')"):
+for snippet in ('rel="manifest"', 'rel="apple-touch-icon"', 'rel="icon"', "serviceWorker.register('/sw.js')"):
     if snippet not in index:
         problems.append(f"index.html is missing PWA setup: {snippet}")
+
+diagnostics = (PREVIEW / "pwa-diagnostics.html").read_text(encoding="utf-8")
+if 'rel="icon"' not in diagnostics or "createImageBitmap" not in diagnostics:
+    problems.append("PWA diagnostics must declare and decode a real browser favicon/icon")
 
 build = (ROOT / "tools" / "build-static.js").read_text(encoding="utf-8")
 for path in ["manifest.json", "icons/app-192.png", "icons/app-512.png"]:
@@ -54,4 +116,4 @@ if problems:
         print(" - " + problem)
     sys.exit(1)
 
-print("PWA installability contract OK — 192/512 PNG icons, precache, manifest and SW registration")
+print("PWA installability contract OK — stable manifest identity, same-origin PNG icons, precache and SW registration")
