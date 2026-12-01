@@ -126,7 +126,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urlparse(self.path)
-        if parsed.path == "/config.js" and os.environ.get("PREVIEW_LOCAL_CONFIG") == "1":
+        if parsed.path == "/config.js":
             return self._local_config()
         if parsed.path == "/app.js":
             return self._app_js()
@@ -153,7 +153,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self._rpc(payload)
         if parsed.path.startswith("/rest/v1/rpc/"):
             return self._rest_rpc(parsed.path.rsplit("/", 1)[-1], payload)
-        if parsed.path.startswith("/auth/v1/token") and os.environ.get("PREVIEW_LOCAL_CONFIG") == "1":
+        if parsed.path.startswith("/auth/v1/token"):
             return self._local_token(parse_qs(parsed.query), payload)
         if parsed.path in ("/api/admin-create-user", "/functions/v1/admin-create-user"):
             return self._admin_create_user(payload)
@@ -192,7 +192,7 @@ class Handler(SimpleHTTPRequestHandler):
     def _local_config(self):
         """Points the shipped UI at this server instead of Supabase.
 
-        Only when PREVIEW_LOCAL_CONFIG=1. The token endpoints below stand in for
+        Always for this local PostgreSQL preview server. The token endpoints below stand in for
         GoTrue, which does not exist locally; production always uses real auth.
         """
         body = (

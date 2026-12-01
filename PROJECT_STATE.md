@@ -1,17 +1,28 @@
 # حالة المشروع — Garment Factory System
 
 > **آخر تحديث:** 2026-12-01  
-> **الفرع المرجعي:** `main`  
+> **الفرع المرجعي:** `main` عند `42e7d88cb798d8f8e5d4ec1302704b8b3aa8d74c`  
 > **آخر دمج وظيفي على main:** `35da1193b9c2e9b2578eeb07ebe347cbdbd9065b` (دمج PR #55)  
-> **فرع العمل الحالي:** لا يوجد — PR #55 مدمج ومغلق.  
-> **حالة العمل الحالي:** اكتملت إصلاحات PWA وصرف الأجور وفلاتر الفترة وسجل الأخطاء. نجح CI الخاص بـPR #55 (`46539701695`) ونشر Main إلى معاينة المشروع عبر Workflow `46540006189` بنجاح. المعاينة المشتركة: `https://garment-factory-system-preview.msfactory.workers.dev/`. فحص النشر الحي أكد خدمة `manifest.json` وأيقونتي PNG وملف Service Worker وملف الإعدادات واتصال Supabase. تم حذف 30 سجل خطأ تاريخيًا، والعدد المتبقي صفر. لا يوجد نشر Production حتى الآن؛ Worker الإنتاج `gfs` يحتاج تشغيل Workflow يدويًا باختيار `main` وTarget `production`.
+> **فرع العمل الحالي:** `feat/unified-date-picker-safe-preview-20261201`؛ PR #58 مفتوح ويستهدف `main`.
+> **حالة العمل الحالي:** PR #58 يجمع تقويم التاريخ الموحد وتحديث سياسة النشر. كل معاينات Cloudflare على الفرع تستخدم Supabase Production عبر Publishable Key، مع بقاء Worker المعاينة منفصلاً عن `gfs`. اختبارات CI تعمل على PostgreSQL مؤقت ولا تنفذ تغييرات على Production. آخر Commit للكود وسياسة النشر `28351371cbbf0c54c1236cc7d0c6a536d4073c08`، وآخر Commit توثيق `2f7e6f2a34716fc5ad33b729de707f997a9b8c5e`. Rules guard وSecret scan وBuild وجميع اختبارات CI نجحت. بعد إضافة أسرار Cloudflare أعيد تشغيل Workflow رقم `46600542442` (attempt 2) ونجح نشر Worker المعاينة `garment-factory-system-pr-58` وSmoke Test الذي أكد عنوان Supabase Production. لم يحدث أي نشر إلى Worker الإنتاج أو تعديل على بيانات/بنية قاعدة Production. لم يُدمج PR ولم يُنشر Worker الإنتاج. نشر Production في Workflow الجديد يظل معطلاً افتراضياً حتى إعداد GitHub Environment `production` مع Required reviewers والتحقق منها، ثم تفعيل Repository variable `PRODUCTION_AUTO_DEPLOY_ENABLED=true`. Main لم يتلقَّ هذه التغييرات بعد، ولذلك تظل سياسة النشر القديمة في Main حتى اعتماد PR #58. جدول `app_errors` يحتوي صفر سجلات بعد التطهير السابق. اختبار `013_payroll_cycle.test.sql` يثبت أيام الحضور داخل الشهر السابق المكتمل لتجنب الفشل الزمني في أول الشهر؛ لم يتغير منطق الرواتب.
 
 هذا الملف هو نقطة البداية لمعرفة الحالة الحالية. فهرس المستندات ومسؤولية كل ملف موجود في [docs/PROJECT_INDEX.md](docs/PROJECT_INDEX.md). عند التعارض، تكون ملفات التطبيق والترحيلات المطبقة ونتائج CI/قاعدة البيانات أحدث من أي وصف تاريخي.
+
+## تحديث تقويم التاريخ الموحد وسياسة النشر — 2026-12-01
+
+- أُضيف تقويم منبثق مشترك لكل حقول `date-in`؛ يبدأ الأسبوع بالسبت ويدعم التنقل بين الشهور واختيار «اليوم» أو يوم بعينه.
+- الكتابة اليدوية مستمرة بصيغة `dd/mm/yyyy`، مع الإبقاء على `parseDmy` والتحقق الحالي وتدفق فلاتر التاريخ. لا توجد تغييرات على قاعدة البيانات أو RPC أو migrations بسبب التقويم.
+- PR #58: [feat: add a shared calendar to date fields](https://github.com/Mahmoudmongy/Garment-Factory-System/pull/58)، يستهدف `main` مباشرة؛ لم يُدمج.
+- سياسة المعاينة الجديدة: كل Workers المعاينة تتصل بـSupabase Production عبر Publishable Key، ولا تستخدم Service Role Key أو تنفذ Migrations/حذفاً جماعياً/اختبارات إتلافية على قاعدة Production.
+- Workflow يفصل CI عن النشر؛ اختبارات SQL/RPC والسلوك تعمل على PostgreSQL مؤقت. نشر Production Job مستقل خلف GitHub Environment `production`، مع متغير تفعيل افتراضي الإيقاف وإعادة فحص SHA الحالي قبل النشر.
+- على Commit `2f7e6f2a34716fc5ad33b729de707f997a9b8c5e`: Build، migrations/RPC، اختبارات السلوك والتزامن، UI/database contracts، source checks، bundle budget، Rules guard وSecret scan كلها **نجحت**. بعد إضافة أسرار Cloudflare نجح Workflow رقم `46600542442` (attempt 2) في بناء ونشر Preview Worker ثم Smoke Test والتحقق من عنوان Supabase Production. Production job تخطّى التنفيذ لأن الحدث Pull Request، كما هو مطلوب.
+- تم نشر المعاينة الجديدة بنجاح على Commit `2f7e6f2` بعد إضافة أسرار Cloudflare؛ Smoke Test نجح. لم يحدث نشر إلى Worker الإنتاج أو تعديل على بيانات/بنية قاعدة Production.
+- لا تُفعّل `PRODUCTION_AUTO_DEPLOY_ENABLED=true` قبل إنشاء Environment باسم `production` وإضافة مالك المشروع كـRequired reviewer والتحقق من الإعداد يدوياً.
 
 ## تحديث رابط الإنتاج — 2026-11-30
 
 - الرابط المعتمد حاليًا: `https://gfs.msfactory.workers.dev/`، واسم Production Worker هو `gfs` بدل الاسم السابق `garment-factory-system`.
-- تحقق Cloudflare API في حساب المشروع من وجود Worker باسم `gfs` وتفعيل workers.dev subdomain؛ آخر تعديل ظاهر للـWorker كان `2026-11-30T13:10:21Z`.
+- تحقق Cloudflare API في حساب المشروع من وجود Worker باسم `gfs` وتفعيل workers.dev subdomain؛ آخر نشر موثق للـWorker كان `2026-11-30T23:01:04Z` (version `6296e215-cc6c-41dd-9430-53933de80e7d`).
 - تحديث إعدادات النشر والتوثيق لهذا الاسم يتم على فرع `chore/update-production-worker-url-gfs-20261130`؛ لا يتضمن هذا التحديث نشرًا إلى Production أو تعديلًا على قاعدة البيانات.
 
 ## 1. ملخص تنفيذي
@@ -22,7 +33,7 @@ Garment Factory تطبيق ويب عربي RTL لإدارة مصنع ملابس 
 - **طبقة البيانات:** `preview/db.js` تتصل بـ Supabase PostgREST باستخدام جلسة المستخدم.
 - **الكتابة:** عمليات التعديل تمر عبر دوال `rpc_*` المصرح بها في قاعدة البيانات.
 - **الأمان:** Supabase Auth + RLS + صلاحيات على مستوى الدور والمستخدم والشاشة.
-- **النشر:** GitHub Actions؛ كل PR له Worker معاينة مستقل، والدمج إلى `main` يحدّث Worker المعاينة المشترك `garment-factory-system-preview`. Worker الإنتاج `gfs` لا يُنشر إلا بتشغيل Workflow يدوي واختيار `production` صراحةً.
+- **النشر:** GitHub Actions؛ كل PR له Worker معاينة مستقل متصل بقاعدة Production، والدمج إلى `main` يحدّث Worker المعاينة المشترك `garment-factory-system-preview`. نشر `gfs` يتم تلقائياً فقط بعد موافقة المستخدم على Commit محدد من خلال GitHub Environment `production` المحمي، وبعد تفعيل المتغير المخصص لذلك.
 - **المصدر التاريخي:** `prototype/factory-demo.html` مرجع تجربة/سلوك فقط، وليس جزءًا من التطبيق المنشور.
 
 ## 2. لقطة قاعدة البيانات
@@ -31,7 +42,7 @@ Garment Factory تطبيق ويب عربي RTL لإدارة مصنع ملابس 
 
 | العنصر | الحالة |
 |---|---:|
-| ملفات SQL في `supabase/migrations/` على main | 101 ملفًا |
+| ملفات SQL في `supabase/migrations/` على main (تحقق 2026-12-01) | 105 ملفًا |
 | أعلى رقم migration مطبق | 0104 |
 | آخر migration مطبقة | `0104_worker_portal_net_due.sql` (2026-11-30 22:37 UTC) |
 | جداول public الأساسية | 55 |
@@ -76,7 +87,7 @@ Garment Factory تطبيق ويب عربي RTL لإدارة مصنع ملابس 
 - توحيد توليد `YYYY-MM-DD` في لوحة المدير والتقارير على التاريخ المحلي؛ منع انزياح اليوم في مصر قرب منتصف الليل.
 - إضافة فحصي `check_imports.py` و`check_error_contract.py` إلى خطوة فحوص المصدر في GitHub Actions؛ كانا موجودين بالفعل في `npm run check:all` لكنهما غير مستدعيين في Workflow.
 - إضافة اختبار regression لمنطقة `Africa/Cairo` عند 00:30، وإضافة ترجمات عربية لثلاثة أكواد أخطاء تشغيلية كشفها فحص عقد الأخطاء.
-- ضبط سياسة النشر: الدمج إلى `main` يحدّث Worker المعاينة فقط، ونشر `garment-factory-system` يتطلب اختيار `production` يدويًا من GitHub Actions.
+- سياسة النشر في ذلك التاريخ كانت تتطلب اختيار Production يدوياً؛ تم استبدالها ببوابة Environment وموافقة Commit محدد في سياسة 2026-12-01 الحالية.
 
 ### قراءة التقارير من الخادم (تم دمجها في PR #40)
 
@@ -106,7 +117,7 @@ Garment Factory تطبيق ويب عربي RTL لإدارة مصنع ملابس 
 - PR #39 أزال كلمة المرور الافتراضية المكشوفة وشدد إنشاء حساب المدير وأضاف فحص Gitleaks.
 - إزالة السر من الملفات الحالية لا تمحو ظهوره من Git history. كلمة مرور سبق كشفها يجب تدويرها خارج المستودع، وتنظيف التاريخ يحتاج قرارًا منفصلًا بسبب force-push وتأثيره على الفروع والنسخ.
 - لا يوجد ضمن هذا العمل تدوير بيانات اعتماد أو تعديل أسرار GitHub/Cloudflare/Supabase.
-- **تحذير نشر:** أي دمج إلى `main` هو نشر إنتاج تلقائي. لا تعتبر الدمج مجرد تحديث معاينة.
+- **سياسة النشر الحالية:** دمج PR إلى `main` يشغّل الاختبارات ويحدّث Worker المعاينة المشترك. لا يُنشر Worker الإنتاج `gfs` إلا عبر Job منفصل ينتظر موافقة المستخدم في Environment المحمي، وبعد تفعيل متغير السماح. لا تعتبر الدمج وحده موافقة على نشر Production.
 
 ## 8. سجل هذا العمل
 
@@ -347,3 +358,17 @@ Garment Factory تطبيق ويب عربي RTL لإدارة مصنع ملابس 
 - شاشة صرف الأجور تتحقق من صلاحية `worker.payroll.view` قبل أي قراءة، وسجل الأخطاء لا يسجل محاولات الاتصال العابرة إلا بعد خمس محاولات Realtime متتالية.
 - تمت مراجعة سجل الأخطاء المباشر وربط كل صف بمصدره. ترحيلات قاعدة البيانات حتى `0104` مطبقة، ولم تُضف Migration جديدة في هذه الجولة.
 - تم حذف 30 سجلًا تاريخيًا بعد تصنيفها كأخطاء تم إصلاحها أو حالات تحقق متوقعة/انقطاعات عابرة؛ تحقق الاستعلام اللاحق من أن `app_errors` يحتوي صفر سجلات.
+
+
+## سياسة Cloudflare Workers المعتمدة — 2026-12-01
+
+- العدد المعتمد للمشروع Workerان فقط: `garment-factory-system-preview` للمعاينة و`gfs` للإنتاج.
+- جميع Pull Requests وتحديثات `main` تستخدم رابط المعاينة المشترك `https://garment-factory-system-preview.msfactory.workers.dev/`؛ نشر نسخة جديدة يستبدل النسخة السابقة ولا ينشئ Worker إضافيًا.
+- عمليات نشر المعاينة متسلسلة على مجموعة concurrency واحدة، ولا تلغي النشر الجاري. قبل النشر يُتحقق من أن Commit الخاص بالـPR أو `main` لا يزال الأحدث؛ Commit قديم يُرفض حتى لا يعيد معاينة أقدم فوق الأحدث.
+- لا توجد معاينات مستقلة متزامنة لعدة PRs؛ رابط المعاينة يعرض آخر نشر ناجح فقط.
+- تم تحديث Workflow و`AGENTS.md` و`docs/DEPLOY_CLOUDFLARE.md` وحارس `tools/check_preview_config.py` لتثبيت السياسة.
+- نجح نشر المعاينة المشتركة من PR #58 على `https://garment-factory-system-preview.msfactory.workers.dev/` في Workflow `46603510142`، ثم نجح التحقق الكامل على أحدث Commit `2387977e0b35eeda21936f14f89c6bdb8f9319a2` في Workflow `46604504500`: Build وجميع اختبارات SQL/RPC والسلوك والتزامن وفحوص الواجهة والمصدر وميزانية الحزمة، وفحص حداثة PR Head وMerge SHA، وDry-run، ونشر المعاينة وSmoke test لاتصال Supabase Production. Job الإنتاج تخطاه التنفيذ كما هو مطلوب.
+- تم حذف Workers القديمة الخاصة بمعاينات PR. كان Worker `garment-factory-system-pr-37` مرتبطًا بإصدار تاريخي رقم 11 من Worker الإنتاج، بينما الإصدار الحالي رقم 28 لا يحتوي Service Bindings؛ حُذف Worker القديم بعد التحقق من عدم وجود ارتباط في الإصدار الحالي. قد لا يكون الرجوع إلى إصدار الإنتاج التاريخي 11 ممكنًا بسبب إزالة الخدمة القديمة.
+- تحقق Cloudflare النهائي: لا يوجد للمشروع سوى Workerين: `garment-factory-system-preview` و`gfs`.
+- أضيف فحص حداثة إضافي لمرجع PR merge نفسه، حتى يُرفض نشر معاينة PR إذا تغير فرع `main` أثناء انتظار دور النشر، حتى لو لم يتغير فرع PR.
+- لا دمج لـPR #58 ولا نشر إنتاجي؛ المعاينة المشتركة فقط هي التي تم تحديثها.

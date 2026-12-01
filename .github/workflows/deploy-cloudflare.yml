@@ -1,22 +1,13 @@
 name: Deploy to Cloudflare Workers
 
-# Pull requests get isolated previews; pushes to main update the shared preview Worker.
-# Production is deployed only by an explicit workflow_dispatch selecting target=production.
+# Every PR and main preview updates the single shared Preview Worker.
+# Deployments are serialized and stale commits are rejected.
+# Production is a separate job behind the protected GitHub Environment.
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
-  workflow_dispatch:
-    inputs:
-      target:
-        description: "Deployment target (production requires an explicit manual selection)"
-        required: true
-        type: choice
-        default: preview
-        options:
-          - preview
-          - production
 
 concurrency:
   group: workers-${{ github.ref }}
@@ -25,31 +16,41 @@ concurrency:
 permissions:
   contents: read
 
-env:
-  WORKER_NAME: ${{ github.event_name == 'pull_request' && format('garment-factory-system-pr-{0}', github.event.number) || (github.event_name == 'workflow_dispatch' && inputs.target == 'production' && 'gfs' || 'garment-factory-system-preview') }}
-  WORKER_SUBDOMAIN: msfactory
-
 jobs:
-  deploy:
+  verify:
+    name: Build and verify application
     runs-on: ubuntu-latest
+    env:
+      BUILD_TARGET: preview
+      SUPABASE_URL: https://xfttxitgwqvqztssbxra.supabase.co
+      SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PRODUCTION_PUBLISHABLE_KEY }}
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+
+      - name: Require Production publishable key
+        env:
+          PRODUCTION_KEY: ${{ secrets.SUPABASE_PRODUCTION_PUBLISHABLE_KEY }}
+        run: |
+          if [ -z "$PRODUCTION_KEY" ]; then
+            echo "::error::SUPABASE_PRODUCTION_PUBLISHABLE_KEY is required."
+            exit 1
+          fi
 
       - name: Build
         run: |
           npm ci
           npm run build
 
-      - name: Check the built output
+      - name: Check the built output and deployment policy
         run: |
           python3 tools/static_sql_check.py
           python3 tools/check_code_maps.py
+          python3 tools/check_preview_config.py
+          bash -n tools/deploy-cloudflare.sh
 
-      # Apply every migration to disposable Postgres and exercise the RPC contract.
       - name: Run the migrations and the RPC contract
         run: |
           docker run -d --name gfspg -p 127.0.0.1:55432:5432 \
@@ -98,6 +99,9 @@ jobs:
       - name: Check the source against itself
         run: |
           python3 tools/check_pwa_contract.py
+          python3 tools/check_preview_config.py
+          bash -n tools/deploy-cloudflare.sh
+          node tools/test_preview_config.js
           python3 tools/static_sql_check.py
           python3 tools/check_code_maps.py
           python3 tools/check_route_perms.py
@@ -123,100 +127,208 @@ jobs:
           node tools/build-static.js
           python3 tools/perf_check.py
 
-      - name: Determine deployment credentials
-        id: creds
+  deploy-preview:
+    name: Deploy Production-backed Preview
+    needs: verify
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: garment-factory-system-preview
+      cancel-in-progress: false
+    env:
+      WORKER_NAME: garment-factory-system-preview
+      PR_NUMBER: ${{ github.event.pull_request.number || '' }}
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
+      PR_MERGE_SHA: ${{ github.sha }}
+      WORKER_SUBDOMAIN: msfactory
+      BUILD_TARGET: preview
+      SUPABASE_URL: https://xfttxitgwqvqztssbxra.supabase.co
+      SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PRODUCTION_PUBLISHABLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Require Production and Cloudflare credentials
+        env:
+          PRODUCTION_KEY: ${{ secrets.SUPABASE_PRODUCTION_PUBLISHABLE_KEY }}
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          test -n "$PRODUCTION_KEY" || { echo "::error::Missing Production Publishable Key"; exit 1; }
+          test -n "$TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN"; exit 1; }
+          test -n "$ACCOUNT" || { echo "::error::Missing CLOUDFLARE_ACCOUNT_ID"; exit 1; }
+
+      - name: Build Production-backed Preview
+        run: |
+          npm ci
+          npm run build
+          python3 tools/check_preview_config.py
+
+      - name: Verify Workers API access
         env:
           TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          if [ -z "$TOKEN" ]; then
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::CLOUDFLARE_API_TOKEN is not set — skipping deployment."
-            exit 0
-          fi
-          if [ -z "$ACCOUNT" ]; then
-            ACCOUNT=$(curl -fsS -H "Authorization: Bearer $TOKEN" \
-              https://api.cloudflare.com/client/v4/accounts \
-              | python3 -c 'import json,sys; d=json.load(sys.stdin).get("result") or []; print(d[0]["id"] if len(d)==1 else "")')
-          fi
-          if [ -z "$ACCOUNT" ]; then
-            echo "::error::Set CLOUDFLARE_ACCOUNT_ID; account could not be determined."
-            exit 1
-          fi
-          echo "account=$ACCOUNT" >> "$GITHUB_OUTPUT"
-          echo "ready=true" >> "$GITHUB_OUTPUT"
-
-      - name: Verify Workers API access
-        id: access
-        if: steps.creds.outputs.ready == 'true'
-        env:
-          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          ACCOUNT: ${{ steps.creds.outputs.account }}
-        run: |
           python3 - <<'PY'
-          import json, os, urllib.request, urllib.error
+          import json, os, urllib.request
           url = "https://api.cloudflare.com/client/v4/accounts/%s/workers/scripts" % os.environ["ACCOUNT"]
           req = urllib.request.Request(url, headers={"Authorization": "Bearer " + os.environ["TOKEN"]})
-          try:
-              with urllib.request.urlopen(req, timeout=30) as response:
-                  data = json.load(response)
-          except urllib.error.HTTPError as exc:
-              print("Workers API access failed:", exc.code, exc.read()[:500].decode("utf8", "replace"))
-              raise SystemExit(1)
+          with urllib.request.urlopen(req, timeout=30) as response:
+              data = json.load(response)
           if not data.get("success"):
-              print("Workers API access denied:", data.get("errors"))
-              raise SystemExit(1)
+              raise SystemExit("Workers Scripts API access denied: %s" % data.get("errors"))
           print("Workers Scripts API is reachable.")
           PY
-          echo "can_deploy=true" >> "$GITHUB_OUTPUT"
 
-      - name: Explain missing Workers permission
-        if: steps.creds.outputs.ready == 'true' && steps.access.outputs.can_deploy != 'true'
+      - name: Reject stale Preview commits
         run: |
-          echo "::error::Cloudflare token needs Account -> Workers Scripts -> Edit (and read) permission."
-          echo "Update CLOUDFLARE_API_TOKEN in GitHub repository secrets."
-          exit 1
+          if [ -n "$PR_NUMBER" ]; then
+            CURRENT_PREVIEW_SHA=$(git ls-remote origin "refs/pull/${PR_NUMBER}/head" | cut -f1)
+            CURRENT_MERGE_SHA=$(git ls-remote origin "refs/pull/${PR_NUMBER}/merge" | cut -f1)
+            EXPECTED_PREVIEW_SHA="$PR_HEAD_SHA"
+            EXPECTED_MERGE_SHA="$PR_MERGE_SHA"
+          else
+            CURRENT_PREVIEW_SHA=$(git ls-remote origin refs/heads/main | cut -f1)
+            EXPECTED_PREVIEW_SHA="$GITHUB_SHA"
+          fi
+          if [ -z "$CURRENT_PREVIEW_SHA" ] || [ "$CURRENT_PREVIEW_SHA" != "$EXPECTED_PREVIEW_SHA" ]; then
+            echo "::error::Preview branch commit is stale; refusing to overwrite the shared Preview Worker."
+            exit 1
+          fi
+          if [ -n "$PR_NUMBER" ] && { [ -z "$CURRENT_MERGE_SHA" ] || [ "$CURRENT_MERGE_SHA" != "$EXPECTED_MERGE_SHA" ]; }; then
+            echo "::error::PR merge commit is stale because the PR head or main base changed; refusing to deploy."
+            exit 1
+          fi
 
-      # Validate the Wrangler config and the complete static asset manifest before upload.
       - name: Validate Worker configuration
-        if: steps.creds.outputs.ready == 'true'
         run: npx --yes wrangler@4.166.0 deploy --dry-run --config wrangler.jsonc --name "$WORKER_NAME"
 
-      - name: Deploy Worker and Static Assets
-        id: deploy
-        if: steps.creds.outputs.ready == 'true'
+      - name: Deploy Preview Worker and Static Assets
         uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ steps.creds.outputs.account }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           wranglerVersion: "4.166.0"
           command: deploy --config wrangler.jsonc --name ${{ env.WORKER_NAME }}
 
-      - name: Verify deployed Worker and Supabase connectivity
-        if: steps.creds.outputs.ready == 'true'
+      - name: Verify deployed Preview and Production Supabase connectivity
         timeout-minutes: 10
         run: |
-          URL="https://${WORKER_NAME}.${WORKER_SUBDOMAIN}.workers.dev"
-          # Give the workers.dev hostname a moment to propagate after first creation.
+          URL="https://$WORKER_NAME.$WORKER_SUBDOMAIN.workers.dev"
           sleep 10
-          echo "Testing $URL"
-          python3 tools/smoke_test.py "$URL"
-          echo "url=$URL" >> "$GITHUB_OUTPUT"
-        id: smoke
+          python3 tools/smoke_test.py "$URL" --expected-supabase-url "$SUPABASE_URL"
 
-      - name: Summarize
+      - name: Summarize Preview
         if: always()
         run: |
           {
-            echo "### Build and deployment"
+            echo "### Preview deployment"
             echo ""
-            if [ "${{ steps.creds.outputs.ready }}" = "true" ] && [ "${{ steps.access.outputs.can_deploy }}" = "true" ]; then
-              echo "Worker target: $WORKER_NAME"
-              echo ""
-              echo "URL: https://${WORKER_NAME}.${WORKER_SUBDOMAIN}.workers.dev"
-              echo ""
-              echo "Worker config validation and deployed smoke test are required to pass."
-            else
-              echo "Static and database checks ran. Deployment was skipped because Cloudflare credentials are not configured."
-            fi
+            echo "Worker: $WORKER_NAME"
+            echo "Supabase: Production project xfttxitgwqvqztssbxra (Publishable Key)"
+            echo "No Production Worker or database schema changes are performed by this job."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy-production:
+    name: Deploy Production after user approval
+    needs: verify
+    if: github.event_name == 'push' && vars.PRODUCTION_AUTO_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://gfs.msfactory.workers.dev/
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: true
+    env:
+      WORKER_NAME: gfs
+      WORKER_SUBDOMAIN: msfactory
+      BUILD_TARGET: production
+      SUPABASE_URL: https://xfttxitgwqvqztssbxra.supabase.co
+      SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PRODUCTION_PUBLISHABLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Reject stale approval if main has advanced
+        run: |
+          CURRENT_MAIN=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$CURRENT_MAIN" != "$GITHUB_SHA" ]; then
+            echo "::error::Approval is stale: main is now $CURRENT_MAIN, but this run targets $GITHUB_SHA."
+            exit 1
+          fi
+
+      - name: Require Production and Cloudflare credentials
+        env:
+          PRODUCTION_KEY: ${{ secrets.SUPABASE_PRODUCTION_PUBLISHABLE_KEY }}
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          test -n "$PRODUCTION_KEY" || { echo "::error::Missing Production Publishable Key"; exit 1; }
+          test -n "$TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN"; exit 1; }
+          test -n "$ACCOUNT" || { echo "::error::Missing CLOUDFLARE_ACCOUNT_ID"; exit 1; }
+
+      - name: Build Production release
+        run: |
+          npm ci
+          npm run build
+          python3 tools/check_preview_config.py
+
+      - name: Verify Workers API access
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          url = "https://api.cloudflare.com/client/v4/accounts/%s/workers/scripts" % os.environ["ACCOUNT"]
+          req = urllib.request.Request(url, headers={"Authorization": "Bearer " + os.environ["TOKEN"]})
+          with urllib.request.urlopen(req, timeout=30) as response:
+              data = json.load(response)
+          if not data.get("success"):
+              raise SystemExit("Workers Scripts API access denied: %s" % data.get("errors"))
+          print("Workers Scripts API is reachable.")
+          PY
+
+      - name: Validate Production Worker configuration
+        run: npx --yes wrangler@4.166.0 deploy --dry-run --config wrangler.jsonc --name gfs
+
+      - name: Recheck approved commit immediately before deployment
+        run: |
+          CURRENT_MAIN=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$CURRENT_MAIN" != "$GITHUB_SHA" ]; then
+            echo "::error::Commit changed while approval was pending; a new approval is required."
+            exit 1
+          fi
+
+      - name: Deploy Production Worker and Static Assets
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4.166.0"
+          command: deploy --config wrangler.jsonc --name gfs
+
+      - name: Verify Production Worker and Supabase connectivity
+        timeout-minutes: 10
+        run: |
+          URL="https://gfs.$WORKER_SUBDOMAIN.workers.dev"
+          sleep 10
+          python3 tools/smoke_test.py "$URL" --expected-supabase-url "$SUPABASE_URL"
+
+      - name: Summarize Production
+        if: always()
+        run: |
+          {
+            echo "### Production deployment"
+            echo ""
+            echo "Worker: gfs"
+            echo "Approved commit: $GITHUB_SHA"
+            echo "Supabase: Production project xfttxitgwqvqztssbxra"
           } >> "$GITHUB_STEP_SUMMARY"

@@ -7,6 +7,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { buildSupabaseConfig } = require('./preview_config');
 
 const root = path.resolve(__dirname, '..');
 const src = path.join(root, 'preview');
@@ -32,6 +33,15 @@ for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
   });
   count += 1;
 }
+
+/* لا تُنسخ إعدادات الاتصال من ملفات المصدر. كل Cloudflare Preview
+   يُبنى بمشروع Production عبر Publishable Key من GitHub Actions. */
+const supabaseConfig = buildSupabaseConfig({
+  target: process.env.BUILD_TARGET || 'preview',
+  url: process.env.SUPABASE_URL || '',
+  key: process.env.SUPABASE_PUBLISHABLE_KEY || '',
+});
+fs.writeFileSync(path.join(out, 'config.js'), supabaseConfig);
 
 /* التقارير والمساعدة والترقيم وأوامر القص وحدات مستقلة؛ باقي الشاشات
    تُلصق في app.js. */

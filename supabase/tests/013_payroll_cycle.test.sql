@@ -97,12 +97,12 @@ select lives_ok(
 
 select lives_ok(
   $$select public.rpc_set_pay_terms(
-      'e1000000-0000-0000-0000-000000000002', 'monthly', 0, 9000, 0, 0, null, current_date - 40)$$,
+      'e1000000-0000-0000-0000-000000000002', 'monthly', 0, 9000, 0, 0, null, current_date - 90)$$,
   'a monthly salary of 9000 is recorded for the foreman');
 
 select lives_ok(
   $$select public.rpc_set_pay_terms(
-      'e1000000-0000-0000-0000-000000000003', 'daily', 0, 0, 0, 300, null, current_date - 40)$$,
+      'e1000000-0000-0000-0000-000000000003', 'daily', 0, 0, 0, 300, null, current_date - 90)$$,
   'a daily wage of 300 is recorded for the daily worker');
 
 select is(
@@ -193,22 +193,25 @@ select is(
   'the worker balances to zero after being paid in full');
 
 -- ------------------------------------------------- 5. the monthly run
--- Two days of attendance for the daily worker: 2 × 300 = 600.
+-- Two days of attendance in the previous complete month. Both dates are in
+-- the past, and the test remains stable on the first day of any month.
 select lives_ok(
   $$select public.rpc_mark_attendance(
-      'e1000000-0000-0000-0000-000000000003', current_date - 1, 1)$$,
-  'a day of attendance is recorded');
+      'e1000000-0000-0000-0000-000000000003',
+      date_trunc('month', current_date - interval '1 month')::date, 1)$$,
+  'attendance is recorded on the first day of the previous month');
 
 select lives_ok(
   $$select public.rpc_mark_attendance(
-      'e1000000-0000-0000-0000-000000000003', current_date, 1)$$,
-  'a second day of attendance is recorded');
+      'e1000000-0000-0000-0000-000000000003',
+      date_trunc('month', current_date - interval '1 month')::date + 1, 1)$$,
+  'attendance is recorded on the second day of the previous month');
 
 select is(
   (select due::numeric(14,2) from public.fn_period_due(
       'e1000000-0000-0000-0000-000000000003',
-      date_trunc('month', current_date)::date,
-      (date_trunc('month', current_date) + interval '1 month - 1 day')::date)),
+      date_trunc('month', current_date - interval '1 month')::date,
+      (date_trunc('month', current_date - interval '1 month') + interval '1 month - 1 day')::date)),
   600.00::numeric(14,2),
   'the daily worker is owed 600 for their two days');
 

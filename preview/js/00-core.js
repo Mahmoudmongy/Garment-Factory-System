@@ -85,6 +85,133 @@ const dateVal = (el, label) => {
   return iso;
 };
 
+/* تقويم موحّد لحقول التاريخ: الاختيار من التقويم أو الكتابة اليدوية بنفس dd/mm/yyyy. */
+const datePickerMonthGrid = (year, month) => {
+  const first = new Date(year, month, 1);
+  const offset = (first.getDay() + 1) % 7; // السبت أول أيام الأسبوع.
+  return Array.from({ length: 42 }, (_, index) => {
+    const day = new Date(year, month, 1 - offset + index);
+    return localDateIso(day);
+  });
+};
+
+let activeDatePickerInput = null;
+let activeDatePickerMonth = null;
+let datePickerPopover = null;
+const DATE_PICKER_MONTHS = [
+  'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
+  'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر',
+];
+const closeDatePicker = () => {
+  if (datePickerPopover) datePickerPopover.remove();
+  if (activeDatePickerInput) activeDatePickerInput.setAttribute('aria-expanded', 'false');
+  datePickerPopover = null;
+  activeDatePickerInput = null;
+};
+const positionDatePicker = () => {
+  if (!datePickerPopover || !activeDatePickerInput || !activeDatePickerInput.isConnected) {
+    closeDatePicker(); return;
+  }
+  const rect = activeDatePickerInput.getBoundingClientRect();
+  const width = Math.min(304, window.innerWidth - 20);
+  const left = Math.max(10, Math.min(rect.left, window.innerWidth - width - 10));
+  datePickerPopover.style.width = width + 'px';
+  datePickerPopover.style.left = left + 'px';
+  datePickerPopover.style.top = (rect.bottom + 6 + 300 <= window.innerHeight
+    ? rect.bottom + 6 : Math.max(10, rect.top - 306)) + 'px';
+};
+const renderDatePicker = () => {
+  if (!datePickerPopover || !activeDatePickerInput || !activeDatePickerMonth) return;
+  const { year, month } = activeDatePickerMonth;
+  const selected = parseDmy(activeDatePickerInput.value);
+  const today = todayIso();
+  const days = ['سبت', 'أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة'];
+  const cells = datePickerMonthGrid(year, month).map((iso) => {
+    const [y, m, d] = iso.split('-').map(Number);
+    const outside = m !== month + 1;
+    const classes = ['date-picker-day', outside ? 'is-outside' : '',
+      iso === selected ? 'is-selected' : '', iso === today ? 'is-today' : ''].filter(Boolean).join(' ');
+    return `<button type="button" class="${classes}" data-date-pick="${iso}"
+      aria-label="${d}/${m}/${y}" ${iso === selected ? 'aria-pressed="true"' : ''}>${d}</button>`;
+  }).join('');
+  datePickerPopover.innerHTML = `
+    <div class="date-picker-head">
+      <button type="button" class="date-picker-nav" data-date-month="-1" aria-label="الشهر السابق">‹</button>
+      <strong>${DATE_PICKER_MONTHS[month]} ${year}</strong>
+      <button type="button" class="date-picker-nav" data-date-month="1" aria-label="الشهر التالي">›</button>
+    </div>
+    <div class="date-picker-weekdays">${days.map((day) => `<span>${day}</span>`).join('')}</div>
+    <div class="date-picker-grid">${cells}</div>
+    <div class="date-picker-foot">
+      <button type="button" class="date-picker-today" data-date-today>اليوم</button>
+      <button type="button" class="date-picker-close" data-date-close>إغلاق</button>
+    </div>`;
+  positionDatePicker();
+};
+const openDatePicker = (input) => {
+  if (!input || !input.classList.contains('date-in')) return;
+  if (activeDatePickerInput === input && datePickerPopover) return;
+  closeDatePicker();
+  activeDatePickerInput = input;
+  const selected = parseDmy(input.value) || todayIso();
+  const [year, month] = selected.split('-').map(Number);
+  activeDatePickerMonth = { year, month: month - 1 };
+  datePickerPopover = document.createElement('div');
+  datePickerPopover.className = 'date-picker-popover';
+  datePickerPopover.setAttribute('role', 'dialog');
+  datePickerPopover.setAttribute('aria-label', 'اختيار التاريخ');
+  document.body.appendChild(datePickerPopover);
+  input.setAttribute('aria-expanded', 'true');
+  renderDatePicker();
+};
+if (typeof document !== 'undefined' && !document.documentElement.dataset.datePickerBound) {
+  document.documentElement.dataset.datePickerBound = 'true';
+  document.addEventListener('click', (event) => {
+    const input = event.target.closest && event.target.closest('input.date-in');
+    if (input) { openDatePicker(input); return; }
+    if (datePickerPopover && datePickerPopover.contains(event.target)) {
+      const monthButton = event.target.closest('[data-date-month]');
+      if (monthButton) {
+        const next = new Date(activeDatePickerMonth.year, activeDatePickerMonth.month
+          + Number(monthButton.dataset.dateMonth), 1);
+        activeDatePickerMonth = { year: next.getFullYear(), month: next.getMonth() };
+        renderDatePicker(); return;
+      }
+      const pick = event.target.closest('[data-date-pick]');
+      if (pick && activeDatePickerInput) {
+        const input = activeDatePickerInput, iso = pick.dataset.datePick;
+        closeDatePicker();
+        input.focus();
+        input.value = formatDmy(iso);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        return;
+      }
+      if (event.target.closest('[data-date-today]') && activeDatePickerInput) {
+        const input = activeDatePickerInput;
+        closeDatePicker();
+        input.focus();
+        input.value = formatDmy(todayIso());
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        return;
+      }
+      if (event.target.closest('[data-date-close]')) { closeDatePicker(); return; }
+      return;
+    }
+    closeDatePicker();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && datePickerPopover) {
+      const input = activeDatePickerInput;
+      closeDatePicker();
+      if (input) input.focus();
+    }
+  });
+  window.addEventListener('resize', positionDatePicker);
+  window.addEventListener('scroll', positionDatePicker, true);
+}
+
 /* حقل تاريخ بيبعت ISO لأي فلتر. Enter بيشتغل زي الخروج من الحقل عشان
    اللي بيكتب بالكيبورد ما يحتاجش يدوس بره. */
 const onDateFilter = (sel, apply) => {

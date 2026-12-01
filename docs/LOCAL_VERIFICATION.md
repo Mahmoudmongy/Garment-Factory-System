@@ -1,6 +1,6 @@
 # التحقق المحلي والآلي
 
-> **آخر مراجعة:** 2026-11-30  
+> **آخر مراجعة:** 2026-12-01  
 > الأوامر الفعلية المعتمدة موجودة في `package.json` و`.github/workflows/deploy-cloudflare.yml`. لا تعتمد على أرقام assertions أو migration counts من لقطات قديمة.
 
 ## 1. فحوص المصدر السريعة
@@ -32,6 +32,8 @@ npm run test:db
 
 هذا المسار يحتاج Docker ويشغّل قاعدة PostgreSQL محلية مع shims لخدمات Supabase اللازمة للاختبارات. لا تستخدمه على قاعدة الإنتاج ولا تضع بيانات اتصال الإنتاج في متغيرات البيئة الخاصة به.
 
+المعاينة عبر `tools/preview_server.py` تستخدم قاعدة PostgreSQL المحلية وتولّد `OB_LOCAL=true` تلقائيًا؛ لا تعتمد على `preview/config.js` ولا تتصل بـSupabase. أما `server.js` فيحتاج `SUPABASE_URL` و`SUPABASE_PUBLISHABLE_KEY` صراحةً؛ وجّهها إلى بيئة Testing فقط عند التطوير.
+
 ملفات الاختبارات والأدوات:
 - `supabase/tests/` — اختبارات SQL.
 - `tools/run_sql_tests.py` — مشغل مجموعات السلوك.
@@ -54,9 +56,12 @@ Workflow الأساسي: `.github/workflows/deploy-cloudflare.yml`.
 5. فحوص المصدر والتواريخ ورسائل الأخطاء والاستيرادات.
 6. ميزانية حجم الملفات.
 7. فحص إعداد Wrangler.
-8. النشر على Worker المعاينة للـPR ثم smoke test واتصال Supabase.
+8. فحص إعداد Wrangler وملف النشر اليدوي باستخدام `bash -n tools/deploy-cloudflare.sh`.
+9. Pull Request ينشر Worker معاينة مستقلًا، وPush إلى `main` يحدّث المعاينة المشتركة.
+10. إذا لم تُجهّز Supabase Testing، يجب أن تكون المعاينة static-only بإعداد اتصال فارغ؛ لا يُسمح لها بالاتصال بـProduction.
+11. اختبار الاتصال الوظيفي في Preview يتطلب مشروع Testing مستقلًا ومحددًا صراحةً.
 
-على `main`، نفس البوابة تسبق نشر Worker الإنتاج.
+**Production ليس جزءًا من Push إلى `main`**؛ نشر `gfs` لا يتم إلا عبر `workflow_dispatch` مع اختيار `production` صراحةً وبعد موافقة المستخدم، ومفتاح Production منفصل.
 
 ## 4. ما لا تثبته الاختبارات المحلية
 
