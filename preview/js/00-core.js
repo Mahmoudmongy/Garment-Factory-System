@@ -181,6 +181,7 @@ if (typeof document !== 'undefined' && !document.documentElement.dataset.datePic
       if (pick && activeDatePickerInput) {
         const input = activeDatePickerInput, iso = pick.dataset.datePick;
         closeDatePicker();
+        input.focus();
         input.value = formatDmy(iso);
         input.dispatchEvent(new Event('input', { bubbles: true }));
         input.dispatchEvent(new Event('change', { bubbles: true }));
@@ -189,6 +190,7 @@ if (typeof document !== 'undefined' && !document.documentElement.dataset.datePic
       if (event.target.closest('[data-date-today]') && activeDatePickerInput) {
         const input = activeDatePickerInput;
         closeDatePicker();
+        input.focus();
         input.value = formatDmy(todayIso());
         input.dispatchEvent(new Event('input', { bubbles: true }));
         input.dispatchEvent(new Event('change', { bubbles: true }));
