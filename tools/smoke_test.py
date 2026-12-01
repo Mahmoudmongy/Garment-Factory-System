@@ -120,8 +120,8 @@ def main():
     ok = status == 200
     check("/config.js is served", ok, f"status={status}")
     if ok:
-        url_m = re.search(r'OB_SUPABASE_URL\\s*=\\s*"([^"]*)"', config)
-        key_m = re.search(r'OB_SUPABASE_KEY\\s*=\\s*"([^"]*)"', config)
+        url_m = re.search(r'OB_SUPABASE_URL\s*=\s*"([^"]*)"', config)
+        key_m = re.search(r'OB_SUPABASE_KEY\s*=\s*"([^"]*)"', config)
         sb_url = url_m.group(1) if url_m else ""
         sb_key = key_m.group(1) if key_m else ""
         if args.static_only:

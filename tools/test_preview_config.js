@@ -7,7 +7,7 @@ const {
   buildSupabaseConfig,
 } = require('./preview_config');
 
-const empty = 'window.OB_SUPABASE_URL = "";\\nwindow.OB_SUPABASE_KEY = "";\\n';
+const empty = 'window.OB_SUPABASE_URL = "";\nwindow.OB_SUPABASE_KEY = "";\n';
 assert.equal(buildSupabaseConfig({ target: 'preview' }), empty,
   'an unconfigured Preview must fail closed with no database URL or key');
 
@@ -16,7 +16,7 @@ const testUrl = 'https://' + testRef + '.supabase.co';
 const testKey = 'sb_publishable_testing';
 assert.equal(
   buildSupabaseConfig({ target: 'preview', url: testUrl, key: testKey, testProjectRef: testRef }),
-  'window.OB_SUPABASE_URL = "' + testUrl + '";\\nwindow.OB_SUPABASE_KEY = "' + testKey + '";\\n',
+  'window.OB_SUPABASE_URL = "' + testUrl + '";\nwindow.OB_SUPABASE_KEY = "' + testKey + '";\n',
   'Preview accepts only the explicitly configured Testing project'
 );
 

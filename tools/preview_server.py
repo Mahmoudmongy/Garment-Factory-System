@@ -153,7 +153,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self._rpc(payload)
         if parsed.path.startswith("/rest/v1/rpc/"):
             return self._rest_rpc(parsed.path.rsplit("/", 1)[-1], payload)
-        if parsed.path.startswith("/auth/v1/token") and os.environ.get("PREVIEW_LOCAL_CONFIG") == "1":
+        if parsed.path.startswith("/auth/v1/token"):
             return self._local_token(parse_qs(parsed.query), payload)
         if parsed.path in ("/api/admin-create-user", "/functions/v1/admin-create-user"):
             return self._admin_create_user(payload)
