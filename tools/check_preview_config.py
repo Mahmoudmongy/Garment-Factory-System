@@ -33,6 +33,16 @@ if "SUPABASE_TEST_PROJECT_REF" in workflow or "SUPABASE_TEST_PUBLISHABLE_KEY" in
     problems.append("Cloudflare workflow must not configure a separate Testing Supabase project")
 if "workflow_dispatch:" in workflow:
     problems.append("Cloudflare deployment workflow must not expose manual dispatch")
+if "WORKER_NAME: garment-factory-system-preview" not in workflow:
+    problems.append("all Preview deployments must target the one shared garment-factory-system-preview Worker")
+if "format('garment-factory-system-pr-" in workflow or "garment-factory-system-pr-${" in workflow:
+    problems.append("Preview workflow must never create per-PR Workers")
+if "group: garment-factory-system-preview" not in workflow or "cancel-in-progress: false" not in workflow:
+    problems.append("shared Preview deployments must be serialized without cancelling the active deployment")
+if "refs/pull/" not in workflow or "Reject stale Preview commits" not in workflow:
+    problems.append("Preview workflow must reject stale PR commits before deployment")
+if "refs/heads/main" not in workflow:
+    problems.append("Preview workflow must reject stale main commits before deployment")
 if "environment:\n      name: production" not in workflow:
     problems.append("Production deploy job must use the protected production Environment")
 if "PRODUCTION_AUTO_DEPLOY_ENABLED" not in workflow:
@@ -51,6 +61,8 @@ if "BUILD_TARGET=production" in manual_deploy:
 for token in ("SUPABASE_PRODUCTION_PUBLISHABLE_KEY", "garment-factory-system-preview", "--expected-supabase-url"):
     if token not in manual_deploy:
         problems.append(f"manual Preview script is missing the Production-backed Preview guard: {token}")
+if "garment-factory-system-pr-" in manual_deploy:
+    problems.append("manual Preview script must use only the shared Preview Worker")
 if "PRODUCTION_SUPABASE_URL" not in helper or "target === 'preview'" not in helper:
     problems.append("build helper must validate the fixed Production project for Preview")
 
