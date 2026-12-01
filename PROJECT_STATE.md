@@ -8,6 +8,15 @@
 
 هذا الملف هو نقطة البداية لمعرفة الحالة الحالية. فهرس المستندات ومسؤولية كل ملف موجود في [docs/PROJECT_INDEX.md](docs/PROJECT_INDEX.md). عند التعارض، تكون ملفات التطبيق والترحيلات المطبقة ونتائج CI/قاعدة البيانات أحدث من أي وصف تاريخي.
 
+## تحديث تقويم التاريخ الموحد — 2026-12-01
+
+- أُضيف تقويم منبثق مشترك لكل حقول `date-in`؛ يفتح بالنقر، يبدأ الأسبوع بالسبت، ويدعم التنقل بين الشهور واختيار «اليوم» أو يوم بعينه.
+- الكتابة اليدوية مستمرة بصيغة `dd/mm/yyyy`، مع الإبقاء على `parseDmy` والتحقق الحالي وتدفق تطبيق فلاتر التاريخ. لا توجد تغييرات على قاعدة البيانات أو RPC أو migrations.
+- PR #58: [feat: add a shared calendar to date fields](https://github.com/Mahmoudmongy/Garment-Factory-System/pull/58)، مكدّس فوق PR #56؛ لم يُدمج أي منهما في هذا العمل.
+- CI run `46590749439` نجح بالكامل: build، migrations/RPC، جميع اختبارات السلوك والتزامن، UI/database contracts، source checks، واختبار التاريخ المحلي. فحص الأداء نجح: `index.html` ‏45KB خام، و`interaction-tables.css` ‏5KB خام / 2KB مضغوط، وإجمالي أول تحميل 123KB مقابل سقف 135KB.
+- معاينة PR المعزولة: https://garment-factory-system-pr-58.msfactory.workers.dev/؛ Smoke Test نجح. المعاينة static-only لأن إعداد Supabase Testing غير متوفر، وتأكد الفحص من أن عنوان ومفتاح Supabase فارغان.
+- لا نشر إلى Production ولا تعديل على قاعدة Production. بعد دمج PR #56 يمكن إعادة استهداف PR #58 إلى `main`.
+
 ## تحديث رابط الإنتاج — 2026-11-30
 
 - الرابط المعتمد حاليًا: `https://gfs.msfactory.workers.dev/`، واسم Production Worker هو `gfs` بدل الاسم السابق `garment-factory-system`.
