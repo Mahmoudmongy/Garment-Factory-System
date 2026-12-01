@@ -2,7 +2,7 @@ name: Deploy to Cloudflare Workers
 
 # Every PR and main preview updates the single shared Preview Worker.
 # Deployments are serialized and stale commits are rejected.
-# Production is a separate job behind the protected GitHub Environment.
+# Production is deployed automatically on main pushes after verification; the environment stores production secrets and must not require manual reviewers.
 on:
   push:
     branches: [main]
@@ -232,7 +232,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   deploy-production:
-    name: Deploy Production after user approval
+    name: Deploy Production automatically after main merge
     needs: verify
     if: github.event_name == 'push' && vars.PRODUCTION_AUTO_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
@@ -329,6 +329,6 @@ jobs:
             echo "### Production deployment"
             echo ""
             echo "Worker: gfs"
-            echo "Approved commit: $GITHUB_SHA"
+            echo "Deployed commit: $GITHUB_SHA"
             echo "Supabase: Production project xfttxitgwqvqztssbxra"
           } >> "$GITHUB_STEP_SUMMARY"
