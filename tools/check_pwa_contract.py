@@ -15,7 +15,7 @@ problems = []
 
 def validate_png(data, expected_size):
     """Validate PNG chunk CRCs and decode the complete compressed image stream."""
-    if data[:8] != b"\\x89PNG\\r\\n\\x1a\\n":
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
         raise ValueError("invalid PNG signature")
     offset = 8
     idat = bytearray()
