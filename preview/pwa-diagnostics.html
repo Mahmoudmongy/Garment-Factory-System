@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0f5c50">
+<title>فحص تثبيت تطبيق المصنع</title>
+<link rel="manifest" href="/manifest.json">
+<style>
+:root{font-family:Tahoma,Arial,sans-serif;color:#17212b;background:#f6f4ef}
+body{max-width:760px;margin:24px auto;padding:0 14px;line-height:1.7}
+main{background:#fff;border:1px solid #dedbd2;border-radius:12px;padding:18px}
+h1{font-size:21px;margin:0 0 8px;color:#0f5c50}
+p{margin:6px 0 14px}
+.row{padding:10px 0;border-bottom:1px solid #eee;display:flex;gap:12px;justify-content:space-between;align-items:flex-start}
+.row:last-child{border:0}.key{font-weight:700}.value{max-width:65%;text-align:left;direction:ltr;overflow-wrap:anywhere}
+.ok{color:#16713b}.bad{color:#b42318}.wait{color:#946200}
+button{border:0;border-radius:8px;padding:12px 18px;background:#0f5c50;color:white;font:inherit;font-weight:700}
+button:disabled{opacity:.45}pre{white-space:pre-wrap;direction:ltr;text-align:left;background:#f6f7f8;padding:10px;border-radius:8px;font-size:12px}
+</style>
+</head>
+<body>
+<main>
+<h1>فحص تثبيت تطبيق المصنع</h1>
+<p>هذه صفحة تشخيص فقط. لا تسجل دخولًا ولا تقرأ أو تعدّل أي بيانات من قاعدة المصنع.</p>
+<div id="checks">جارٍ فحص إعدادات المتصفح والتطبيق…</div>
+<p><button id="install" hidden disabled>اختبار تثبيت التطبيق</button></p>
+<div id="result" role="status"></div>
+<details><summary>تفاصيل الفحص</summary><pre id="raw"></pre></details>
+</main>
+<script>
+(() => {
+  const checks = document.getElementById('checks');
+  const install = document.getElementById('install');
+  const result = document.getElementById('result');
+  const raw = document.getElementById('raw');
+  const rows = [];
+  let deferredPrompt = null;
+  const add = (key, value, state='wait') => {
+    rows.push({key,value,state});
+    checks.innerHTML = rows.map(x => '<div class="row"><span class="key">'+x.key+'</span><span class="value '+x.state+'">'+x.value+'</span></div>').join('');
+    raw.textContent = JSON.stringify(rows, null, 2);
+  };
+  add('الاتصال الآمن (HTTPS)', location.protocol === 'https:' ? 'نعم' : 'لا', location.protocol === 'https:' ? 'ok' : 'bad');
+  add('المتصفح', navigator.userAgent);
+  add('دعم Service Worker', 'serviceWorker' in navigator ? 'متاح' : 'غير متاح', 'serviceWorker' in navigator ? 'ok' : 'bad');
+  add('حدث beforeinstallprompt', 'في انتظار قرار Chrome…');
+  window.addEventListener('beforeinstallprompt', event => {
+    event.preventDefault();
+    deferredPrompt = event;
+    const i = rows.findIndex(x => x.key === 'حدث beforeinstallprompt');
+    if (i >= 0) rows.splice(i, 1);
+    add('حدث beforeinstallprompt', 'وصل — Chrome يعتبر التطبيق قابلًا لعرض التثبيت', 'ok');
+    install.hidden = false;
+    install.disabled = false;
+  });
+  window.addEventListener('appinstalled', () => {
+    add('حدث appinstalled', 'تم تأكيد التثبيت من المتصفح', 'ok');
+    install.hidden = true;
+  });
+  (async () => {
+    try {
+      const response = await fetch('/manifest.json', {cache:'no-store'});
+      const type = response.headers.get('content-type') || '';
+      add('ملف Manifest', response.status + ' / ' + type, response.ok && /json/i.test(type) ? 'ok' : 'bad');
+      if (response.ok) {
+        const manifest = await response.json();
+        add('هوية التطبيق (id)', manifest.id || 'غير محددة', manifest.id ? 'ok' : 'bad');
+        add('وضع العرض', manifest.display || 'غير محدد', manifest.display === 'standalone' ? 'ok' : 'bad');
+        add('نطاق التطبيق', manifest.scope || 'غير محدد', manifest.scope === '/' ? 'ok' : 'bad');
+        add('رابط بدء التشغيل', manifest.start_url || 'غير محدد', manifest.start_url ? 'ok' : 'bad');
+        for (const size of ['192x192','512x512']) {
+          const icon = (manifest.icons || []).find(x => x.sizes === size && x.type === 'image/png');
+          if (!icon) { add('أيقونة '+size, 'غير معرفة', 'bad'); continue; }
+          const ir = await fetch(icon.src, {cache:'no-store'});
+          add('أيقونة '+size, ir.status+' / '+(ir.headers.get('content-type')||''), ir.ok && /image\/png/i.test(ir.headers.get('content-type')||'') ? 'ok':'bad');
+        }
+      }
+    } catch (error) { add('قراءة Manifest', String(error), 'bad'); }
+    try {
+      const registration = await navigator.serviceWorker.register('/sw.js', {scope:'/'});
+      add('تسجيل Service Worker', registration.scope, 'ok');
+      const ready = await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise((_, reject) => setTimeout(() => reject(new Error('انتهت مهلة انتظار Service Worker')), 12000))
+      ]);
+      add('Service Worker النشط', ready.active ? ready.active.state : 'لا يوجد Worker نشط', ready.active && ready.active.state === 'activated' ? 'ok':'bad');
+    } catch (error) { add('تسجيل/تفعيل Service Worker', String(error), 'bad'); }
+    await new Promise(resolve => setTimeout(resolve, 12000));
+    const i = rows.findIndex(x => x.key === 'حدث beforeinstallprompt');
+    if (i >= 0) {
+      rows.splice(i,1);
+      add('حدث beforeinstallprompt', 'لم يصل خلال 12 ثانية. قد يكون Chrome لم يعتبر الصفحة قابلة للتثبيت أو أن التطبيق مثبت/مرفوض سابقًا.', 'bad');
+    }
+  })();
+  install.addEventListener('click', async () => {
+    if (!deferredPrompt) return;
+    const prompt = deferredPrompt;
+    deferredPrompt = null;
+    install.disabled = true;
+    try {
+      await prompt.prompt();
+      const choice = await prompt.userChoice;
+      result.textContent = choice.outcome === 'accepted' ? 'Chrome أفاد بقبول التثبيت.' : 'تم إلغاء التثبيت من نافذة Chrome.';
+      add('نتيجة طلب التثبيت', choice.outcome, choice.outcome === 'accepted' ? 'ok':'wait');
+    } catch (error) {
+      result.textContent = 'فشل طلب التثبيت: ' + String(error);
+      add('خطأ طلب التثبيت', String(error), 'bad');
+    }
+  });
+})();
+</script>
+</body>
+</html>
