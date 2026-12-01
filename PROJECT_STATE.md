@@ -1,18 +1,26 @@
 # حالة المشروع — Garment Factory System
 
 > **آخر تحديث:** 2026-12-01  
-> **الفرع المرجعي:** `main` عند `42e7d88cb798d8f8e5d4ec1302704b8b3aa8d74c`  
-> **آخر دمج وظيفي على main:** `35da1193b9c2e9b2578eeb07ebe347cbdbd9065b` (دمج PR #55)  
-> **فرع العمل الحالي:** `feat/unified-date-picker-safe-preview-20261201`؛ PR #58 مفتوح ويستهدف `main`.
-> **حالة العمل الحالي:** PR #58 يجمع تقويم التاريخ الموحد وتحديث سياسة النشر. كل معاينات Cloudflare على الفرع تستخدم Supabase Production عبر Publishable Key، مع بقاء Worker المعاينة منفصلاً عن `gfs`. اختبارات CI تعمل على PostgreSQL مؤقت ولا تنفذ تغييرات على Production. آخر Commit للكود وسياسة النشر `28351371cbbf0c54c1236cc7d0c6a536d4073c08`، وآخر Commit توثيق `2f7e6f2a34716fc5ad33b729de707f997a9b8c5e`. Rules guard وSecret scan وBuild وجميع اختبارات CI نجحت. بعد إضافة أسرار Cloudflare أعيد تشغيل Workflow رقم `46600542442` (attempt 2) ونجح نشر Worker المعاينة `garment-factory-system-pr-58` وSmoke Test الذي أكد عنوان Supabase Production. لم يحدث أي نشر إلى Worker الإنتاج أو تعديل على بيانات/بنية قاعدة Production. لم يُدمج PR ولم يُنشر Worker الإنتاج. نشر Production في Workflow الجديد يظل معطلاً افتراضياً حتى إعداد GitHub Environment `production` مع Required reviewers والتحقق منها، ثم تفعيل Repository variable `PRODUCTION_AUTO_DEPLOY_ENABLED=true`. Main لم يتلقَّ هذه التغييرات بعد، ولذلك تظل سياسة النشر القديمة في Main حتى اعتماد PR #58. جدول `app_errors` يحتوي صفر سجلات بعد التطهير السابق. اختبار `013_payroll_cycle.test.sql` يثبت أيام الحضور داخل الشهر السابق المكتمل لتجنب الفشل الزمني في أول الشهر؛ لم يتغير منطق الرواتب.
+> **الفرع المرجعي:** `main` عند `992bf4b579b48bd60bb0ba602de2601ad8fd19ba`.  
+> **آخر دمج وظيفي:** PR #58 بعد PR #55؛ يتضمن تقويم التاريخ المشترك وسياسة النشر الآمنة، ثم Commit `992bf4b` لتشغيل النشر الإنتاجي المعتمد.  
+> **فرع العمل الحالي:** `diagnose/android-pwa-installability-20261201`؛ PR #59 مفتوح ويستهدف `main`.  
+> **الحالة:** تم دمج PR #55 (جدول صرف الأجور، فلاتر الفترة، سجل الأخطاء) وPR #58 (تقويم التاريخ مع استمرار الكتابة اليدوية بصيغة `dd/mm/yyyy` وسياسة Workerين فقط). تم إصلاح مشكلة تثبيت Android في PR #59 بعد اكتشاف تلف بيانات PNG رغم استجابة HTTP 200؛ استُبدلت الأيقونتان، ونجحت اختبارات CI ونشر Preview Worker المشترك على Commit `72d994eb4d0129367854ee10c4963434a264b1dd`. المستخدم أكد نجاح التثبيت فعليًا في 2026-12-01. PR #59 ما زال مفتوحًا ولم يُدمج بعد؛ لا تغيير على قاعدة Production أو مخططها ضمنه. Worker الإنتاج `gfs` لم يتلقَّ نشرًا من PR #59.
 
 هذا الملف هو نقطة البداية لمعرفة الحالة الحالية. فهرس المستندات ومسؤولية كل ملف موجود في [docs/PROJECT_INDEX.md](docs/PROJECT_INDEX.md). عند التعارض، تكون ملفات التطبيق والترحيلات المطبقة ونتائج CI/قاعدة البيانات أحدث من أي وصف تاريخي.
+
+## إصلاح تثبيت Android — 2026-12-01
+
+- أكد المستخدم أن التطبيق أصبح يُثبّت بنجاح على Android ويظهر كتطبيق فعلي بعد نشر إصلاح PR #59 على المعاينة.
+- السبب الجذري: ملفات PNG السابقة كانت تالفة داخليًا رغم نجاح HTTP 200؛ فشل CRC في 192×192 وكانت بيانات 512×512 مبتورة.
+- استُبدلت الأيقونات بملفات PNG سليمة، وأضيف فحص CRC وفك IDAT إلى `tools/check_pwa_contract.py`، وفحص فك الأيقونات من المتصفح إلى صفحة التشخيص.
+- PR #59 مفتوح وغير مدمج؛ لا تنعكس هذه التغييرات على `main` أو Worker الإنتاج حتى اعتماد الدمج والنشر وفق سياسة المشروع.
+- لم تتغير قاعدة Supabase Production أو بياناتها أو مخططها ضمن هذا الإصلاح.
 
 ## تحديث تقويم التاريخ الموحد وسياسة النشر — 2026-12-01
 
 - أُضيف تقويم منبثق مشترك لكل حقول `date-in`؛ يبدأ الأسبوع بالسبت ويدعم التنقل بين الشهور واختيار «اليوم» أو يوم بعينه.
 - الكتابة اليدوية مستمرة بصيغة `dd/mm/yyyy`، مع الإبقاء على `parseDmy` والتحقق الحالي وتدفق فلاتر التاريخ. لا توجد تغييرات على قاعدة البيانات أو RPC أو migrations بسبب التقويم.
-- PR #58: [feat: add a shared calendar to date fields](https://github.com/Mahmoudmongy/Garment-Factory-System/pull/58)، يستهدف `main` مباشرة؛ لم يُدمج.
+- PR #58: [feat: add a shared calendar to date fields](https://github.com/Mahmoudmongy/Garment-Factory-System/pull/58)، تم دمجه في `main`؛ اختيار التاريخ من التقويم والكتابة اليدوية `dd/mm/yyyy` مدعومان.
 - سياسة المعاينة الجديدة: كل Workers المعاينة تتصل بـSupabase Production عبر Publishable Key، ولا تستخدم Service Role Key أو تنفذ Migrations/حذفاً جماعياً/اختبارات إتلافية على قاعدة Production.
 - Workflow يفصل CI عن النشر؛ اختبارات SQL/RPC والسلوك تعمل على PostgreSQL مؤقت. نشر Production Job مستقل خلف GitHub Environment `production`، مع متغير تفعيل افتراضي الإيقاف وإعادة فحص SHA الحالي قبل النشر.
 - على Commit `2f7e6f2a34716fc5ad33b729de707f997a9b8c5e`: Build، migrations/RPC، اختبارات السلوك والتزامن، UI/database contracts، source checks، bundle budget، Rules guard وSecret scan كلها **نجحت**. بعد إضافة أسرار Cloudflare نجح Workflow رقم `46600542442` (attempt 2) في بناء ونشر Preview Worker ثم Smoke Test والتحقق من عنوان Supabase Production. Production job تخطّى التنفيذ لأن الحدث Pull Request، كما هو مطلوب.
