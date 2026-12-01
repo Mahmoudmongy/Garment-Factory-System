@@ -53,6 +53,10 @@ for snippet in ('rel="manifest"', 'rel="apple-touch-icon"', 'rel="icon"', "servi
     if snippet not in index:
         problems.append(f"index.html is missing PWA setup: {snippet}")
 
+diagnostics = (PREVIEW / "pwa-diagnostics.html").read_text(encoding="utf-8")
+if 'rel="icon"' not in diagnostics or "createImageBitmap" not in diagnostics:
+    problems.append("PWA diagnostics must declare and decode a real browser favicon/icon")
+
 build = (ROOT / "tools" / "build-static.js").read_text(encoding="utf-8")
 for path in ["manifest.json", "icons/app-192.png", "icons/app-512.png"]:
     if path not in build:
