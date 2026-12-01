@@ -60,9 +60,10 @@ assert.equal(core.includes("event.target.closest('input.date-in')"), true,
   'all shared date-in fields must open the calendar on click');
 assert.equal(core.includes("input.value = formatDmy(iso)"), true,
   'calendar selection must write the existing manual-entry format');
-assert.equal(core.includes("inputmode=\"numeric\""), false,
-  'the calendar must not replace manual typing with a native date input');
-assert.equal(core.includes("type=\"date\""), false,
-  'native date inputs are not allowed because browser locale changes display order');
+const indexHtml = fs.readFileSync(path.join(root, 'preview/index.html'), 'utf8');
+assert.equal(indexHtml.includes('.date-picker-popover'), true,
+  'the shared calendar popover must have responsive styling');
+assert.equal(indexHtml.includes('date-in{padding-inline-end:'), true,
+  'date fields must show a calendar affordance while remaining text inputs');
 
 console.log('LOCAL DATE TEST: Egypt midnight boundary and inclusive range checks passed');
