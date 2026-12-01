@@ -139,6 +139,7 @@ jobs:
       WORKER_NAME: garment-factory-system-preview
       PR_NUMBER: ${{ github.event.pull_request.number || '' }}
       PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
+      PR_MERGE_SHA: ${{ github.sha }}
       WORKER_SUBDOMAIN: msfactory
       BUILD_TARGET: preview
       SUPABASE_URL: https://xfttxitgwqvqztssbxra.supabase.co
@@ -185,13 +186,19 @@ jobs:
         run: |
           if [ -n "$PR_NUMBER" ]; then
             CURRENT_PREVIEW_SHA=$(git ls-remote origin "refs/pull/${PR_NUMBER}/head" | cut -f1)
+            CURRENT_MERGE_SHA=$(git ls-remote origin "refs/pull/${PR_NUMBER}/merge" | cut -f1)
             EXPECTED_PREVIEW_SHA="$PR_HEAD_SHA"
+            EXPECTED_MERGE_SHA="$PR_MERGE_SHA"
           else
             CURRENT_PREVIEW_SHA=$(git ls-remote origin refs/heads/main | cut -f1)
             EXPECTED_PREVIEW_SHA="$GITHUB_SHA"
           fi
           if [ -z "$CURRENT_PREVIEW_SHA" ] || [ "$CURRENT_PREVIEW_SHA" != "$EXPECTED_PREVIEW_SHA" ]; then
-            echo "::error::Preview commit is stale; refusing to overwrite the shared Preview Worker."
+            echo "::error::Preview branch commit is stale; refusing to overwrite the shared Preview Worker."
+            exit 1
+          fi
+          if [ -n "$PR_NUMBER" ] && { [ -z "$CURRENT_MERGE_SHA" ] || [ "$CURRENT_MERGE_SHA" != "$EXPECTED_MERGE_SHA" ]; }; then
+            echo "::error::PR merge commit is stale because the PR head or main base changed; refusing to deploy."
             exit 1
           fi
 
