@@ -1,6 +1,6 @@
 # التحقق المحلي والآلي
 
-> **آخر مراجعة:** 2026-11-30  
+> **آخر مراجعة:** 2026-12-01  
 > الأوامر الفعلية المعتمدة موجودة في `package.json` و`.github/workflows/deploy-cloudflare.yml`. لا تعتمد على أرقام assertions أو migration counts من لقطات قديمة.
 
 ## 1. فحوص المصدر السريعة
@@ -31,6 +31,8 @@ npm run test:db
 ```
 
 هذا المسار يحتاج Docker ويشغّل قاعدة PostgreSQL محلية مع shims لخدمات Supabase اللازمة للاختبارات. لا تستخدمه على قاعدة الإنتاج ولا تضع بيانات اتصال الإنتاج في متغيرات البيئة الخاصة به.
+
+المعاينة عبر `tools/preview_server.py` تستخدم قاعدة PostgreSQL المحلية وتولّد `OB_LOCAL=true` تلقائيًا؛ لا تعتمد على `preview/config.js` ولا تتصل بـSupabase. أما `server.js` فيحتاج `SUPABASE_URL` و`SUPABASE_PUBLISHABLE_KEY` صراحةً؛ وجّهها إلى بيئة Testing فقط عند التطوير.
 
 ملفات الاختبارات والأدوات:
 - `supabase/tests/` — اختبارات SQL.

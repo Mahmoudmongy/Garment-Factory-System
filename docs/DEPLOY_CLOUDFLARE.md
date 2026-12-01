@@ -1,6 +1,6 @@
 # النشر على Cloudflare Workers + Static Assets
 
-> **آخر مراجعة:** 2026-11-30
+> **آخر مراجعة:** 2026-12-01
 
 التطبيق الثابت يُبنى من `preview/` إلى `dist/` بواسطة `npm run build`. Worker الحالي يقدم Static Assets؛ المتصفح يتصل بـ Supabase مباشرة باستخدام جلسة المستخدم وpublishable key.
 
@@ -22,13 +22,26 @@
 مسار تاني. اتساب لأن حد ممكن يكون محفوظ عنده اللينك، لكنه **مش بيتحدّث**
 مع الـWorker — أي تعديل بيتنشر على Workers بس. متحققش من أي تغيير عليه.
 
-## أسرار GitHub Actions
+## إعدادات GitHub Actions
 
 من GitHub → Settings → Secrets and variables → Actions:
+
+**Cloudflare**
 - `CLOUDFLARE_API_TOKEN`: توكن بصلاحية Workers Scripts Edit المناسبة للحساب.
 - `CLOUDFLARE_ACCOUNT_ID`: معرّف حساب Cloudflare.
 
-لا تضع التوكن في ملفات المشروع أو في المتصفح أو في Git. مفتاح Supabase publishable مخصص للمتصفح وليس بديلًا عن service-role key.
+**Supabase Testing للمعاينات**
+- `SUPABASE_TEST_PROJECT_REF` في Actions Variables: معرّف مشروع/فرع اختبار خاص بـGarment Factory داخل نفس مؤسسة Supabase؛ لا تستخدم Production أو أي مشروع آخر.
+- `SUPABASE_TEST_PUBLISHABLE_KEY` في Actions Secrets: المفتاح publishable الخاص ببيئة الاختبار.
+
+**Supabase Production للنشر اليدوي فقط**
+- `SUPABASE_PRODUCTION_PUBLISHABLE_KEY` في Actions Secrets: المفتاح publishable لمشروع Production المحدد في هذا المستودع.
+
+يبني Workflow عنوان Production من الـProject Ref الثابت `xfttxitgwqvqztssbxra`، ويكوّن عنوان Testing من `SUPABASE_TEST_PROJECT_REF`. لا يُقبل عنوان Testing إذا ساوى Production أو لم يطابق الـref المحدد.
+
+إذا لم تُضبط متغيرات Testing، تُنشر المعاينة بملفاتها الثابتة فقط وبإعداد Supabase فارغ؛ لا يمكنها قراءة أو كتابة أي قاعدة بيانات. إذا ضُبط أحد متغيري Testing دون الآخر يفشل التحقق بدلاً من الرجوع إلى Production. أما اختيار `production` يدويًا فيتطلب مفتاح Production منفصلًا، وإلا يتوقف Workflow قبل النشر.
+
+لا تضع Service Role Key في أي من هذه الإعدادات. لا تضع التوكن أو المفاتيح في ملفات المشروع أو في المتصفح أو في Git؛ مفتاح publishable ليس بديلاً عن صلاحيات RLS.
 
 ## متى يتم النشر؟
 
@@ -40,6 +53,8 @@
 | تشغيل Workflow يدويًا واختيار `production` صراحةً | Worker الإنتاج `gfs` |
 
 **حماية الإنتاج:** الدمج إلى `main` لا ينشر Worker الإنتاج؛ إنه يحدّث المعاينة المشتركة فقط. نشر `gfs` يتطلب تشغيل Workflow يدويًا واختيار `production` صراحةً. لا تغيّر هذا الفصل أو تنشر الإنتاج تلقائيًا دون قرار صريح من صاحب المشروع.
+
+**عزل قواعد البيانات:** `preview/config.js` قالب فارغ؛ `tools/build-static.js` يحقن الإعدادات من بيئة البناء فقط. كل PR وPush إلى `main` يستخدمان Supabase Testing المحددة صراحةً، أو يُنشئان معاينة static-only إذا لم تُضبط بيانات الاختبار. لا يجوز أن تتصل أي معاينة بقاعدة Production. خادم `tools/preview_server.py` يستخدم PostgreSQL المحلي ويولّد `OB_LOCAL` بنفسه.
 
 ## بوابة النشر
 

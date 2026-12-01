@@ -14,6 +14,7 @@ Exit code 0 means every check passed. No credentials beyond the publishable key
 are needed — the key is read from the deployed /config.js, which is public by design.
 """
 
+import argparse
 import json
 import re
 import sys
@@ -74,9 +75,14 @@ def post(url, payload, headers=None):
 
 
 def main():
-    if len(sys.argv) < 2:
-        sys.exit("usage: smoke_test.py <base-url>")
-    base = sys.argv[1].rstrip("/")
+    parser = argparse.ArgumentParser(description="Smoke test a deployed Garment Factory Worker.")
+    parser.add_argument("base_url")
+    parser.add_argument("--static-only", action="store_true",
+                        help="verify static assets and require an empty Supabase config")
+    parser.add_argument("--expected-supabase-url",
+                        help="require the deployed config to target this exact Supabase URL")
+    args = parser.parse_args()
+    base = args.base_url.rstrip("/")
 
     failures = []
 
@@ -114,22 +120,33 @@ def main():
     ok = status == 200
     check("/config.js is served", ok, f"status={status}")
     if ok:
-        url_m = re.search(r'OB_SUPABASE_URL\s*=\s*"([^"]+)"', config)
-        key_m = re.search(r'OB_SUPABASE_KEY\s*=\s*"([^"]+)"', config)
-        check("/config.js has a Supabase URL", bool(url_m))
-        check("/config.js has a key", bool(key_m))
-        check("/config.js never ships a service_role key", "service_role" not in config)
-        if key_m and key_m.group(1).startswith("eyJ"):
-            try:
-                import base64
-                payload = key_m.group(1).split(".")[1]
-                payload += "=" * (-len(payload) % 4)
-                role = json.loads(base64.urlsafe_b64decode(payload)).get("role")
-                check("shipped key is not service_role", role != "service_role", f"role={role}")
-            except Exception:
-                pass
+        url_m = re.search(r'OB_SUPABASE_URL\\s*=\\s*"([^"]*)"', config)
+        key_m = re.search(r'OB_SUPABASE_KEY\\s*=\\s*"([^"]*)"', config)
         sb_url = url_m.group(1) if url_m else ""
         sb_key = key_m.group(1) if key_m else ""
+        if args.static_only:
+            check("/config.js declares empty Supabase URL and key",
+                  bool(url_m) and bool(key_m) and not sb_url and not sb_key)
+        else:
+            check("/config.js has a Supabase URL", bool(sb_url))
+            check("/config.js has a key", bool(sb_key))
+            check("/config.js never ships a service_role/secret key",
+                  "service_role" not in config and not sb_key.startswith("sb_secret_"))
+            if args.expected_supabase_url:
+                check("/config.js targets the expected Supabase project",
+                      sb_url == args.expected_supabase_url.rstrip("/"))
+            elif sb_url == "https://xfttxitgwqvqztssbxra.supabase.co":
+                check("Preview must not target Production Supabase", False,
+                      "production URL detected without an explicit production expectation")
+            if key_m and sb_key.startswith("eyJ"):
+                try:
+                    import base64
+                    payload = sb_key.split(".")[1]
+                    payload += "=" * (-len(payload) % 4)
+                    role = json.loads(base64.urlsafe_b64decode(payload)).get("role")
+                    check("shipped key is not service_role", role != "service_role", f"role={role}")
+                except Exception:
+                    pass
     else:
         sb_url = sb_key = ""
 
