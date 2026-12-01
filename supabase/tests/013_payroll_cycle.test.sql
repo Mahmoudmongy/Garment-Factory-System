@@ -196,7 +196,7 @@ select is(
 -- Two days of attendance in one period: 2 × 300 = 600.
 -- On days 1–2 use the previous month; otherwise use the current month. This
 -- avoids crossing a month boundary while keeping both days after the test term
--- became effective (40 days before today).
+-- became effective (90 days before today).
 select lives_ok(
   $$select public.rpc_mark_attendance(
       'e1000000-0000-0000-0000-000000000003',
