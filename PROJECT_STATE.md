@@ -3,19 +3,21 @@
 > **آخر تحديث:** 2026-12-01  
 > **الفرع المرجعي:** `main` عند `42e7d88cb798d8f8e5d4ec1302704b8b3aa8d74c`  
 > **آخر دمج وظيفي على main:** `35da1193b9c2e9b2578eeb07ebe347cbdbd9065b` (دمج PR #55)  
-> **فرع الصيانة الحالي:** `fix/preview-supabase-isolation-20261201`؛ PR #56 مفتوح للمراجعة.  
-> **حالة العمل الحالي:** PR #55 مدمج؛ CI وPreview المشتركة نجحا. آخر نشر Production Worker `gfs` كان 2026-11-30 23:01:04 UTC بالإصدار `6296e215-cc6c-41dd-9430-53933de80e7d`، أي قبل دمج PR #55؛ لذلك إصلاحات PR #55 ليست على Production. المعاينة المشتركة الحالية ما زالت مبنية من `main` الذي يحتوي إعداد Production في `preview/config.js`؛ PR #56 يزيل الإعداد الثابت ويجعل Preview بلا اتصال افتراضيًا إلى أن تُضبط Supabase Testing؛ معاينة PR نفسها ستظل static-only لأن قائمة Supabase Development Branches فارغة. لا توجد Supabase Development Branches حاليًا. جدول `app_errors` يحتوي صفر سجلات بعد التطهير السابق، ولم يحدث أي تغيير على Production في هذه الصيانة. اختبار `013_payroll_cycle.test.sql` أصبح يثبت أيام الحضور داخل الشهر السابق المكتمل، لتجنب فشل زمني عند تشغيل الاختبارات في أول يوم من الشهر؛ لم يتغير منطق الرواتب.
+> **فرع العمل الحالي:** `feat/unified-date-picker-safe-preview-20261201`؛ PR #58 مفتوح ويستهدف `main`.
+> **حالة العمل الحالي:** PR #58 يجمع تقويم التاريخ الموحد وتحديث سياسة النشر. كل معاينات Cloudflare على الفرع تستخدم Supabase Production عبر Publishable Key، مع بقاء Worker المعاينة منفصلاً عن `gfs`. اختبارات CI تعمل على PostgreSQL مؤقت ولا تنفذ تغييرات على Production. آخر Commit على الفرع `58afcfce5fea153284c00f6f1a020e10e0da9fa2`؛ Rules guard وSecret scan نجحا، وWorkflow التحقق الكامل قيد التشغيل. لم يُدمج PR ولم يُنشر Worker الإنتاج. نشر Production في Workflow الجديد يظل معطلاً افتراضياً حتى إعداد GitHub Environment `production` مع Required reviewers والتحقق منها، ثم تفعيل Repository variable `PRODUCTION_AUTO_DEPLOY_ENABLED=true`. Main لم يتلقَّ هذه التغييرات بعد، ولذلك تظل سياسة النشر القديمة في Main حتى اعتماد PR #58. جدول `app_errors` يحتوي صفر سجلات بعد التطهير السابق. اختبار `013_payroll_cycle.test.sql` يثبت أيام الحضور داخل الشهر السابق المكتمل لتجنب الفشل الزمني في أول الشهر؛ لم يتغير منطق الرواتب.
 
 هذا الملف هو نقطة البداية لمعرفة الحالة الحالية. فهرس المستندات ومسؤولية كل ملف موجود في [docs/PROJECT_INDEX.md](docs/PROJECT_INDEX.md). عند التعارض، تكون ملفات التطبيق والترحيلات المطبقة ونتائج CI/قاعدة البيانات أحدث من أي وصف تاريخي.
 
-## تحديث تقويم التاريخ الموحد — 2026-12-01
+## تحديث تقويم التاريخ الموحد وسياسة النشر — 2026-12-01
 
-- أُضيف تقويم منبثق مشترك لكل حقول `date-in`؛ يفتح بالنقر، يبدأ الأسبوع بالسبت، ويدعم التنقل بين الشهور واختيار «اليوم» أو يوم بعينه.
-- الكتابة اليدوية مستمرة بصيغة `dd/mm/yyyy`، مع الإبقاء على `parseDmy` والتحقق الحالي وتدفق تطبيق فلاتر التاريخ. لا توجد تغييرات على قاعدة البيانات أو RPC أو migrations.
-- PR #58: [feat: add a shared calendar to date fields](https://github.com/Mahmoudmongy/Garment-Factory-System/pull/58)، مكدّس فوق PR #56؛ لم يُدمج أي منهما في هذا العمل.
-- CI run `46590749439` نجح بالكامل: build، migrations/RPC، جميع اختبارات السلوك والتزامن، UI/database contracts، source checks، واختبار التاريخ المحلي. فحص الأداء نجح: `index.html` ‏45KB خام، و`interaction-tables.css` ‏5KB خام / 2KB مضغوط، وإجمالي أول تحميل 123KB مقابل سقف 135KB.
-- معاينة PR المعزولة: https://garment-factory-system-pr-58.msfactory.workers.dev/؛ Smoke Test نجح. المعاينة static-only لأن إعداد Supabase Testing غير متوفر، وتأكد الفحص من أن عنوان ومفتاح Supabase فارغان.
-- لا نشر إلى Production ولا تعديل على قاعدة Production. بعد دمج PR #56 يمكن إعادة استهداف PR #58 إلى `main`.
+- أُضيف تقويم منبثق مشترك لكل حقول `date-in`؛ يبدأ الأسبوع بالسبت ويدعم التنقل بين الشهور واختيار «اليوم» أو يوم بعينه.
+- الكتابة اليدوية مستمرة بصيغة `dd/mm/yyyy`، مع الإبقاء على `parseDmy` والتحقق الحالي وتدفق فلاتر التاريخ. لا توجد تغييرات على قاعدة البيانات أو RPC أو migrations بسبب التقويم.
+- PR #58: [feat: add a shared calendar to date fields](https://github.com/Mahmoudmongy/Garment-Factory-System/pull/58)، يستهدف `main` مباشرة؛ لم يُدمج.
+- سياسة المعاينة الجديدة: كل Workers المعاينة تتصل بـSupabase Production عبر Publishable Key، ولا تستخدم Service Role Key أو تنفذ Migrations/حذفاً جماعياً/اختبارات إتلافية على قاعدة Production.
+- Workflow يفصل CI عن النشر؛ اختبارات SQL/RPC والسلوك تعمل على PostgreSQL مؤقت. نشر Production Job مستقل خلف GitHub Environment `production`، مع متغير تفعيل افتراضي الإيقاف وإعادة فحص SHA الحالي قبل النشر.
+- أحدث تشغيل كامل على Commit سابق `9bf096701426d04d56eeb860ffa62d9e562b850c` اجتاز Build وفحوص الإعداد وترحيلات/RPC واختبارات السلوك والتزامن وفحوص الواجهة؛ أُلغي قبل اكتمال ميزانية الحزمة بسبب تحديث الوثائق. التشغيل الجديد على Commit `58afcfce5fea153284c00f6f1a020e10e0da9fa2` قيد التحقق.
+- لم يتم نشر المعاينة الجديدة على هذا الـCommit بعد، ولم يحدث نشر إلى Worker الإنتاج أو تعديل على قاعدة Production.
+- لا تُفعّل `PRODUCTION_AUTO_DEPLOY_ENABLED=true` قبل إنشاء Environment باسم `production` وإضافة مالك المشروع كـRequired reviewer والتحقق من الإعداد يدوياً.
 
 ## تحديث رابط الإنتاج — 2026-11-30
 
@@ -31,7 +33,7 @@ Garment Factory تطبيق ويب عربي RTL لإدارة مصنع ملابس 
 - **طبقة البيانات:** `preview/db.js` تتصل بـ Supabase PostgREST باستخدام جلسة المستخدم.
 - **الكتابة:** عمليات التعديل تمر عبر دوال `rpc_*` المصرح بها في قاعدة البيانات.
 - **الأمان:** Supabase Auth + RLS + صلاحيات على مستوى الدور والمستخدم والشاشة.
-- **النشر:** GitHub Actions؛ كل PR له Worker معاينة مستقل، والدمج إلى `main` يحدّث Worker المعاينة المشترك `garment-factory-system-preview`. Worker الإنتاج `gfs` لا يُنشر إلا بتشغيل Workflow يدوي واختيار `production` صراحةً.
+- **النشر:** GitHub Actions؛ كل PR له Worker معاينة مستقل متصل بقاعدة Production، والدمج إلى `main` يحدّث Worker المعاينة المشترك `garment-factory-system-preview`. نشر `gfs` يتم تلقائياً فقط بعد موافقة المستخدم على Commit محدد من خلال GitHub Environment `production` المحمي، وبعد تفعيل المتغير المخصص لذلك.
 - **المصدر التاريخي:** `prototype/factory-demo.html` مرجع تجربة/سلوك فقط، وليس جزءًا من التطبيق المنشور.
 
 ## 2. لقطة قاعدة البيانات
@@ -85,7 +87,7 @@ Garment Factory تطبيق ويب عربي RTL لإدارة مصنع ملابس 
 - توحيد توليد `YYYY-MM-DD` في لوحة المدير والتقارير على التاريخ المحلي؛ منع انزياح اليوم في مصر قرب منتصف الليل.
 - إضافة فحصي `check_imports.py` و`check_error_contract.py` إلى خطوة فحوص المصدر في GitHub Actions؛ كانا موجودين بالفعل في `npm run check:all` لكنهما غير مستدعيين في Workflow.
 - إضافة اختبار regression لمنطقة `Africa/Cairo` عند 00:30، وإضافة ترجمات عربية لثلاثة أكواد أخطاء تشغيلية كشفها فحص عقد الأخطاء.
-- ضبط سياسة النشر: الدمج إلى `main` يحدّث Worker المعاينة فقط، ونشر `garment-factory-system` يتطلب اختيار `production` يدويًا من GitHub Actions.
+- سياسة النشر في ذلك التاريخ كانت تتطلب اختيار Production يدوياً؛ تم استبدالها ببوابة Environment وموافقة Commit محدد في سياسة 2026-12-01 الحالية.
 
 ### قراءة التقارير من الخادم (تم دمجها في PR #40)
 
@@ -115,7 +117,7 @@ Garment Factory تطبيق ويب عربي RTL لإدارة مصنع ملابس 
 - PR #39 أزال كلمة المرور الافتراضية المكشوفة وشدد إنشاء حساب المدير وأضاف فحص Gitleaks.
 - إزالة السر من الملفات الحالية لا تمحو ظهوره من Git history. كلمة مرور سبق كشفها يجب تدويرها خارج المستودع، وتنظيف التاريخ يحتاج قرارًا منفصلًا بسبب force-push وتأثيره على الفروع والنسخ.
 - لا يوجد ضمن هذا العمل تدوير بيانات اعتماد أو تعديل أسرار GitHub/Cloudflare/Supabase.
-- **تحذير نشر:** أي دمج إلى `main` هو نشر إنتاج تلقائي. لا تعتبر الدمج مجرد تحديث معاينة.
+- **سياسة النشر الحالية:** دمج PR إلى `main` يشغّل الاختبارات ويحدّث Worker المعاينة المشترك. لا يُنشر Worker الإنتاج `gfs` إلا عبر Job منفصل ينتظر موافقة المستخدم في Environment المحمي، وبعد تفعيل متغير السماح. لا تعتبر الدمج وحده موافقة على نشر Production.
 
 ## 8. سجل هذا العمل
 
