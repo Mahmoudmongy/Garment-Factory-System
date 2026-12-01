@@ -23,6 +23,7 @@ helper = (ROOT / "tools" / "preview_config.js").read_text(encoding="utf-8")
 workflow = (ROOT / ".github" / "workflows" / "deploy-cloudflare.yml").read_text(encoding="utf-8")
 docs = (ROOT / "docs" / "DEPLOY_CLOUDFLARE.md").read_text(encoding="utf-8")
 local_server = (ROOT / "tools" / "preview_server.py").read_text(encoding="utf-8")
+manual_deploy = (ROOT / "tools" / "deploy-cloudflare.sh").read_text(encoding="utf-8")
 
 if "buildSupabaseConfig" not in build:
     problems.append("static build must generate config.js through buildSupabaseConfig")
@@ -38,6 +39,14 @@ if 'if parsed.path == "/config.js":' not in local_server or "PREVIEW_LOCAL_CONFI
     problems.append("local Postgres preview must always serve OB_LOCAL config, never the static Supabase config")
 if "PRODUCTION_PROJECT_REF" not in helper or "target === 'preview'" not in helper:
     problems.append("build helper must explicitly distinguish Preview from Production")
+if 'TARGET="${BUILD_TARGET:-}"' not in manual_deploy:
+    problems.append("manual deploy must require an explicit BUILD_TARGET")
+for token in ("SUPABASE_PRODUCTION_PUBLISHABLE_KEY", "SUPABASE_TEST_PROJECT_REF",
+              "SUPABASE_TEST_PUBLISHABLE_KEY", "--static-only", "--expected-supabase-url"):
+    if token not in manual_deploy:
+        problems.append(f"manual deploy is missing target isolation guard: {token}")
+if 'WORKER="${CF_WORKER_NAME:-gfs}"' in manual_deploy:
+    problems.append("manual Preview must not default to the Production Worker")
 
 dist_config = ROOT / "dist" / "config.js"
 if dist_config.exists():
