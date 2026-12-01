@@ -7,17 +7,17 @@
 ## إعداد Wrangler
 
 ملف `wrangler.jsonc` هو مصدر إعداد النشر:
-- Worker الإنتاج: `gfs`.
-- Worker معاينة PR: `garment-factory-system-pr-<رقم PR>`.
-- Push إلى `main` يحدّث Worker المعاينة المشترك: `garment-factory-system-preview`.
+- Worker الإنتاج الوحيد: `gfs`.
+- Worker المعاينة الوحيد: `garment-factory-system-preview`.
+- جميع Pull Requests وتحديثات `main` تنشر على Worker المعاينة نفسه؛ لا يتم إنشاء Worker لكل PR.
+- عمليات النشر للمعاينة متسلسلة، وتُرفض commits القديمة حتى لا تستبدل معاينة أحدث.
 - مجلد الملفات: `./dist`.
 - Workers.dev subdomain: `msfactory`.
 
 ## الروابط
 
 - الإنتاج: `https://gfs.msfactory.workers.dev/`
-- المعاينة المشتركة: `https://garment-factory-system-preview.msfactory.workers.dev/`
-- معاينة PR: `https://garment-factory-system-pr-<رقم PR>.msfactory.workers.dev/`
+- المعاينة الوحيدة (لكل الفروع وطلبات الدمج): `https://garment-factory-system-preview.msfactory.workers.dev/`
 
 مشروع Cloudflare Pages القديم (`garment-factory`) لا يُحدّث مع Workers؛ لا تعتبره دليلاً على نشر النسخة الحالية.
 
@@ -37,7 +37,7 @@
 
 ## قاعدة البيانات في المعاينة والإنتاج
 
-كل Workers المنشورة على Cloudflare، بما فيها معاينات PR والمعاينة المشتركة، تتصل بقاعدة Supabase Production نفسها باستخدام Publishable Key فقط.
+Worker المعاينة المشترك وWorker الإنتاج فقط يتصلان بقاعدة Supabase Production نفسها باستخدام Publishable Key فقط. لا تنشئ معاينات PR Workers إضافية.
 
 - لا توجد قاعدة Testing بديلة لمعاينات Cloudflare.
 - Worker المعاينة مستقل تماماً عن Worker الإنتاج؛ مشاركة قاعدة البيانات لا تعني نشر كود المعاينة على `gfs`.
@@ -50,8 +50,8 @@
 
 | الحدث | النتيجة |
 |---|---|
-| فتح/تحديث Pull Request إلى `main` | اختبارات CI ثم نشر Worker معاينة مستقل للـPR متصل بقاعدة Production |
-| Push أو merge إلى `main` | اختبارات CI ثم تحديث Worker المعاينة المشترك |
+| فتح/تحديث Pull Request إلى `main` | اختبارات CI ثم تحديث Worker المعاينة المشترك نفسه؛ رابط المعاينة ثابت ويعرض آخر نسخة نُشرت |
+| Push أو merge إلى `main` | اختبارات CI ثم تحديث Worker المعاينة المشترك نفسه |
 | Push إلى `main` مع تفعيل `PRODUCTION_AUTO_DEPLOY_ENABLED=true` | يبدأ Job نشر Production وينتظر موافقة المستخدم من GitHub Environment المحمي |
 | موافقة المستخدم على Commit المحدد | يستكمل Workflow النشر تلقائياً إلى `gfs` ثم Smoke Test والتحقق من Supabase |
 
@@ -80,10 +80,18 @@
 - Build وفحوص المصدر.
 - Migrations/RPC واختبارات السلوك والتزامن على PostgreSQL مؤقت.
 - فحوص توافق الواجهة مع قاعدة البيانات وميزانية الحزمة.
-- نشر Preview إلى Worker مستقل مع التحقق من عنوان Supabase Production الفعلي.
+- نشر Preview إلى Worker مشترك واحد فقط (`garment-factory-system-preview`) مع تسلسل عمليات النشر ورفض commits القديمة، والتحقق من عنوان Supabase Production الفعلي.
 - Job منفصل لنشر Production باستخدام Environment approval، ثم إعادة التحقق من SHA ونشر `gfs` وSmoke Test.
 
 إذا غاب مفتاح Supabase أو بيانات Cloudflare يفشل Job بوضوح. لا يُسمح بنشر Worker دون Smoke Test يثبت عنوان Supabase المتوقع.
+
+## سياسة عدد Workers
+
+يجب أن يحتوي حساب المشروع على Workerين فقط:
+- `garment-factory-system-preview` للمعاينة المشتركة.
+- `gfs` للإنتاج.
+
+كل PR يستخدم رابط المعاينة نفسه؛ نشر PR جديد يستبدل كود المعاينة السابقة. لذلك لا يمكن الاحتفاظ بمعاينات متزامنة مستقلة لعدة PRs. عند وجود أكثر من PR، افتح رابط المعاينة بعد آخر نشر ناجح لمعرفة أي نسخة معروضة. Workflow يضع كل عمليات النشر في مجموعة concurrency واحدة ويرفض Commit لم يعد أحدث Commit في مصدره.
 
 ## نشر معاينة محلياً
 
