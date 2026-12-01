@@ -193,16 +193,17 @@ select is(
   'the worker balances to zero after being paid in full');
 
 -- ------------------------------------------------- 5. the monthly run
--- Two days of attendance for the daily worker: 2 × 300 = 600.
+-- Two days of attendance inside the current month, including when the suite
+-- runs on day 1 of a month (current_date - 1 would otherwise fall in last month).
 select lives_ok(
-  $$select public.rpc_mark_attendance(
-      'e1000000-0000-0000-0000-000000000003', current_date - 1, 1)$$,
-  'a day of attendance is recorded');
+  $select public.rpc_mark_attendance(
+      'e1000000-0000-0000-0000-000000000003', date_trunc('month', current_date)::date, 1)$,
+  'attendance is recorded on the first day of the current month');
 
 select lives_ok(
-  $$select public.rpc_mark_attendance(
-      'e1000000-0000-0000-0000-000000000003', current_date, 1)$$,
-  'a second day of attendance is recorded');
+  $select public.rpc_mark_attendance(
+      'e1000000-0000-0000-0000-000000000003', date_trunc('month', current_date)::date + 1, 1)$,
+  'attendance is recorded on the second day of the current month');
 
 select is(
   (select due::numeric(14,2) from public.fn_period_due(
