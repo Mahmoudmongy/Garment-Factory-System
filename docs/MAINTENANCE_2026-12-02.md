@@ -1,0 +1,72 @@
+# تقرير الصيانة اليومية — 2026-12-02
+
+## النطاق
+
+- المستودع: `Mahmoudmongy/Garment-Factory-System`
+- Supabase: `xfttxitgwqvqztssbxra`
+- حساب Cloudflare: `m.mongy.hr@gmail.com`
+- Production Worker الفعلي حسب `AGENTS.md` وحساب Cloudflare: `gfs`؛ الاسم `garment-factory-system` ليس Worker الإنتاج الحالي.
+- نافذة السجلات: 2026-12-01 02:37:52 UTC إلى 2026-12-02 01:41:28 UTC.
+
+## GitHub والحالة
+
+- `main`: `ded7c97580ae77e0e0ad6c9ee5eb147f6ea64ea6` — Commit بعنوان `ci: deploy production automatically after main merge`.
+- PR #57 و#58 و#59 مدمجة؛ PR #56 مغلق باعتباره مستبدلاً بـ#58.
+- PR #60 مفتوح، تغييرات توثيقية فقط.
+- أحدث CI على Commit `ded7c97580ae77e0e0ad6c9ee5eb147f6ea64ea6`: Build والاختبارات وPreview وProduction jobs انتهت بنجاح في Run [46634502247](https://github.com/Mahmoudmongy/Garment-Factory-System/actions/runs/46634502247).
+
+## أخطاء التطبيق والخدمات
+
+### سجل أخطاء التطبيق
+
+- سجل واحد فقط في `public.app_errors`: `E_REALTIME_SOCKET` على الشاشة `realtime`، عملية واحدة عند 2026-12-01 07:27:50 UTC، وما زال غير محلول.
+- `preview/js/95-realtime.js` يحتوي بالفعل على إعادة اتصال، ولا يسجل هذا الخطأ إلا بعد خمس محاولات فاشلة متتالية مع حد تسجيل كل 15 دقيقة.
+- لا توجد أخطاء Realtime مقابلة في سجلات الخدمة ولا تكرار لاحق في `app_errors`. لا يوجد دليل كافٍ لإجراء تعديل جديد.
+
+### Supabase
+
+- PostgreSQL: 22 خطأ `42501` من PostgREST عند محاولة قراءة `/rest/v1/permissions` دون جلسة؛ تتطابق مع 22 استجابة HTTP 401.
+- Auth: 22 محاولة دخول ببيانات اختبار وهمية إلى `/auth/v1/token` رُفضت بـHTTP 400. هذه سلوكيات Smoke Test السلبية المتوقعة وليست فشل دخول مستخدم فعلي.
+- خطأ `42702` واحد: استعلام تشخيصي سابق من mgmt-api استخدم `quantity` غير مؤهل مع وجود العمود في أكثر من مصدر؛ ليس استدعاءً من واجهة التطبيق.
+- Edge logs: 1,260 استجابة 200، و87 WebSocket 101، و22 استجابة 400، و22 استجابة 401؛ لم تظهر استجابات 5xx.
+- Realtime logs تعرض تهيئة وإيقاف الاتصالات عند عدم وجود مشتركين وبدء replication بصورة طبيعية؛ لم تظهر رسائل error/warning في النافذة.
+- `public.schema_migrations`: 105 سجلًا، آخرها `0104_worker_portal_net_due.sql` عند 2026-11-30 22:37:30 UTC. لم تتغير قاعدة البيانات أو migrations في هذه الصيانة.
+- Advisors: 107 SECURITY DEFINER warnings، و7 RLS auth-initplan، و2 mutable search_path، و5 multiple permissive policies، وتحذير واحد Leaked Password Protection، وتحذير واحد Extension in Public. لم تُجر تغييرات أمنية جماعية؛ تحتاج مراجعة كل RPC وسياسة قبل تعديلها.
+
+### Cloudflare
+
+- Active Issues: صفر.
+- Observability events في النافذة: صفر.
+- آخر نشر Worker `gfs`: version 31، ID `9e87decd-5d4d-4e7b-a012-ea18feee568f` عند 2026-12-01 11:16:07 UTC.
+- آخر نشر Worker المعاينة المشترك: version ID `087d5a73-1d8d-48aa-832f-b135ea7999ed` عند 2026-12-01 11:15:56 UTC.
+
+## حادث سياسة النشر
+
+Commit `ded7c97580ae77e0e0ad6c9ee5eb147f6ea64ea6` غيّر Workflow بحيث يسمح Job الإنتاج بالعمل عند Push إلى `main` إذا كان متغير النشر التلقائي مفعلاً. Run [46634502247](https://github.com/Mahmoudmongy/Garment-Factory-System/actions/runs/46634502247) نفّذ Job الإنتاج بنجاح، وCloudflare سجل نشر Worker `gfs` بعد ذلك مباشرة.
+
+لا تعرض واجهة GitHub المتاحة في هذه المراجعة إعداد Required reviewers الحالي، لذلك لا يمكن تأكيد ما إذا كانت موافقة Environment إضافية قد حدثت قبل تنفيذ Job. لكن كود Workflow والوثائق سمحا بمسار نشر تلقائي على Push، كما تضمنت الوثائق تعليمات إزالة Required reviewers؛ وهذا لا يضمن شرط الموافقة الصريحة المطلوب. لا يمكن التراجع عن هذا النشر أو تغيير Worker الإنتاج ضمن هذه الصيانة دون موافقة صريحة.
+
+الإجراء الآمن المقترح والمنفذ في فرع الصيانة: جعل Production deployment متاحًا فقط عبر `workflow_dispatch`، باختيار `target=production`، ومن حساب مالك المستودع `Mahmoudmongy` على فرع `main`، مع إبقاء GitHub Environment `production` محمية بمراجعة مطلوبة. Push وmerge سيشغّلان CI والمعاينة فقط.
+
+## التغييرات في فرع الصيانة
+
+- تعديل Workflow لمنع نشر Production عند Push/merge.
+- تحديث دستور المشروع ووثائق النشر والتحقق لتوحيد بوابة الموافقة.
+- تحديث `tools/check_preview_config.py` لاختبار شرط dispatch والمالك والفرع ورفض متغير النشر التلقائي.
+- تصحيح هوية Worker الإنتاج في `tools/check_project_rules.py` إلى `gfs`.
+- تحديث حالة المشروع وفهرس الوثائق وإضافة هذا التقرير.
+- لا تغييرات على ملفات الواجهة أو migrations أو قاعدة Supabase Production.
+
+## الاختبارات والسلامة
+
+- ستُشغّل بوابة CI الكاملة على PR الصيانة، بما فيها فحص سياسة النشر.
+- Preview الحالي يستخدم Supabase Production عبر Publishable Key؛ Smoke Test يقتصر على GET وفشل تسجيل دخول وهمي ولا ينفذ حركات تجارية. لا تُجرى اختبارات حفظ أو اعتماد أو إلغاء على المعاينة.
+- لم ينفذ هذا التشغيل أي نشر Production أو Migration أو كتابة على قاعدة Production.
+- لم تُحذف سجلات: سجل `E_REALTIME_SOCKET` غير محلول، وصلاحية DELETE محصورة في دور postgres. احتُفظ بسجلات التدقيق والمعاملات والمخزون والنشر والنسخ الاحتياطية.
+- لم تُحذف ملفات مؤقتة أو مولدة؛ لم تتوفر نسخة ملفات محلية لفحصها، ولم يُثبت وجود ملفات آمنة للحذف.
+
+## ما يحتاج متابعة
+
+- دمج PR الصيانة بعد مراجعته لإزالة مسار النشر التلقائي من Workflow.
+- التحقق من إعداد Required reviewers داخل GitHub Environment `production`؛ لم تكن هذه الإعدادات قابلة للقراءة عبر الاتصال المتاح.
+- متابعة `E_REALTIME_SOCKET` إذا تكرر بعد نافذة المراجعة.
