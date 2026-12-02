@@ -16,10 +16,11 @@
 - PostgreSQL: 22 خطأ `42501` من فحص Smoke Test المتوقع لرفض قراءة `/rest/v1/permissions` دون جلسة، و22 استجابة Auth من نوع 400 لبيانات دخول وهمية مرفوضة. لا توجد استجابات Edge من فئة 5xx.
 - خطأ `42702` واحد عند 2026-12-01 10:06:05 UTC ناتج عن استعلام تشخيصي سابق غير مؤهل العمود `quantity` في أكثر من مصدر؛ ليس استدعاءً من واجهة التطبيق.
 - Realtime logs تعرض بدء/إيقاف الاتصالات عند عدم وجود مشتركين وإعادة تهيئة replication بصورة طبيعية؛ لم تظهر رسائل error/warning في النافذة.
-- Cloudflare Observability: صفر Active Issues وصفر Events في نافذة القياس. آخر إصدار Worker `gfs` هو الإصدار 31؛ Worker المعاينة المشترك موجود أيضاً.
+- Cloudflare Observability: صفر Active Issues وصفر Events في نافذة القياس. آخر إصدار Production Worker `gfs` هو الإصدار 31؛ نشر PR #62 حدّث Worker المعاينة المشترك إلى `6c6372af` بنسبة 100% بعد نجاح Smoke Test.
 - Migrations: 105 سجلًا في `public.schema_migrations`، آخرها `0104_worker_portal_net_due.sql` عند 2026-11-30 22:37:30 UTC؛ لم تتغير قاعدة الإنتاج خلال هذه المراجعة.
 - Advisors الحالية: 107 دوال SECURITY DEFINER قابلة للتنفيذ من authenticated، و7 سياسات RLS ذات Auth initialization plan، ودالتان mutable search_path، و5 حالات Multiple Permissive Policies، وتحذير واحد لكل من Leaked Password Protection وExtension in Public. لم تُجرَ تغييرات جماعية دون تدقيق صلاحيات كل دالة وسياسة.
 - حادث سياسة النشر: Commit `ded7c97580ae77e0e0ad6c9ee5eb147f6ea64ea6` غيّر Workflow إلى نشر Production تلقائي عند Push إلى `main` إذا كان متغير النشر التلقائي مفعلاً. GitHub Actions Run [46634502247](https://github.com/Mahmoudmongy/Garment-Factory-System/actions/runs/46634502247) نفّذ Job الإنتاج بنجاح، وCloudflare يسجل إصدار `gfs` رقم 31 عند 11:16:07 UTC. لا تعرض أداة GitHub إعداد Required reviewers الحالي، لذلك لا يمكن تأكيد ما إذا كانت موافقة Environment إضافية قد حدثت؛ لكن YAML والوثائق كانا يسمحان بمسار تلقائي، وهو ما لا يحقق شرط الموافقة الصريحة. صيانة اليوم أنشأت PR [#62](https://github.com/Mahmoudmongy/Garment-Factory-System/pull/62) لإعادة النشر إلى dispatch يدوي من المالك على `main` مع Environment محمية.
+- CI الخاص بـPR #62 نجح على Commit `4ef34c4`: 51/51 SQL suites، و84 assertions، و6 اختبارات تزامن، و12/12 model preview، و11/11 customer invoice delivery. Preview نجح؛ Production job تخطّى التنفيذ. أبلغ تثبيت Wrangler المؤقت عن 3 high severity npm audit findings دون تفاصيل الحزم؛ لم يُنفذ تحديث تخميني.
 - لم تنفذ هذه المراجعة أي كتابة أو Migration أو نشر Production. لم يُحذف سجل `E_REALTIME_SOCKET` لأنه غير محلول، ولم تُحذف أي سجلات أو ملفات.
 
 ## إصلاح تثبيت Android — 2026-12-01
