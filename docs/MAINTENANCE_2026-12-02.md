@@ -12,7 +12,7 @@
 
 - `main`: `ded7c97580ae77e0e0ad6c9ee5eb147f6ea64ea6` — Commit بعنوان `ci: deploy production automatically after main merge`.
 - PR #57 و#58 و#59 مدمجة؛ PR #56 مغلق باعتباره مستبدلاً بـ#58.
-- PR #60 مفتوح، تغييرات توثيقية فقط.
+- PR #60 مفتوح، تغييرات توثيقية فقط؛ PR #62 مفتوح لإعادة بوابة موافقة Production.
 - أحدث CI على Commit `ded7c97580ae77e0e0ad6c9ee5eb147f6ea64ea6`: Build والاختبارات وPreview وProduction jobs انتهت بنجاح في Run [46634502247](https://github.com/Mahmoudmongy/Garment-Factory-System/actions/runs/46634502247).
 
 ## أخطاء التطبيق والخدمات
@@ -46,11 +46,11 @@ Commit `ded7c97580ae77e0e0ad6c9ee5eb147f6ea64ea6` غيّر Workflow بحيث ي�
 
 لا تعرض واجهة GitHub المتاحة في هذه المراجعة إعداد Required reviewers الحالي، لذلك لا يمكن تأكيد ما إذا كانت موافقة Environment إضافية قد حدثت قبل تنفيذ Job. لكن كود Workflow والوثائق سمحا بمسار نشر تلقائي على Push، كما تضمنت الوثائق تعليمات إزالة Required reviewers؛ وهذا لا يضمن شرط الموافقة الصريحة المطلوب. لا يمكن التراجع عن هذا النشر أو تغيير Worker الإنتاج ضمن هذه الصيانة دون موافقة صريحة.
 
-الإجراء الآمن المقترح والمنفذ في فرع الصيانة: جعل Production deployment متاحًا فقط عبر `workflow_dispatch`، باختيار `target=production`، ومن حساب مالك المستودع `Mahmoudmongy` على فرع `main`، مع إبقاء GitHub Environment `production` محمية بمراجعة مطلوبة. Push وmerge سيشغّلان CI والمعاينة فقط.
+أنشأ فرع الصيانة PR [#62](https://github.com/Mahmoudmongy/Garment-Factory-System/pull/62). الإجراء الآمن المنفذ في الفرع: جعل Production deployment متاحًا فقط عبر `workflow_dispatch`، باختيار `target=production`، ومن حساب مالك المستودع `Mahmoudmongy` على فرع `main`، مع إبقاء GitHub Environment `production` محمية بمراجعة مطلوبة. Push وmerge سيشغّلان CI والمعاينة فقط.
 
 ## التغييرات في فرع الصيانة
 
-- تعديل Workflow لمنع نشر Production عند Push/merge.
+- PR #62: تعديل Workflow لمنع نشر Production عند Push/merge.
 - تحديث دستور المشروع ووثائق النشر والتحقق لتوحيد بوابة الموافقة.
 - تحديث `tools/check_preview_config.py` لاختبار شرط dispatch والمالك والفرع ورفض متغير النشر التلقائي.
 - تصحيح هوية Worker الإنتاج في `tools/check_project_rules.py` إلى `gfs`.
@@ -67,6 +67,6 @@ Commit `ded7c97580ae77e0e0ad6c9ee5eb147f6ea64ea6` غيّر Workflow بحيث ي�
 
 ## ما يحتاج متابعة
 
-- دمج PR الصيانة بعد مراجعته لإزالة مسار النشر التلقائي من Workflow.
+- مراجعة PR #62 ودمجه فقط بعد موافقة المستخدم لإزالة مسار النشر التلقائي من Workflow.
 - التحقق من إعداد Required reviewers داخل GitHub Environment `production`؛ لم تكن هذه الإعدادات قابلة للقراءة عبر الاتصال المتاح.
 - متابعة `E_REALTIME_SOCKET` إذا تكرر بعد نافذة المراجعة.
