@@ -39,7 +39,7 @@ SECTION_ORDINALS = (
 REQUIRED_IDENTITY = (
     "Mahmoudmongy/Garment-Factory-System",
     "xfttxitgwqvqztssbxra",
-    "garment-factory-system",
+    "gfs",
     "m.mongy.hr@gmail.com",
 )
 
