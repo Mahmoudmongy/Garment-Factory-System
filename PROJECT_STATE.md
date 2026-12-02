@@ -3,9 +3,9 @@
 > **آخر تحديث:** 2026-12-02  
 > **الفرع المرجعي:** `main` عند `ded7c97580ae77e0e0ad6c9ee5eb147f6ea64ea6`.  
 > **آخر دمج وظيفي:** PR #59 (إصلاح تثبيت Android) بتاريخ 2026-12-01 10:04:50 UTC.  
-> **طلبات السحب المفتوحة قبل صيانة اليوم:** PR #60 (توثيق فقط).  
+> **طلبات السحب المفتوحة:** PR #60 (توثيق فقط)، وPR #62 (حارس النشر ومراجعة الصيانة).  
 > **آخر نشر Production موثق:** Worker `gfs`، الإصدار 31 (`9e87decd-5d4d-4e7b-a012-ea18feee568f`) عند 2026-12-01 11:16:07 UTC، على Commit `ded7c97580ae77e0e0ad6c9ee5eb147f6ea64ea6`.  
-> **الحالة:** PR #59 مدمج؛ PR #60 مفتوح لتوثيق فحص PO0002. آخر Migration مطبقة في Production هي `0104_worker_portal_net_due.sql`، وعدد سجلات `public.schema_migrations` هو 105. اكتشفت مراجعة 2026-12-02 أن Workflow على `main` كان يسمح بنشر Production تلقائيًا عند Push إذا فُعّل متغير النشر التلقائي؛ Run `46634502247` نفّذ Job الإنتاج بنجاح. يجري إعداد PR صيانة لاستبدال ذلك ببوابة dispatch صريحة من مالك المستودع وحماية Environment. لم تنفذ هذه الصيانة أي نشر أو كتابة على قاعدة Production.
+> **الحالة:** PR #59 مدمج؛ PR #60 مفتوح لتوثيق فحص PO0002. آخر Migration مطبقة في Production هي `0104_worker_portal_net_due.sql`، وعدد سجلات `public.schema_migrations` هو 105. اكتشفت مراجعة 2026-12-02 أن Workflow على `main` كان يسمح بنشر Production تلقائيًا عند Push إذا فُعّل متغير النشر التلقائي؛ Run `46634502247` نفّذ Job الإنتاج بنجاح. PR الصيانة #62 مفتوح لاستبدال ذلك ببوابة dispatch صريحة من مالك المستودع وحماية Environment. لم تنفذ هذه الصيانة أي نشر أو كتابة على قاعدة Production.
 
 هذا الملف هو نقطة البداية لمعرفة الحالة الحالية. فهرس المستندات ومسؤولية كل ملف موجود في [docs/PROJECT_INDEX.md](docs/PROJECT_INDEX.md). عند التعارض، تكون ملفات التطبيق والترحيلات المطبقة ونتائج CI/قاعدة البيانات أحدث من أي وصف تاريخي.
 
@@ -19,7 +19,7 @@
 - Cloudflare Observability: صفر Active Issues وصفر Events في نافذة القياس. آخر إصدار Worker `gfs` هو الإصدار 31؛ Worker المعاينة المشترك موجود أيضاً.
 - Migrations: 105 سجلًا في `public.schema_migrations`، آخرها `0104_worker_portal_net_due.sql` عند 2026-11-30 22:37:30 UTC؛ لم تتغير قاعدة الإنتاج خلال هذه المراجعة.
 - Advisors الحالية: 107 دوال SECURITY DEFINER قابلة للتنفيذ من authenticated، و7 سياسات RLS ذات Auth initialization plan، ودالتان mutable search_path، و5 حالات Multiple Permissive Policies، وتحذير واحد لكل من Leaked Password Protection وExtension in Public. لم تُجرَ تغييرات جماعية دون تدقيق صلاحيات كل دالة وسياسة.
-- حادث سياسة النشر: Commit `ded7c97580ae77e0e0ad6c9ee5eb147f6ea64ea6` غيّر Workflow إلى نشر Production تلقائي عند Push إلى `main` إذا كان متغير النشر التلقائي مفعلاً. GitHub Actions Run [46634502247](https://github.com/Mahmoudmongy/Garment-Factory-System/actions/runs/46634502247) نفّذ Job الإنتاج بنجاح، وCloudflare يسجل إصدار `gfs` رقم 31 عند 11:16:07 UTC. لا تعرض أداة GitHub إعداد Required reviewers الحالي، لذلك لا يمكن تأكيد ما إذا كانت موافقة Environment إضافية قد حدثت؛ لكن YAML والوثائق كانا يسمحان بمسار تلقائي، وهو ما لا يحقق شرط الموافقة الصريحة. صيانة اليوم تجهز PR يعيد النشر إلى dispatch يدوي من المالك على `main` مع Environment محمية.
+- حادث سياسة النشر: Commit `ded7c97580ae77e0e0ad6c9ee5eb147f6ea64ea6` غيّر Workflow إلى نشر Production تلقائي عند Push إلى `main` إذا كان متغير النشر التلقائي مفعلاً. GitHub Actions Run [46634502247](https://github.com/Mahmoudmongy/Garment-Factory-System/actions/runs/46634502247) نفّذ Job الإنتاج بنجاح، وCloudflare يسجل إصدار `gfs` رقم 31 عند 11:16:07 UTC. لا تعرض أداة GitHub إعداد Required reviewers الحالي، لذلك لا يمكن تأكيد ما إذا كانت موافقة Environment إضافية قد حدثت؛ لكن YAML والوثائق كانا يسمحان بمسار تلقائي، وهو ما لا يحقق شرط الموافقة الصريحة. صيانة اليوم أنشأت PR [#62](https://github.com/Mahmoudmongy/Garment-Factory-System/pull/62) لإعادة النشر إلى dispatch يدوي من المالك على `main` مع Environment محمية.
 - لم تنفذ هذه المراجعة أي كتابة أو Migration أو نشر Production. لم يُحذف سجل `E_REALTIME_SOCKET` لأنه غير محلول، ولم تُحذف أي سجلات أو ملفات.
 
 ## إصلاح تثبيت Android — 2026-12-01
@@ -39,7 +39,7 @@
 - Workflow يفصل CI عن النشر؛ اختبارات SQL/RPC والسلوك تعمل على PostgreSQL مؤقت. نشر Production يجب أن يكون عبر `workflow_dispatch` من المالك على `main` مع اختيار `production` وبوابة GitHub Environment المحمية، ولا يعمل عند Push أو merge.
 - على Commit `2f7e6f2a34716fc5ad33b729de707f997a9b8c5e`: Build، migrations/RPC، اختبارات السلوك والتزامن، UI/database contracts، source checks، bundle budget، Rules guard وSecret scan كلها **نجحت**. بعد إضافة أسرار Cloudflare نجح Workflow رقم `46600542442` (attempt 2) في بناء ونشر Preview Worker ثم Smoke Test والتحقق من عنوان Supabase Production. Production job تخطّى التنفيذ لأن الحدث Pull Request، كما هو مطلوب.
 - تم نشر المعاينة الجديدة بنجاح على Commit `2f7e6f2` بعد إضافة أسرار Cloudflare؛ Smoke Test نجح. لم يحدث نشر إلى Worker الإنتاج أو تعديل على بيانات/بنية قاعدة Production.
-- لا تُفعّل `PRODUCTION_AUTO_DEPLOY_ENABLED=true` قبل إنشاء Environment باسم `production` وإضافة مالك المشروع كـRequired reviewer والتحقق من الإعداد يدوياً.
+- لا يوجد مسار نشر تلقائي؛ نشر Production يتطلب `workflow_dispatch` من المالك على `main` واختيار `production` مع Required reviewers في Environment `production`.
 
 ## تحديث رابط الإنتاج — 2026-11-30
 
