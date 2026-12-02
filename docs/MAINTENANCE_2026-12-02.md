@@ -13,7 +13,8 @@
 - `main`: `ded7c97580ae77e0e0ad6c9ee5eb147f6ea64ea6` — Commit بعنوان `ci: deploy production automatically after main merge`.
 - PR #57 و#58 و#59 مدمجة؛ PR #56 مغلق باعتباره مستبدلاً بـ#58.
 - PR #60 مفتوح، تغييرات توثيقية فقط؛ PR #62 مفتوح لإعادة بوابة موافقة Production.
-- أحدث CI على Commit `ded7c97580ae77e0e0ad6c9ee5eb147f6ea64ea6`: Build والاختبارات وPreview وProduction jobs انتهت بنجاح في Run [46634502247](https://github.com/Mahmoudmongy/Garment-Factory-System/actions/runs/46634502247).
+- أحدث CI على Commit `ded7c97580ae77e0e0ad6c9ee5eb147f6ea64ea6`: Run [46634502247](https://github.com/Mahmoudmongy/Garment-Factory-System/actions/runs/46634502247) انتهى بنجاح وشغّل Job الإنتاج.
+- CI الخاص بـPR #62 على Commit `4ef34c4424e8981d89735717307d31d1956ac068`: Run [46791033506](https://github.com/Mahmoudmongy/Garment-Factory-System/actions/runs/46791033506) انتهى بنجاح؛ 51/51 SQL suites، و84 assertions، و6 اختبارات تزامن، و12/12 model preview، و11/11 invoice delivery. Production job تخطّى التنفيذ كما هو مطلوب.
 
 ## أخطاء التطبيق والخدمات
 
@@ -38,7 +39,7 @@
 - Active Issues: صفر.
 - Observability events في النافذة: صفر.
 - آخر نشر Worker `gfs`: version 31، ID `9e87decd-5d4d-4e7b-a012-ea18feee568f` عند 2026-12-01 11:16:07 UTC.
-- آخر نشر Worker المعاينة المشترك: version ID `087d5a73-1d8d-48aa-832f-b135ea7999ed` عند 2026-12-01 11:15:56 UTC.
+- آخر Preview قبل صيانة اليوم: version ID `087d5a73-1d8d-48aa-832f-b135ea7999ed` عند 2026-12-01 11:15:56 UTC. PR #62 نشر نسخة معاينة ناجحة `6c6372af-60c0-4625-b3f4-886a5959a6ef` عند 2026-12-02 01:56:49 UTC بنسبة 100%، واكتمل Smoke Test بنجاح؛ Job الإنتاج كان `skipped` لأن الحدث Pull Request.
 
 ## حادث سياسة النشر
 
@@ -47,6 +48,11 @@ Commit `ded7c97580ae77e0e0ad6c9ee5eb147f6ea64ea6` غيّر Workflow بحيث ي�
 لا تعرض واجهة GitHub المتاحة في هذه المراجعة إعداد Required reviewers الحالي، لذلك لا يمكن تأكيد ما إذا كانت موافقة Environment إضافية قد حدثت قبل تنفيذ Job. لكن كود Workflow والوثائق سمحا بمسار نشر تلقائي على Push، كما تضمنت الوثائق تعليمات إزالة Required reviewers؛ وهذا لا يضمن شرط الموافقة الصريحة المطلوب. لا يمكن التراجع عن هذا النشر أو تغيير Worker الإنتاج ضمن هذه الصيانة دون موافقة صريحة.
 
 أنشأ فرع الصيانة PR [#62](https://github.com/Mahmoudmongy/Garment-Factory-System/pull/62). الإجراء الآمن المنفذ في الفرع: جعل Production deployment متاحًا فقط عبر `workflow_dispatch`، باختيار `target=production`، ومن حساب مالك المستودع `Mahmoudmongy` على فرع `main`، مع إبقاء GitHub Environment `production` محمية بمراجعة مطلوبة. Push وmerge سيشغّلان CI والمعاينة فقط.
+
+## ملاحظات CI إضافية
+
+- عند تثبيت Wrangler المثبت على `4.166.0` في Runner، أبلغ npm عن 3 high severity vulnerabilities في شجرة الحزم المؤقتة دون إظهار أسماء الحزم أو GHSA. فحص `npx --no-install` الأول كان اكتشافاً لعدم وجود النسخة محلياً؛ قام Wrangler Action بتثبيت النسخة المثبتة وأكمل النشر. لم يُنفذ `npm audit fix --force` ولم يُغيّر الإصدار؛ يلزم تدقيق منفصل لتحديد الحزم المتأثرة.
+- Smoke Test الخاص بـPR #62 أضاف طلب Auth واحداً مرفوضاً (400) وقراءة permissions واحدة مرفوضة (401)، كما هو متوقع. بعده ظل `app_errors` سجلًا واحدًا غير محلول، وظل عدد Migrations 105 دون تغيير.
 
 ## التغييرات في فرع الصيانة
 
