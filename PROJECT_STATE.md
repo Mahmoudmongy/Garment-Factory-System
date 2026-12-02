@@ -1,20 +1,35 @@
 # حالة المشروع — Garment Factory System
 
-> **آخر تحديث:** 2026-12-01  
-> **الفرع المرجعي:** `main` عند `992bf4b579b48bd60bb0ba602de2601ad8fd19ba`.  
-> **آخر دمج وظيفي:** PR #58 بعد PR #55؛ يتضمن تقويم التاريخ المشترك وسياسة النشر الآمنة، ثم Commit `992bf4b` لتشغيل النشر الإنتاجي المعتمد.  
-> **فرع العمل الحالي:** `diagnose/android-pwa-installability-20261201`؛ PR #59 مفتوح ويستهدف `main`.  
-> **الحالة:** تم دمج PR #55 (جدول صرف الأجور، فلاتر الفترة، سجل الأخطاء) وPR #58 (تقويم التاريخ مع استمرار الكتابة اليدوية بصيغة `dd/mm/yyyy` وسياسة Workerين فقط). تم إصلاح مشكلة تثبيت Android في PR #59 بعد اكتشاف تلف بيانات PNG رغم استجابة HTTP 200؛ استُبدلت الأيقونتان، ونجحت اختبارات CI ونشر Preview Worker المشترك على Commit `72d994eb4d0129367854ee10c4963434a264b1dd`. المستخدم أكد نجاح التثبيت فعليًا في 2026-12-01. PR #59 ما زال مفتوحًا ولم يُدمج بعد؛ لا تغيير على قاعدة Production أو مخططها ضمنه. Worker الإنتاج `gfs` لم يتلقَّ نشرًا من PR #59.
+> **آخر تحديث:** 2026-12-02  
+> **الفرع المرجعي:** `main` عند `ded7c97580ae77e0e0ad6c9ee5eb147f6ea64ea6`.  
+> **آخر دمج وظيفي:** PR #59 (إصلاح تثبيت Android) بتاريخ 2026-12-01 10:04:50 UTC.  
+> **طلبات السحب المفتوحة:** PR #60 (توثيق فقط)، وPR #62 (حارس النشر ومراجعة الصيانة).  
+> **آخر نشر Production موثق:** Worker `gfs`، الإصدار 31 (`9e87decd-5d4d-4e7b-a012-ea18feee568f`) عند 2026-12-01 11:16:07 UTC، على Commit `ded7c97580ae77e0e0ad6c9ee5eb147f6ea64ea6`.  
+> **الحالة:** PR #59 مدمج؛ PR #60 مفتوح لتوثيق فحص PO0002. آخر Migration مطبقة في Production هي `0104_worker_portal_net_due.sql`، وعدد سجلات `public.schema_migrations` هو 105. اكتشفت مراجعة 2026-12-02 أن Workflow على `main` كان يسمح بنشر Production تلقائيًا عند Push إذا فُعّل متغير النشر التلقائي؛ Run `46634502247` نفّذ Job الإنتاج بنجاح. PR الصيانة #62 مفتوح لاستبدال ذلك ببوابة dispatch صريحة من مالك المستودع وحماية Environment. لم تنفذ هذه الصيانة أي نشر أو كتابة على قاعدة Production.
 
 هذا الملف هو نقطة البداية لمعرفة الحالة الحالية. فهرس المستندات ومسؤولية كل ملف موجود في [docs/PROJECT_INDEX.md](docs/PROJECT_INDEX.md). عند التعارض، تكون ملفات التطبيق والترحيلات المطبقة ونتائج CI/قاعدة البيانات أحدث من أي وصف تاريخي.
+
+## مراجعة الصيانة — 2026-12-02
+
+- نافذة السجلات: 2026-12-01 02:37:52 UTC إلى 2026-12-02 01:41:28 UTC.
+- `public.app_errors`: سجل واحد غير محلول من `E_REALTIME_SOCKET`، عملية واحدة عند 2026-12-01 07:27:50 UTC. الكود الحالي في `preview/js/95-realtime.js` يعيد الاتصال ويؤخر تسجيل الخطأ حتى خمس محاولات متتالية، مع حد تسجيل كل 15 دقيقة؛ لم يظهر تكرار لاحق ولا خطأ مقابل في سجلات Realtime، لذلك لم يتغير كود الاتصال.
+- PostgreSQL: 22 خطأ `42501` من فحص Smoke Test المتوقع لرفض قراءة `/rest/v1/permissions` دون جلسة، و22 استجابة Auth من نوع 400 لبيانات دخول وهمية مرفوضة. لا توجد استجابات Edge من فئة 5xx.
+- خطأ `42702` واحد عند 2026-12-01 10:06:05 UTC ناتج عن استعلام تشخيصي سابق غير مؤهل العمود `quantity` في أكثر من مصدر؛ ليس استدعاءً من واجهة التطبيق.
+- Realtime logs تعرض بدء/إيقاف الاتصالات عند عدم وجود مشتركين وإعادة تهيئة replication بصورة طبيعية؛ لم تظهر رسائل error/warning في النافذة.
+- Cloudflare Observability: صفر Active Issues وصفر Events في نافذة القياس. آخر إصدار Production Worker `gfs` هو الإصدار 31؛ نشر PR #62 حدّث Worker المعاينة المشترك إلى `6c6372af` بنسبة 100% بعد نجاح Smoke Test.
+- Migrations: 105 سجلًا في `public.schema_migrations`، آخرها `0104_worker_portal_net_due.sql` عند 2026-11-30 22:37:30 UTC؛ لم تتغير قاعدة الإنتاج خلال هذه المراجعة.
+- Advisors الحالية: 107 دوال SECURITY DEFINER قابلة للتنفيذ من authenticated، و7 سياسات RLS ذات Auth initialization plan، ودالتان mutable search_path، و5 حالات Multiple Permissive Policies، وتحذير واحد لكل من Leaked Password Protection وExtension in Public. لم تُجرَ تغييرات جماعية دون تدقيق صلاحيات كل دالة وسياسة.
+- حادث سياسة النشر: Commit `ded7c97580ae77e0e0ad6c9ee5eb147f6ea64ea6` غيّر Workflow إلى نشر Production تلقائي عند Push إلى `main` إذا كان متغير النشر التلقائي مفعلاً. GitHub Actions Run [46634502247](https://github.com/Mahmoudmongy/Garment-Factory-System/actions/runs/46634502247) نفّذ Job الإنتاج بنجاح، وCloudflare يسجل إصدار `gfs` رقم 31 عند 11:16:07 UTC. لا تعرض أداة GitHub إعداد Required reviewers الحالي، لذلك لا يمكن تأكيد ما إذا كانت موافقة Environment إضافية قد حدثت؛ لكن YAML والوثائق كانا يسمحان بمسار تلقائي، وهو ما لا يحقق شرط الموافقة الصريحة. صيانة اليوم أنشأت PR [#62](https://github.com/Mahmoudmongy/Garment-Factory-System/pull/62) لإعادة النشر إلى dispatch يدوي من المالك على `main` مع Environment محمية.
+- CI الخاص بـPR #62 نجح على Commit `4ef34c4`: 51/51 SQL suites، و84 assertions، و6 اختبارات تزامن، و12/12 model preview، و11/11 customer invoice delivery. Preview نجح؛ Production job تخطّى التنفيذ. أبلغ تثبيت Wrangler المؤقت عن 3 high severity npm audit findings دون تفاصيل الحزم؛ لم يُنفذ تحديث تخميني.
+- لم تنفذ هذه المراجعة أي كتابة أو Migration أو نشر Production. لم يُحذف سجل `E_REALTIME_SOCKET` لأنه غير محلول، ولم تُحذف أي سجلات أو ملفات.
 
 ## إصلاح تثبيت Android — 2026-12-01
 
 - أكد المستخدم أن التطبيق أصبح يُثبّت بنجاح على Android ويظهر كتطبيق فعلي بعد نشر إصلاح PR #59 على المعاينة.
 - السبب الجذري: ملفات PNG السابقة كانت تالفة داخليًا رغم نجاح HTTP 200؛ فشل CRC في 192×192 وكانت بيانات 512×512 مبتورة.
 - استُبدلت الأيقونات بملفات PNG سليمة، وأضيف فحص CRC وفك IDAT إلى `tools/check_pwa_contract.py`، وفحص فك الأيقونات من المتصفح إلى صفحة التشخيص.
-- PR #59 مفتوح وغير مدمج؛ لا تنعكس هذه التغييرات على `main` أو Worker الإنتاج حتى اعتماد الدمج والنشر وفق سياسة المشروع.
-- لم تتغير قاعدة Supabase Production أو بياناتها أو مخططها ضمن هذا الإصلاح.
+- PR #59 دُمج بتاريخ 2026-12-01 10:04:50 UTC، وأصبحت تغييرات PWA على `main`. بعد ذلك نُشر Commit `ded7c975` إلى Worker الإنتاج `gfs` بالإصدار 31 عند 11:16:07 UTC عبر Workflow دفع تلقائي؛ لا توجد Migration مرتبطة بإصلاح PWA.
+- لم تتغير قاعدة Supabase Production أو بياناتها أو مخططها ضمن إصلاح PWA.
 
 ## تحديث تقويم التاريخ الموحد وسياسة النشر — 2026-12-01
 
@@ -22,15 +37,15 @@
 - الكتابة اليدوية مستمرة بصيغة `dd/mm/yyyy`، مع الإبقاء على `parseDmy` والتحقق الحالي وتدفق فلاتر التاريخ. لا توجد تغييرات على قاعدة البيانات أو RPC أو migrations بسبب التقويم.
 - PR #58: [feat: add a shared calendar to date fields](https://github.com/Mahmoudmongy/Garment-Factory-System/pull/58)، تم دمجه في `main`؛ اختيار التاريخ من التقويم والكتابة اليدوية `dd/mm/yyyy` مدعومان.
 - سياسة المعاينة الجديدة: كل Workers المعاينة تتصل بـSupabase Production عبر Publishable Key، ولا تستخدم Service Role Key أو تنفذ Migrations/حذفاً جماعياً/اختبارات إتلافية على قاعدة Production.
-- Workflow يفصل CI عن النشر؛ اختبارات SQL/RPC والسلوك تعمل على PostgreSQL مؤقت. نشر Production Job مستقل خلف GitHub Environment `production`، مع متغير تفعيل افتراضي الإيقاف وإعادة فحص SHA الحالي قبل النشر.
+- Workflow يفصل CI عن النشر؛ اختبارات SQL/RPC والسلوك تعمل على PostgreSQL مؤقت. نشر Production يجب أن يكون عبر `workflow_dispatch` من المالك على `main` مع اختيار `production` وبوابة GitHub Environment المحمية، ولا يعمل عند Push أو merge.
 - على Commit `2f7e6f2a34716fc5ad33b729de707f997a9b8c5e`: Build، migrations/RPC، اختبارات السلوك والتزامن، UI/database contracts، source checks، bundle budget، Rules guard وSecret scan كلها **نجحت**. بعد إضافة أسرار Cloudflare نجح Workflow رقم `46600542442` (attempt 2) في بناء ونشر Preview Worker ثم Smoke Test والتحقق من عنوان Supabase Production. Production job تخطّى التنفيذ لأن الحدث Pull Request، كما هو مطلوب.
 - تم نشر المعاينة الجديدة بنجاح على Commit `2f7e6f2` بعد إضافة أسرار Cloudflare؛ Smoke Test نجح. لم يحدث نشر إلى Worker الإنتاج أو تعديل على بيانات/بنية قاعدة Production.
-- لا تُفعّل `PRODUCTION_AUTO_DEPLOY_ENABLED=true` قبل إنشاء Environment باسم `production` وإضافة مالك المشروع كـRequired reviewer والتحقق من الإعداد يدوياً.
+- لا يوجد مسار نشر تلقائي؛ نشر Production يتطلب `workflow_dispatch` من المالك على `main` واختيار `production` مع Required reviewers في Environment `production`.
 
 ## تحديث رابط الإنتاج — 2026-11-30
 
 - الرابط المعتمد حاليًا: `https://gfs.msfactory.workers.dev/`، واسم Production Worker هو `gfs` بدل الاسم السابق `garment-factory-system`.
-- تحقق Cloudflare API في حساب المشروع من وجود Worker باسم `gfs` وتفعيل workers.dev subdomain؛ آخر نشر موثق للـWorker كان `2026-11-30T23:01:04Z` (version `6296e215-cc6c-41dd-9430-53933de80e7d`).
+- تحقق Cloudflare API في حساب المشروع من وجود Worker باسم `gfs` وتفعيل workers.dev subdomain؛ آخر نشر موثق للـWorker كان `2026-12-01T11:16:07Z` (version `9e87decd-5d4d-4e7b-a012-ea18feee568f`, version number 31).
 - تحديث إعدادات النشر والتوثيق لهذا الاسم يتم على فرع `chore/update-production-worker-url-gfs-20261130`؛ لا يتضمن هذا التحديث نشرًا إلى Production أو تعديلًا على قاعدة البيانات.
 
 ## 1. ملخص تنفيذي
@@ -41,7 +56,7 @@ Garment Factory تطبيق ويب عربي RTL لإدارة مصنع ملابس 
 - **طبقة البيانات:** `preview/db.js` تتصل بـ Supabase PostgREST باستخدام جلسة المستخدم.
 - **الكتابة:** عمليات التعديل تمر عبر دوال `rpc_*` المصرح بها في قاعدة البيانات.
 - **الأمان:** Supabase Auth + RLS + صلاحيات على مستوى الدور والمستخدم والشاشة.
-- **النشر:** GitHub Actions؛ كل PR له Worker معاينة مستقل متصل بقاعدة Production، والدمج إلى `main` يحدّث Worker المعاينة المشترك `garment-factory-system-preview`. نشر `gfs` يتم تلقائياً فقط بعد موافقة المستخدم على Commit محدد من خلال GitHub Environment `production` المحمي، وبعد تفعيل المتغير المخصص لذلك.
+- **النشر:** GitHub Actions؛ جميع PRs وتحديثات `main` تستخدم Worker المعاينة المشترك `garment-factory-system-preview` المتصل بقاعدة Production عبر Publishable Key. نشر `gfs` لا يحدث عند Push أو merge؛ يتطلب dispatch صريحًا من المالك على `main` وبوابة Environment المحمية.
 - **المصدر التاريخي:** `prototype/factory-demo.html` مرجع تجربة/سلوك فقط، وليس جزءًا من التطبيق المنشور.
 
 ## 2. لقطة قاعدة البيانات

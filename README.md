@@ -29,10 +29,11 @@ npm start        # http://localhost:3000
 ## النشر
 
 النشر يتم على **Cloudflare Workers مع Static Assets** باستخدام `wrangler.jsonc`
-وGitHub Actions. كل Pull Request له Worker معاينة مستقل، وأي دمج ناجح إلى `main` يحدّث
-Worker المعاينة المشترك `garment-factory-system-preview`. Worker الإنتاج
-`gfs` ورابطه `https://gfs.msfactory.workers.dev/`؛ لا يُحدّث تلقائيًا، ويتطلب
-تشغيل Workflow يدويًا واختيار `production` صراحةً من GitHub Actions.
+وGitHub Actions. كل Pull Request وكل Push إلى `main` يحدّث Worker المعاينة المشترك
+`garment-factory-system-preview`. Worker الإنتاج `gfs` ورابطه
+`https://gfs.msfactory.workers.dev/` لا يُنشر عند Push أو merge؛ يتطلب
+`workflow_dispatch` باختيار `production` من حساب مالك المستودع على `main`، ثم موافقة
+GitHub Environment `production` المحمية.
 الدليل الكامل: [`docs/DEPLOY_CLOUDFLARE.md`](docs/DEPLOY_CLOUDFLARE.md).
 
 ## الاختبارات
@@ -45,6 +46,7 @@ python3 tools/static_sql_check.py  # فحص SQL بدون قاعدة بيانات
 ## المستندات
 
 - [`docs/PROJECT_INDEX.md`](docs/PROJECT_INDEX.md) — فهرس المشروع ونقطة البداية للتوثيق
+- [`docs/MAINTENANCE_2026-12-02.md`](docs/MAINTENANCE_2026-12-02.md) — تقرير الصيانة اليومية 2026-12-02
 - [`PROJECT_STATE.md`](PROJECT_STATE.md) — الحالة الحالية وآخر نتائج التدقيق
 - [`docs/ANALYSIS.md`](docs/ANALYSIS.md) — تحليل المشروع المرجعي ومقارنة الحالة
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — الطبقات والقواعد المعمارية

@@ -549,24 +549,25 @@
 - إنشاء PR عند الحاجة.
 - تشغيل الاختبارات.
 - إصلاح الأخطاء.
-- نشر المعاينة على Worker مستقل آمن.
-- إجراء الاختبارات على بيئة الاختبار.
+- نشر المعاينة المشتركة الآمنة وفق ضوابطها.
+- إجراء الاختبارات على PostgreSQL مؤقت داخل CI.
 
-وذلك بشرط الالتزام الكامل ببقية القواعد.
+وذلك بشرط الالتزام الكامل ببقية القواعد، وعدم تنفيذ أي كتابة تجارية أو مالية أو مخزنية على قاعدة Production أثناء الاختبارات.
 
-**نجاح الاختبارات لا يعني موافقة تلقائية على الدمج أو النشر.**
+**نجاح الاختبارات أو دمج PR لا يعني موافقة تلقائية على نشر Production.**
 
-### آلية النشر التلقائي إلى Production بعد الدمج
+### آلية نشر Production بعد الموافقة الصريحة
 
-1. لا يتم نشر Production يدوياً عبر تشغيل Workflow أو تنفيذ أمر نشر يدوي.
-2. عند دمج PR في `main`، يؤدي حدث `push` الناتج إلى تشغيل Job نشر Production تلقائياً بعد نجاح Job البناء والاختبارات.
-3. يجب أن تكون قيمة Repository variable `PRODUCTION_AUTO_DEPLOY_ENABLED=true`.
-4. يستخدم Job بيئة GitHub المسماة `production` لحفظ أسرار الإنتاج وتنظيم النشر، لكن يجب ألا تحتوي البيئة على Required reviewers أو أي بوابة موافقة يدوية تعطل النشر التلقائي.
-5. يحتفظ Workflow بفحص أن Commit المستهدف ما زال أحدث Commit على `main` قبل النشر، ثم ينشر Worker `gfs` وينفذ Smoke Test والتحقق من اتصال Supabase.
-6. فشل البناء أو الاختبارات أو فحص حداثة Commit أو النشر أو Smoke Test يمنع إعلان نجاح النشر ويظهر فشل التشغيل في GitHub Actions.
-7. دمج PR هو نقطة اعتماد الكود للنشر؛ لا تُطلب موافقة منفصلة بعد الدمج. تظل قواعد مراجعة ودمج PR مستقلة كما هي.
+1. Push أو merge إلى `main` يشغّل CI ويحدّث Worker المعاينة المشترك فقط؛ لا ينشر Production.
+2. لا يعمل Job نشر Production إلا من خلال `workflow_dispatch` مع اختيار `target=production` صراحةً.
+3. يجب أن يكون التشغيل على فرع `main` ومن حساب مالك المستودع `Mahmoudmongy` فقط.
+4. يجب أن تستخدم الوظيفة GitHub Environment باسم `production` مع Required reviewers/حماية نشر تتطلب موافقة المالك قبل تنفيذ الخطوات. لا تزل هذه الحماية ولا تستبدلها بمتغير تلقائي.
+5. يعيد Workflow فحص أن `GITHUB_SHA` ما زال أحدث Commit على `main` قبل النشر مباشرةً؛ أي اختلاف يوقف النشر.
+6. بعد الموافقة فقط، ينشر Workflow Worker `gfs` وينفذ Smoke Test.
+7. لا تسمح بنشر Production تلقائيًا عند Push أو merge.
+8. إذا تعذر التحقق من إعداد Required reviewers أو كانت بوابة الموافقة غير مفعّلة، لا تشغّل Production deployment.
 
----
+**لا يجوز لأي Agent أو نجاح CI أو دمج PR أن يحل محل موافقة المستخدم الصريحة.**
 
 # الخامس عشر: ترتيب الأولويات عند اتخاذ القرارات
 
@@ -657,10 +658,11 @@
 
 ### حقائق تشغيلية حرجة (تُراعى عند القسم الرابع عشر)
 
-- كل معاينة PR تُنشر على Worker مستقل باسم `garment-factory-system-pr-<رقم>`، وتتصل بقاعدة Supabase Production `xfttxitgwqvqztssbxra` عبر Publishable Key.
-- نشر المعاينة لا ينشر Worker الإنتاج `gfs` ولا يغيّر قاعدة البيانات أو بنيتها.
-- بعد موافقة المستخدم الصريحة على Commit محدد من خلال بوابة Production المحمية، ينفذ GitHub Actions نشر Worker `gfs` تلقائياً ثم يتحقق من النشر؛ لا يوجد تشغيل يدوي لعملية النشر أو اختيار يدوي للهدف Production.
-- يظل نشر Production معطلاً افتراضياً؛ لا يُفعّل Repository variable `PRODUCTION_AUTO_DEPLOY_ENABLED=true` إلا بعد إعداد GitHub Environment `production` والتحقق من Required reviewers. إذا لم تكن البوابة مؤكدة، يجب إبقاء المتغير غير مفعّل.
-- أي تغيير في Commit بعد الموافقة يتطلب موافقة جديدة.
-- فحوصات المصدر: `npm run check:all`. البناء: `npm run build`.
+- جميع Pull Requests وتحديثات `main` تستخدم Worker المعاينة المشترك `garment-factory-system-preview`؛ لا تُنشئ Worker منفصلاً لكل PR.
+- Worker المعاينة يتصل بمشروع Supabase Production `xfttxitgwqvqztssbxra` باستخدام Publishable Key فقط. لذلك تُعامل أي عملية كتابة من المعاينة باعتبارها كتابة على Production؛ اختبارات CI التجارية تعمل على PostgreSQL مؤقت، وSmoke Test يقتصر على فحص الملفات ورفض تسجيل دخول خاطئ وقراءة صلاحيات مجهولة مرفوضة.
+- لا تنفذ Migrations أو حذفاً أو تنظيفاً أو حركات مالية/مخزنية اختبارية على Production من المعاينة.
+- Worker الإنتاج الوحيد هو `gfs` والرابط `https://gfs.msfactory.workers.dev/`.
+- لا يُنشر Worker `gfs` إلا عبر `workflow_dispatch` باختيار `target=production` من حساب `Mahmoudmongy` على فرع `main`، وبعد موافقة GitHub Environment `production` المحمية.
+- Push أو merge إلى `main` لا ينشر Production. لا تزل Required reviewers ولا تفعّل أي مسار نشر تلقائي.
+- إذا لم تكن بوابة الموافقة في GitHub Environment مؤكدة، أوقف نشر Production واتركه معطلاً.
 - فحوصات المصدر: `npm run check:all`. البناء: `npm run build`.

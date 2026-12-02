@@ -1,6 +1,6 @@
 # التحقق المحلي والآلي
 
-> **آخر مراجعة:** 2026-12-01  
+> **آخر مراجعة:** 2026-12-02  
 > الأوامر الفعلية المعتمدة موجودة في `package.json` و`.github/workflows/deploy-cloudflare.yml`. لا تعتمد على أرقام assertions أو migration counts من لقطات قديمة.
 
 ## 1. فحوص المصدر السريعة
@@ -48,7 +48,8 @@ npm run test:db
 
 Workflow الأساسي: `.github/workflows/deploy-cloudflare.yml`.
 
-قبل النشر، يجب أن ينجح:
+قبل نشر أي معاينة، يجب أن ينجح:
+
 1. البناء.
 2. تطبيق migrations على PostgreSQL اختبارية من الصفر.
 3. عقد RPC واختبارات السلوك والتزامن.
@@ -57,11 +58,14 @@ Workflow الأساسي: `.github/workflows/deploy-cloudflare.yml`.
 6. ميزانية حجم الملفات.
 7. فحص إعداد Wrangler.
 8. فحص إعداد Wrangler وملف النشر اليدوي باستخدام `bash -n tools/deploy-cloudflare.sh`.
-9. Pull Request ينشر Worker معاينة مستقلًا، وPush إلى `main` يحدّث المعاينة المشتركة.
-10. إذا لم تُجهّز Supabase Testing، يجب أن تكون المعاينة static-only بإعداد اتصال فارغ؛ لا يُسمح لها بالاتصال بـProduction.
-11. اختبار الاتصال الوظيفي في Preview يتطلب مشروع Testing مستقلًا ومحددًا صراحةً.
+9. Pull Request وPush إلى `main` يحدّثان Worker المعاينة المشترك `garment-factory-system-preview`، مع رفض commits القديمة.
+10. المعاينة متصلة بمشروع Supabase Production عبر Publishable Key؛ لذلك لا تنفذ عليها عمليات حفظ أو اعتماد أو إلغاء أو حركات مالية/مخزنية اختبارية.
+11. Smoke Test للمعاينة يقتصر على الملفات، ورفض بيانات دخول وهمية، والتحقق من رفض قراءة الصلاحيات دون جلسة. استجابات 400/401 المتوقعة من هذه الاختبارات ليست أخطاء تطبيق بحد ذاتها.
+12. اختبارات SQL/RPC والسلوك والتزامن تعمل على PostgreSQL مؤقت داخل CI، ولا تكتب إلى Supabase Production.
 
-**Production ليس جزءًا من Push إلى `main`**؛ نشر `gfs` لا يتم إلا عبر `workflow_dispatch` مع اختيار `production` صراحةً وبعد موافقة المستخدم، ومفتاح Production منفصل.
+**نشر Production منفصل تماماً عن Push وmerge إلى `main`.** لا يعمل إلا عبر `workflow_dispatch` مع اختيار `target=production` من حساب `Mahmoudmongy` على `main`، وبعد موافقة GitHub Environment `production` المحمية. لا تستخدم متغير تفعيل تلقائي ولا تعتبر نجاح CI موافقة على النشر.
+
+فحص سياسة النشر ضمن `python3 tools/check_preview_config.py` ويجب أن يرفض أي Workflow يسمح بنشر Production تلقائيًا عند Push أو من فرع غير `main`.
 
 ## 4. ما لا تثبته الاختبارات المحلية
 

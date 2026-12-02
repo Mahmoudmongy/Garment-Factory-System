@@ -31,8 +31,16 @@ for token in ("SUPABASE_PRODUCTION_PUBLISHABLE_KEY", "SUPABASE_URL", "SUPABASE_P
         problems.append(f"deploy workflow is missing the Production Supabase configuration: {token}")
 if "SUPABASE_TEST_PROJECT_REF" in workflow or "SUPABASE_TEST_PUBLISHABLE_KEY" in workflow:
     problems.append("Cloudflare workflow must not configure a separate Testing Supabase project")
-if "workflow_dispatch:" in workflow:
-    problems.append("Cloudflare deployment workflow must not expose manual dispatch")
+if "workflow_dispatch:" not in workflow or "default: preview" not in workflow or "- production" not in workflow:
+    problems.append("Cloudflare workflow must expose an explicit preview/production dispatch choice")
+production_gate = "if: github.event_name == 'workflow_dispatch' && inputs.target == 'production' && github.actor == 'Mahmoudmongy' && github.ref == 'refs/heads/main'"
+if production_gate not in workflow:
+    problems.append("Production deployment must require owner dispatch from main with target=production")
+preview_gate = "if: github.event_name == 'pull_request' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.target == 'preview')"
+if preview_gate not in workflow:
+    problems.append("Preview must run for PR/main and explicit preview dispatch only")
+if "if: github.event_name == 'push' && vars.PRODUCTION_AUTO_DEPLOY_ENABLED == 'true'" in workflow:
+    problems.append("Production must never deploy automatically on push")
 if "WORKER_NAME: garment-factory-system-preview" not in workflow:
     problems.append("all Preview deployments must target the one shared garment-factory-system-preview Worker")
 if "format('garment-factory-system-pr-" in workflow or "garment-factory-system-pr-${" in workflow:
@@ -47,15 +55,15 @@ if "refs/heads/main" not in workflow:
     problems.append("Preview workflow must reject stale main commits before deployment")
 if "environment:\n      name: production" not in workflow:
     problems.append("Production deploy job must use the protected production Environment")
-if "PRODUCTION_AUTO_DEPLOY_ENABLED" not in workflow:
-    problems.append("Production auto-deploy must remain fail-closed until the approval Environment is configured")
+if "PRODUCTION_AUTO_DEPLOY_ENABLED" in workflow or "PRODUCTION_AUTO_DEPLOY_ENABLED" in docs:
+    problems.append("Production auto-deploy variable must not be used")
 if "git ls-remote" not in workflow or "GITHUB_SHA" not in workflow:
     problems.append("Production deploy must reject an approval if main has advanced beyond the approved commit")
 if "--expected-supabase-url" not in workflow:
     problems.append("deployed Worker smoke test must assert the exact Production Supabase URL")
 if "SUPABASE_TEST_PROJECT_REF" in docs or "SUPABASE_TEST_PUBLISHABLE_KEY" in docs:
     problems.append("Cloudflare deployment docs must not instruct use of a separate Testing project")
-for token in ("Production", "Publishable Key", "PRODUCTION_AUTO_DEPLOY_ENABLED"):
+for token in ("Production", "Publishable Key", "workflow_dispatch", "Mahmoudmongy", "Required reviewers"):
     if token not in docs:
         problems.append(f"Cloudflare deployment docs must explain {token}")
 if "BUILD_TARGET=production" in manual_deploy:
