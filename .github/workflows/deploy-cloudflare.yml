@@ -2,12 +2,22 @@ name: Deploy to Cloudflare Workers
 
 # Every PR and main preview updates the single shared Preview Worker.
 # Deployments are serialized and stale commits are rejected.
-# Production is deployed automatically on main pushes after verification; the environment stores production secrets and must not require manual reviewers.
+# Production requires an explicit owner-initiated workflow_dispatch and the protected production Environment.
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Deployment target
+        type: choice
+        required: true
+        default: preview
+        options:
+          - preview
+          - production
 
 concurrency:
   group: workers-${{ github.ref }}
@@ -130,7 +140,7 @@ jobs:
   deploy-preview:
     name: Deploy Production-backed Preview
     needs: verify
-    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    if: github.event_name == 'pull_request' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.target == 'preview')
     runs-on: ubuntu-latest
     concurrency:
       group: garment-factory-system-preview
@@ -232,9 +242,9 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   deploy-production:
-    name: Deploy Production automatically after main merge
+    name: Deploy Production after explicit owner dispatch
     needs: verify
-    if: github.event_name == 'push' && vars.PRODUCTION_AUTO_DEPLOY_ENABLED == 'true'
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'production' && github.actor == 'Mahmoudmongy' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:
       name: production
