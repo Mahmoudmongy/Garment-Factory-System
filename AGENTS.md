@@ -657,10 +657,9 @@
 
 ### حقائق تشغيلية حرجة (تُراعى عند القسم الرابع عشر)
 
-- كل معاينة PR تُنشر على Worker مستقل باسم `garment-factory-system-pr-<رقم>`، وتتصل بقاعدة Supabase Production `xfttxitgwqvqztssbxra` عبر Publishable Key.
+- جميع معاينات PR وتحديثات فرع `main` تُنشر على Worker معاينة مشترك ثابت واحد `garment-factory-system-preview` بالرابط `https://garment-factory-system-preview.msfactory.workers.dev/`، وتتصل بقاعدة Supabase Production `xfttxitgwqvqztssbxra` عبر Publishable Key فقط (القسم التاسع).
 - نشر المعاينة لا ينشر Worker الإنتاج `gfs` ولا يغيّر قاعدة البيانات أو بنيتها.
-- بعد موافقة المستخدم الصريحة على Commit محدد من خلال بوابة Production المحمية، ينفذ GitHub Actions نشر Worker `gfs` تلقائياً ثم يتحقق من النشر؛ لا يوجد تشغيل يدوي لعملية النشر أو اختيار يدوي للهدف Production.
-- يظل نشر Production معطلاً افتراضياً؛ لا يُفعّل Repository variable `PRODUCTION_AUTO_DEPLOY_ENABLED=true` إلا بعد إعداد GitHub Environment `production` والتحقق من Required reviewers. إذا لم تكن البوابة مؤكدة، يجب إبقاء المتغير غير مفعّل.
-- أي تغيير في Commit بعد الموافقة يتطلب موافقة جديدة.
-- فحوصات المصدر: `npm run check:all`. البناء: `npm run build`.
+- عند دمج PR في `main` بموافقة صريحة من المستخدم، يؤدي حدث `push` الناتج إلى نشر Production تلقائياً بعد نجاح Build/Verify، بشرط ضبط Repository variable ‏`PRODUCTION_AUTO_DEPLOY_ENABLED=true` واستخدام بيئة GitHub ‏`production` من غير Required reviewers أو بوابة موافقة يدوية (القسم الرابع عشر). لا يوجد تشغيل يدوي لنشر Production.
+- إذا لم تكن إعدادات النشر مضبوطة كما في البند السابق، يجب ألا يُعلن نجاح النشر؛ يظهر التخطي أو الفشل في GitHub Actions ولا يُتجاوز بتشغيل يدوي.
+- أي تغيير في Commit بعد موافقة الدمج يتطلب موافقة جديدة.
 - فحوصات المصدر: `npm run check:all`. البناء: `npm run build`.
