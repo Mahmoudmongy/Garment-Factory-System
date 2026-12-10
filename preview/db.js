@@ -151,6 +151,12 @@
     'E_REASON_REQUIRED', 'E_REJECT_REASON_REQUIRED', 'E_DESCRIPTION_REQUIRED',
     'E_WAREHOUSE_NOT_CONFIGURED', 'E_WAREHOUSE_KIND_MISMATCH',
   ]);
+  /* بوابة التسجيل: البرمجية والمهمة بس. */
+  const SOFTWARE_CODES = new Set(['E_UNKNOWN', 'E_SCHEMA_OUT_OF_DATE',
+    'E_FUNCTION_UNREACHABLE', 'E_UNKNOWN_VIEW', 'E_UNKNOWN_TABLE',
+    'E_REALTIME', 'E_REALTIME_JOIN']);
+  const DATA_CODES = new Set(['23502', '23503', '23505', '22P02', '22003']);
+  const SCHEMA_CODE_RE = /^(?:42P01|42703|42883|42501|PGRST205|PGRST202)$/;
 
   const flushErrors = async () => {
     const batch = logQueue; logQueue = []; logTimer = null;
@@ -177,7 +183,13 @@
       && /مفيش نت|السرفر مش راد|networkerror|failed to fetch|load failed|connection (?:lost|refused)|timed? ?out/i.test(item.p_message_ar || '');
     /* انقطاع الإنترنت المؤقت يظهر للمستخدم كتنبية قابل لإعادة المحاولة؛
        لا نخلطه بعطل في منطق التطبيق داخل سجل الأخطاء. */
-    if (EXPECTED_OUTCOMES.has(item.p_code) || transientNetwork) return;
+    const errorCode = item.p_code;
+    const words = (typeof ERRORS !== 'undefined' && ERRORS) || {};
+    const software = SOFTWARE_CODES.has(errorCode) || SCHEMA_CODE_RE.test(errorCode);
+    /* كود مترجم معروف أو تشغيلي متوقع: رسالة عادية مش عيب، فما يتسجلش. */
+    const operational = EXPECTED_OUTCOMES.has(errorCode) || DATA_CODES.has(errorCode)
+      || (!software && !!words[errorCode]);
+    if (operational || transientNetwork) return;
     const key = [item.p_code, item.p_screen, item.p_operation].join('|'), now = Date.now();
     if (now - (loggedRecently.get(key) || 0) < 30000) return;
     loggedRecently.set(key, now);

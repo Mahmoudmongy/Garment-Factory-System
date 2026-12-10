@@ -168,12 +168,12 @@ async function pageAudit() {
 async function pageErrors() {
   const PER_PAGE = 50;
   app.innerHTML = `
-    ${pageHead('سجل الأخطاء', 'متابعة أخطاء التطبيق ومراجعة ما تم إصلاحه')}
+    ${pageHead('سجل الأخطاء', 'الأخطاء البرمجية أو المهمة فقط — التسجيل نفسه بيمنع الباقي، والقديم في فلتر «الكل»')}
     <section class="card error-loading">
       <div class="error-loading-mark"><span class="spin"></span></div>
       <div><strong>جاري تحميل سجل الأخطاء</strong><div class="hint">بنجيب أحدث الأخطاء المسجلة…</div></div>
     </section>`;
-  const st = window.__errors || (window.__errors = { show: 'open', q: '', shown: PER_PAGE, from: '', to: '', period: '', offset: 0 });
+  const st = window.__errors || (window.__errors = { show: 'software', q: '', shown: PER_PAGE, from: '', to: '', period: '', offset: 0 });
 
   /* الجدول بيتقرأ مباشرة (RLS بتقصرها على audit.view). لو الشاشة اتفتحت
      والجدول لسه مش متطبّق على السرفر، بنقولها بصراحة بدل شاشة فاضية. */
@@ -181,7 +181,7 @@ async function pageErrors() {
   try {
     rows = await table('app_errors');
   } catch (e) {
-    app.innerHTML = pageHead('سجل الأخطاء', 'متابعة أخطاء التطبيق ومراجعة ما تم إصلاحه')
+    app.innerHTML = pageHead('سجل الأخطاء', 'الأخطاء البرمجية أو المهمة فقط — التسجيل نفسه بيمنع الباقي، والقديم في فلتر «الكل»')
       + `<div class="card"><div class="empty">سجل الأخطاء لسه مش متفعّل على السرفر.
          محتاج ترحيل <b class="mono">0037_app_errors.sql</b> يتطبّق الأول.</div></div>`;
     return;
@@ -228,13 +228,59 @@ async function pageErrors() {
     return 'كود خطأ التطبيق مش عارفه بالعربي لسه. الشاشة والعملية في الجدول بيقولوا فين حصل بالظبط؛ سيب الخطأ مفتوح وكلّم مسؤول النظام يضيف الكود ده للقايمة بدل ما تعلّمه «اتصلح» قبل ما السبب يبان.';
   };
 
+  /* تصنيف الخطأ: الشاشة دي لعيوب البرمجيات، مش لكل حاجة اتسجلت.
+     الأخطاء التشغيلية المتوقعة (رصيد، مخزون، تكرار، صلاحية) وضجيج الاتصال
+     العابر مش عيوب كود — بتظهر بس في فلتر «الكل». القوايم هنا بتعكس نفس
+     تقسيم المشروع: EXPECTED_OUTCOMES في db.js للأخطاء التشغيلية، وأكواد
+     العيوب الصريحة (ربط وسكيما واشتراك) للأخطاء البرمجية. */
+  const SOFTWARE_CODES = new Set([
+    'E_UNKNOWN', 'E_SCHEMA_OUT_OF_DATE', 'E_FUNCTION_UNREACHABLE',
+    'E_UNKNOWN_VIEW', 'E_UNKNOWN_TABLE', 'E_REALTIME', 'E_REALTIME_JOIN',
+  ]);
+  /* الـRealtime والجلسة: التسجيل نفسه بيحجبهم لعتبة (5 فشل متتالي/فشل تجديد)،
+     فوصولهم للسجل يعني المشكلة بقت مهمة تستاهل الظهور هنا. */
+  const IMPORTANT_CODES = new Set(['E_REALTIME_SOCKET', 'E_REALTIME_AUTH']);
+  const OPERATIONAL_CODES = new Set([
+    'E_NOT_FOUND', 'E_CODE_REQUIRED', 'E_REQUIRED', 'E_INVALID',
+    'E_FORBIDDEN', 'E_NOT_IN_SYSTEM', 'E_DUPLICATE', 'E_CUSTOMER_EXISTS',
+    'E_ALREADY_TAKEN', 'E_ALREADY_ASSIGNED', 'E_ALREADY_SUBMITTED',
+    'E_ALREADY_REVERSED', 'E_ALREADY_REVERSAL', 'E_ALREADY_VOID',
+    'E_OVER_DELIVERY', 'E_OVER_ISSUE', 'E_INSUFFICIENT_STOCK',
+    'E_INSUFFICIENT_FUNDS', 'E_QTY_MISMATCH', 'E_QUANTITY_MISMATCH',
+    'E_PASSWORD_SHORT', 'E_AMOUNT_NEGATIVE', 'E_PERIOD_TOO_LONG',
+    'E_STAGE_NOT_YOUR_CRAFT', 'E_NOT_YOUR_WORK', 'E_PAY_BASIS_INVALID',
+    'E_STAGE_DONE', 'E_STAGE_INCOMPLETE', 'E_RETURN_ALREADY_USED',
+    'E_SALARY_HAS_NO_STAGE', 'E_HAS_OPEN_WORK', 'E_INVOICE_HAS_PAYMENTS',
+    'E_ASSIGNMENT_OPEN_NOT_FOUND', 'E_IDEMPOTENCY_CONFLICT',
+    'E_STAGE_NAME_REQUIRED', 'E_STAGE_DEP_UNKNOWN', 'E_STAGE_DEP_CYCLE',
+    'E_STAGE_MULTI_FINAL', 'E_STAGES_REQUIRED', 'E_ORDER_REQUIRED',
+    'E_REASON_REQUIRED', 'E_REJECT_REASON_REQUIRED', 'E_DESCRIPTION_REQUIRED',
+    'E_WAREHOUSE_NOT_CONFIGURED', 'E_WAREHOUSE_KIND_MISMATCH',
+  ]);
+  /* نفس نمط الشبكة العابرة اللي db.js بيستبعده من التسجيل أصلًا. */
+  const TRANSIENT_RE = /مفيش نت|السرفر مش راد|networkerror|failed to fetch|load failed|connection (?:lost|refused)|timed? ?out|websocket error/i;
+  const errorKind = (r) => {
+    if (SOFTWARE_CODES.has(r.code)) return 'software';
+    if (IMPORTANT_CODES.has(r.code)) return 'important';
+    if (TRANSIENT_RE.test(r.message_ar || '')) return 'transient';
+    if (OPERATIONAL_CODES.has(r.code)) return 'operational';
+    if (/^(?:42P01|42703|42883|PGRST205|PGRST202)$/.test(r.code || '')) return 'software';
+    /* كود عمل مترجم ومعروف في التطبيق ومش في قوايم العيوب: نتيجة تشغيل. */
+    if (ERRORS[r.code]) return 'operational';
+    /* مش معروف في أي قايمة: يتعامل كعيب برمجي مشتبه لحد ما يثبت العكس. */
+    return 'software';
+  };
+  const KIND_AR = { software: 'عيب برمجي', important: 'مهم (اتصال)', operational: 'تشغيلي متوقع', transient: 'اتصال عابر' };
+  const KIND_CHIP = { software: 'chip-bad', important: 'chip-open', operational: 'chip-idle', transient: 'chip-idle' };
+
   const shown = rows
-    .filter((r) => (st.show === 'open' ? isOpen(r) : st.show === 'today'
+    .filter((r) => (st.show === 'software' ? isOpen(r) && ['software', 'important'].includes(errorKind(r))
+      : st.show === 'open' ? isOpen(r) : st.show === 'today'
       ? String(r.last_seen_at || '').slice(0, 10) === today : true))
     .filter((r) => inRange(String(r.last_seen_at || '').slice(0, 10), st.from, st.to))
     .filter((r) => {
       if (!st.q) return true;
-      return [r.code, codeAr(r.code), explainError(r), r.screen, r.operation, r.message_ar]
+      return [r.code, codeAr(r.code), KIND_AR[errorKind(r)], explainError(r), r.screen, r.operation, r.message_ar]
         .join(' ').toLowerCase().includes(st.q.toLowerCase());
     })
     .sort((a, b) => String(b.last_seen_at).localeCompare(String(a.last_seen_at)));
@@ -247,6 +293,7 @@ async function pageErrors() {
         <div style="font-weight:600">${esc(codeAr(r.code))}</div>
         <div class="hint mono" style="font-size:11px">${esc(r.code)}</div>
         <div class="hint">${esc(explainError(r))}</div>
+        <div style="margin-top:4px"><span class="chip ${KIND_CHIP[errorKind(r)]}">${esc(KIND_AR[errorKind(r)])}</span></div>
       </td>
       <td data-label="الشاشة">${r.screen ? `<span class="chip chip-open">${esc(r.screen)}</span>` : '—'}</td>
       <td data-label="العملية" class="mono" style="font-size:12px">${esc(r.operation || '—')}</td>
@@ -261,15 +308,15 @@ async function pageErrors() {
     </tr>`;
 
   app.innerHTML = `
-    ${pageHead('سجل الأخطاء', 'متابعة أخطاء التطبيق ومراجعة ما تم إصلاحه')}
+    ${pageHead('سجل الأخطاء', 'الأخطاء البرمجية أو المهمة فقط — التسجيل نفسه بيمنع الباقي، والقديم في فلتر «الكل»')}
 
     <div class="kpis">
       <div class="kpi"><div class="kpi-lbl">أخطاء النهاردة</div>
         <div class="kpi-val">${todayRows.length}</div></div>
       <div class="kpi"><div class="kpi-lbl">مرات التكرار النهاردة</div>
         <div class="kpi-val">${todayRows.reduce((s, r) => s + Number(r.occurrences || 0), 0)}</div></div>
-      <div class="kpi"><div class="kpi-lbl">مفتوحة</div>
-        <div class="kpi-val">${rows.filter(isOpen).length}</div></div>
+      <div class="kpi"><div class="kpi-lbl">برمجية/مهمة مفتوحة</div>
+        <div class="kpi-val">${rows.filter((r) => isOpen(r) && ['software', 'important'].includes(errorKind(r))).length}</div></div>
     </div>
 
     <div class="card">
@@ -284,7 +331,8 @@ async function pageErrors() {
       <div class="filters-grid">
         <div><label class="label" for="eShow">اعرض</label>
           <select id="eShow" class="input">
-            <option value="open" ${st.show === 'open' ? 'selected' : ''}>المفتوحة</option>
+            <option value="software" ${st.show === 'software' ? 'selected' : ''}>برمجية أو مهمة مفتوحة</option>
+            <option value="open" ${st.show === 'open' ? 'selected' : ''}>المفتوحة (كل الأنواع)</option>
             <option value="today" ${st.show === 'today' ? 'selected' : ''}>النهاردة</option>
             <option value="all" ${st.show === 'all' ? 'selected' : ''}>الكل</option>
           </select></div>
