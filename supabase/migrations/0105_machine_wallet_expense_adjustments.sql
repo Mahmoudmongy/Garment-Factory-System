@@ -1,4 +1,6 @@
--- 0063 — machine commissioning dates, e-wallet accounts, and retired expense types.
+-- 0105 — machine commissioning dates, e-wallet accounts, and retired expense types.
+-- Renumbered from the duplicate 0063: 0063_super_admin_manager_boundary.sql
+-- keeps 0063 because later migrations depend on its functions immediately.
 --
 -- Existing records are preserved. Retired expense categories are deactivated so
 -- old vouchers remain readable while new vouchers stop offering those choices.
