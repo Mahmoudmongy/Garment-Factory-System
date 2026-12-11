@@ -195,7 +195,7 @@ async function pageWorkerPay() {
         { label: '', render: (r) => `<button type="button" class="btn btn-primary btn-sm pay-detail-receipt" data-receipt="${esc(r.id)}">صرف الإيصال ده بس</button>` },
       ], list, 'مفيش إيصالات معتمدة مفتوحة.', null, [['', '', '', '<b>الإجمالي</b>', `<b>${amount(total)}</b>`, '']])}
       <div class="acts">
-        <button type="button" class="btn btn-primary" data-pay-all>صرف الكل (${esc(amount(total))})</button>
+        <button type="button" class="btn btn-primary" data-pay-all>صرف الكل (${amount(total)})</button>
         <button type="button" class="btn btn-ghost" data-close>إغلاق</button>
       </div>
     </div>`;
@@ -494,7 +494,7 @@ function openPayWorker(employeeId, name, openReceipts, due, preselectReceiptId) 
     if (!acct) { notifyErr('اختار الخزنة اللي هتدفع'); return; }
     if (!(amt > 0)) { notifyErr('المبلغ لازم يكون أكبر من صفر'); return; }
     if (amt > cap + 0.005) {
-      notifyErr(`المبلغ أكبر من المستحق (${amount(cap)})`);
+      notifyErr(`المبلغ أكبر من المستحق (${money(cap)})`);
       return;
     }
     /* جدول الإيصالات موجود بس لما يكون فيه إيصالات مفتوحة. الصنايعي بالراتب
