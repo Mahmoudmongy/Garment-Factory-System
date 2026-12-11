@@ -48,11 +48,12 @@ async function pageHome() {
   if (sf) cards.push(['مستحقات للموردين', amount(supplierDue), '#suppliers', 'supplier.view']);
   if (av) cards.push(['رصيد الخزنة والبنوك', amount(cash), '#accounts', 'account.view']);
   if (wf) cards.push(['مستحق للصنايعية', amount(due), '#worker-pay', 'worker.payment.create']);
-  const quick = [
+  const quickBtns = [
     can('production.assignment.create') ? `<a class="btn btn-ghost" href="#foreman">${btnIcon('package', 'تسليم واستلام')}</a>` : '',
     can('production.order.create') ? `<a class="btn btn-primary" href="#order-new">${btnIcon('scissors', 'أمر جديد')}</a>` : '',
     can('inventory.view') ? `<a class="btn btn-ghost" href="#warehouse">${btnIcon('store', 'استلام قماش')}</a>` : '',
   ].join('');
+  const quick = quickBtns ? `<div class="home-quick">${quickBtns}</div>` : '';
   const progress = po ? `<section class="card"><div class="card-head"><h2>تقدّم الأوامر المفتوحة</h2>${gate('production.order.view', '<a class="link" href="#orders">كل الأوامر</a>')}</div>
     ${open.length ? `<div class="ogrid">${open.slice(0, 6).map(o => {
       const delivered = Number(o.delivered_quantity || o.delivered || 0);

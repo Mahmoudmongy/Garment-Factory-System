@@ -127,6 +127,10 @@ assert.ok(read('preview/js/02-home.js').includes('kpi kpi-link') && read('previe
   'home KPI cards must render as links to their detail screens');
 assert.ok(read('preview/js/02-home.js').includes("'مستحقات للموردين'") && read('preview/js/02-home.js').includes("'#suppliers', 'supplier.view'"),
   'home must show a supplier-dues KPI linking to the suppliers screen');
+assert.ok(read('preview/js/02-home.js').includes('class="home-quick"')
+  && read('preview/interaction-tables.css').includes('.home-quick')
+  && read('preview/interaction-tables.css').includes('flex-wrap:nowrap'),
+  'home quick buttons must stay on one line');
 for (const [file, attr] of [
   ['preview/js/29-analytics.js', 'data-kpi-scroll'],
   ['preview/js/24-workers.js', 'data-kpi-scroll'],
