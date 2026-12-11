@@ -9,8 +9,11 @@ const VERSION = 'v56';
 const SHELL = `factory-shell-${VERSION}`;
 const KEEP = [SHELL];
 
-/* الملفات اللي لازم تتخزن وقت التثبيت عشان التطبيق يفتح offline من أول مرة. */
-const PRECACHE = ['/', '/index.html', '/app.js', '/db.js', '/js/12-cut-orders.js', '/js/24-workers.js', '/js/25-accounts.js', '/js/26-expenses.js', '/js/30-reports.js', '/js/34-help.js', '/js/35-my-work.js', '/js/36-worker-pay.js', '/js/40-paging.js', '/config.js', '/manifest.json', '/icons/app-192.png', '/icons/app-512.png', '/interaction-tables.css'];
+/* الملفات اللي لازم تتخزن وقت التثبيت عشان التطبيق يفتح offline من أول مرة.
+   الوحدات الكسولة (24/25/26/35/36) والأيقونة الكبيرة مش هنا عمدًا: كانت
+   بتتنزّل تاني بعد التحميل الأول رغم إن الشاشات دي ممكن ما تتفتحش أبدًا،
+   وبتتخزن لوحدها من كاش الـruntime عند أول زيارة فعلية. */
+const PRECACHE = ['/', '/index.html', '/app.js', '/db.js', '/js/12-cut-orders.js', '/js/30-reports.js', '/js/34-help.js', '/js/40-paging.js', '/config.js', '/manifest.json', '/icons/app-192.png', '/interaction-tables.css'];
 
 const OFFLINE_HTML = `<!doctype html>
 <html lang="ar" dir="rtl"><meta charset="utf-8">

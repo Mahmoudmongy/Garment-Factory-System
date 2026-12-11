@@ -6,7 +6,9 @@ async function pageAudit() {
   const st = window.__audit || (window.__audit = {
     from: '', to: '', table: '', actor: '', q: '', shown: PER_PAGE,
   });
-  const [logs, users] = await Promise.all([table('audit_events'), view('users')]);
+  /* السجل نفسه بيتصفّح من السيرفر صفحة صفحة (تحت في drawList) — هنا
+     بنجيب المستخدمين بس عشان قايمة «المستخدم» وأسماء اللي عملوا الحركات. */
+  const users = await view('users');
 
   const userName = (id) => {
     const u = users.find((x) => x.id === id);
@@ -34,7 +36,7 @@ async function pageAudit() {
 
   /* The dropdown is built from the schema, so it only ever offers names the log
      can actually contain. Empty log still shows the full list. */
-  const tables = [...new Set([...logs.map(entityOf), ...Object.keys(TABLE_AR)])]
+  const tables = [...new Set([...(st.table ? [st.table] : []), ...Object.keys(TABLE_AR)])]
     .filter(Boolean).sort();
 
   const summary = (l) => {
@@ -98,14 +100,63 @@ async function pageAudit() {
     </section>
     <div style="text-align:center;margin-top:12px" id="aMoreBox"></div>`;
 
+  /* التصفح من السيرفر: النوع والمستخدم والفترة بيترجموا لفلاتر على
+     الطلب نفسه (entity_type/user_id/occurred_at)، وكل «اعرض أكتر» بتجيب
+     الصفحة الجاية بس — الجدول كله ما بيتنزلش تاني زي الأول. البحث النصي
+     بيكمل محليًا على الصفوف المتجمعة لأنه بيقارن أسماء مترجمة. */
+  const AUDIT_COLS = ['id', 'occurred_at', 'user_id', 'action', 'entity_type', 'old_values', 'new_values', 'reason'];
+  const serverParams = () => ({
+    entity_type: st.table || undefined,
+    user_id: st.actor || undefined,
+    occurred_at_gte: st.from ? st.from + 'T00:00:00' : undefined,
+    occurred_at_lte: st.to ? st.to + 'T23:59:59.999' : undefined,
+  });
+  let fetched = [];
+  let serverDone = false;
+  let serverTotal = null;
+  let drawRun = 0;
+  const filteredFetched = () => fetched.filter(matches);
+
+  const ensureRows = async (run) => {
+    while (!serverDone && run === drawRun) {
+      if (filteredFetched().length >= st.shown) break;
+      const page = await OB.tablePage('audit_events', serverParams(), {
+        select: AUDIT_COLS, order: 'occurred_at.desc,id.desc',
+        allow: ['entity_type', 'user_id', 'occurred_at'],
+        limit: PER_PAGE, offset: fetched.length, withTotal: serverTotal === null,
+      });
+      if (run !== drawRun) return;
+      const pageRows = page.rows || [];
+      fetched = fetched.concat(pageRows);
+      if (page.total !== null && page.total !== undefined) serverTotal = page.total;
+      if (pageRows.length < PER_PAGE) serverDone = true;
+    }
+  };
+
   /* Drawing the list on its own is what stops the search box from being rebuilt
      under the caret on every keystroke — the filter box keeps focus and typing. */
-  const drawList = () => {
-    const rows = logs.slice().sort((a, b) =>
-      String(whenOf(b)).localeCompare(String(whenOf(a)))).filter(matches);
-    const page = rows.slice(0, st.shown);
+  const drawList = async (reset) => {
+    const run = ++drawRun;
+    if (reset) { fetched = []; serverDone = false; serverTotal = null; }
+    if (!fetched.length && !serverDone) {
+      $('#aList').innerHTML = '<div class="empty">جاري التحميل…</div>';
+    }
+    try {
+      await ensureRows(run);
+    } catch (e) {
+      if (run !== drawRun) return;
+      $('#aList').innerHTML = '<div class="empty">تعذّر تحميل سجل التعديلات دلوقتي</div>';
+      $('#aMoreBox').innerHTML = '';
+      notifyErr(humanError(e));
+      return;
+    }
+    if (run !== drawRun) return;
 
-    $('#aCount').textContent = rows.length ? `(${num(rows.length)})` : '';
+    const rows = filteredFetched();
+    const page = rows.slice(0, st.shown);
+    const exactTotal = !st.q && serverTotal !== null;
+    const countLabel = exactTotal ? serverTotal : rows.length;
+    $('#aCount').textContent = countLabel ? `(${num(countLabel)}${!exactTotal && !serverDone ? '+' : ''})` : '';
     $('#aList').innerHTML = page.length ? page.map((l) => `
       <div class="alog">
         <div class="alog-time hint mono">${esc(tsAr(whenOf(l)))}</div>
@@ -118,13 +169,13 @@ async function pageAudit() {
         <div class="hint alog-user">${esc(userName(l.user_id))}</div>
       </div>`).join('') : '<div class="empty">مفيش حركات مطابقة</div>';
 
-    const rest = rows.length - page.length;
-    $('#aMoreBox').innerHTML = rest > 0
-      ? `<button class="btn btn-ghost" id="aMore">اعرض أكتر (${num(rest)})</button>` : '';
-    if ($('#aMore')) $('#aMore').onclick = () => { st.shown += PER_PAGE; drawList(); };
+    const rest = exactTotal ? serverTotal - page.length : rows.length - page.length;
+    $('#aMoreBox').innerHTML = (rest > 0 || !serverDone)
+      ? `<button class="btn btn-ghost" id="aMore">اعرض أكتر${rest > 0 ? ` (${num(rest)})` : ''}</button>` : '';
+    if ($('#aMore')) $('#aMore').onclick = () => { st.shown += PER_PAGE; drawList(false); };
   };
 
-  drawList();
+  drawList(true);
 
   const clearPeriodSelection = () => {
     app.querySelectorAll('[data-range-kind]').forEach((b) => {
@@ -133,7 +184,7 @@ async function pageAudit() {
   };
   onDateRangeFilter('#aFrom', '#aTo', (from, to) => {
     window.__auditPeriod = ''; window.__auditOffset = 0; st.from = from; st.to = to;
-    st.shown = PER_PAGE; clearPeriodSelection(); drawList();
+    st.shown = PER_PAGE; clearPeriodSelection(); drawList(true);
   });
   app.querySelectorAll('[data-range-kind]').forEach((b) => {
     b.onclick = () => {
@@ -146,7 +197,7 @@ async function pageAudit() {
       clearPeriodSelection();
       b.classList.remove('btn-ghost'); b.classList.add('btn-primary'); b.setAttribute('aria-pressed', 'true');
       st.shown = PER_PAGE;
-      drawList();
+      drawList(true);
     };
   });
   $('#aClear').onclick = () => {
@@ -155,11 +206,15 @@ async function pageAudit() {
     $('#aFrom').value = ''; $('#aTo').value = '';
     $('#aTable').value = ''; $('#aActor').value = ''; $('#aQ').value = '';
     clearPeriodSelection();
-    drawList();
+    drawList(true);
   };
-  $('#aTable').onchange = (e) => { st.table = e.target.value; st.shown = PER_PAGE; drawList(); };
-  $('#aActor').onchange = (e) => { st.actor = e.target.value; st.shown = PER_PAGE; drawList(); };
-  $('#aQ').oninput = (e) => { st.q = e.target.value.trim(); st.shown = PER_PAGE; drawList(); };
+  $('#aTable').onchange = (e) => { st.table = e.target.value; st.shown = PER_PAGE; drawList(true); };
+  $('#aActor').onchange = (e) => { st.actor = e.target.value; st.shown = PER_PAGE; drawList(true); };
+  $('#aQ').oninput = (e) => {
+    st.q = e.target.value.trim(); st.shown = PER_PAGE;
+    clearTimeout(window.__auditQTimer);
+    window.__auditQTimer = setTimeout(() => drawList(false), 250);
+  };
 }
 
 /* ============================================================================

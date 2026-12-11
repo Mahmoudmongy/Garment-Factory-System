@@ -11,7 +11,6 @@ const weekStart = () => {
   d.setDate(d.getDate() - ((d.getDay() + 1) % 7));
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
-const todayISO = todayIso;
 const daysBetween = (from, to) => {
   if (!from) return 0;
   const a = new Date(String(from).slice(0, 10) + 'T00:00:00');

@@ -13,11 +13,8 @@
    مالوش إيصالات، فبيتصرف له على المستحق المحسوب من التعاقد والحضور.
    ========================================================================== */
 
-/* المفتاح بيتولّد مرة واحدة لكل محاولة صرف. لو الشبكة قطعت وأعاد المستخدم
-   المحاولة بنفس المفتاح، rpc_pay_worker بيرجّع نفس الدفعة بدل ما يعمل تانية. */
-function payKey(employeeId) {
-  return `pay-${employeeId}-${Date.now()}`;
-}
+/* مفتاح الصرف payKey معرّف في النواة المشتركة (00-core.js): تشغيل مرتبات
+   الشهر في شاشة الصنايعية بيحتاجه من غير ما تكون شاشة صرف الأجور اتفتحت. */
 
 /* ترتيب الحالات: المعتمد الأول وفيه الصرف، بعده المسلّم المستني اعتماد،
    وبعده الشغل اللي لسه في إيد الصنايعي. */
@@ -69,27 +66,32 @@ async function pageWorkerPay() {
   /* العدد واحد بياخد صيغة مفرد، وإلا المستخدم بيشوف «صنايعية» فوق رقم 1. */
   const dueWorkersLabel = due.length === 1 ? 'صنايعي ليه مستحق' : 'صنايعية ليهم مستحقات';
   const dueWorkersPhrase = due.length === 1 ? 'صنايعي واحد ليه مستحق' : `${num(due.length)} صنايعي ليهم مستحقات`;
+  /* الإيصالات اللي بتتفتح في نوافذ الصرف هي اللي ظاهرة بالفترة الحالية بس،
+     زي جدول المعتمد بالضبط — وإلا نافذة الصرف تعرض شغل بره الفترة المختارة. */
   const openByEmp = new Map();
-  receipts.forEach((r) => {
+  shownReceipts.forEach((r) => {
     if (!openByEmp.has(r.employee_id)) openByEmp.set(r.employee_id, []);
     openByEmp.get(r.employee_id).push(r);
   });
 
-  const recent = payments.filter((payment) => payment.status === 'active' && inPayPeriod(payment, 'payment_date'))
+  const recent = payments.filter((payment) => ['active', 'void'].includes(payment.status) && inPayPeriod(payment, 'payment_date'))
     .slice().sort((a, b) => String(b.payment_date || '').localeCompare(String(a.payment_date || ''))).slice(0, 25);
   /* worker_payments فيها employee_id بس. من غير الخريطة دي الجدول بيعرض
      UUID، والاسم موجود في workers اللي اقرأناه فوق بالفعل. */
   const nameById = new Map(workers.map((w) => [w.id, w.name]));
   /* نوع أجر كل صنايعي من أحدث شرط ساري — الشاشة بتفرّق بيه بين تاب القطعة وتاب الرواتب. */
+  /* زي السيرفر بالضبط: أحدث شرط ساري بتاريخ النهارده أو قبله بس. شرط
+     مستقبلي لسه ما بدأش ما يغيّرش تصنيف النهارده، ومن غير شرط ساري
+     الصنايعي بالقطعة من قالب الإنتاج (نفس افتراض fn_worker_due). */
   const termByEmp = new Map();
-  const termFallback = new Map();
-  (payTerms || []).forEach((t) => {
-    if (!termFallback.has(t.employee_id)) termFallback.set(t.employee_id, t);
-    if (!termByEmp.has(t.employee_id) && String(t.effective_from || '').slice(0, 10) <= todayIso()) {
-      termByEmp.set(t.employee_id, t);
-    }
-  });
-  termFallback.forEach((t, id) => { if (!termByEmp.has(id)) termByEmp.set(id, t); });
+  (payTerms || []).slice()
+    .sort((a, b) => String(b.effective_from || '').localeCompare(String(a.effective_from || ''))
+      || String(b.created_at || '').localeCompare(String(a.created_at || '')))
+    .forEach((t) => {
+      if (!termByEmp.has(t.employee_id) && String(t.effective_from || '').slice(0, 10) <= todayIso()) {
+        termByEmp.set(t.employee_id, t);
+      }
+    });
   /* من غير شرط متسجل = بالقطعة من قالب الإنتاج (نفس افتراض حساب المستحق). */
   const basisOf = (w) => (termByEmp.get(w.id) || {}).pay_basis || 'piece';
   if (!PAY_KIND_TABS.some(([k]) => k === window.__workerPayKind)) window.__workerPayKind = 'piece';
@@ -140,8 +142,8 @@ async function pageWorkerPay() {
     { label: 'تاريخ التسليم', render: (s) => esc(dateAr(s.submit_date)) },
   ], shownSubmissions, 'مفيش شغل مستني اعتماد — بيظهر هنا لما الصنايعي يسلّمه، وبيبقى فلوس لما يتعتمد.');
 
-  /* سطر واحد لكل صنايعي بإجمالي معتمده المفتوح، والتفاصيل بالإيصالات
-     بتتفتح من السطر نفسه. مجموع الأسطر لازم يساوي إجمالي المستحق فوق. */
+  /* سطر واحد لكل صنايعي بإجمالي معتمده المفتوح في الفترة المعروضة،
+     والتفاصيل بالإيصالات بتتفتح من السطر نفسه. */
   const approvedGroups = () => {
     const byEmp = new Map();
     shownReceipts.forEach((r) => {
@@ -384,7 +386,7 @@ function openPayWorker(employeeId, name, openReceipts, due, preselectReceiptId) 
 
     <p class="hint">${openReceipts.length
     ? 'المبلغ اللي هيتصرف بيتوزّع على الإيصالات المختارة. اللي تسيبه مش مختار بيفضل مستحق على الحساب، ومش هيتدفع مرتين.'
-    : 'الصنايعي ده بياخد راتب، مالوش إيصالات شغل. المبلغ هيتسجل كدفعة على حسابه ويقلّل المستحق.'}</p>
+    : 'مالوش إيصالات معتمدة مفتوحة لحد دلوقتي. المبلغ هيتسجل كدفعة على حسابه ويقلّل المستحق.'}</p>
 
     <div class="modal-grid two">
       <div class="field">
@@ -453,6 +455,13 @@ function openPayWorker(employeeId, name, openReceipts, due, preselectReceiptId) 
   const close = () => mask.remove();
   const sumBox = form.querySelector('#pwSum');
   const amtBox = form.querySelector('#pwAmt');
+  /* المفتاح ثابت طول ما النافذة مفتوحة: إعادة محاولة بعد قطع شبكة بنفس
+     المدخلات بترجّع نفس الدفعة من السيرفر بدل دفعها مرتين. أي تغيير في
+     المدخلات بيجدّده (نفس نمط شاشة الخزنة). */
+  let payRequestKey = null;
+  const resetPayKey = () => { payRequestKey = null; };
+  form.addEventListener('input', resetPayKey);
+  form.addEventListener('change', resetPayKey);
 
   /* المبلغ بيتظبط على مجموع المختار، لأن الدفعة لازم تساوي أو تقل عن اللي
      بتقفله. لو المستخدم عدّل المبلغ بنفسه، تعديله هو اللي يمشي. */
@@ -525,7 +534,7 @@ function openPayWorker(employeeId, name, openReceipts, due, preselectReceiptId) 
         p_date: dateVal(form.querySelector('#pwDate'), 'التاريخ'),
         p_receipts: lines,
         p_notes: form.querySelector('#pwNotes').value.trim() || null,
-        p_key: payKey(employeeId),
+        p_key: (payRequestKey = payRequestKey || payKey(employeeId)),
       });
       close();
       notify(`اتصرف ${money(res.amount)} — قفل ${money(res.allocated)} من الإيصالات`);

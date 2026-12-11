@@ -241,6 +241,12 @@ function openExpenseForm({ cats, orders, accounts, machines, presetCat, onDone }
 
   const form = mask.querySelector('form');
   const close = () => mask.remove();
+  /* مفتاح منع التكرار: ثابت عند إعادة المحاولة بنفس المدخلات، وبيتجدّد
+     عند أي تغيير فيها — نفس نمط شاشة الخزنة. */
+  let expenseRequestKey = null;
+  const resetExpenseKey = () => { expenseRequestKey = null; };
+  form.addEventListener('input', resetExpenseKey);
+  form.addEventListener('change', resetExpenseKey);
   mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = close; });
   mask.onclick = (e) => { if (e.target === mask) close(); };
   mask.onkeydown = (e) => { if (e.key === 'Escape') close(); };
@@ -281,6 +287,7 @@ function openExpenseForm({ cats, orders, accounts, machines, presetCat, onDone }
       if (!category) throw new Error('بند المصروف غير مربوط بتصنيف معتمد في قاعدة البيانات');
       const description = form.querySelector('#xeDesc').value.trim() || category.name_ar;
       if (description.length < 3) throw new Error('بيان المصروف لازم يكون ٣ حروف على الأقل');
+      expenseRequestKey = expenseRequestKey || newRequestKey('expense');
       await rpc('rpc_record_expense', {
         p: {
           account: acct,
@@ -292,7 +299,9 @@ function openExpenseForm({ cats, orders, accounts, machines, presetCat, onDone }
           machine: form.querySelector('#xeMachine').value || null,
           payment: { method: 'cash' },
         },
+        p_key: expenseRequestKey,
       });
+      expenseRequestKey = null;
       notify('اتسجل المصروف');
       close();
       onDone();

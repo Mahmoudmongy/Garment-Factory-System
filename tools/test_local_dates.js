@@ -11,7 +11,10 @@ process.env.TZ = 'Africa/Cairo';
 const root = path.resolve(__dirname, '..');
 const core = fs.readFileSync(path.join(root, 'preview/js/00-core.js'), 'utf8');
 const start = core.indexOf('const localDateIso =');
-const end = core.indexOf('\n\n/* وقت واسم جدول', start);
+/* الـmarker سطر فاضي وبعده تعليق القسم — من غير حساسية لنهايات الأسطر
+   (CRLF على ويندوز وLF على لينكس كانوا بيكسروا البحث الحرفي). */
+const endRel = core.slice(start).search(/\r?\n[ \t\r]*\n\/\* وقت واسم جدول/);
+const end = endRel === -1 ? -1 : start + endRel;
 assert.notEqual(start, -1, 'localDateIso helper must exist in 00-core.js');
 assert.notEqual(end, -1, 'date helper block must have a stable end marker');
 
@@ -43,12 +46,13 @@ for (const file of ['preview/js/02-home.js', 'preview/js/29-analytics.js', 'prev
 
 /* The shared date picker uses a Saturday-first 6-week grid and preserves ISO dates. */
 const gridStart = core.indexOf('const datePickerMonthGrid =');
-const gridEnd = core.indexOf('\n\nlet activeDatePickerInput', gridStart);
+const gridEndRel = core.slice(gridStart).search(/\r?\n[ \t\r]*\nlet activeDatePickerInput/);
+const gridEnd = gridEndRel === -1 ? -1 : gridStart + gridEndRel;
 assert.notEqual(gridStart, -1, 'shared calendar grid helper must exist');
 assert.notEqual(gridEnd, -1, 'calendar grid helper must have a stable end marker');
 const calendarContext = {};
 vm.runInNewContext(core.slice(0, 0) +
-  core.slice(core.indexOf('const localDateIso ='), core.indexOf('\n\n/* وقت واسم جدول', core.indexOf('const localDateIso =')))
+  core.slice(start, end)
   + '\n' + core.slice(gridStart, gridEnd)
   + '\nglobalThis.__grid = datePickerMonthGrid;', calendarContext);
 const marchGrid = calendarContext.__grid(2026, 2);

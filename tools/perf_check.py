@@ -68,6 +68,11 @@ DIST = ROOT / 'dist'
 # في الإضافة والتعديل، ونقل الصنعة بعد طريقة حساب الأجر وتفعيلها للقطعة
 # (الإنتاج) بس لأن مراحلها من قالب أمر الإنتاج؛ الفعلي ~63.7KB خامًا
 # و~14.3KB مضغوطًا، والملف وحدة مؤجلة كما هو.
+#
+# 2026-12-11: db.js رُفع خامًا إلى 48KB لدعم (select/order) من السيرفر
+# وtablePage بتصفح offset/limit وعدد كلي اختياري — بيقلل بايتات كل شاشة
+# بتقرأ أعمدة محددة أو صفحة واحدة بدل الجدول كله؛ الفعلي ~46.7KB خامًا
+# و~12.4KB على الشبكة، والسقف على الشبكة فضل 13KB زي ما هو.
 BUDGETS = {
     'app.js': (481, 105),
     'js/12-cut-orders.js': (16, 5),
@@ -79,7 +84,7 @@ BUDGETS = {
     'js/35-my-work.js': (20, 6),
     'js/36-worker-pay.js': (36, 9),
     'js/40-paging.js': (8, 3),
-    'db.js': (42, 13),
+    'db.js': (48, 13),
     'index.html': (46, 14),
     # Calendar picker styles are shared across all date fields; compressed wire cap stays 2KB.
     'interaction-tables.css': (6, 2),

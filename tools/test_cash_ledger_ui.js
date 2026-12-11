@@ -106,10 +106,12 @@ assert.ok(perf.includes("'js/24-workers.js': (65, 15)")
   && perf.includes("'js/36-worker-pay.js': (36, 9)"));
 assert.ok(perf.includes("LAZY_ASSETS = {'js/24-workers.js', 'js/25-accounts.js', 'js/26-expenses.js', 'js/35-my-work.js', 'js/36-worker-pay.js'}"));
 const sw = read('preview/sw.js');
-assert.ok(sw.includes("'/js/25-accounts.js'") && sw.includes("'/js/26-expenses.js'"), 'standalone account and expense screens are precached');
-for (const name of ['/js/24-workers.js', '/js/35-my-work.js', '/js/36-worker-pay.js']) {
-  assert.ok(sw.includes(name), `${name} is cached for offline use after install`);
+/* الوحدات الكسولة ما بتتخزنش مسبقًا عند التثبيت — بتتنزّل عند أول فتح
+   فعلي لشاشتها وتتخزن من كاش الـruntime. الشل الأساسي بس اللي مسبق. */
+for (const name of ['/js/24-workers.js', '/js/25-accounts.js', '/js/26-expenses.js', '/js/35-my-work.js', '/js/36-worker-pay.js', '/icons/app-512.png']) {
+  assert.ok(!sw.includes(`'${name}'`), `${name} must not be precached`);
 }
+assert.ok(sw.includes("'/app.js'") && sw.includes("'/db.js'") && sw.includes("'/icons/app-192.png'"), 'app shell is precached');
 assert.ok(core.includes('navScrollTop'));
 
 console.log('Cash ledger, date periods, order progress, cutting tab, scroll and performance regressions passed.');

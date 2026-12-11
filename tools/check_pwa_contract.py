@@ -92,9 +92,15 @@ for size, url in required_icons.items():
 sw = (PREVIEW / "sw.js").read_text(encoding="utf-8")
 match = re.search(r"const PRECACHE = \[(.*?)\];", sw, re.S)
 precache = set(re.findall(r"'([^']+)'", match.group(1))) if match else set()
-for url in [*required_icons.values(), "/js/25-accounts.js", "/js/26-expenses.js"]:
+for url in ["/", "/index.html", "/app.js", "/db.js", "/icons/app-192.png"]:
     if url not in precache:
         problems.append(f"service worker does not precache {url}")
+# Lazy screen modules and the large icon must NOT be precached: they download
+# on first real visit via the runtime cache instead of on every install.
+for url in ["/js/24-workers.js", "/js/25-accounts.js", "/js/26-expenses.js",
+            "/js/35-my-work.js", "/js/36-worker-pay.js", "/icons/app-512.png"]:
+    if url in precache:
+        problems.append(f"service worker must not precache lazy/optional {url}")
 
 index = (PREVIEW / "index.html").read_text(encoding="utf-8")
 for snippet in ('rel="manifest"', 'rel="apple-touch-icon"', 'rel="icon"', "serviceWorker.register('/sw.js')"):

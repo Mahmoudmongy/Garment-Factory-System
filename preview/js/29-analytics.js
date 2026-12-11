@@ -43,9 +43,10 @@ async function pageAnalytics() {
   const reworkTotal = inPeriod.reduce((s, a) => s + Number(a.rework_qty || 0), 0);
   const rejPct = acc + rej > 0 ? (rej / (acc + rej) * 100) : 0;
 
-  /* «خلص» = شنط اتسلّمت من الإنتاج في الفترة. «اتسلّم» = أذون التسليم. */
+  /* «خلص» = شنط خلصت إنتاجها في الفترة. حالة الشنطة القانونية «done» —
+     قيمتا finished/delivered ما بقوش موجودين فكان المؤشر دايمًا صفر. */
   const ready = bundles
-    .filter((b) => b.status === 'finished' || b.status === 'delivered')
+    .filter((b) => b.status === 'done')
     .filter((b) => inRange(b.updated_at || b.cut_date, from, to))
     .reduce((s, b) => s + Number(b.quantity || 0), 0);
 
@@ -131,7 +132,7 @@ async function pageAnalytics() {
     const e = localDateIso(stop);
     const dayCount = Math.round((stop - start) / 86400000) + 1;
     const wReady = bundles
-      .filter((b) => b.status === 'finished' || b.status === 'delivered')
+      .filter((b) => b.status === 'done')
       .filter((b) => inRange(b.updated_at || b.cut_date, s, e))
       .reduce((sum, b) => sum + Number(b.quantity || 0), 0);
     const wDelivered = Object.entries(deliveryByDay)

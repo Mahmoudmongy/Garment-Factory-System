@@ -96,7 +96,10 @@ for (const [url, file] of versionedAssets) {
 }
 fs.writeFileSync(path.join(out, 'index.html'), html);
 
-const shellFiles = ['index.html', 'app.js', 'db.js', 'config.js', 'manifest.json', 'icons/app-192.png', 'icons/app-512.png', 'js/12-cut-orders.js', 'js/24-workers.js', 'js/25-accounts.js', 'js/26-expenses.js', 'js/30-reports.js', 'js/34-help.js', 'js/35-my-work.js', 'js/36-worker-pay.js', 'js/40-paging.js', 'interaction-tables.css'];
+/* بصمة إصدار الـSW من ملفات الشل المتخزنة مسبقًا بس — الوحدات الكسولة
+   والأيقونة الكبيرة بتتحدّث من الشبكة أولًا (runtime) فمش محتاجة تقلب
+   إصدار الكاش وتعيد تنزيل الشل كله مع كل تعديل عليها. */
+const shellFiles = ['index.html', 'app.js', 'db.js', 'config.js', 'manifest.json', 'icons/app-192.png', 'js/12-cut-orders.js', 'js/30-reports.js', 'js/34-help.js', 'js/40-paging.js', 'interaction-tables.css'];
 const hash = crypto.createHash('sha256');
 for (const name of shellFiles) {
   hash.update(fs.readFileSync(path.join(out, name)));

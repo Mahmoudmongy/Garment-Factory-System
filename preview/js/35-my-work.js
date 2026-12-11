@@ -18,7 +18,7 @@ async function pageMyWork() {
   const [data, paySummary] = await Promise.all([
     rpc('rpc_my_work'), rpc('rpc_my_pay_summary'),
   ]);
-  const tab = window.__myWorkTab || 'holding';
+  const tab = window.__myWorkTab === 'submitted' ? 'approvedUnpaid' : (window.__myWorkTab || 'holding');
   const dateFilters = window.__myWorkDateFilters || (window.__myWorkDateFilters = {});
   const stateFor = (key) => dateFilters[key] || (dateFilters[key] = { from: '', to: '', period: '', offset: 0 });
   const dateState = stateFor(tab);
@@ -27,8 +27,13 @@ async function pageMyWork() {
     .slice().sort((a, b) => String(b[key] || (fallbackKey ? b[fallbackKey] : '') || '')
       .localeCompare(String(a[key] || (fallbackKey ? a[fallbackKey] : '') || '')));
   const available = data.available || [];
-  const holding = filterWorkRows(data.holding, 'assigned_at', null, stateFor('holding'));
-  const submitted = filterWorkRows(data.submitted, 'receipt_date', 'approved_at', stateFor('submitted'));
+  /* الشغل اللي سلّمه ومستني اعتماد مكانه تاب «مستني اعتماد» بس — وجوده في
+     تاب «في إيدك» كمان كان بيعدّه مرتين في عدّادات صنايعي واحد. */
+  const holding = filterWorkRows(data.holding, 'assigned_at', null, stateFor('holding'))
+    .filter((h) => !h.submitted_at);
+  /* الاسم ده «معتمد لسه ما اتصرفش» مش «اتسلّم» — كلمة submitted في شاشة
+     صرف الأجر معناها العكس، فتوحيد الاسم الداخلي هنا بيمنع اللخبطة. */
+  const approvedUnpaid = filterWorkRows(data.submitted, 'receipt_date', 'approved_at', stateFor('approvedUnpaid'));
   const pending = filterWorkRows(data.pending, 'submit_date', 'submitted_at', stateFor('pending'));
   const halted = filterWorkRows(data.halted, 'halted_at', null, stateFor('halted'));
   const basisAr = { piece: 'بالقطعة', monthly: 'شهري', weekly: 'أسبوعي' };
@@ -72,8 +77,8 @@ async function pageMyWork() {
         في إيدك (${num(holding.length)})</a>
       <a role="tab" class="tab${tab === 'pending' ? ' on' : ''}" href="#my-work" id="tabPending">
         مستني اعتماد (${num(pending.length)})</a>
-      <a role="tab" class="tab${tab === 'submitted' ? ' on' : ''}" href="#my-work" id="tabSubmitted">
-        اتعتمد — لسه ما اتصرفش (${num(submitted.length)})</a>
+      <a role="tab" class="tab${tab === 'approvedUnpaid' ? ' on' : ''}" href="#my-work" id="tabSubmitted">
+        اتعتمد — لسه ما اتصرفش (${num(approvedUnpaid.length)})</a>
       ${halted.length ? `
       <a role="tab" class="tab${tab === 'halted' ? ' on' : ''}" href="#my-work" id="tabHalted">
         موقوف (${num(halted.length)})</a>` : ''}
@@ -200,7 +205,7 @@ async function pageMyWork() {
         { label: 'السعر', num: true, render: (r) => money(Number(r.piece_rate)) },
         { label: 'أجرك', num: true, render: (r) => `<b>${money(Number(r.amount))}</b>` },
         { label: 'التاريخ', render: (r) => dateAr(r.receipt_date || r.approved_at) },
-      ], submitted, 'لسه مفيش شغل اتعتمد لك — أول ما رئيس الصنايعية يعتمد شغلك هيظهر هنا بأجره')}
+      ], approvedUnpaid, 'لسه مفيش شغل اتعتمد لك — أول ما رئيس الصنايعية يعتمد شغلك هيظهر هنا بأجره')}
     `}`;
 
   if (tab !== 'available') {
@@ -230,7 +235,7 @@ async function pageMyWork() {
   const tabP = $('#tabPending');
   if (tabP) tabP.onclick = (e) => { e.preventDefault(); window.__myWorkTab = 'pending'; pageMyWork(); };
   const tabS = $('#tabSubmitted');
-  if (tabS) tabS.onclick = (e) => { e.preventDefault(); window.__myWorkTab = 'submitted'; pageMyWork(); };
+  if (tabS) tabS.onclick = (e) => { e.preventDefault(); window.__myWorkTab = 'approvedUnpaid'; pageMyWork(); };
   const tabX = $('#tabHalted');
   if (tabX) tabX.onclick = (e) => { e.preventDefault(); window.__myWorkTab = 'halted'; pageMyWork(); };
 
