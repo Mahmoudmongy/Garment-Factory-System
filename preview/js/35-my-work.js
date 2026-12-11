@@ -27,12 +27,10 @@ async function pageMyWork() {
     .slice().sort((a, b) => String(b[key] || (fallbackKey ? b[fallbackKey] : '') || '')
       .localeCompare(String(a[key] || (fallbackKey ? a[fallbackKey] : '') || '')));
   const available = data.available || [];
-  /* الشغل اللي سلّمه ومستني اعتماد مكانه تاب «مستني اعتماد» بس — وجوده في
-     تاب «في إيدك» كمان كان بيعدّه مرتين في عدّادات صنايعي واحد. */
+  /* اللي سلّمه مستني اعتماد مكانه تاب «مستني اعتماد» بس. */
   const holding = filterWorkRows(data.holding, 'assigned_at', null, stateFor('holding'))
     .filter((h) => !h.submitted_at);
-  /* الاسم ده «معتمد لسه ما اتصرفش» مش «اتسلّم» — كلمة submitted في شاشة
-     صرف الأجر معناها العكس، فتوحيد الاسم الداخلي هنا بيمنع اللخبطة. */
+  /* اتعتمد ولسه ما اتصرفش — مش «اتسلّم». */
   const approvedUnpaid = filterWorkRows(data.submitted, 'receipt_date', 'approved_at', stateFor('approvedUnpaid'));
   const pending = filterWorkRows(data.pending, 'submit_date', 'submitted_at', stateFor('pending'));
   const halted = filterWorkRows(data.halted, 'halted_at', null, stateFor('halted'));
