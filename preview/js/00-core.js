@@ -1414,6 +1414,69 @@ document.addEventListener('keydown', (e) => {
   top.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: false }));
 });
 
+/* زرار الرجوع (في التليفون والمتصفح) يقفل آخر نافذة مفتوحة الأول قبل ما
+   ينقّل الصفحة: كل نافذة بتتلزق في body (أي .mask أو معاينة صورة) بنسجل
+   لها إدخال تاريخ بنفس رابط الصفحة الحالي، فلما الرجوع يوصلنا للخلف
+   بنقفل النافذة اللي فوق بنفس سكة Escape من غير ما نسيب الشاشة.
+   القفل العادي (زرار إلغاء/حفظ) بيرجع خطوة تاريخ واحدة عشان الإدخال
+   يتسحب وميبقاش الرجوع الجاي ضغطة فاضية. */
+let modalHistoryDepth = 0;
+let modalPopsToIgnore = 0;
+let modalBackClosings = 0;
+const isModalNode = (node) => node.nodeType === 1 && !!node.classList
+  && (node.classList.contains('mask') || node.classList.contains('photo-preview-mask'));
+function closeTopModalForBack() {
+  const masks = [...document.querySelectorAll('.mask,.photo-preview-mask')];
+  if (!masks.length) return false;
+  const top = masks[masks.length - 1];
+  modalBackClosings += 1;
+  if (top.classList.contains('photo-preview-mask')) {
+    let closed = false;
+    try {
+      if (typeof closeActivePhotoPreview === 'function') { closeActivePhotoPreview(); closed = true; }
+    } catch (e) { /* بنكمّل بمسار Escape التحتي */ }
+    if (!closed) {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: false }));
+      if (top.isConnected) top.remove();
+    }
+  } else {
+    top.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: false }));
+    if (top.isConnected) {
+      const cancel = top.querySelector('[data-cancel]');
+      if (cancel) cancel.click(); else top.remove();
+    }
+  }
+  return true;
+}
+window.addEventListener('popstate', () => {
+  if (modalPopsToIgnore > 0) { modalPopsToIgnore -= 1; return; }
+  if (modalHistoryDepth > 0) closeTopModalForBack();
+});
+const watchModalsForBack = () => {
+  if (!document.body) return;
+  new MutationObserver((records) => {
+    for (const rec of records) {
+      for (const node of rec.addedNodes) {
+        if (!isModalNode(node)) continue;
+        try {
+          history.pushState({ gfsModal: modalHistoryDepth + 1 }, '', location.href);
+          modalHistoryDepth += 1;
+        } catch (e) { /* بيئة من غير تاريخ متاح: السلوك القديم يفضل شغال */ }
+      }
+      for (const node of rec.removedNodes) {
+        if (!isModalNode(node)) continue;
+        if (modalHistoryDepth <= 0) continue;
+        modalHistoryDepth -= 1;
+        if (modalBackClosings > 0) { modalBackClosings -= 1; continue; }
+        modalPopsToIgnore += 1;
+        history.back();
+      }
+    }
+  }).observe(document.body, { childList: true });
+};
+if (document.body) watchModalsForBack();
+else document.addEventListener('DOMContentLoaded', watchModalsForBack, { once: true });
+
 /* رسالة المتصفح الافتراضية إنجليزي ("Please fill out this field").
    بقت عربية عشان الشاشة كلها عربي. */
 document.addEventListener('invalid', (e) => {

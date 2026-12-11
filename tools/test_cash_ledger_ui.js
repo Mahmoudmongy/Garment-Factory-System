@@ -131,6 +131,11 @@ assert.ok(read('preview/js/02-home.js').includes('class="home-quick"')
   && read('preview/interaction-tables.css').includes('.home-quick')
   && read('preview/interaction-tables.css').includes('flex-wrap:nowrap'),
   'home quick buttons must stay on one line');
+assert.ok(core.includes('gfsModal') && core.includes("addEventListener('popstate'")
+  && core.includes('closeTopModalForBack') && core.includes('MutationObserver'),
+  'hardware back must close the top modal instead of leaving the screen');
+assert.ok(read('preview/js/90-router.js').includes('edgeZone') && read('preview/js/90-router.js').includes('drawerTouchStart'),
+  'drawer must open from a wide edge swipe on touch screens');
 for (const [file, attr] of [
   ['preview/js/29-analytics.js', 'data-kpi-scroll'],
   ['preview/js/24-workers.js', 'data-kpi-scroll'],
