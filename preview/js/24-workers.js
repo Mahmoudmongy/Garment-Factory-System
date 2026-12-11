@@ -462,7 +462,7 @@ async function employeeDialog(onDone) {
       if (payBasis && created && created.id) {
         try {
           await rpc('rpc_set_pay_terms', {
-            p_employee: created.id,
+            p_employee: created.id, p_key: newRequestKey('pay-terms'),
             p_pay_basis: payBasis,
             p_piece_rate: payBasis === 'piece' ? payAmount : 0,
             p_monthly_salary: payBasis === 'monthly' ? payAmount : 0,
@@ -736,7 +736,7 @@ async function pageWorkers(loadMore = false) {
           } else if (amt > 0 && (b !== currentBasis || Math.abs(amt - currentAmount) > 0.005)) {
             try {
               await rpc('rpc_set_pay_terms', {
-                p_employee: w.id, p_pay_basis: b,
+                p_employee: w.id, p_key: newRequestKey('pay-terms'), p_pay_basis: b,
                 p_piece_rate: 0, p_monthly_salary: b === 'monthly' ? amt : 0,
                 p_weekly_salary: b === 'weekly' ? amt : 0, p_daily_wage: b === 'daily' ? amt : 0,
                 p_stage_key: null, p_effective_from: todayIso(),
@@ -1131,7 +1131,7 @@ async function pageWorker(id) {
         /* The RPC takes one named figure per basis rather than a generic amount,
            so the column that is written is explicit at the call site. */
         await rpc('rpc_set_pay_terms', {
-          p_employee: id,
+          p_employee: id, p_key: newRequestKey('pay-terms'),
           p_pay_basis: basis,
           p_piece_rate: 0,
           p_monthly_salary: basis === 'monthly' ? amount : 0,
