@@ -45,6 +45,9 @@ for (const [file, marker] of [
 }
 assert.ok(read('preview/js/30-reports.js').includes('datePeriodButtons(period, true, from, to)'));
 assert.ok(read('preview/js/33-audit.js').includes('datePeriodButtons(window.__auditPeriod || \'\', false, st.from, st.to)'));
+const auditSource = read('preview/js/33-audit.js');
+assert.ok(auditSource.includes("OB.tablePage('audit_events'") && auditSource.includes('Array.isArray(page) ? page : (page.rows || [])'),
+  'audit paging must accept both tablePage return shapes (array rows and {rows,total})');
 assert.ok(read('preview/js/29-analytics.js').includes('datePeriodButtons(period, false, from, to)'));
 assert.ok(read('preview/js/26-expenses.js').includes('datePeriodButtons(window.__expPeriod || \'\', false, f.from, f.to)'));
 

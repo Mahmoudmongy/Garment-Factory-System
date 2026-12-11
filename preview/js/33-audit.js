@@ -126,9 +126,11 @@ async function pageAudit() {
         limit: PER_PAGE, offset: fetched.length, withTotal: serverTotal === null,
       });
       if (run !== drawRun) return;
-      const pageRows = page.rows || [];
+      /* tablePage بيرجّع {rows,total} بس مع withTotal، وإلا مصفوفة صفوف
+         مباشرة — الصفحات اللي بعد الأولى لازم تتقرا بالشكلين. */
+      const pageRows = Array.isArray(page) ? page : (page.rows || []);
       fetched = fetched.concat(pageRows);
-      if (page.total !== null && page.total !== undefined) serverTotal = page.total;
+      if (!Array.isArray(page) && page.total !== null && page.total !== undefined) serverTotal = page.total;
       if (pageRows.length < PER_PAGE) serverDone = true;
     }
   };
