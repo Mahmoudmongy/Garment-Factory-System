@@ -195,7 +195,7 @@ function fabricDialog(kind, customers, fabric, done) {
   form.onsubmit = async (e) => {
     e.preventDefault();
     const lines = readLines();
-    if (!lines.length) { notify('اكتب لون وكمية على الأقل'); return; }
+    if (!lines.length) { notifyErr('اكتب لون وكمية على الأقل'); return; }
     const payload = {
       p_customer: custSelect.value,
       p_lines: lines,

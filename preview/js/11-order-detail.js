@@ -703,7 +703,7 @@ async function pageOrder(id, tab) {
     const max = +b.dataset.maxCredit, raw = window.prompt(`اعتماد من ${num(max)} قطعة بسعر التسليم الأصلي`, String(max));
     if (raw === null) return;
     const quantity = +raw;
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > max) return notify('كمية غير صحيحة');
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > max) return notifyErr('كمية غير صحيحة');
     if (b.dataset.creditQty != quantity) {
       b.dataset.creditQty = quantity;
       b.dataset.creditKey = 'ret-cn-' + b.dataset.creditReturn + '-' + Date.now();
@@ -974,13 +974,13 @@ function renderReturnForm(order, bundles, deliveries = [], deliveryLines = [], r
     const submit = $('#rtGo');
     if (!submit || submit.disabled) return;
     const qty = Number($('#rtQty').value || 0);
-    if (!qty || qty <= 0) { notify('اكتب كمية صحيحة'); return; }
+    if (!qty || qty <= 0) { notifyErr('اكتب كمية صحيحة'); return; }
     const picked = pairs[Number($('#rtPair').value)];
     const reason = $('#rtReason').value.trim();
     if (!picked || !Number.isInteger(qty) || qty <= 0 || qty > picked.available) {
-      notify('الكمية لازم تكون رقم صحيح ولا تتجاوز المتبقي من إذن التسليم'); return;
+      notifyErr('الكمية لازم تكون رقم صحيح ولا تتجاوز المتبقي من إذن التسليم'); return;
     }
-    if (reason.length < 2) { notify('اكتب سبب المرتجع'); return; }
+    if (reason.length < 2) { notifyErr('اكتب سبب المرتجع'); return; }
 
     submit.disabled = true;
     submit.textContent = 'جارٍ التسجيل...';
@@ -1313,13 +1313,13 @@ function renderCutForm(order, remaining, container) {
   $('#mColour').onclick = () => { mode = 'colour'; paintMode(); };
   $('#cApplySizes').onclick = () => {
     sizes = parseList($('#cSizes').value);
-    if (!sizes.length) { notify('اكتب المقاسات'); return; }
+    if (!sizes.length) { notifyErr('اكتب المقاسات'); return; }
     Object.keys(qty).forEach((k) => { if (!sizes.includes(k.split('||')[1])) delete qty[k]; });
     fill();
   };
   $('#cApplyColours').onclick = () => {
     colours = parseList($('#cColours').value);
-    if (!colours.length) { notify('اكتب الألوان'); return; }
+    if (!colours.length) { notifyErr('اكتب الألوان'); return; }
     fill();
   };
   /* Redraw on `change`, not on every keystroke: the redraw replaces the input
@@ -1335,7 +1335,7 @@ function renderCutForm(order, remaining, container) {
       const q = Number(qty[c + '||' + s] || 0);
       if (q > 0) lines.push({ colour: c, size: s, quantity: q });
     }));
-    if (!lines.length) { notify('اكتب الكميات في الجدول'); return; }
+    if (!lines.length) { notifyErr('اكتب الكميات في الجدول'); return; }
     const per = Math.max(1, Number($('#cBundle').value || 40));
     /* v2 takes explicit bundles rather than a size/colour grid plus a bundle size,
        so the split happens here: each grid cell is cut into ceil(qty/per) bundles.
@@ -1413,7 +1413,7 @@ function renderDeliveryForm(order, deliveryReady, deliveryLines = [], returns = 
         lines.push({ colour: g.colour, size: g.size, quantity: q });
       }
     });
-    if (!lines.length) { notify('اكتب كمية واحدة على الأقل'); return; }
+    if (!lines.length) { notifyErr('اكتب كمية واحدة على الأقل'); return; }
     try {
       const btn = $('#dGo');
       btn.disabled = true;

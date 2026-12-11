@@ -57,7 +57,7 @@ function barcodeSVG(text, opts) {
 function printDoc(title, bodyHtml, opts) {
   const o = Object.assign({ back: '#faf8f4' }, opts || {});
   const w = window.open('', '_blank');
-  if (!w) { notify('المتصفح منع فتح النافذة — اسمح بالنوافذ المنبثقة عشان تطبع'); return; }
+  if (!w) { notifyErr('المتصفح منع فتح النافذة — اسمح بالنوافذ المنبثقة عشان تطبع'); return; }
   w.document.write(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
   <title>${esc(title)}</title>
   <style>

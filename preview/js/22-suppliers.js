@@ -118,8 +118,8 @@ function openSupplierPayment(sup, onDone) {
       e.preventDefault();
       const amount = Number(mask.querySelector('#spAmt').value || 0);
       const account = mask.querySelector('#spAcct').value;
-      if (!(amount > 0)) { notify('اكتب مبلغ أكبر من صفر'); return; }
-      if (!account) { notify('اختار الحساب اللي هيدفع'); return; }
+      if (!(amount > 0)) { notifyErr('اكتب مبلغ أكبر من صفر'); return; }
+      if (!account) { notifyErr('اختار الحساب اللي هيدفع'); return; }
       const btn = mask.querySelector('button[type=submit]');
       btn.disabled = true;
       try {

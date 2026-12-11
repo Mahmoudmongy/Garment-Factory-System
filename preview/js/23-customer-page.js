@@ -384,7 +384,7 @@ function wireCustomerTab(active, ctx) {
       $('#ceCancel').onclick = () => { $('#custEditBox').innerHTML = ''; };
       $('#ceSave').onclick = async () => {
         const name = $('#ceName').value.trim();
-        if (!name) { notify('اكتب اسم العميل'); return; }
+        if (!name) { notifyErr('اكتب اسم العميل'); return; }
         try {
           const letter = ($('#ceLetter').value || '').trim().toUpperCase();
           await rpc('rpc_update_customer', {
@@ -427,7 +427,7 @@ function wireCustomerTab(active, ctx) {
   if (invSave) {
     invSave.onclick = async () => {
       const picked = [...(invDeliveries?.selectedOptions || [])].map((o) => o.value);
-      if (!picked.length) { notify('اختار إذن تسليم واحدًا على الأقل'); return; }
+      if (!picked.length) { notifyErr('اختار إذن تسليم واحدًا على الأقل'); return; }
       invSave.disabled = true;
       invoiceRequestKey = invoiceRequestKey || ('delivery-invoice-' + id + '-' +
         (crypto.randomUUID ? crypto.randomUUID() : Date.now()));
@@ -451,8 +451,8 @@ function wireCustomerTab(active, ctx) {
     paySave.onclick = async () => {
       const acct = $('#payAcct').value;
       const amount = Number($('#payAmount').value || 0);
-      if (!acct) { notify('اختار الخزنة'); return; }
-      if (!(amount > 0)) { notify('المبلغ لازم يكون أكبر من صفر'); return; }
+      if (!acct) { notifyErr('اختار الخزنة'); return; }
+      if (!(amount > 0)) { notifyErr('المبلغ لازم يكون أكبر من صفر'); return; }
       paySave.disabled = true;
       try {
         await rpc('rpc_record_payment', {
@@ -473,8 +473,8 @@ function wireCustomerTab(active, ctx) {
     cnSave.onclick = async () => {
       const amount = Number($('#cnAmount').value || 0);
       const reason = $('#cnReason').value.trim();
-      if (!(amount > 0)) { notify('المبلغ لازم يكون أكبر من صفر'); return; }
-      if (!reason) { notify('السبب مطلوب'); return; }
+      if (!(amount > 0)) { notifyErr('المبلغ لازم يكون أكبر من صفر'); return; }
+      if (!reason) { notifyErr('السبب مطلوب'); return; }
       cnSave.disabled = true;
       try {
         await rpc('rpc_create_credit_note', {

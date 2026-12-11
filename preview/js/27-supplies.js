@@ -302,8 +302,8 @@ function openReceiveForm({ items, warehouses, customers, orders, onDone }) {
     e.preventDefault();
     const cust = mask.querySelector('#rcCust').value;
     const lines = readLines();
-    if (!cust) { notify('اختار العميل'); return; }
-    if (!lines.length) { notify('ضيف صنف واحد على الأقل بكمية أكبر من صفر'); return; }
+    if (!cust) { notifyErr('اختار العميل'); return; }
+    if (!lines.length) { notifyErr('ضيف صنف واحد على الأقل بكمية أكبر من صفر'); return; }
 
     const btn = mask.querySelector('button[type=submit]');
     btn.disabled = true;
@@ -498,8 +498,8 @@ function openPurchaseForm(items, customers, onDone) {
       e.preventDefault();
       const acct = mask.querySelector('#pbAcct').value;
       const lines = readLines();
-      if (!acct) { notify('اختار الحساب اللي هيدفع'); return; }
-      if (!lines.length) { notify('ضيف صنف واحد على الأقل بكمية أكبر من صفر'); return; }
+      if (!acct) { notifyErr('اختار الحساب اللي هيدفع'); return; }
+      if (!lines.length) { notifyErr('ضيف صنف واحد على الأقل بكمية أكبر من صفر'); return; }
 
       const btn = mask.querySelector('button[type=submit]');
       btn.disabled = true;
@@ -616,7 +616,7 @@ async function pageSuppliesAdmin() {
 
   $('#iGo').onclick = async () => {
     const name = $('#iName').value.trim();
-    if (!name) { notify('اكتب اسم الصنف'); return; }
+    if (!name) { notifyErr('اكتب اسم الصنف'); return; }
     try {
       await rpc('rpc_create_item', {
         p_name: name, p_category: $('#iCat').value,
@@ -628,7 +628,7 @@ async function pageSuppliesAdmin() {
 
   $('#whGo').onclick = async () => {
     const name = $('#whName').value.trim();
-    if (!name) { notify('اكتب اسم المخزن'); return; }
+    if (!name) { notifyErr('اكتب اسم المخزن'); return; }
     try {
       await rpc('rpc_create_warehouse', { p_name: name, p_kind: $('#whKind').value });
       pageSuppliesAdmin();
@@ -688,8 +688,8 @@ async function pageSuppliesAdmin() {
     const qty = Number($('#trQty').value || 0);
     const from = $('#trFrom').value;
     const to = $('#trTo').value;
-    if (!qty || qty <= 0) { notify('اكتب كمية صحيحة'); return; }
-    if (from === to) { notify('اختار مخزنين مختلفين'); return; }
+    if (!qty || qty <= 0) { notifyErr('اكتب كمية صحيحة'); return; }
+    if (from === to) { notifyErr('اختار مخزنين مختلفين'); return; }
     if (!transferKey) {
       transferKey = 'wh-transfer-' + (crypto.randomUUID
         ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2));

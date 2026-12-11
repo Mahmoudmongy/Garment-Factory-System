@@ -148,7 +148,7 @@ async function loadByWorker(box) {
       data-qty="${esc(r.open_quantity)}"
       data-sub="${r.submission_id ? '1' : '0'}"
       data-acc="${esc(r.submitted_qty ?? '')}"
-      data-rej="${esc(r.submitted_rejected_qty ?? '')}">استلام</button>` },
+      data-rej="${esc(r.submitted_rejected_qty ?? '')}">${r.submission_id ? 'اعتماد' : 'استلام'}</button>` },
         ], list, '')}
       </div>`;
     }).join('');
@@ -176,7 +176,11 @@ async function loadByWorker(box) {
 async function receiveAllFrom(person, list) {
   const plain = list.filter((r) => !r.submission_id);
   if (!plain.length) return;
-  const ok = window.confirm(`استلام ${plain.length} شنطة من ${person} بالعدد الكامل مقبول؟`);
+  const ok = await confirmDialog({
+    title: 'استلام الكل',
+    body: `استلام <b>${num(plain.length)}</b> شنطة من <b>${esc(person)}</b> بالعدد الكامل مقبول؟`,
+    confirmLabel: 'استلام الكل', danger: false,
+  });
   if (!ok) return;
   let done = 0;
   const failed = [];
@@ -361,19 +365,17 @@ async function assignStage(bundleCode, stageCode) {
   } catch (e) { notifyErr(humanError(e)); }
 }
 
-/* «متاح للاستلام»: الشغل اللي على صنايعي ومستني قرار، وقدام كل واحدة زرارين:
-   «استلام» و«اعتماد».
-
-   الفرق بينهم مقصود، وده اللي المرجع بيعمله:
-   • «استلام» — الرئيس بيراجع الشغل بنفسه ويسجّل المقبول والمرفوض. متاح دائمًا،
-     حتى لو الصنايعي ما سلّمش على النظام، لأن الشغل ممكن يكون خلص بإيده بره
-     النظام. الضغط عليه بيفتح نافذة الاستلام.
-   • «اعتماد» — بيراجع تسليم الصنايعي وبيوافق عليه. مقفول لحد ما الصنايعي
-     يسجّل تسليم (submission_id). من غير رقم مسلَّم مفيش حاجة تتاعتمد، والزرار
-     المقفول بيفضل ظاهر (مش مختفي) عشان الرئيس يعرف إن الخطوة موجودة ومستنية.
+/* «متاح للاستلام»: الشغل اللي على صنايعي ومستني قرار، وقدام كل واحدة
+   زرار واحد بيتبدل نصه حسب الحالة (الزراران المنفصلان «استلام» و«اعتماد»
+   كانا بينادوا نفس الدالة ونفس النافذة):
+   • الصنايعي سلّم على النظام (submission_id موجود) ← «اعتماد تسليم الصنايعي»
+     والنافذة متعبّية من تسليمه، وجنبه زرار «رفض» منفصل.
+   • الصنايعي لسه ما سلّمش ← «استلام الشغل واعتماده» مع شرح ظاهر إن الرئيس
+     هيراجع الشغل بنفسه ويسجّل المقبول والمرفوض (الشغل ممكن يكون خلص بإيده
+     بره النظام).
 
    النافذة هي نفسها في الحالتين: المقبول بيتحسب لوحده من الكمية ناقص المرفوض،
-   والزرار اسمه «استلام واعتماد» لأنه بيسجّل الإيصال ويعتمد في نداء واحد. */
+   وزر النافذة «استلام واعتماد» لأنه بيسجّل الإيصال ويعتمد في نداء واحد. */
 async function loadPendingApproval(box, cachedRows) {
   try {
     const rows = cachedRows || (await view('bundle_queue'));
@@ -395,19 +397,15 @@ async function loadPendingApproval(box, cachedRows) {
       { label: 'من', render: (r) => (r.submit_date ? esc(dateAr(r.submit_date)) : '—') },
       {
         label: '',
-        render: (r) => `<div style="display:flex;gap:6px;flex-wrap:wrap">
-          <button class="btn btn-ghost btn-sm" data-recv="${esc(r.open_assignment_id)}"
-            data-qty="${esc(r.open_quantity)}"
-            data-sub="${r.submission_id ? '1' : '0'}"
-            data-acc="${esc(r.submitted_qty ?? '')}"
-            data-rej="${esc(r.submitted_rejected_qty ?? '')}"
-            title="تسجيل استلام الشغل بالعدد المقبول والمرفوض">استلام</button>
-          <button class="btn btn-primary btn-sm" data-approve="${esc(r.open_assignment_id)}"
-            data-qty="${esc(r.open_quantity)}"
-            data-acc="${esc(r.submitted_qty ?? '')}"
-            data-rej="${esc(r.submitted_rejected_qty ?? '')}"
-            ${r.submission_id ? '' : 'disabled aria-disabled="true"'}
-            title="${r.submission_id ? 'اعتماد تسليم الصنايعي' : 'الصنايعي لسه ما سلّمش — استلم الأول'}">اعتماد</button>
+        render: (r) => `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:flex-start">
+          <span>
+            <button class="btn btn-primary btn-sm" data-recv="${esc(r.open_assignment_id)}"
+              data-qty="${esc(r.open_quantity)}"
+              data-sub="${r.submission_id ? '1' : '0'}"
+              data-acc="${esc(r.submitted_qty ?? '')}"
+              data-rej="${esc(r.submitted_rejected_qty ?? '')}">${r.submission_id ? 'اعتماد تسليم الصنايعي' : 'استلام الشغل واعتماده'}</button>
+            ${r.submission_id ? '' : '<span class="hint" style="display:block;margin-top:4px">الصنايعي لسه ما سلّم على النظام — راجع الشغل بنفسك وسجّله</span>'}
+          </span>
           ${r.submission_id ? `<button class="btn btn-ghost btn-sm" data-reject="${esc(r.open_assignment_id)}"
             title="رفض التسليم كله ورجوعه للصنايعي">رفض</button>` : ''}
         </div>`,
@@ -421,10 +419,6 @@ async function loadPendingApproval(box, cachedRows) {
     });
     box.querySelectorAll('[data-recv]').forEach((b) => {
       b.onclick = () => approveAssignment(b.dataset.recv, Number(b.dataset.qty || 0), want(b));
-    });
-    box.querySelectorAll('[data-approve]').forEach((b) => {
-      if (b.disabled) return;
-      b.onclick = () => approveAssignment(b.dataset.approve, Number(b.dataset.qty || 0), want(b));
     });
     box.querySelectorAll('[data-reject]').forEach((b) => {
       b.onclick = () => rejectSubmission(b.dataset.reject);
@@ -454,6 +448,13 @@ function quickReceive() {
   const b = $('#fQuick');
   if (b) { b.className = 'btn ' + (QUICK_RECEIVE_MODE ? 'btn-primary' : 'btn-ghost'); b.setAttribute('aria-pressed', String(QUICK_RECEIVE_MODE)); b.innerHTML = btnIcon('check', QUICK_RECEIVE_MODE ? 'إيقاف الاستلام السريع' : 'تشغيل الاستلام السريع'); }
   notify(QUICK_RECEIVE_MODE ? 'الاستلام السريع شغّال — تأكيد واحد يقبل كامل الكمية' : 'الاستلام السريع اتوقف — الاستلام التفصيلي متاح');
+}
+
+/* الوضع السريع ما بيعيشش برّه شاشة رئيس العمال: مغادرة الشاشة بتقفله
+   تلقائيًا (بيتنادى من الراوتر في كل تغيير مسار) عشان الرئيس ما ينساش
+   إنه سابه شغّال ويلاقي الشنطة الجاية بتتسجّل بقبول كامل وهي فيها مرفوض. */
+function resetQuickReceiveOnLeave() {
+  QUICK_RECEIVE_MODE = false;
 }
 
 /* The camera box, the input it fills and what to do with the value differ per
@@ -631,10 +632,24 @@ function renderReceive(stageRow) {
   const box = $('#fAction');
   const qty = Number(stageRow.open_quantity || 0);
   if (QUICK_RECEIVE_MODE) {
-    box.innerHTML = `<div class="card quick-receive-card"><h2>استلام سريع</h2><p class="hint">قبول كامل الكمية: <b>${num(qty)}</b> قطعة. لو فيه مرفوض أو إعادة أوقف الوضع السريع.</p><button class="btn btn-primary" id="rQuickGo">تأكيد استلام كامل الكمية</button></div>`;
-    $('#rQuickGo').onclick = async () => {
+    /* لو الصنايعي سلّم وفيه مرفوض، القبول الكامل هيبلع المرفوض من غير ما حد
+       ياخد باله — فالسريع بيتقفل هنا وبيتحوّل للاستلام التفصيلي. */
+    const hasRejected = Boolean(stageRow.submission_id) && Number(stageRow.submitted_rejected_qty || 0) > 0;
+    box.innerHTML = `<div class="card quick-receive-card"><h2>استلام سريع</h2>
+      <p class="hint">الشنطة <b class="mono">${esc(stageRow.bundle_code || '')}</b>${stageRow.current_holder ? ` مع <b>${esc(stageRow.current_holder)}</b>` : ''}${stageRow.stage_code ? ` — ${esc(stageAr(stageRow.stage_code))}` : ''}</p>
+      <p class="hint">قبول كامل الكمية: <b>${num(qty)}</b> قطعة. لو فيه مرفوض أو إعادة أوقف الوضع السريع.</p>
+      ${hasRejected ? '<p class="hint" style="color:var(--bad)">الصنايعي سلّم وفيه مرفوض — أوقف الاستلام السريع من الزر اللي فوق وهيظهر لك الاستلام التفصيلي.</p>' : ''}
+      <button class="btn btn-primary" id="rQuickGo" ${hasRejected ? 'disabled' : ''}>تأكيد استلام كامل الكمية</button></div>`;
+    const quickBtn = $('#rQuickGo');
+    if (quickBtn) quickBtn.onclick = async () => {
       const btn = $('#rQuickGo');
-      if (btn.disabled) return;
+      if (!btn || btn.disabled) return;
+      const ok = await confirmDialog({
+        title: 'تأكيد الاستلام السريع',
+        body: `هيتسجّل استلام <b>${num(qty)} قطعة</b> من شنطة <b>${esc(stageRow.bundle_code || '')}</b>${stageRow.current_holder ? ` مع <b>${esc(stageRow.current_holder)}</b>` : ''} كمقبول بالكامل.`,
+        confirmLabel: 'تأكيد الاستلام', danger: false,
+      });
+      if (!ok) return;
       btn.disabled = true;
       try {
         await rpc('rpc_receive_work', {

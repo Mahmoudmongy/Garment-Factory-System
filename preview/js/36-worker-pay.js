@@ -304,16 +304,16 @@ function openPayWorker(employeeId, name, openReceipts, due) {
     const amt = Number(amtBox.value || 0);
     const picked = [...form.querySelectorAll('.pw-pick')].filter((c) => c.checked);
 
-    if (!acct) { notify('اختار الخزنة اللي هتدفع'); return; }
-    if (!(amt > 0)) { notify('المبلغ لازم يكون أكبر من صفر'); return; }
+    if (!acct) { notifyErr('اختار الخزنة اللي هتدفع'); return; }
+    if (!(amt > 0)) { notifyErr('المبلغ لازم يكون أكبر من صفر'); return; }
     if (amt > cap + 0.005) {
-      notify(`المبلغ أكبر من المستحق (${amount(cap)})`);
+      notifyErr(`المبلغ أكبر من المستحق (${amount(cap)})`);
       return;
     }
     /* جدول الإيصالات موجود بس لما يكون فيه إيصالات مفتوحة. الصنايعي بالراتب
        بيتصرف له بلا سطور، والمبلغ لوحده هو اللي بيروح على حسابه. */
     if (openReceipts.length && !picked.length) {
-      notify('اختار إيصال واحد على الأقل');
+      notifyErr('اختار إيصال واحد على الأقل');
       return;
     }
 
@@ -333,7 +333,7 @@ function openPayWorker(employeeId, name, openReceipts, due) {
     });
 
     if (left > 0.005) {
-      notify(`المبلغ أكبر من المختار بـ${money(left)} — قلّله أو اختار إيصالات أكتر`);
+      notifyErr(`المبلغ أكبر من المختار بـ${money(left)} — قلّله أو اختار إيصالات أكتر`);
       return;
     }
 

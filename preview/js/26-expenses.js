@@ -269,9 +269,9 @@ function openExpenseForm({ cats, orders, accounts, machines, presetCat, onDone }
     const cat = form.querySelector('#xeCat').value;
     const acct = form.querySelector('#xeAcct').value;
     const amt = Number(form.querySelector('#xeAmt').value || 0);
-    if (!cat) { notify('اختار البند'); return; }
-    if (!acct) { notify('اختار الحساب اللي هيدفع'); return; }
-    if (!(amt > 0)) { notify('المبلغ لازم يكون أكبر من صفر'); return; }
+    if (!cat) { notifyErr('اختار البند'); return; }
+    if (!acct) { notifyErr('اختار الحساب اللي هيدفع'); return; }
+    if (!(amt > 0)) { notifyErr('المبلغ لازم يكون أكبر من صفر'); return; }
 
     const btn = form.querySelector('button[type=submit]');
     btn.disabled = true;

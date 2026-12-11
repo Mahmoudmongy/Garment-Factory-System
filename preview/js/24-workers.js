@@ -12,6 +12,13 @@ function openPayroll(workers) {
   mask.innerHTML = `<form class="modal modal-wide">
     <h3>تسجيل مرتبات الشهر</h3>
     <p class="hint">المبلغ الافتراضي هو المستحق بالكامل. عدّل اللي تحبه، وسيبه صفر لو مش هتصرفه دلوقتي.</p>
+    <div class="field">
+      <label class="label" for="payAcct">هيتدفع مرتب الشهر من</label>
+      <select class="input" id="payAcct" required>
+        ${(META.accounts || []).map((a, i) => `<option value="${esc(a.id)}"${i === 0 ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}
+      </select>
+    </div>
+    <p class="hint" id="payCapWarn" style="display:none;color:var(--bad)"></p>
     <div class="tbl-wrap">
       <table class="tbl">
         <thead><tr><th>الكود</th><th>الاسم</th><th>الوظيفة</th><th>المستحق</th><th>المبلغ</th></tr></thead>
@@ -45,18 +52,30 @@ function openPayroll(workers) {
   form.querySelectorAll('input[type=number]').forEach((inp) => {
     inp.oninput = () => {
       let sum = 0;
+      let excess = 0;
       form.querySelectorAll('input[type=number]').forEach((i) => {
-        const v = Math.min(Number(i.value) || 0, Number(i.dataset.due));
-        sum += Math.max(0, v);
+        const raw = Math.max(0, Number(i.value) || 0);
+        const due = Number(i.dataset.due);
+        if (raw > due) excess += raw - due;
+        sum += Math.min(raw, due);
       });
       mask.querySelector('#paySum').innerHTML = amount(sum);
+      const warn = mask.querySelector('#payCapWarn');
+      if (warn) {
+        warn.style.display = excess > 0 ? '' : 'none';
+        /* amount() بترجع HTML (عشان تنسيق العملة)، فلازم innerHTML هنا —
+           textContent كان هيعرض وسوم span خام للمستخدم. */
+        warn.innerHTML = excess > 0
+          ? `فيه مبالغ أكبر من المستحق — هيتصرف المستحق بس، والزيادة ${amount(excess)} مش هتتصرف`
+          : '';
+      }
     };
   });
 
   form.onsubmit = async (e) => {
     e.preventDefault();
-    const cash = (META.accounts || [])[0];
-    if (!cash) { notifyErr('مفيش خزنة معرّفة'); return; }
+    const cashId = (form.querySelector('#payAcct') || {}).value || '';
+    if (!cashId) { notifyErr('اختار الخزنة اللي هتدفع منها مرتبات الشهر'); return; }
 
     const rows = [];
     form.querySelectorAll('input[type=number]').forEach((inp) => {
@@ -64,24 +83,29 @@ function openPayroll(workers) {
       const amt = Math.min(Number(inp.value) || 0, Number(inp.dataset.due));
       if (w && amt > 0) rows.push({ w, amt });
     });
-    if (!rows.length) { notify('مفيش مبالغ محددة'); return; }
+    if (!rows.length) { notifyErr('مفيش مبالغ محددة'); return; }
 
     close();
     let ok = 0, failed = 0;
+    const failedNames = [];
     for (const { w, amt } of rows) {
       try {
         /* rpc_pay_worker مش rpc_post_cash: الدفعة لازم تتسجل في worker_payments
            عشان المستحق يقل. rpc_post_cash بيطلّع الفلوس من الخزنة بس،
            والمستحق بيفضل زي ما هو — يعني الصرف يتكرر على نفس الشغل. */
         await rpc('rpc_pay_worker', {
-          p_employee: w.id, p_amount: amt, p_account: cash.id,
+          p_employee: w.id, p_amount: amt, p_account: cashId,
           p_date: todayISO(), p_receipts: [], p_notes: 'مرتب شهر — ' + w.name,
           p_key: payKey(w.id),
         });
         ok += 1;
-      } catch (err) { failed += 1; }
+      } catch (err) { failed += 1; failedNames.push(w.name); }
     }
-    notify(failed ? `اتصرف ${ok} — فشل ${failed}` : `اتصرف مرتب ${ok} صنايعي`);
+    if (failed) {
+      notifyErr(`اتصرف لـ ${ok} صنايعي وفشل ${failed} «${failedNames.join('، ')}» — راجع شاشة صرف الأجور`);
+    } else {
+      notify(`اتصرف مرتب ${ok} صنايعي`);
+    }
     pageWorkers();
   };
 
@@ -743,7 +767,7 @@ async function pageWorker(id) {
       ]);
       if (!v || !v.username) return;
       if (!v.password || v.password.length < 8) {
-        notify('كلمة السر لازم ٨ حروف على الأقل'); return;
+        notifyErr('كلمة السر لازم ٨ حروف على الأقل'); return;
       }
       try {
         await OB.adminCreateUser({
@@ -796,7 +820,7 @@ async function pageWorker(id) {
     goBtn.onclick = async () => {
       const basis = basisSel.value;
       const amount = Number($('#pbAmount').value || 0);
-      if (amount <= 0) { notify('اكتب المبلغ'); return; }
+      if (amount <= 0) { notifyErr('اكتب المبلغ'); return; }
       try {
         /* The RPC takes one named figure per basis rather than a generic amount,
            so the column that is written is explicit at the call site. */
