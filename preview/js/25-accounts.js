@@ -52,6 +52,7 @@ async function pageAccounts() {
     ${cur ? `
     <section class="card">
       <div class="card-head"><h2>تسجيل حركة — ${esc(cur.name)}</h2></div>
+      <p class="hint">تحصيل العميل وسداد المورد وصرف الأجر الأساسي بيتم من شاشاتهم المخصصة — النموذج ده للحركات اليدوية والحالات الخاصة بس.</p>
       <form class="acct-form" id="tForm">
         <div class="span-all">
           <label class="label" for="tType">نوع الحركة</label>
@@ -271,11 +272,11 @@ async function pageAccounts() {
       e.preventDefault();
       const type = typeBox.value;
       const amount = Number(amountBox.value || 0);
-      if (!(amount > 0)) { notify('اكتب مبلغ أكبر من صفر'); return; }
+      if (!(amount > 0)) { notifyErr('اكتب مبلغ أكبر من صفر'); return; }
       let date;
       try { date = dateVal($('#tDate'), 'التاريخ'); }
       catch (error) { notifyErr(humanError(error)); return; }
-      if (!date) { notify('التاريخ مطلوب'); return; }
+      if (!date) { notifyErr('التاريخ مطلوب'); return; }
       const notes = $('#tDesc').value.trim() || null;
       const button = $('#tSave');
       button.disabled = true;
@@ -289,7 +290,7 @@ async function pageAccounts() {
           });
         } else if (type === 'customer_receipt') {
           const customerId = $('#tParty').value;
-          if (!customerId) { notify('اختار العميل'); button.disabled = false; return; }
+          if (!customerId) { notifyErr('اختار العميل'); button.disabled = false; return; }
           await rpc('rpc_record_payment', {
             p_customer: customerId, p_account: cur.id, p_amount: amount,
             p_date: date, p_receipt_no: null, p_notes: notes,
@@ -297,12 +298,12 @@ async function pageAccounts() {
           });
         } else if (type === 'supplier_payment') {
           const supplierId = $('#tParty').value;
-          if (!supplierId) { notify('اختار المورد'); button.disabled = false; return; }
+          if (!supplierId) { notifyErr('اختار المورد'); button.disabled = false; return; }
           const purchaseId = $('#tInvoice').value || null;
           const selectedInvoice = $('#tInvoice').selectedOptions[0];
           const invoiceDue = selectedInvoice?.dataset.due ? Number(selectedInvoice.dataset.due) : null;
           if (invoiceDue !== null && amount > invoiceDue + 0.005) {
-            notify('المبلغ أكبر من المتبقي في فاتورة الشراء المختارة'); button.disabled = false; return;
+            notifyErr('المبلغ أكبر من المتبقي في فاتورة الشراء المختارة'); button.disabled = false; return;
           }
           await rpc('rpc_pay_supplier', { p: {
             supplier: supplierId, account: cur.id, amount, date,
@@ -310,7 +311,7 @@ async function pageAccounts() {
           }, p_key: requestKey });
         } else {
           const employeeId = $('#tParty').value;
-          if (!employeeId) { notify('اختار الموظف'); button.disabled = false; return; }
+          if (!employeeId) { notifyErr('اختار الموظف'); button.disabled = false; return; }
           let receipts = [];
           if (type === 'worker_wage') {
             workerReceipts = await view('worker_receipts', { employee_id: employeeId });
@@ -324,7 +325,7 @@ async function pageAccounts() {
               const applied = Math.min(left, Number(receipt.open_amount || 0));
               if (applied > 0) { receipts.push({ receipt_id: receipt.id, amount: Number(applied.toFixed(2)) }); left -= applied; }
             }
-            if (left > 0.005) { notify('المبلغ أكبر من مستحقات الأجر المسجلة بالإيصالات'); button.disabled = false; return; }
+            if (left > 0.005) { notifyErr('المبلغ أكبر من مستحقات الأجر المسجلة بالإيصالات'); button.disabled = false; return; }
           }
           await rpc('rpc_pay_worker', {
             p_employee: employeeId, p_amount: amount, p_account: cur.id,

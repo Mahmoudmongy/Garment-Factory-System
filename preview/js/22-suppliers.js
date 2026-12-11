@@ -31,8 +31,11 @@ async function pageSuppliers() {
       </div>
       ${filtered.length ? `<div class="cust-list">${filtered.map((x) => `
         <div class="cust-row">
-          <button class="btn btn-ghost btn-sm cust-open" data-pay="${esc(x.id)}"
-            ${Number(x.outstanding_balance || 0) <= 0 || !can('supplier.payment.create') ? 'disabled' : ''}>سداد</button>
+          ${Number(x.outstanding_balance || 0) > 0
+            ? (can('supplier.payment.create')
+              ? `<button class="btn btn-ghost btn-sm cust-open" data-pay="${esc(x.id)}">سداد</button>`
+              : '<span class="hint">—</span>')
+            : '<span class="chip chip-done">مسدّد بالكامل</span>'}
           <div class="cust-money">
             <div><span class="cust-lbl">المشتريات</span><b>${money(x.purchases_total || 0)}</b></div>
             <div><span class="cust-lbl">المدفوع</span><b>${money(x.paid_total || 0)}</b></div>
@@ -118,8 +121,8 @@ function openSupplierPayment(sup, onDone) {
       e.preventDefault();
       const amount = Number(mask.querySelector('#spAmt').value || 0);
       const account = mask.querySelector('#spAcct').value;
-      if (!(amount > 0)) { notify('اكتب مبلغ أكبر من صفر'); return; }
-      if (!account) { notify('اختار الحساب اللي هيدفع'); return; }
+      if (!(amount > 0)) { notifyErr('اكتب مبلغ أكبر من صفر'); return; }
+      if (!account) { notifyErr('اختار الحساب اللي هيدفع'); return; }
       const btn = mask.querySelector('button[type=submit]');
       btn.disabled = true;
       try {

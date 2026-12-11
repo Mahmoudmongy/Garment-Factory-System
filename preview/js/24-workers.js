@@ -12,6 +12,9 @@ function openPayroll(workers) {
   mask.innerHTML = `<form class="modal modal-wide">
     <h3>تسجيل مرتبات الشهر</h3>
     <p class="hint">المبلغ الافتراضي هو المستحق بالكامل. عدّل اللي تحبه، وسيبه صفر لو مش هتصرفه دلوقتي.</p>
+    <div class="field"><label class="label" for="payAcct">هيتدفع مرتب الشهر من</label>
+      <select class="input" id="payAcct" required>${(META.accounts || []).map((a, i) => `<option value="${esc(a.id)}"${i === 0 ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div>
+    <p class="hint" id="payCapWarn" style="display:none;color:var(--bad)"></p>
     <div class="tbl-wrap">
       <table class="tbl">
         <thead><tr><th>الكود</th><th>الاسم</th><th>الوظيفة</th><th>المستحق</th><th>المبلغ</th></tr></thead>
@@ -45,18 +48,27 @@ function openPayroll(workers) {
   form.querySelectorAll('input[type=number]').forEach((inp) => {
     inp.oninput = () => {
       let sum = 0;
+      let excess = 0;
       form.querySelectorAll('input[type=number]').forEach((i) => {
-        const v = Math.min(Number(i.value) || 0, Number(i.dataset.due));
-        sum += Math.max(0, v);
+        const raw = Math.max(0, Number(i.value) || 0);
+        const due = Number(i.dataset.due);
+        if (raw > due) excess += raw - due;
+        sum += Math.min(raw, due);
       });
       mask.querySelector('#paySum').innerHTML = amount(sum);
+      const warn = mask.querySelector('#payCapWarn');
+      if (warn) {
+        warn.style.display = excess > 0 ? '' : 'none';
+        /* amount() بترجع HTML — لازم innerHTML مش textContent */
+        warn.innerHTML = excess > 0 ? `فيه مبلغ أكبر من المستحق — الزيادة ${amount(excess)} مش هتتصرف` : '';
+      }
     };
   });
 
   form.onsubmit = async (e) => {
     e.preventDefault();
-    const cash = (META.accounts || [])[0];
-    if (!cash) { notifyErr('مفيش خزنة معرّفة'); return; }
+    const cashId = (form.querySelector('#payAcct') || {}).value || '';
+    if (!cashId) { notifyErr('اختار الخزنة اللي هتدفع منها مرتبات الشهر'); return; }
 
     const rows = [];
     form.querySelectorAll('input[type=number]').forEach((inp) => {
@@ -64,24 +76,29 @@ function openPayroll(workers) {
       const amt = Math.min(Number(inp.value) || 0, Number(inp.dataset.due));
       if (w && amt > 0) rows.push({ w, amt });
     });
-    if (!rows.length) { notify('مفيش مبالغ محددة'); return; }
+    if (!rows.length) { notifyErr('مفيش مبالغ محددة'); return; }
 
     close();
     let ok = 0, failed = 0;
+    const failedNames = [];
     for (const { w, amt } of rows) {
       try {
         /* rpc_pay_worker مش rpc_post_cash: الدفعة لازم تتسجل في worker_payments
            عشان المستحق يقل. rpc_post_cash بيطلّع الفلوس من الخزنة بس،
            والمستحق بيفضل زي ما هو — يعني الصرف يتكرر على نفس الشغل. */
         await rpc('rpc_pay_worker', {
-          p_employee: w.id, p_amount: amt, p_account: cash.id,
+          p_employee: w.id, p_amount: amt, p_account: cashId,
           p_date: todayISO(), p_receipts: [], p_notes: 'مرتب شهر — ' + w.name,
           p_key: payKey(w.id),
         });
         ok += 1;
-      } catch (err) { failed += 1; }
+      } catch (err) { failed += 1; failedNames.push(w.name); }
     }
-    notify(failed ? `اتصرف ${ok} — فشل ${failed}` : `اتصرف مرتب ${ok} صنايعي`);
+    if (failed) {
+      notifyErr(`اتصرف لـ ${ok} صنايعي وفشل ${failed} «${failedNames.join('، ')}» — راجع شاشة صرف الأجور`);
+    } else {
+      notify(`اتصرف مرتب ${ok} صنايعي`);
+    }
     pageWorkers();
   };
 
@@ -102,13 +119,54 @@ const PAY_BASIS_AR = {
 };
 
 const PIECE_HINT = {
-  piece: 'الأجر بيتحسب على كل قطعة مقبولة، بسعر المرحلة.',
+  piece: 'بالقطعة: الحساب بييجي من سعر مرحلة قالب أمر الإنتاج وقت التسليم — مفيش مبلغ يتكتب هنا.',
   monthly: 'الأجر ثابت كل شهر، والشغل المستلم بيتسجل صفر عشان مايتدفعش مرتين.',
   weekly: 'الأجر ثابت كل أسبوع، والشغل المستلم بيتسجل صفر.',
   daily: 'الأجر بيتحسب على أيام الحضور، والشغل المستلم بيتسجل صفر.',
 };
 
 function basisAr(basis) { return PAY_BASIS_AR[basis] || basis || '—'; }
+
+/* اسم خانة المبلغ حسب الطريقة — نفس التسمية في إضافة الموظف وصفحة الموظف،
+   عشان اللي بيحدد الأجر الثابت يشوف «المرتب الشهري» مش لفظ عام. */
+const PAY_AMOUNT_LABEL = {
+  piece: 'سعر القطعة', monthly: 'المرتب الشهري',
+  weekly: 'الأجر الأسبوعي', daily: 'أجر اليوم',
+};
+
+function payAmountLabel(basis) { return PAY_AMOUNT_LABEL[basis] || 'المبلغ'; }
+
+/* وظائف تشغيل منطقية للمصنع بدل كتابة حرة: كل وظيفة ليها طريقة أجر مقترحة
+   بتتظبط في نافذة الإضافة، والمستخدم يقدر يغيّرها قبل الحفظ وبعده. */
+const JOB_SUGGESTIONS = [
+  { job: 'رئيس عمال', basis: 'monthly' },
+  { job: 'مشرف إنتاج', basis: 'monthly' },
+  { job: 'مشرف قص', basis: 'monthly' },
+  { job: 'قصاص', basis: 'piece' },
+  { job: 'خياط', basis: 'piece' },
+  { job: 'أوفرلوك', basis: 'piece' },
+  { job: 'سينجر', basis: 'piece' },
+  { job: 'فارمورة', basis: 'piece' },
+  { job: 'زراير وعروة', basis: 'piece' },
+  { job: 'مكوجي', basis: 'piece' },
+  { job: 'تشطيب وتغليف', basis: 'piece' },
+  { job: 'مفتش جودة', basis: 'weekly' },
+  { job: 'عامل تعبئة وتغليف', basis: 'daily' },
+  { job: 'عامل', basis: 'daily' },
+  { job: 'أمن وخدمات', basis: 'monthly' },
+];
+
+/* خيارات قايمة الوظيفة: الحالية لو مش في القايمة (وظيفة قديمة مكتوبة يدويًا)
+   بتفضل أول اختيار عشان التعديل ما يمسحهاش. */
+function jobSelectOptions(current) {
+  const opts = [{ value: '', label: 'بدون وظيفة' }];
+  const cur = String(current || '').trim();
+  if (cur && !JOB_SUGGESTIONS.some((j) => j.job === cur)) opts.push({ value: cur, label: cur });
+  /* إضافة وظيفة جديدة اختيار ظاهر فوق القايمة، مش مدفون في آخرها. */
+  opts.push({ value: '__new__', label: '+ إضافة وظيفة جديدة…' });
+  JOB_SUGGESTIONS.forEach((j) => opts.push({ value: j.job, label: j.job }));
+  return opts;
+}
 
 /* One term carries a figure per basis, and only the one matching the basis is
    meaningful — the rest are zero. */
@@ -132,7 +190,7 @@ function craftChips(selected, stages = META.stages) {
           <input type="checkbox" class="sr-only" value="${esc(s.code)}" ${on.has(s.code) ? 'checked' : ''}>
           <span>${esc(s.name_ar)}</span></label>`).join('')}
       </div>
-      <div class="hint">لو مااخترتش حاجة هيشوف شغل كل المراحل</div>
+      <div class="hint">مراحل جاية من قوالب أوامر الإنتاج — لو مااخترتش حاجة هيشوف شغل كل المراحل</div>
     </div>`;
 }
 
@@ -158,9 +216,33 @@ async function employeeDialog(onDone) {
       <input class="input" id="emName" name="name" autofocus>
     </div>
     <div class="field">
-      <label class="label" for="emJob">الوظيفة</label>
-      <input class="input" id="emJob" name="job" placeholder="خياط، قصاص، أوفر…">
+      <label class="label" for="emJobSel">الوظيفة</label>
+      <select class="input" id="emJobSel">
+        <option value="">اختار الوظيفة…</option>
+        <option value="__other__">+ إضافة وظيفة جديدة…</option>
+        ${JOB_SUGGESTIONS.map((j) => `<option value="${esc(j.job)}">${esc(j.job)}</option>`).join('')}
+      </select>
+      <div id="emJobOtherBox" style="display:none;margin-top:8px">
+        <label class="label" for="emJobOther">اسم الوظيفة الجديدة</label>
+        <input class="input" id="emJobOther" placeholder="اكتب اسم الوظيفة الجديدة">
+      </div>
+      <div class="hint">اختار من القايمة أو «+ إضافة وظيفة جديدة» واكتب اسمها — اقتراح الوظيفة بيظبط طريقة الأجر تحت وتقدر تغيّرها.</div>
     </div>
+    ${can('worker.payroll.manage') ? `
+    <div class="field">
+      <label class="label" for="emBasis">طريقة حساب الأجر</label>
+      <select class="input" id="emBasis">
+        <option value="piece">بالقطعة (من قالب الإنتاج)</option>
+        <option value="weekly">راتب أسبوعي ثابت</option>
+        <option value="monthly">راتب شهري ثابت</option>
+        <option value="daily">أجر يومي ثابت</option>
+      </select>
+      <div class="hint" id="emBasisHint"></div>
+    </div>
+    <div class="field" id="emAmtBox">
+      <label class="label" for="emAmt" id="emAmtLabel">الأجر الأسبوعي</label>
+      <input class="input" id="emAmt" type="number" min="0" step="0.01">
+    </div>` : '<div class="field"><div class="hint">طريقة الأجر بتتسجل من صفحة الموظف بعد الحفظ.</div></div>'}
     ${craftChips([], craftStages)}
     <div class="grid g2">
       <div class="field">
@@ -241,6 +323,66 @@ async function employeeDialog(onDone) {
   p1.oninput = () => checkPhone(p1, e1);
   p2.oninput = () => checkPhone(p2, e2);
 
+  /* الوظيفة وطريقة الأجر مرتبطين: اختيار الوظيفة بيقترح طريقة الأجر،
+     والمستخدم يقدر يغيّرها قبل الحفظ، وتتعدّل بعدين من صفحة الموظف. */
+  const jobSel = mask.querySelector('#emJobSel');
+  const jobOtherBox = mask.querySelector('#emJobOtherBox');
+  const jobOther = mask.querySelector('#emJobOther');
+  const readJob = () => {
+    if (!jobSel) return '';
+    if (jobSel.value === '__other__') return String(jobOther ? jobOther.value : '').trim();
+    return jobSel.value || '';
+  };
+  if (jobSel) {
+    jobSel.onchange = () => {
+      const isOther = jobSel.value === '__other__';
+      if (jobOtherBox) jobOtherBox.style.display = isOther ? '' : 'none';
+      if (isOther && jobOther) jobOther.focus();
+      const sug = JOB_SUGGESTIONS.find((j) => j.job === jobSel.value);
+      const basisSel = mask.querySelector('#emBasis');
+      if (sug && basisSel) { basisSel.value = sug.basis; syncEmBasis(); }
+    };
+  }
+  const syncEmBasis = () => {
+    const basisSel = mask.querySelector('#emBasis');
+    if (!basisSel) return;
+    const basis = basisSel.value;
+    const isPiece = basis === 'piece';
+    /* القطعة ملهاش مبلغ هنا: سعرها من مرحلة قالب أمر الإنتاج، فالخانة
+       بتختفي وإلا المستخدم هيفتكر إنه لازم يكتبه. */
+    const amtBox = mask.querySelector('#emAmtBox');
+    if (amtBox) amtBox.style.display = isPiece ? 'none' : '';
+    const amtLabel = mask.querySelector('#emAmtLabel');
+    if (amtLabel) amtLabel.textContent = payAmountLabel(basis);
+    const hint = mask.querySelector('#emBasisHint');
+    if (hint) {
+      hint.textContent = isPiece ? PIECE_HINT.piece
+        : (PIECE_HINT[basis] || '') + ' سيب المبلغ فاضي لو لسه مش جاهز — هيتسجل بعدين من صفحة الموظف.';
+    }
+    /* الصنعة للصنايعية بالقطعة (الإنتاج) بس، ومراحلها من قالب أمر الإنتاج:
+       بتتفعّل مع «بالقطعة» وتتقفل — وتفضى — مع أي راتب ثابت. */
+    const craftBox = mask.querySelector('#emStages');
+    const craftField = craftBox ? craftBox.closest('.field') : null;
+    mask.querySelectorAll('#emStages input').forEach((cb) => {
+      cb.disabled = !isPiece;
+      if (!isPiece && cb.checked) {
+        cb.checked = false;
+        const wrap = cb.closest('.chip-pick-item');
+        if (wrap) wrap.classList.remove('is-on');
+      }
+    });
+    if (craftField) craftField.style.opacity = isPiece ? '' : '0.55';
+    const craftHint = craftField ? craftField.querySelector('.hint') : null;
+    if (craftHint) {
+      craftHint.textContent = isPiece
+        ? 'مراحل جاية من قوالب أوامر الإنتاج — لو مااخترتش حاجة هيشوف شغل كل المراحل'
+        : 'الصنعة للصنايعية بالقطعة (الإنتاج) بس — اختار «بالقطعة» فوق عشان تفعّلها.';
+    }
+  };
+  const emBasisSel = mask.querySelector('#emBasis');
+  if (emBasisSel) emBasisSel.onchange = syncEmBasis;
+  syncEmBasis();
+
   /* الحساب بيتعمل في آخر الحفظ، لأن البروفايل محتاج كود الموظف اللي لسه
      مااتولدش. الشاشة بتتفتح دلوقتي وتفضل محفوظة في الذاكرة لحد الحفظ. */
   let pendingLogin = null;
@@ -278,17 +420,53 @@ async function employeeDialog(onDone) {
     if (!checkPhone(p1, e1) || !checkPhone(p2, e2)) { fail('راجع أرقام التليفون'); return; }
 
     const craft = readCraft(mask);
+    const jobTitle = readJob();
+    if (jobSel && jobSel.value === '__other__' && !jobTitle) {
+      fail('اكتب اسم الوظيفة أو اختار من القايمة'); return;
+    }
+    let startDate = null;
+    try { startDate = dateVal(form.elements.start, 'تاريخ التعيين'); }
+    catch (dateErr) { fail(humanError(dateErr)); return; }
+
+    /* طريقة الأجر بتتسجل وقت الإضافة للثابت بس ولو المبلغ مكتوب؛ القطعة
+       ملهاش شرط مبلغ أصلًا (حسابها من قالب الإنتاج)، والمبلغ الفاضي للثابت
+       معناه «هتسجل بعدين من صفحة الموظف» وهننبّه بعد الحفظ. */
+    const basisSelNow = mask.querySelector('#emBasis');
+    const payAmount = basisSelNow ? Number(mask.querySelector('#emAmt').value || 0) : 0;
+    const chosenBasis = basisSelNow ? basisSelNow.value : null;
+    const payBasis = chosenBasis && chosenBasis !== 'piece' && payAmount > 0 ? chosenBasis : null;
+    const paySkipped = !!chosenBasis && chosenBasis !== 'piece' && !payBasis;
+
     const btn = form.querySelector('[type=submit]');
     btn.disabled = true;
     try {
       const created = await rpc('rpc_create_employee', {
         p_full_name: name,
-        p_job_title: form.elements.job.value.trim() || null,
+        p_job_title: jobTitle || null,
         p_craft_stages: craft,
         p_phone: bare(p1.value) || null,
         p_phone2: bare(p2.value) || null,
-        p_start_date: dateVal(form.elements.start, 'تاريخ التعيين'),
+        p_start_date: startDate,
       });
+
+      /* الأجر بيتسجل بعد إنشاء الموظف بنفس RPC صفحة الموظف، فيبقى تغييره
+         بعدين من نفس المكان. لو فشل، الموظف متسجل وهنقول كده بوضوح. */
+      let payErr = null;
+      if (payBasis && created && created.id) {
+        try {
+          await rpc('rpc_set_pay_terms', {
+            p_employee: created.id,
+            p_pay_basis: payBasis,
+            p_piece_rate: payBasis === 'piece' ? payAmount : 0,
+            p_monthly_salary: payBasis === 'monthly' ? payAmount : 0,
+            p_weekly_salary: payBasis === 'weekly' ? payAmount : 0,
+            p_daily_wage: payBasis === 'daily' ? payAmount : 0,
+            p_stage_key: null,
+            p_effective_from: startDate,
+            p_notes: 'عند إضافة الموظف',
+          });
+        } catch (payFail) { payErr = humanError(payFail); }
+      }
 
       /* الحساب بعد الموظف: البروفايل بيشاور على employee_id اللي لسه اتولد
          دلوقتي. لو الحساب فشل، الموظف يبقى متسجل — نقول كده بوضوح بدل ما
@@ -315,8 +493,14 @@ async function employeeDialog(onDone) {
       }
 
       close();
-      if (accountErr) {
+      if (payErr) {
+        notifyErr('اتضاف ' + name + '، بس طريقة الأجر مش اتحفظت: ' + payErr
+          + ' — سجّلها من صفحة الموظف'
+          + (accountErr ? '، والحساب كمان مش اتعمل: ' + accountErr : ''));
+      } else if (accountErr) {
         notifyErr('اتضاف ' + name + '، بس الحساب مش اتعمل: ' + accountErr);
+      } else if (paySkipped) {
+        notifyErr('اتضاف ' + name + ' — طريقة الأجر ما اتسجلتش لسه، سجّلها من قسم «الأجر» في صفحة الموظف');
       } else if (pendingLogin) {
         notify('اتضاف ' + name + ' واتعمل حساب ' + pendingLogin.username);
       } else {
@@ -432,24 +616,134 @@ async function pageWorkers(loadMore = false) {
       const w = workers.find((x) => x.id === b.dataset.emp);
       if (!w) return;
       const craftStages = await currentCraftStages();
-      const v = await formDialog('تعديل الصنايعي', [
+      /* الموظف الموجود لازم يقدر يعدّل طريقة أجره من هنا زي الجديد،
+         مش يدور على قسم الأجر في صفحته. بنقرأ شرطه الساري الحالي. */
+      const canPay = can('worker.payroll.manage');
+      let currentBasis = 'piece';
+      let currentAmount = 0;
+      if (canPay) {
+        const terms = await table('employee_pay_terms', { employee_id: w.id, order: 'effective_from.desc' }).catch(() => []);
+        const cur = (terms || []).find((t) => String(t.effective_from || '').slice(0, 10) <= todayIso()) || (terms || [])[0];
+        if (cur) { currentBasis = cur.pay_basis || 'piece'; currentAmount = termAmount(cur); }
+      }
+      /* «+ إضافة وظيفة جديدة» بيفتح خانة الاسم تحت القايمة على طول. */
+      const syncEditJob = (el, form) => {
+        const otherEl = form.elements.jobOther;
+        const wrap = otherEl ? otherEl.closest('.field') : null;
+        const isNew = el.value === '__new__';
+        if (wrap) wrap.style.display = isNew ? '' : 'none';
+        if (otherEl) {
+          otherEl.required = isNew;
+          if (isNew) otherEl.focus();
+        }
+      };
+      const syncEditPay = (el, form) => {
+        const basis = el.value;
+        const wrap = el.closest('.field');
+        const amtEl = form.elements.payAmount;
+        const amtWrap = amtEl ? amtEl.closest('.field') : null;
+        if (amtWrap) amtWrap.style.display = basis === 'piece' ? 'none' : '';
+        const amtLabel = amtWrap ? amtWrap.querySelector('label') : null;
+        if (amtLabel) amtLabel.textContent = payAmountLabel(basis);
+        const hint = wrap ? wrap.querySelector('.hint') : null;
+        if (hint) {
+          hint.textContent = basis === 'piece' ? PIECE_HINT.piece
+            : (PIECE_HINT[basis] || '') + (basis === currentBasis ? ' سيب المبلغ زي ما هو لو مش هتغيّره.' : '');
+        }
+        /* الصنعة بعد طريقة الأجر وبالقطعة بس — زي نافذة الإضافة بالضبط. */
+        const craftBox2 = form.querySelector('[data-chips="craft"]');
+        const craftField2 = craftBox2 ? craftBox2.closest('.field') : null;
+        if (craftBox2) {
+          craftBox2.querySelectorAll('input').forEach((cb) => {
+            cb.disabled = basis !== 'piece';
+            if (basis !== 'piece' && cb.checked) {
+              cb.checked = false;
+              const item = cb.closest('.chip-pick-item');
+              if (item) item.classList.remove('is-on');
+            }
+          });
+        }
+        if (craftField2) craftField2.style.opacity = basis === 'piece' ? '' : '0.55';
+        const craftHint2 = craftField2 ? craftField2.querySelector('.hint') : null;
+        if (craftHint2) {
+          craftHint2.textContent = basis === 'piece'
+            ? 'مراحل جاية من قوالب أوامر الإنتاج — لو مااخترتش حاجة هيشوف شغل كل المراحل'
+            : 'الصنعة للصنايعية بالقطعة (الإنتاج) بس — اختار «بالقطعة» فوق عشان تفعّلها.';
+        }
+      };
+      const fields = [
         { key: 'name', label: 'اسم الصنايعي', value: w.name },
-        { key: 'job', label: 'الوظيفة', value: w.job_title || '' },
-        { key: 'craft', label: 'الصنعة (المراحل اللي بيشتغلها)', type: 'chips',
-          value: w.craft_stages || [],
-          options: craftStages.map((s) => ({ value: s.code, label: s.name_ar })),
-          hint: 'لو مااخترتش حاجة هيشوف شغل كل المراحل' },
+        { key: 'job', label: 'الوظيفة', value: w.job_title || '', type: 'select',
+          options: jobSelectOptions(w.job_title), onchange: syncEditJob,
+          hint: 'اختار من القايمة أو «+ إضافة وظيفة جديدة» واكتب اسمها.' + (canPay ? ' طريقة الأجر بتتعدّل تحت في نفس النافذة.' : ' طريقة الأجر بتتعدّل من قسم «الأجر» في صفحة الموظف.') },
+        { key: 'jobOther', label: 'اسم الوظيفة الجديدة', value: '',
+          hint: 'الوظيفة الجديدة دي هتتحفظ للصنايعي ده، وتقدر تغيّر طريقة أجره تحت.' },
         { key: 'phone', label: 'تليفون أساسي', value: w.phone || '', dir: 'ltr' },
         { key: 'phone2', label: 'تليفون تاني', value: w.phone2 || '', dir: 'ltr' },
-      ]);
+      ];
+      /* الصنعة تيجي بعد طريقة الأجر، وتتفعّل بس لما يختار بالقطعة (الإنتاج). */
+      const craftField = { key: 'craft', label: 'الصنعة (المراحل اللي بيشتغلها)', type: 'chips',
+        value: w.craft_stages || [],
+        options: craftStages.map((s) => ({ value: s.code, label: s.name_ar })),
+        hint: canPay && currentBasis !== 'piece'
+          ? 'الصنعة للصنايعية بالقطعة (الإنتاج) بس — اختار «بالقطعة» فوق عشان تفعّلها.'
+          : 'مراحل جاية من قوالب أوامر الإنتاج — لو مااخترتش حاجة هيشوف شغل كل المراحل' };
+      if (canPay) {
+        fields.push(
+          { key: 'payBasis', label: 'طريقة الأجر', type: 'select', value: currentBasis,
+            options: [{ value: 'piece', label: 'بالقطعة (من قالب الإنتاج)' },
+              { value: 'weekly', label: 'راتب أسبوعي ثابت' },
+              { value: 'monthly', label: 'راتب شهري ثابت' },
+              { value: 'daily', label: 'أجر يومي ثابت' }],
+            hint: PIECE_HINT[currentBasis] || '', onchange: syncEditPay },
+          { key: 'payAmount', label: payAmountLabel(currentBasis), type: 'number',
+            value: currentBasis === 'piece' ? '' : String(currentAmount || ''), min: 0, step: 0.01,
+            hint: 'الأجر الثابت الجديد بيتسجل في سجل تعديلات الأجر من تاريخ النهارده، والقديم بيفضل ساري لحد قبله.' },
+          craftField,
+        );
+      } else {
+        fields.push(craftField);
+      }
+      const v = await formDialog('تعديل الصنايعي', fields);
       if (!v) return;
+      const jobTitle = v.job === '__new__' ? String(v.jobOther || '').trim() : (v.job || null);
+      if (v.job === '__new__' && !jobTitle) {
+        notifyErr('اكتب اسم الوظيفة الجديدة أو اختار وظيفة من القايمة');
+        return;
+      }
       try {
         await rpc('rpc_update_employee', {
-          p_id: w.id, p_name: v.name, p_job_title: v.job || null,
+          p_id: w.id, p_name: v.name, p_job_title: jobTitle,
           p_craft_stages: v.craft, p_phone: v.phone || null,
           p_patch: { phone2: v.phone2 || null },
         });
+        let paySaved = false;
+        let payWarn = null;
+        if (canPay) {
+          const b = v.payBasis;
+          const amt = Number(v.payAmount || 0);
+          if (b === 'piece') {
+            if (currentBasis !== 'piece') {
+              payWarn = 'الأجر الثابت الحالي لسه ساري عليه — اختيار «بالقطعة» من النافذة دي ما يلغيش شرطًا ثابتًا متسجلًا';
+            }
+          } else if (amt > 0 && (b !== currentBasis || Math.abs(amt - currentAmount) > 0.005)) {
+            try {
+              await rpc('rpc_set_pay_terms', {
+                p_employee: w.id, p_pay_basis: b,
+                p_piece_rate: 0, p_monthly_salary: b === 'monthly' ? amt : 0,
+                p_weekly_salary: b === 'weekly' ? amt : 0, p_daily_wage: b === 'daily' ? amt : 0,
+                p_stage_key: null, p_effective_from: todayIso(),
+                p_notes: 'تعديل من بيانات الموظف',
+              });
+              paySaved = true;
+            } catch (payErr2) { payWarn = 'الأجر ما اتحفظش: ' + humanError(payErr2); }
+          } else if (b !== currentBasis) {
+            payWarn = 'مبلغ الأجر ما اتغيّرش لعدم كتابة مبلغ جديد';
+          }
+        }
         pageWorkers();
+        if (payWarn) notifyErr('اتعدّلت بيانات ' + (v.name || w.name) + ' — ' + payWarn);
+        else notify('اتحفظت تعديلات ' + (v.name || w.name) + (paySaved ? '، واتسجل تعديل الأجر في سجل تعديلات الأجر' : ''));
       } catch (e) { notifyErr(humanError(e)); }
     };
   });
@@ -492,6 +786,8 @@ async function pageWorkers(loadMore = false) {
 
   app.querySelectorAll('[data-pay]').forEach((btn) => {
     btn.onclick = () => {
+      /* نمرر الصنايعي نفسه: شاشة الصرف هتفتح نافذته على طول. */
+      window.__workerPayEmp = btn.dataset.pay;
       window.location.hash = '#worker-pay';
     };
   });
@@ -502,7 +798,7 @@ async function pageWorker(id) {
     view('workers'), view('assignments'), view('cash', { employee_id: id }),
     table('employee_pay_terms', { employee_id: id, order: 'effective_from.desc' }),
     table('worker_payments', { employee_id: id, order: 'payment_date.desc' }),
-    can('system.user.manage') ? view('users').catch(() => []) : Promise.resolve([]),
+    view('users').catch(() => []),
   ]);
   const w = workers.find((x) => x.id === id);
   if (!w) { app.innerHTML = '<div class="err">الصنايعي مش موجود</div>'; return; }
@@ -521,6 +817,31 @@ async function pageWorker(id) {
     .slice().sort((a, b) => String(b.payment_date || '').localeCompare(String(a.payment_date || '')));
   const myRates = rates.filter((r) => inStatementPeriod(r.effective_from))
     .slice().sort((a, b) => String(b.effective_from || '').localeCompare(String(a.effective_from || '')));
+  /* سجل الأجر: كل تعديل صف جديد ساري من تاريخه، فاللي قبله بيتحسب على كل
+     المراحل لوحده (سعر القطعة لكل مرحلة، والثابت للشخص) من كل الشروط مش
+     من المعروض بس عشان فلتر الفترة ما يخفيش «كان بكام». */
+  const userNameById = new Map(users.map((u) => [u.id, u.display_name || u.username || '']));
+  const ratePrev = new Map();
+  {
+    const asc = rates.slice().sort((a, b) => String(a.effective_from || '').localeCompare(String(b.effective_from || ''))
+      || String(a.created_at || '').localeCompare(String(b.created_at || '')));
+    const lastByStage = new Map();
+    asc.forEach((r) => {
+      const k = r.stage_key || '';
+      ratePrev.set(r.id, lastByStage.get(k) || null);
+      lastByStage.set(k, r);
+    });
+  }
+  const rateChangeText = (r) => {
+    const prev = ratePrev.get(r.id);
+    if (!prev) return 'أول تسجيل';
+    if (prev.pay_basis !== r.pay_basis) return `اتغيّرت الطريقة من ${basisAr(prev.pay_basis)}`;
+    const delta = Number(termAmount(r)) - Number(termAmount(prev));
+    if (Math.abs(delta) < 0.005) return 'من غير تغيير';
+    return delta > 0
+      ? `<span style="color:var(--good)">زيادة ${money(delta)}</span>`
+      : `<span style="color:var(--bad)">نقص ${money(-delta)}</span>`;
+  };
 
   app.innerHTML = `
     <a class="link" href="#workers">${icon('chevron', 14)} الصنايعية</a>
@@ -605,12 +926,12 @@ async function pageWorker(id) {
       <div class="grid g3">
         <div><label class="label" for="pbBasis">طريقة الأجر</label>
           <select id="pbBasis" class="input">
-            <option value="piece">بالقطعة</option>
-            <option value="monthly">شهري</option>
-            <option value="weekly">أسبوعي</option>
-            <option value="daily">باليوم</option>
+            <option value="piece">بالقطعة (من قالب الإنتاج)</option>
+            <option value="monthly">راتب شهري ثابت</option>
+            <option value="weekly">راتب أسبوعي ثابت</option>
+            <option value="daily">أجر يومي ثابت</option>
           </select></div>
-        <div><label class="label" for="pbAmount" id="pbAmountLabel">سعر القطعة</label>
+        <div id="pbAmountBox"><label class="label" for="pbAmount" id="pbAmountLabel">الأجر الأسبوعي</label>
           <input id="pbAmount" class="input" type="number" min="0" step="0.01" value="0"></div>
         <div id="pbStageBox"><label class="label" for="pbStage">المرحلة</label>
           <select id="pbStage" class="input"></select></div>
@@ -625,11 +946,15 @@ async function pageWorker(id) {
       </div>
       <p class="hint" id="pbHint" style="margin:8px 0 0"></p>
       <button class="btn btn-primary" id="pbGo">حفظ الأجر</button>` : ''}
+      <h3 style="margin:18px 0 4px">سجل تعديلات الأجر</h3>
+      <p class="hint" style="margin:0 0 10px">كل تعديل أجر بيتسجل هنا بتاريخه ومين سجّله وقيمته كانت قد إيه، والأجر القديم بيفضل ساري لحد تاريخ التعديل اللي بعده.</p>
       ${tbl([
+        { label: 'ساري من', render: (r) => dateAr(r.effective_from) },
         { label: 'الطريقة', render: (r) => esc(basisAr(r.pay_basis)) },
         { label: 'المرحلة', render: (r) => esc(r.stage_key ? stageAr(r.stage_key) : 'كل المراحل') },
         { label: 'المبلغ', num: true, render: (r) => money(termAmount(r)) },
-        { label: 'ساري من', render: (r) => dateAr(r.effective_from) },
+        { label: 'التغيير عن اللي قبله', render: (r) => rateChangeText(r) },
+        { label: 'سجّلها', render: (r) => esc(userNameById.get(r.created_by) || '—') },
         { label: 'ملاحظة', render: (r) => esc(r.notes || '—') },
       ], myRates, 'مفيش أجور مسجلة')}
 
@@ -743,7 +1068,7 @@ async function pageWorker(id) {
       ]);
       if (!v || !v.username) return;
       if (!v.password || v.password.length < 8) {
-        notify('كلمة السر لازم ٨ حروف على الأقل'); return;
+        notifyErr('كلمة السر لازم ٨ حروف على الأقل'); return;
       }
       try {
         await OB.adminCreateUser({
@@ -778,12 +1103,16 @@ async function pageWorker(id) {
     const stageBox = $('#pbStageBox');
 
     /* Each basis is paid from a different figure, so the amount label says which
-       one the operator is typing, and the stage only applies to piece work — a
-       monthly worker has no per-stage rate to fill in. */
+       one the operator is typing. Piece work has no figure here at all: its
+       rate comes from the production order template stage, so both the amount
+       and the stage picker hide for it. */
     const syncBasis = () => {
       const basis = basisSel.value;
-      amountLabel.textContent = basisAr(basis);
-      stageBox.style.display = basis === 'piece' ? '' : 'none';
+      const isPiece = basis === 'piece';
+      amountLabel.textContent = payAmountLabel(basis);
+      const amtBox = $('#pbAmountBox');
+      if (amtBox) amtBox.style.display = isPiece ? 'none' : '';
+      stageBox.style.display = 'none';
       $('#pbHint').textContent = PIECE_HINT[basis] || '';
     };
     basisSel.onchange = syncBasis;
@@ -791,27 +1120,43 @@ async function pageWorker(id) {
     $('#pbStage').innerHTML = META.stages
       ? META.stages.map((s) => `<option value="${esc(s.code)}">${esc(s.name_ar)}</option>`).join('')
       : '';
+
+    /* النموذج بيفتح على الأجر الساري حاليًا جاهز للتعديل، والحفظ بيضيف
+       تعديل جديد في السجل من تاريخ «ساري من» من غير ما يمس القديم. */
+    const currentTerm = rates.slice()
+      .sort((a, b) => String(b.effective_from || '').localeCompare(String(a.effective_from || ''))
+        || String(b.created_at || '').localeCompare(String(a.created_at || '')))
+      .find((r) => String(r.effective_from || '').slice(0, 10) <= todayIso());
+    if (currentTerm) {
+      basisSel.value = currentTerm.pay_basis;
+      $('#pbAmount').value = termAmount(currentTerm) || 0;
+      if (currentTerm.stage_key) $('#pbStage').value = currentTerm.stage_key;
+    }
     syncBasis();
 
     goBtn.onclick = async () => {
       const basis = basisSel.value;
+      if (basis === 'piece') {
+        notifyErr('اللي بالقطعة حسابه بييجي من سعر مرحلة قالب أمر الإنتاج — اختار راتب ثابت (أسبوعي/شهري/يومي) عشان تسجّل مبلغ');
+        return;
+      }
       const amount = Number($('#pbAmount').value || 0);
-      if (amount <= 0) { notify('اكتب المبلغ'); return; }
+      if (amount <= 0) { notifyErr(`اكتب ${payAmountLabel(basis)}`); return; }
       try {
         /* The RPC takes one named figure per basis rather than a generic amount,
            so the column that is written is explicit at the call site. */
         await rpc('rpc_set_pay_terms', {
           p_employee: id,
           p_pay_basis: basis,
-          p_piece_rate: basis === 'piece' ? amount : 0,
+          p_piece_rate: 0,
           p_monthly_salary: basis === 'monthly' ? amount : 0,
           p_weekly_salary: basis === 'weekly' ? amount : 0,
           p_daily_wage: basis === 'daily' ? amount : 0,
-          p_stage_key: basis === 'piece' ? ($('#pbStage').value || null) : null,
+          p_stage_key: null,
           p_effective_from: dateVal($('#pbFrom'), 'ساري من'),
           p_notes: $('#pbNotes').value || null,
         });
-        notify('اتحفظ الأجر');
+        notify('اتحفظ الأجر واتسجل في سجل تعديلات الأجر');
         pageWorker(id);
       } catch (e) { notifyErr(humanError(e)); }
     };

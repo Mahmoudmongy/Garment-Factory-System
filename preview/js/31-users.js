@@ -238,7 +238,7 @@ async function manageUser(u, roles, employeePickOptions) {
     const display = form.querySelector('#muDisplay').value.trim();
     const pass = form.querySelector('#muPass').value;
     if (!picked.size) { notifyErr(ERRORS.E_ROLE_REQUIRED); return; }
-    if (pass && pass.length < 8) { notify('كلمة السر لازم ٨ حروف على الأقل'); return; }
+    if (pass && pass.length < 8) { notifyErr('كلمة السر لازم ٨ حروف على الأقل'); return; }
 
     const diff = {};
     form.querySelectorAll('[data-perm]').forEach((b) => {

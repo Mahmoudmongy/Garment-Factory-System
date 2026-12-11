@@ -569,7 +569,7 @@ async function saveTemplate(tpl, rows, allTemplates) {
     const nm = String(r.name_ar || '').trim();
     const code = String(r.code || '').trim();
     if (!nm && !code) continue;
-    if (!nm || !code) { notify('كل مرحلة محتاجة اسم وكود'); return; }
+    if (!nm || !code) { notifyErr('كل مرحلة محتاجة اسم وكود'); return; }
     payload.push({
       seq: payload.length + 1, name_ar: nm, code,
       piece_price: Number(r.piece_price || 0),
@@ -578,12 +578,12 @@ async function saveTemplate(tpl, rows, allTemplates) {
       is_final: !!r.is_final,
     });
   }
-  if (!payload.length) { notify('ضيف مرحلة واحدة على الأقل'); return; }
+  if (!payload.length) { notifyErr('ضيف مرحلة واحدة على الأقل'); return; }
 
   const codes = payload.map((s) => s.code);
-  if (new Set(codes).size !== codes.length) { notify('في كود مكرر — كل مرحلة ليها كود مختلف'); return; }
+  if (new Set(codes).size !== codes.length) { notifyErr('في كود مكرر — كل مرحلة ليها كود مختلف'); return; }
   const bad = payload.find((s) => s.depends_on.some((d) => !codes.includes(d)));
-  if (bad) { notify('مرحلة «' + bad.name_ar + '» معتمدة على مرحلة مش موجودة'); return; }
+  if (bad) { notifyErr('مرحلة «' + bad.name_ar + '» معتمدة على مرحلة مش موجودة'); return; }
 
   let id = tpl && tpl.id;
   let tplName = name;

@@ -99,11 +99,11 @@ assert.ok(syntax.includes('"24-workers.js"') && syntax.includes('"25-accounts.js
   && syntax.includes('"26-expenses.js"') && syntax.includes('"35-my-work.js"')
   && syntax.includes('"36-worker-pay.js"'));
 const perf = read('tools/perf_check.py');
-assert.ok(perf.includes("'js/24-workers.js': (42, 11)")
+assert.ok(perf.includes("'js/24-workers.js': (65, 15)")
   && perf.includes("'js/25-accounts.js': (22, 6)")
   && perf.includes("'js/26-expenses.js': (15, 5)")
   && perf.includes("'js/35-my-work.js': (20, 6)")
-  && perf.includes("'js/36-worker-pay.js': (19, 6)"));
+  && perf.includes("'js/36-worker-pay.js': (36, 9)"));
 assert.ok(perf.includes("LAZY_ASSETS = {'js/24-workers.js', 'js/25-accounts.js', 'js/26-expenses.js', 'js/35-my-work.js', 'js/36-worker-pay.js'}"));
 const sw = read('preview/sw.js');
 assert.ok(sw.includes("'/js/25-accounts.js'") && sw.includes("'/js/26-expenses.js'"), 'standalone account and expense screens are precached');

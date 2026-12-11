@@ -56,7 +56,7 @@ async function pageMyWork() {
 
     <div class="kpi-strip" style="margin-top:12px">
       <div class="kpi-cell">
-        <div class="kpi-lbl">المتبقي من أجرك المقبول</div>
+        <div class="kpi-lbl">المستحق لك من الشغل المعتمد</div>
         <div class="kpi-val">${money(earnedAccepted)}</div>
         <p class="hint" style="margin:4px 0 0">بعد خصم كل الدفعات المصروفة لك</p>
       </div>
@@ -73,7 +73,7 @@ async function pageMyWork() {
       <a role="tab" class="tab${tab === 'pending' ? ' on' : ''}" href="#my-work" id="tabPending">
         مستني اعتماد (${num(pending.length)})</a>
       <a role="tab" class="tab${tab === 'submitted' ? ' on' : ''}" href="#my-work" id="tabSubmitted">
-        تم اعتماده (${num(submitted.length)})</a>
+        اتعتمد — لسه ما اتصرفش (${num(submitted.length)})</a>
       ${halted.length ? `
       <a role="tab" class="tab${tab === 'halted' ? ' on' : ''}" href="#my-work" id="tabHalted">
         موقوف (${num(halted.length)})</a>` : ''}
@@ -186,9 +186,9 @@ async function pageMyWork() {
         { label: 'التاريخ', render: (r) => dateAr(r.halted_at) },
       ], halted, 'مفيش شغل موقوف')}
     ` : `
-      <h2 style="margin-top:16px">تم اعتماده</h2>
+      <h2 style="margin-top:16px">اتعتمد — لسه ما اتصرفش</h2>
       <p class="hint" style="margin:-6px 0 10px">
-        كل شنطة اعتمدها رئيس الصنايعية، والمقبول والمرفوض، والأجر.
+        كل شنطة اعتمدها رئيس الصنايعية ومقبولها ومرفوضها وأجرها. دي فلوسك المستحقة — الصرف بيتم من المحاسب.
       </p>
       ${tbl([
         ...WORK_COLS,
@@ -200,7 +200,7 @@ async function pageMyWork() {
         { label: 'السعر', num: true, render: (r) => money(Number(r.piece_rate)) },
         { label: 'أجرك', num: true, render: (r) => `<b>${money(Number(r.amount))}</b>` },
         { label: 'التاريخ', render: (r) => dateAr(r.receipt_date || r.approved_at) },
-      ], submitted, 'لسه ما سلّمتش شغل — كل تسليم بيتسجل هنا بأجره')}
+      ], submitted, 'لسه مفيش شغل اتعتمد لك — أول ما رئيس الصنايعية يعتمد شغلك هيظهر هنا بأجره')}
     `}`;
 
   if (tab !== 'available') {

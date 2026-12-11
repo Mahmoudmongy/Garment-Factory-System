@@ -132,6 +132,9 @@ function route() {
   const previousScrollY = window.scrollY || 0;
   window.__lastRouteHash = hash;
   stopScan();
+  /* الاستلام السريع بيشتغل في شاشة رئيس العمال بس — مغادرة الشاشة بتقفله
+     تلقائيًا عشان ما يفضلش شغّال بالغلط في الخلفية (03-foreman.js). */
+  if (typeof resetQuickReceiveOnLeave === 'function') resetQuickReceiveOnLeave();
   const [key, param, sub] = hash.split('/');
 
   // العامل الذي لا يملك لوحة المدير يبدأ مباشرةً من شاشة شغله الشخصية.

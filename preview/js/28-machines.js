@@ -107,7 +107,7 @@ async function pageMachine(id) {
         <div><label class="label">الحساب الدافع</label>
           <select id="mtAccount" class="input">
             <option value="">—</option>
-            ${accounts.filter((a) => a.is_active !== false).map((a) =>
+            ${accounts.map((a) =>
               `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}
           </select></div>
       </div>
@@ -151,10 +151,10 @@ async function pageMachine(id) {
 
   $('#mtGo').onclick = async () => {
     const desc = $('#mtDesc').value.trim();
-    if (!desc) { notify('اكتب بيان الصيانة'); return; }
+    if (!desc) { notifyErr('اكتب بيان الصيانة'); return; }
     const cost = Number($('#mtCost').value || 0);
     const account = $('#mtAccount').value;
-    if (cost > 0 && !account) { notify('اختار الحساب اللي هيدفع التكلفة'); return; }
+    if (cost > 0 && !account) { notifyErr('اختار الحساب اللي هيدفع التكلفة'); return; }
     try {
       await rpc('rpc_log_maintenance', {
         p_machine: id, p_description: desc,
@@ -176,7 +176,7 @@ async function pageMachine(id) {
       { key: 'notes', label: 'ملاحظات', type: 'textarea', value: m.notes || '' },
     ]);
     if (!v) return;
-    if (!v.name.trim()) { notify('اسم الماكينة مطلوب'); return; }
+    if (!v.name.trim()) { notifyErr('اسم الماكينة مطلوب'); return; }
     try {
       await rpc('rpc_update_machine', {
         p_id: id,
@@ -203,7 +203,7 @@ async function stopOrStartMachine(m, done) {
       },
     ]);
     if (!v) return;
-    if (!v.reason.trim()) { notify('سبب الإيقاف إجباري'); return; }
+    if (!v.reason.trim()) { notifyErr('سبب الإيقاف إجباري'); return; }
     try {
       await rpc('rpc_stop_machine', {
         p_id: m.id, p_active: false, p_reason: v.reason.trim(),

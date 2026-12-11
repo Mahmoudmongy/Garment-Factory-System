@@ -169,7 +169,7 @@ async function exportTableCsv() {
         hasMore = page.has_next;
       }
       if (hasMore) {
-        notify('التقرير أكبر من حد التصدير الآمن (100000 صف). قلّل الفترة ثم أعد التصدير.');
+        notifyErr('التقرير أكبر من حد التصدير الآمن (100000 صف). قلّل الفترة ثم أعد التصدير.');
         return;
       }
       const csvCell = (value) => `"${String(value == null ? '' : value).replace(/"/g, '""')}"`;
@@ -197,7 +197,7 @@ async function exportTableCsv() {
   }
 
   const table = document.querySelector('#rBody table');
-  if (!table) { notify('مفيش جدول للتصدير'); return; }
+  if (!table) { notifyErr('مفيش جدول للتصدير'); return; }
   const lines = [...table.querySelectorAll('tr')].map((tr) =>
     [...tr.querySelectorAll('th,td')].map((cell) => csvCellText(cell.innerText)).join(','));
   const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });

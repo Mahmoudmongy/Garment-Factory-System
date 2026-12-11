@@ -688,7 +688,27 @@ function renderShell(activeKey) {
   const nextNav = $('#sidebar .sb-nav');
   if (nextNav) nextNav.scrollTop = navScrollTop;
 
-  $('#tabbar').innerHTML = TABS
+  /* الشريط السفلي حسب صلاحيات المستخدم: شاشة العمل اليومية لكل دور تبقى
+     ظاهرة على طول بدل ما تدور عليها جوه «المزيد» — المخزن لأمين المخزن،
+     والخزنة وصرف الأجر للمحاسب. الإضافات للأدوار التشغيلية اليومية اللي
+     ما عندهمش تبويب رئيس العمال (production.assignment.create) بس، عشان
+     شريط المدير/رئيس العمال يفضل زي ما هو وما يتزحمش بتبويبات زيادة؛
+     والإضافات نفسها بتتفلتر بالصلاحية زي باقي التبويبات. */
+  const baseTabs = TABS.filter(([k]) => k !== 'more');
+  const insertAfterTab = (list, afterKey, tab) => {
+    const i = list.findIndex(([k]) => k === afterKey);
+    list.splice(i < 0 ? list.length : i + 1, 0, tab);
+  };
+  const visibleTabs = [...baseTabs];
+  const dailyOpsRole = !can('production.assignment.create');
+  if (dailyOpsRole && can('inventory.view')) insertAfterTab(visibleTabs, 'foreman', ['warehouse', 'المخزن', 'store', 'inventory.view']);
+  if (dailyOpsRole && can('account.view')) insertAfterTab(visibleTabs, 'customers', ['accounts', 'الخزنة', 'wallet', 'account.view']);
+  if (dailyOpsRole && can('worker.payment.create')) {
+    insertAfterTab(visibleTabs, can('account.view') ? 'accounts' : 'customers',
+      ['worker-pay', 'صرف الأجر', 'wallet', 'worker.payment.create']);
+  }
+  visibleTabs.push(TABS.find(([k]) => k === 'more'));
+  $('#tabbar').innerHTML = visibleTabs
     .filter(([key, , , perm]) => (!perm || can(perm))
       && canScreen(key)
       && (key !== 'my-work' || !!PROFILE?.employee_id))
@@ -1342,6 +1362,15 @@ function formDialog(title, fields) {
       if (wrap) wrap.classList.toggle('is-on', cb.checked);
       cb.onchange = () => { if (wrap) wrap.classList.toggle('is-on', cb.checked); };
     });
+    /* حقل ممكن يربط خانات تانية عند تغييره (نوع الأجر بيخفي المبلغ للقطعة):
+       onchange في تعريف الحقل بيتنفذ مرة عند الفتح وبعدين مع كل تغيير. */
+    fields.forEach((f) => {
+      if (typeof f.onchange !== 'function') return;
+      const el = form.elements[f.key];
+      if (!el) return;
+      el.onchange = () => f.onchange(el, form);
+      f.onchange(el, form);
+    });
     mask.onclick = (e) => { if (e.target === mask) close(null); };
     mask.onkeydown = (e) => { if (e.key === 'Escape') close(null); };
     /* أول خانة في النافذة ممكن تكون chips وملهاش input بالاسم ده، فبندوّر
@@ -1391,6 +1420,16 @@ document.addEventListener('input', (e) => {
   document.addEventListener('input', (event) => {
     if (!isSearch(event.target)) return;
     event.target.dataset.searchDirty = '1';
+    /* البحث بيطبّق عند Enter أو الخروج من الخانة (عشان الشاشة ما تتعيدش
+       رسمها كل حرف فيضيع التركيز) — فبنقولها صراحة تحت الخانة أول ما يكتب
+       بدل ما يظن إن العنصر مش موجود. */
+    if (!event.target.dataset.searchHint && event.target.parentElement) {
+      event.target.dataset.searchHint = '1';
+      const hint = document.createElement('div');
+      hint.className = 'hint';
+      hint.textContent = 'بيتطبّق البحث لما تدوس Enter أو تخرج من الخانة';
+      event.target.after(hint);
+    }
     event.stopImmediatePropagation();
   }, true);
   document.addEventListener('keydown', (event) => {
