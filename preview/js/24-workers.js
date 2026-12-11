@@ -162,6 +162,8 @@ function jobSelectOptions(current) {
   const opts = [{ value: '', label: 'بدون وظيفة' }];
   const cur = String(current || '').trim();
   if (cur && !JOB_SUGGESTIONS.some((j) => j.job === cur)) opts.push({ value: cur, label: cur });
+  /* إضافة وظيفة جديدة اختيار ظاهر فوق القايمة، مش مدفون في آخرها. */
+  opts.push({ value: '__new__', label: '+ إضافة وظيفة جديدة…' });
   JOB_SUGGESTIONS.forEach((j) => opts.push({ value: j.job, label: j.job }));
   return opts;
 }
@@ -217,13 +219,14 @@ async function employeeDialog(onDone) {
       <label class="label" for="emJobSel">الوظيفة</label>
       <select class="input" id="emJobSel">
         <option value="">اختار الوظيفة…</option>
+        <option value="__other__">+ إضافة وظيفة جديدة…</option>
         ${JOB_SUGGESTIONS.map((j) => `<option value="${esc(j.job)}">${esc(j.job)}</option>`).join('')}
-        <option value="__other__">وظيفة تانية…</option>
       </select>
       <div id="emJobOtherBox" style="display:none;margin-top:8px">
-        <input class="input" id="emJobOther" placeholder="اكتب اسم الوظيفة">
+        <label class="label" for="emJobOther">اسم الوظيفة الجديدة</label>
+        <input class="input" id="emJobOther" placeholder="اكتب اسم الوظيفة الجديدة">
       </div>
-      <div class="hint">اختار من القايمة أو «وظيفة تانية» واكتبها — اقتراح الوظيفة بيظبط طريقة الأجر تحت وتقدر تغيّرها.</div>
+      <div class="hint">اختار من القايمة أو «+ إضافة وظيفة جديدة» واكتب اسمها — اقتراح الوظيفة بيظبط طريقة الأجر تحت وتقدر تغيّرها.</div>
     </div>
     ${craftChips([], craftStages)}
     ${can('worker.payroll.manage') ? `
@@ -604,6 +607,17 @@ async function pageWorkers(loadMore = false) {
         const cur = (terms || []).find((t) => String(t.effective_from || '').slice(0, 10) <= todayIso()) || (terms || [])[0];
         if (cur) { currentBasis = cur.pay_basis || 'piece'; currentAmount = termAmount(cur); }
       }
+      /* «+ إضافة وظيفة جديدة» بيفتح خانة الاسم تحت القايمة على طول. */
+      const syncEditJob = (el, form) => {
+        const otherEl = form.elements.jobOther;
+        const wrap = otherEl ? otherEl.closest('.field') : null;
+        const isNew = el.value === '__new__';
+        if (wrap) wrap.style.display = isNew ? '' : 'none';
+        if (otherEl) {
+          otherEl.required = isNew;
+          if (isNew) otherEl.focus();
+        }
+      };
       const syncEditPay = (el, form) => {
         const basis = el.value;
         const wrap = el.closest('.field');
@@ -621,8 +635,10 @@ async function pageWorkers(loadMore = false) {
       const fields = [
         { key: 'name', label: 'اسم الصنايعي', value: w.name },
         { key: 'job', label: 'الوظيفة', value: w.job_title || '', type: 'select',
-          options: jobSelectOptions(w.job_title),
-          hint: canPay ? 'طريقة الأجر بتتعدّل تحت في نفس النافذة.' : 'طريقة الأجر بتتعدّل من قسم «الأجر» في صفحة الموظف.' },
+          options: jobSelectOptions(w.job_title), onchange: syncEditJob,
+          hint: 'اختار من القايمة أو «+ إضافة وظيفة جديدة» واكتب اسمها.' + (canPay ? ' طريقة الأجر بتتعدّل تحت في نفس النافذة.' : ' طريقة الأجر بتتعدّل من قسم «الأجر» في صفحة الموظف.') },
+        { key: 'jobOther', label: 'اسم الوظيفة الجديدة', value: '',
+          hint: 'الوظيفة الجديدة دي هتتحفظ للصنايعي ده، وتقدر تغيّر طريقة أجره تحت.' },
         { key: 'craft', label: 'الصنعة (المراحل اللي بيشتغلها)', type: 'chips',
           value: w.craft_stages || [],
           options: craftStages.map((s) => ({ value: s.code, label: s.name_ar })),
@@ -645,9 +661,14 @@ async function pageWorkers(loadMore = false) {
       }
       const v = await formDialog('تعديل الصنايعي', fields);
       if (!v) return;
+      const jobTitle = v.job === '__new__' ? String(v.jobOther || '').trim() : (v.job || null);
+      if (v.job === '__new__' && !jobTitle) {
+        notifyErr('اكتب اسم الوظيفة الجديدة أو اختار وظيفة من القايمة');
+        return;
+      }
       try {
         await rpc('rpc_update_employee', {
-          p_id: w.id, p_name: v.name, p_job_title: v.job || null,
+          p_id: w.id, p_name: v.name, p_job_title: jobTitle,
           p_craft_stages: v.craft, p_phone: v.phone || null,
           p_patch: { phone2: v.phone2 || null },
         });

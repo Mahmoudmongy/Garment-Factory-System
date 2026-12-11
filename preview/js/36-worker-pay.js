@@ -66,6 +66,9 @@ async function pageWorkerPay() {
     .slice().sort((a, b) => String(b.receipt_date || '').localeCompare(String(a.receipt_date || '')));
   const due = workers.filter((w) => Number(w.remaining_due) > 0);
   const totalDue = due.reduce((s, w) => s + Number(w.remaining_due), 0);
+  /* العدد واحد بياخد صيغة مفرد، وإلا المستخدم بيشوف «صنايعية» فوق رقم 1. */
+  const dueWorkersLabel = due.length === 1 ? 'صنايعي ليه مستحق' : 'صنايعية ليهم مستحقات';
+  const dueWorkersPhrase = due.length === 1 ? 'صنايعي واحد ليه مستحق' : `${num(due.length)} صنايعي ليهم مستحقات`;
   const openByEmp = new Map();
   receipts.forEach((r) => {
     if (!openByEmp.has(r.employee_id)) openByEmp.set(r.employee_id, []);
@@ -115,7 +118,7 @@ async function pageWorkerPay() {
     ], [...due].sort((a, b) => Number(b.remaining_due) - Number(a.remaining_due)),
       'مفيش مستحقات.', null, [['', '<b>الإجمالي</b>', '', `<b>${amount(totalDue)}</b>`, '']]);
     const title = isPending ? 'تفاصيل «مستني اعتماد»'
-      : kind === 'dueTotal' ? 'تفاصيل إجمالي المستحق' : 'تفاصيل «صنايعية عليهم مستحقات»';
+      : kind === 'dueTotal' ? 'تفاصيل إجمالي المستحق' : `تفاصيل «${dueWorkersLabel}»`;
     const mask = document.createElement('div');
     mask.className = 'mask kpi-details-mask';
     mask.innerHTML = `<div class="modal modal-wide"><div class="modal-head"><h3>${title}</h3><button type="button" class="modal-x" data-close aria-label="إغلاق">✕</button></div>${body}<div class="acts"><button type="button" class="btn btn-ghost" data-close>إغلاق</button></div></div>`;
@@ -237,7 +240,7 @@ async function pageWorkerPay() {
     ], fixedDue, 'مفيش رواتب ثابتة مستحقة دلوقتي — بتظهر هنا لما يستحق لحد راتب أسبوعي أو يومي أو شهري.');
 
   app.innerHTML = `
-    ${pageHead('صرف الأجور', `${num(due.length)} صنايعي عليهم مستحقات`)}
+    ${pageHead('صرف الأجور', dueWorkersPhrase)}
     <div class="period-btns" role="group" aria-label="فترة سجل الأجور">
       ${datePeriodButtons(payDateFilter.period || '', false, payDateFilter.from, payDateFilter.to)}
       <button class="btn btn-sm btn-ghost" id="workerPayDateClear" type="button">مسح الفترة</button>
@@ -247,7 +250,7 @@ async function pageWorkerPay() {
       <label><span class="label">إلى</span><input class="input date-in" id="workerPayTo" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(payDateFilter.to))}"></label>
     </div>
     <div class="kpi-row">
-      ${[['dueTotal', 'إجمالي المستحق', amount(totalDue)], ['dueWorkers', 'صنايعية عليهم مستحقات', num(due.length)], ['pending', 'مستني اعتماد', num(shownSubmissions.length)]]
+      ${[['dueTotal', 'إجمالي المستحق', amount(totalDue)], ['dueWorkers', dueWorkersLabel, num(due.length)], ['pending', 'مستني اعتماد', num(shownSubmissions.length)]]
         .map(([k, l, v]) => `<button type="button" class="kpi" data-kpi="${k}" style="text-align:start;cursor:pointer"><span class="lbl">${l}</span><span class="val" style="display:block">${v}</span><span class="hint" style="display:block;margin-top:4px">اضغط للتفاصيل</span></button>`).join('')}
     </div>
 
