@@ -103,7 +103,7 @@ assert.ok(perf.includes("'js/24-workers.js': (44, 11)")
   && perf.includes("'js/25-accounts.js': (22, 6)")
   && perf.includes("'js/26-expenses.js': (15, 5)")
   && perf.includes("'js/35-my-work.js': (20, 6)")
-  && perf.includes("'js/36-worker-pay.js': (23, 6)"));
+  && perf.includes("'js/36-worker-pay.js': (26, 7)"));
 assert.ok(perf.includes("LAZY_ASSETS = {'js/24-workers.js', 'js/25-accounts.js', 'js/26-expenses.js', 'js/35-my-work.js', 'js/36-worker-pay.js'}"));
 const sw = read('preview/sw.js');
 assert.ok(sw.includes("'/js/25-accounts.js'") && sw.includes("'/js/26-expenses.js'"), 'standalone account and expense screens are precached');

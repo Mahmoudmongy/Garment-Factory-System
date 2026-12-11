@@ -19,12 +19,12 @@ function payKey(employeeId) {
   return `pay-${employeeId}-${Date.now()}`;
 }
 
-/* «مستحق للصرف» = مستحقات من شغل معتمد أو راتب؛ و«تم تسليمه» لسه مستني
-   اعتماد فمالوش صرف — الزرار عايش مع المعتمد. */
+/* ترتيب الحالات: المعتمد الأول وفيه الصرف، بعده المسلّم المستني اعتماد،
+   وبعده الشغل اللي لسه في إيد الصنايعي. */
 const WORKER_PAY_TABS = [
-  ['available', 'مستحق للصرف'],
-  ['submitted', 'تم تسليمه'],
   ['approved', 'تم اعتماده'],
+  ['submitted', 'تم تسليمه'],
+  ['holding', 'لسه في إيد الصنايعي'],
 ];
 
 async function pageWorkerPay() {
@@ -34,16 +34,18 @@ async function pageWorkerPay() {
     return;
   }
   loading();
-  /* جاي من زرار صرف جنب صنايعي في قائمة الصنايعية؟ نبدأ من «مستحق للصرف». */
-  if (window.__workerPayEmp) window.__workerPayTab = 'available';
-  const tab = window.__workerPayTab || 'available';
+  /* جاي من زرار صرف جنب صنايعي؟ نبدأ من «تم اعتماده» اللي فيه الصرف. */
+  if (window.__workerPayEmp) window.__workerPayTab = 'approved';
+  if (!WORKER_PAY_TABS.some(([k]) => k === window.__workerPayTab)) window.__workerPayTab = 'approved';
+  const tab = window.__workerPayTab;
   /* أي مصدر يفشل، الصفحة لازم تقول — مش تعرض صفر. صفر كاذب في شاشة فلوس
      أسوأ من رسالة خطأ، لأن المستخدم بيصرف على أساسه. */
-  const [workers, receipts, payments, submissions] = await Promise.all([
+  const [workers, receipts, payments, submissions, queueRes] = await Promise.all([
     view('workers'),
     view('worker_receipts'),
     table('worker_payments', { order: 'payment_date.desc' }).catch(() => []),
     view('work_submissions').catch(() => []),
+    view('bundle_queue').then((rows) => ({ rows, ok: true })).catch(() => ({ rows: [], ok: false })),
   ]);
 
   const payDateFilter = window.__workerPayDateFilter || (window.__workerPayDateFilter = { from: '', to: '', period: '', offset: 0 });
@@ -65,6 +67,10 @@ async function pageWorkerPay() {
   /* worker_payments فيها employee_id بس. من غير الخريطة دي الجدول بيعرض
      UUID، والاسم موجود في workers اللي اقرأناه فوق بالفعل. */
   const nameById = new Map(workers.map((w) => [w.id, w.name]));
+  /* الشغل الجاري: تعيين مفتوح بصنايعي ولسه ما سلّمهوش (من غير تسليم منتظر). */
+  const holding = (queueRes.rows || []).filter((r) => r.open_assignment && r.current_holder && !r.submission_id);
+  /* صنايعية بالراتب عليهم مستحق من غير إيصالات مفتوحة — صرفهم جوه «تم اعتماده». */
+  const salaryDue = due.filter((w) => !(openByEmp.get(w.id) || []).length);
 
   /* الضغط على مربع مؤشر بيفتح تفاصيل الرقم: المستحق على مين بالظبط،
      ومستني الاعتماد متقسم على أنهي تسليمات (نفس جدول التاب). */
@@ -135,7 +141,24 @@ async function pageWorkerPay() {
     { label: 'التاريخ', render: (r) => esc(dateAr(r.receipt_date)) },
     /* الصرف هنا، على الإيصال المعتمد نفسه. */
     { label: '', render: (r) => `<button type="button" class="btn btn-primary btn-sm pay-approved" data-emp="${esc(r.employee_id)}" data-receipt="${esc(r.id)}" data-name="${esc(r.employee_name || nameById.get(r.employee_id) || '')}">صرف الإيصال ده بس</button>` },
-  ], shownReceipts, 'مفيش إيصالات معتمدة مفتوحة.');
+  ], shownReceipts, 'مفيش فلوس معتمدة مفتوحة للصرف. المستحق بيتكوّن لما رئيس العمال يعتمد شغل الصنايعي.');
+
+  const holdingTable = () => tbl([
+    { label: 'الشنطة', render: (r) => `<span class="mono">${esc(r.bundle_code)}</span>` },
+    { label: 'الأمر', render: (r) => `<span class="mono hint">${esc(r.order_code)}</span>` },
+    { label: 'الصنايعي', render: (r) => esc(r.current_holder || '—') },
+    { label: 'المرحلة', render: (r) => esc(r.stage_name || stageAr(r.stage_code)) },
+    { label: 'العدد', num: true, render: (r) => num(r.open_quantity) },
+    { label: 'الحالة', render: () => '<span class="chip">لسه في إيده</span>' },
+  ], holding, queueRes.ok
+    ? 'مفيش شغل لسه في إيد صنايعي دلوقتي — كله اتسلّم أو اتعتمد.'
+    : 'تعذّر تحميل الشغل الجاري دلوقتي. جرّب تحديث الصفحة.');
+
+  const approvedContent = `<p class="hint">الصرف بيتم على الشغل المعتمد بس — دوس «صرف الإيصال ده بس» جنب الإيصال اللي هتدفعه.</p>`
+    + approvedTable()
+    + (salaryDue.length ? `<h3 style="margin-top:16px">رواتب مستحقة من غير إيصالات</h3>
+        <p class="hint" style="margin:-6px 0 10px">الصنايعية دول بياخدوا راتب، مالهمش إيصالات شغل — مستحقهم من التعاقد أو الحضور.</p>
+        <div class="cust-list">${salaryDue.map(payRow).join('')}</div>` : '');
 
   app.innerHTML = `
     ${pageHead('صرف الأجور', `${num(due.length)} صنايعي عليهم مستحقات`)}
@@ -160,9 +183,11 @@ async function pageWorkerPay() {
         ${segFilter('worker-pay', WORKER_PAY_TABS, tab)}
       </div>
 
-      ${tab === 'available' ? (due.length ? `<div class="cust-list">${due.map(payRow).join('')}</div>`
-    : '<p class="hint">مفيش مستحقات مفتوحة. المستحق بيتكوّن لما رئيس العمال يعتمد شغل الصنايعي.</p>')
-    : tab === 'submitted' ? '<p class="hint">لسه مستني اعتماد رئيس العمال — الصرف بعد الاعتماد من تبويب «تم اعتماده».</p>' + submittedTable() : approvedTable()}
+      ${tab === 'submitted'
+        ? '<p class="hint">الصنايعي سلّم الشغل ولسه مستني اعتماد رئيس العمال — ما اتصرفش عليه حاجة لحد ما يتعتمد في تبويب «تم اعتماده».</p>' + submittedTable()
+        : tab === 'holding'
+        ? '<p class="hint">الشغل ده لسه في إيد الصنايعي وما سلّمهوش — لسه ما بقاش فلوس، ومفيهوش صرف. الحالة الجارية مش بتتفلتر بفترة التاريخ فوق.</p>' + holdingTable()
+        : approvedContent}
     </section>
 
     <section class="card">
