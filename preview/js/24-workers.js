@@ -190,7 +190,7 @@ function craftChips(selected, stages = META.stages) {
           <input type="checkbox" class="sr-only" value="${esc(s.code)}" ${on.has(s.code) ? 'checked' : ''}>
           <span>${esc(s.name_ar)}</span></label>`).join('')}
       </div>
-      <div class="hint">لو مااخترتش حاجة هيشوف شغل كل المراحل</div>
+      <div class="hint">مراحل جاية من قوالب أوامر الإنتاج — لو مااخترتش حاجة هيشوف شغل كل المراحل</div>
     </div>`;
 }
 
@@ -228,7 +228,6 @@ async function employeeDialog(onDone) {
       </div>
       <div class="hint">اختار من القايمة أو «+ إضافة وظيفة جديدة» واكتب اسمها — اقتراح الوظيفة بيظبط طريقة الأجر تحت وتقدر تغيّرها.</div>
     </div>
-    ${craftChips([], craftStages)}
     ${can('worker.payroll.manage') ? `
     <div class="field">
       <label class="label" for="emBasis">طريقة حساب الأجر</label>
@@ -244,6 +243,7 @@ async function employeeDialog(onDone) {
       <label class="label" for="emAmt" id="emAmtLabel">الأجر الأسبوعي</label>
       <input class="input" id="emAmt" type="number" min="0" step="0.01">
     </div>` : '<div class="field"><div class="hint">طريقة الأجر بتتسجل من صفحة الموظف بعد الحفظ.</div></div>'}
+    ${craftChips([], craftStages)}
     <div class="grid g2">
       <div class="field">
         <label class="label" for="emPhone">تليفون أساسي</label>
@@ -358,6 +358,25 @@ async function employeeDialog(onDone) {
     if (hint) {
       hint.textContent = isPiece ? PIECE_HINT.piece
         : (PIECE_HINT[basis] || '') + ' سيب المبلغ فاضي لو لسه مش جاهز — هيتسجل بعدين من صفحة الموظف.';
+    }
+    /* الصنعة للصنايعية بالقطعة (الإنتاج) بس، ومراحلها من قالب أمر الإنتاج:
+       بتتفعّل مع «بالقطعة» وتتقفل — وتفضى — مع أي راتب ثابت. */
+    const craftBox = mask.querySelector('#emStages');
+    const craftField = craftBox ? craftBox.closest('.field') : null;
+    mask.querySelectorAll('#emStages input').forEach((cb) => {
+      cb.disabled = !isPiece;
+      if (!isPiece && cb.checked) {
+        cb.checked = false;
+        const wrap = cb.closest('.chip-pick-item');
+        if (wrap) wrap.classList.remove('is-on');
+      }
+    });
+    if (craftField) craftField.style.opacity = isPiece ? '' : '0.55';
+    const craftHint = craftField ? craftField.querySelector('.hint') : null;
+    if (craftHint) {
+      craftHint.textContent = isPiece
+        ? 'مراحل جاية من قوالب أوامر الإنتاج — لو مااخترتش حاجة هيشوف شغل كل المراحل'
+        : 'الصنعة للصنايعية بالقطعة (الإنتاج) بس — اختار «بالقطعة» فوق عشان تفعّلها.';
     }
   };
   const emBasisSel = mask.querySelector('#emBasis');
@@ -631,6 +650,26 @@ async function pageWorkers(loadMore = false) {
           hint.textContent = basis === 'piece' ? PIECE_HINT.piece
             : (PIECE_HINT[basis] || '') + (basis === currentBasis ? ' سيب المبلغ زي ما هو لو مش هتغيّره.' : '');
         }
+        /* الصنعة بعد طريقة الأجر وبالقطعة بس — زي نافذة الإضافة بالضبط. */
+        const craftBox2 = form.querySelector('[data-chips="craft"]');
+        const craftField2 = craftBox2 ? craftBox2.closest('.field') : null;
+        if (craftBox2) {
+          craftBox2.querySelectorAll('input').forEach((cb) => {
+            cb.disabled = basis !== 'piece';
+            if (basis !== 'piece' && cb.checked) {
+              cb.checked = false;
+              const item = cb.closest('.chip-pick-item');
+              if (item) item.classList.remove('is-on');
+            }
+          });
+        }
+        if (craftField2) craftField2.style.opacity = basis === 'piece' ? '' : '0.55';
+        const craftHint2 = craftField2 ? craftField2.querySelector('.hint') : null;
+        if (craftHint2) {
+          craftHint2.textContent = basis === 'piece'
+            ? 'مراحل جاية من قوالب أوامر الإنتاج — لو مااخترتش حاجة هيشوف شغل كل المراحل'
+            : 'الصنعة للصنايعية بالقطعة (الإنتاج) بس — اختار «بالقطعة» فوق عشان تفعّلها.';
+        }
       };
       const fields = [
         { key: 'name', label: 'اسم الصنايعي', value: w.name },
@@ -639,13 +678,16 @@ async function pageWorkers(loadMore = false) {
           hint: 'اختار من القايمة أو «+ إضافة وظيفة جديدة» واكتب اسمها.' + (canPay ? ' طريقة الأجر بتتعدّل تحت في نفس النافذة.' : ' طريقة الأجر بتتعدّل من قسم «الأجر» في صفحة الموظف.') },
         { key: 'jobOther', label: 'اسم الوظيفة الجديدة', value: '',
           hint: 'الوظيفة الجديدة دي هتتحفظ للصنايعي ده، وتقدر تغيّر طريقة أجره تحت.' },
-        { key: 'craft', label: 'الصنعة (المراحل اللي بيشتغلها)', type: 'chips',
-          value: w.craft_stages || [],
-          options: craftStages.map((s) => ({ value: s.code, label: s.name_ar })),
-          hint: 'لو مااخترتش حاجة هيشوف شغل كل المراحل' },
         { key: 'phone', label: 'تليفون أساسي', value: w.phone || '', dir: 'ltr' },
         { key: 'phone2', label: 'تليفون تاني', value: w.phone2 || '', dir: 'ltr' },
       ];
+      /* الصنعة تيجي بعد طريقة الأجر، وتتفعّل بس لما يختار بالقطعة (الإنتاج). */
+      const craftField = { key: 'craft', label: 'الصنعة (المراحل اللي بيشتغلها)', type: 'chips',
+        value: w.craft_stages || [],
+        options: craftStages.map((s) => ({ value: s.code, label: s.name_ar })),
+        hint: canPay && currentBasis !== 'piece'
+          ? 'الصنعة للصنايعية بالقطعة (الإنتاج) بس — اختار «بالقطعة» فوق عشان تفعّلها.'
+          : 'مراحل جاية من قوالب أوامر الإنتاج — لو مااخترتش حاجة هيشوف شغل كل المراحل' };
       if (canPay) {
         fields.push(
           { key: 'payBasis', label: 'طريقة الأجر', type: 'select', value: currentBasis,
@@ -657,7 +699,10 @@ async function pageWorkers(loadMore = false) {
           { key: 'payAmount', label: payAmountLabel(currentBasis), type: 'number',
             value: currentBasis === 'piece' ? '' : String(currentAmount || ''), min: 0, step: 0.01,
             hint: 'الأجر الثابت الجديد بيتسجل في سجل تعديلات الأجر من تاريخ النهارده، والقديم بيفضل ساري لحد قبله.' },
+          craftField,
         );
+      } else {
+        fields.push(craftField);
       }
       const v = await formDialog('تعديل الصنايعي', fields);
       if (!v) return;
