@@ -26,22 +26,26 @@ async function pageHome() {
   const wp = can('worker.profile.view');
   const wf = can('worker.financial.view');
   const av = can('account.view');
-  const [orders, workers, accounts, balances] = await Promise.all([
+  const sf = can('supplier.view');
+  const [orders, workers, accounts, balances, suppliers] = await Promise.all([
     po ? view('orders', { status: 'open' }) : Promise.resolve([]),
     (wp || wf) ? view('workers') : Promise.resolve([]),
     av ? view('accounts') : Promise.resolve([]),
     cf ? view('customer_accounts') : Promise.resolve([]),
+    sf ? view('suppliers') : Promise.resolve([]),
   ]);
   // The dashboard only needs open orders; do not fetch every closed order.
   const open = po ? orders : [];
   const due = wf ? workers.reduce((s, w) => s + Number(w.remaining_due), 0) : null;
   const cash = av ? accounts.reduce((s, a) => s + Number(a.balance), 0) : null;
   const receivables = cf ? balances.reduce((s, c) => s + Number(c.outstanding_balance || 0), 0) : null;
+  const supplierDue = sf ? suppliers.reduce((s, x) => s + Number(x.outstanding_balance || 0), 0) : null;
   /* كل مربع بيودّي لتفاصيله: الضغطة بتنقّل لشاشة التفاصيل بس لو معاك
      صلاحيتها، وغير كده المربع بيفضل ثابت زي ما هو. */
   const cards = [];
   if (po) cards.push(['أوامر مفتوحة', num(open.length), '#orders', 'production.order.view'], ['قطع في الأوامر المفتوحة', num(open.reduce((s, o) => s + Number(o.quantity), 0)), '#orders', 'production.order.view']);
   if (cf) cards.push(['مستحقات على العملاء', amount(receivables), '#customers', 'customer.view']);
+  if (sf) cards.push(['مستحقات للموردين', amount(supplierDue), '#suppliers', 'supplier.view']);
   if (av) cards.push(['رصيد الخزنة والبنوك', amount(cash), '#accounts', 'account.view']);
   if (wf) cards.push(['مستحق للصنايعية', amount(due), '#worker-pay', 'worker.payment.create']);
   const quick = [

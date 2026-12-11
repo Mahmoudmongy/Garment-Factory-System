@@ -125,6 +125,8 @@ assert.ok(core.includes('[data-kpi-scroll]'), 'core must delegate clicks on data
 assert.ok(coreCss.includes('.kpi-link') && coreCss.includes('.kpi-link-hint'), 'index must define kpi-link styles');
 assert.ok(read('preview/js/02-home.js').includes('kpi kpi-link') && read('preview/js/02-home.js').includes("href=\"${href}\""),
   'home KPI cards must render as links to their detail screens');
+assert.ok(read('preview/js/02-home.js').includes("'مستحقات للموردين'") && read('preview/js/02-home.js').includes("'#suppliers', 'supplier.view'"),
+  'home must show a supplier-dues KPI linking to the suppliers screen');
 for (const [file, attr] of [
   ['preview/js/29-analytics.js', 'data-kpi-scroll'],
   ['preview/js/24-workers.js', 'data-kpi-scroll'],
