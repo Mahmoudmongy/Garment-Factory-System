@@ -19,8 +19,10 @@ function payKey(employeeId) {
   return `pay-${employeeId}-${Date.now()}`;
 }
 
+/* «مستحق للصرف» = مستحقات من شغل معتمد أو راتب؛ و«تم تسليمه» لسه مستني
+   اعتماد فمالوش صرف — الزرار عايش مع المعتمد. */
 const WORKER_PAY_TABS = [
-  ['available', 'متاح للتسليم'],
+  ['available', 'مستحق للصرف'],
   ['submitted', 'تم تسليمه'],
   ['approved', 'تم اعتماده'],
 ];
@@ -32,6 +34,8 @@ async function pageWorkerPay() {
     return;
   }
   loading();
+  /* جاي من زرار صرف جنب صنايعي في قائمة الصنايعية؟ نبدأ من «مستحق للصرف». */
+  if (window.__workerPayEmp) window.__workerPayTab = 'available';
   const tab = window.__workerPayTab || 'available';
   /* أي مصدر يفشل، الصفحة لازم تقول — مش تعرض صفر. صفر كاذب في شاشة فلوس
      أسوأ من رسالة خطأ، لأن المستخدم بيصرف على أساسه. */
@@ -61,6 +65,31 @@ async function pageWorkerPay() {
   /* worker_payments فيها employee_id بس. من غير الخريطة دي الجدول بيعرض
      UUID، والاسم موجود في workers اللي اقرأناه فوق بالفعل. */
   const nameById = new Map(workers.map((w) => [w.id, w.name]));
+
+  /* الضغط على مربع مؤشر بيفتح تفاصيل الرقم: المستحق على مين بالظبط،
+     ومستني الاعتماد متقسم على أنهي تسليمات (نفس جدول التاب). */
+  const openKpiDetails = (kind) => {
+    document.querySelectorAll('.kpi-details-mask').forEach((m) => m.remove());
+    const isPending = kind === 'pending';
+    const body = isPending ? submittedTable() : tbl([
+      { label: 'الكود', render: (w) => `<span class="mono">${esc(w.code)}</span>` },
+      { label: 'الصنايعي', render: (w) => esc(w.name) },
+      { label: 'الوظيفة', render: (w) => esc(w.job_title || '—') },
+      { label: 'المستحق', num: true, render: (w) => amount(w.remaining_due) },
+      { label: 'إيصالات مفتوحة', num: true, render: (w) => { const n = (openByEmp.get(w.id) || []).length; return n ? num(n) : 'راتب'; } },
+    ], [...due].sort((a, b) => Number(b.remaining_due) - Number(a.remaining_due)),
+      'مفيش مستحقات.', null, [['', '<b>الإجمالي</b>', '', `<b>${amount(totalDue)}</b>`, '']]);
+    const title = isPending ? 'تفاصيل «مستني اعتماد»'
+      : kind === 'dueTotal' ? 'تفاصيل إجمالي المستحق' : 'تفاصيل «صنايعية عليهم مستحقات»';
+    const mask = document.createElement('div');
+    mask.className = 'mask kpi-details-mask';
+    mask.innerHTML = `<div class="modal modal-wide"><div class="modal-head"><h3>${title}</h3><button type="button" class="modal-x" data-close aria-label="إغلاق">✕</button></div>${body}<div class="acts"><button type="button" class="btn btn-ghost" data-close>إغلاق</button></div></div>`;
+    document.body.appendChild(mask);
+    const close = () => mask.remove();
+    mask.querySelectorAll('[data-close]').forEach((b) => { b.onclick = close; });
+    mask.onclick = (e) => { if (e.target === mask) close(); };
+    mask.onkeydown = (e) => { if (e.key === 'Escape') close(); };
+  };
 
   const payRow = (w) => {
     const open = openByEmp.get(w.id) || [];
@@ -104,6 +133,8 @@ async function pageWorkerPay() {
     { label: 'مقبول', num: true, render: (r) => num(r.accepted) },
     { label: 'متبقي', num: true, render: (r) => amount(r.open_amount) },
     { label: 'التاريخ', render: (r) => esc(dateAr(r.receipt_date)) },
+    /* الصرف هنا، على الإيصال المعتمد نفسه. */
+    { label: '', render: (r) => `<button type="button" class="btn btn-primary btn-sm pay-approved" data-emp="${esc(r.employee_id)}" data-receipt="${esc(r.id)}" data-name="${esc(r.employee_name || nameById.get(r.employee_id) || '')}">صرف الإيصال ده بس</button>` },
   ], shownReceipts, 'مفيش إيصالات معتمدة مفتوحة.');
 
   app.innerHTML = `
@@ -117,12 +148,8 @@ async function pageWorkerPay() {
       <label><span class="label">إلى</span><input class="input date-in" id="workerPayTo" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(formatDmy(payDateFilter.to))}"></label>
     </div>
     <div class="kpi-row">
-      <div class="kpi"><div class="lbl">إجمالي المستحق</div>
-        <div class="val">${amount(totalDue)}</div></div>
-      <div class="kpi"><div class="lbl">صنايعية عليهم مستحقات</div>
-        <div class="val">${num(due.length)}</div></div>
-      <div class="kpi"><div class="lbl">مستني اعتماد</div>
-        <div class="val">${num(shownSubmissions.length)}</div></div>
+      ${[['dueTotal', 'إجمالي المستحق', amount(totalDue)], ['dueWorkers', 'صنايعية عليهم مستحقات', num(due.length)], ['pending', 'مستني اعتماد', num(shownSubmissions.length)]]
+        .map(([k, l, v]) => `<button type="button" class="kpi" data-kpi="${k}" style="text-align:start;cursor:pointer"><span class="lbl">${l}</span><span class="val" style="display:block">${v}</span><span class="hint" style="display:block;margin-top:4px">اضغط للتفاصيل</span></button>`).join('')}
     </div>
 
     <section class="card">
@@ -135,7 +162,7 @@ async function pageWorkerPay() {
 
       ${tab === 'available' ? (due.length ? `<div class="cust-list">${due.map(payRow).join('')}</div>`
     : '<p class="hint">مفيش مستحقات مفتوحة. المستحق بيتكوّن لما رئيس العمال يعتمد شغل الصنايعي.</p>')
-    : tab === 'submitted' ? submittedTable() : approvedTable()}
+    : tab === 'submitted' ? '<p class="hint">لسه مستني اعتماد رئيس العمال — الصرف بعد الاعتماد من تبويب «تم اعتماده».</p>' + submittedTable() : approvedTable()}
     </section>
 
     <section class="card">
@@ -166,6 +193,26 @@ async function pageWorkerPay() {
     );
   });
 
+  /* الصرف من إيصال معتمد: النافذة بتفتح على الإيصال ده متعلّم بس. */
+  app.querySelectorAll('.pay-approved').forEach((btn) => {
+    btn.onclick = () => {
+      const w = workers.find((x) => x.id === btn.dataset.emp);
+      openPayWorker(btn.dataset.emp, btn.dataset.name,
+        openByEmp.get(btn.dataset.emp) || [], Number(w ? w.remaining_due : 0), btn.dataset.receipt);
+    };
+  });
+
+  app.querySelectorAll('[data-kpi]').forEach((el) => { el.onclick = () => openKpiDetails(el.dataset.kpi); });
+
+  /* الصرف جاي من قائمة الصنايعية لصنايعي بعينه: نفتح نافذة صرفه على طول
+     بدل ما المحاسب يدور عليه تاني في الشاشة العامة. */
+  if (window.__workerPayEmp) {
+    const empId = window.__workerPayEmp;
+    window.__workerPayEmp = '';
+    const w = due.find((x) => x.id === empId);
+    if (w) openPayWorker(w.id, w.name, openByEmp.get(w.id) || [], Number(w.remaining_due));
+  }
+
   const applyWorkerPayDates = (from, to) => {
     payDateFilter.from = from || ''; payDateFilter.to = to || ''; payDateFilter.period = '';
     pageWorkerPay();
@@ -191,10 +238,13 @@ async function pageWorkerPay() {
 /* نافذة الصرف. الإيصالات المفتوحة قدام المستخدم لو فيه، وكل واحد عليه متبقي.
    الصنايعي بالراتب مالوش إيصالات — بيتصرف له على المستحق كله، والمبلغ
    الافتراضي هو المستحق زي ما الشاشة عرضته. */
-function openPayWorker(employeeId, name, openReceipts, due) {
+function openPayWorker(employeeId, name, openReceipts, due, preselectReceiptId) {
   const accounts = META.accounts || [];
   const totalOpen = openReceipts.reduce((s, r) => s + Number(r.open_amount || 0), 0);
   const cap = openReceipts.length ? totalOpen : Number(due || 0);
+  /* الصرف من المعتمد: تعليم افتراضي على الإيصال المداس بس. */
+  const preReceipt = preselectReceiptId ? openReceipts.find((r) => r.id === preselectReceiptId) : null;
+  const initialAmt = preReceipt ? Number(preReceipt.open_amount || 0) : cap;
 
   const mask = document.createElement('div');
   mask.className = 'mask';
@@ -229,13 +279,13 @@ function openPayWorker(employeeId, name, openReceipts, due) {
       <div class="tbl-wrap">
         <table class="tbl">
           <thead><tr>
-            <th><input type="checkbox" id="pwAll" checked></th>
+            <th><input type="checkbox" id="pwAll"${preReceipt ? '' : ' checked'}></th>
             <th>الشنطة</th><th>الأمر</th><th>المرحلة</th><th>متبقي</th>
           </tr></thead>
           <tbody>
             ${openReceipts.map((r) => `<tr>
               <td><input type="checkbox" class="pw-pick" data-receipt="${esc(r.id)}"
-                data-open="${esc(r.open_amount)}" checked></td>
+                data-open="${esc(r.open_amount)}"${!preReceipt || r.id === preReceipt.id ? ' checked' : ''}></td>
               <td><span class="mono">${esc(r.bundle_code)}</span></td>
               <td><span class="mono">${esc(r.order_code || '—')}</span></td>
               <td>${esc(r.stage_name || r.stage_code || '—')}</td>
@@ -244,7 +294,7 @@ function openPayWorker(employeeId, name, openReceipts, due) {
           </tbody>
           <tfoot><tr>
             <td colspan="4"><b>الإجمالي المختار</b></td>
-            <td class="num"><b id="pwSum">${amount(totalOpen)}</b></td>
+            <td class="num"><b id="pwSum">${amount(initialAmt)}</b></td>
           </tr></tfoot>
         </table>
       </div>
@@ -253,7 +303,7 @@ function openPayWorker(employeeId, name, openReceipts, due) {
     <div class="field">
       <label class="label" for="pwAmt">المبلغ المصروف</label>
       <input class="input" id="pwAmt" type="number" min="0.01" step="0.01"
-        max="${Number(cap.toFixed(2))}" value="${Number(cap.toFixed(2))}" required>
+        max="${Number(cap.toFixed(2))}" value="${Number(initialAmt.toFixed(2))}" required>
       <div class="hint">${openReceipts.length
     ? 'تقدر تصرف أقل من المختار — المتبقي بيفضل على الإيصال.'
     : `المستحق ${amount(cap)} — تقدر تصرف أقل، والباقي يفضل مستحق.`}</div>

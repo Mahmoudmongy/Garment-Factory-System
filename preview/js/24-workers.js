@@ -509,6 +509,8 @@ async function pageWorkers(loadMore = false) {
 
   app.querySelectorAll('[data-pay]').forEach((btn) => {
     btn.onclick = () => {
+      /* نمرر الصنايعي نفسه: شاشة الصرف هتفتح نافذته على طول. */
+      window.__workerPayEmp = btn.dataset.pay;
       window.location.hash = '#worker-pay';
     };
   });
