@@ -107,7 +107,7 @@ async function pageMachine(id) {
         <div><label class="label">الحساب الدافع</label>
           <select id="mtAccount" class="input">
             <option value="">—</option>
-            ${accounts.filter((a) => a.is_active !== false).map((a) =>
+            ${accounts.map((a) =>
               `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}
           </select></div>
       </div>
