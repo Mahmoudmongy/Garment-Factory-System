@@ -99,7 +99,7 @@ assert.ok(syntax.includes('"24-workers.js"') && syntax.includes('"25-accounts.js
   && syntax.includes('"26-expenses.js"') && syntax.includes('"35-my-work.js"')
   && syntax.includes('"36-worker-pay.js"'));
 const perf = read('tools/perf_check.py');
-assert.ok(perf.includes("'js/24-workers.js': (56, 13)")
+assert.ok(perf.includes("'js/24-workers.js': (61, 14)")
   && perf.includes("'js/25-accounts.js': (22, 6)")
   && perf.includes("'js/26-expenses.js': (15, 5)")
   && perf.includes("'js/35-my-work.js': (20, 6)")

@@ -1362,6 +1362,15 @@ function formDialog(title, fields) {
       if (wrap) wrap.classList.toggle('is-on', cb.checked);
       cb.onchange = () => { if (wrap) wrap.classList.toggle('is-on', cb.checked); };
     });
+    /* حقل ممكن يربط خانات تانية عند تغييره (نوع الأجر بيخفي المبلغ للقطعة):
+       onchange في تعريف الحقل بيتنفذ مرة عند الفتح وبعدين مع كل تغيير. */
+    fields.forEach((f) => {
+      if (typeof f.onchange !== 'function') return;
+      const el = form.elements[f.key];
+      if (!el) return;
+      el.onchange = () => f.onchange(el, form);
+      f.onchange(el, form);
+    });
     mask.onclick = (e) => { if (e.target === mask) close(null); };
     mask.onkeydown = (e) => { if (e.key === 'Escape') close(null); };
     /* أول خانة في النافذة ممكن تكون chips وملهاش input بالاسم ده، فبندوّر
