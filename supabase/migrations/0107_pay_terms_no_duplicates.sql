@@ -11,8 +11,12 @@
 -- الإصلاح:
 -- 1. حذف الصفوف المكررة، والإبقاء على أحدث صف (created_at ثم id) لكل
 --    (موظف، تاريخ سريان، coalesce(stage_key,'')).
--- 2. فهرس فريد على التعبير coalesce(stage_key,'') بدل القيد الأصلي،
---    فيبقى التحديث عند التعارض شغال حتى مع stage_key = null.
+-- 2. فهرس فريد إضافي على التعبير coalesce(stage_key,'') — القيد الأصلي
+--    بيبقى زي ما هو لأن مستدعين تانيين (واختبارات) بيعملوا
+--    ON CONFLICT (employee_id, effective_from, stage_key) بالعمدان
+--    العادية وبيعتمدوا عليه في الـ inference. الفهرس التعبيري هو اللي
+--    بيقفل ثغرة NULLs: بيعامل stage_key = null كقيمة واحدة، فيبقى
+--    التحديث عند التعارض شغال حتى مع stage_key = null.
 -- 3. fn_replay/fn_remember في rpc_set_pay_terms بنفس نمط باقي الـRPCs.
 -- ============================================================================
 begin;
@@ -25,11 +29,9 @@ where t.employee_id = k.employee_id
   and coalesce(t.stage_key, '') = coalesce(k.stage_key, '')
   and (k.created_at, k.id) > (t.created_at, t.id);
 
--- 2. Replace the NULL-blind unique constraint with an expression index that
---    treats a null stage_key as one value.
-alter table public.employee_pay_terms
-  drop constraint if exists employee_pay_terms_employee_id_effective_from_stage_key_key;
-
+-- 2. Add an expression unique index that treats a null stage_key as one
+--    value. The original constraint stays: other callers (and tests) use
+--    plain-column ON CONFLICT targets that infer against it.
 create unique index if not exists employee_pay_terms_emp_eff_stage_uniq
   on public.employee_pay_terms (employee_id, effective_from, coalesce(stage_key, ''));
 
