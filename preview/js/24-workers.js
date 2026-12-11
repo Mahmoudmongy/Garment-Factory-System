@@ -12,12 +12,8 @@ function openPayroll(workers) {
   mask.innerHTML = `<form class="modal modal-wide">
     <h3>تسجيل مرتبات الشهر</h3>
     <p class="hint">المبلغ الافتراضي هو المستحق بالكامل. عدّل اللي تحبه، وسيبه صفر لو مش هتصرفه دلوقتي.</p>
-    <div class="field">
-      <label class="label" for="payAcct">هيتدفع مرتب الشهر من</label>
-      <select class="input" id="payAcct" required>
-        ${(META.accounts || []).map((a, i) => `<option value="${esc(a.id)}"${i === 0 ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}
-      </select>
-    </div>
+    <div class="field"><label class="label" for="payAcct">هيتدفع مرتب الشهر من</label>
+      <select class="input" id="payAcct" required>${(META.accounts || []).map((a, i) => `<option value="${esc(a.id)}"${i === 0 ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div>
     <p class="hint" id="payCapWarn" style="display:none;color:var(--bad)"></p>
     <div class="tbl-wrap">
       <table class="tbl">
@@ -63,11 +59,8 @@ function openPayroll(workers) {
       const warn = mask.querySelector('#payCapWarn');
       if (warn) {
         warn.style.display = excess > 0 ? '' : 'none';
-        /* amount() بترجع HTML (عشان تنسيق العملة)، فلازم innerHTML هنا —
-           textContent كان هيعرض وسوم span خام للمستخدم. */
-        warn.innerHTML = excess > 0
-          ? `فيه مبالغ أكبر من المستحق — هيتصرف المستحق بس، والزيادة ${amount(excess)} مش هتتصرف`
-          : '';
+        /* amount() بترجع HTML — لازم innerHTML مش textContent */
+        warn.innerHTML = excess > 0 ? `فيه مبلغ أكبر من المستحق — الزيادة ${amount(excess)} مش هتتصرف` : '';
       }
     };
   });
