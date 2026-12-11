@@ -90,10 +90,10 @@ async function pageMachine(id) {
       <button class="btn btn-ghost" id="mEdit">${btnIcon('edit', 'تعديل')}</button>`)}
 
     <div class="grid g3">
-      <div class="kpi"><div class="lbl">عدد الصيانات</div><div class="val">${num(rows.length)}</div></div>
-      <div class="kpi"><div class="lbl">تكلفة الصيانة</div><div class="val" style="font-size:1.2rem">${money(cost)}</div></div>
-      <div class="kpi"><div class="lbl">آخر صيانة</div>
-        <div class="val" style="font-size:1.1rem">${rows[0]?.done_on ? dateAr(rows[0].done_on) : '—'}</div></div>
+      <button type="button" class="kpi kpi-link" data-kpi-scroll="machineMaintLog"><span class="lbl" style="display:block">عدد الصيانات</span><span class="val" style="display:block">${num(rows.length)}</span><span class="kpi-link-hint">اضغط للتفاصيل</span></button>
+      <button type="button" class="kpi kpi-link" data-kpi-scroll="machineMaintLog"><span class="lbl" style="display:block">تكلفة الصيانة</span><span class="val" style="display:block;font-size:1.2rem">${money(cost)}</span><span class="kpi-link-hint">اضغط للتفاصيل</span></button>
+      <button type="button" class="kpi kpi-link" data-kpi-scroll="machineMaintLog"><span class="lbl" style="display:block">آخر صيانة</span>
+        <span class="val" style="display:block;font-size:1.1rem">${rows[0]?.done_on ? dateAr(rows[0].done_on) : '—'}</span><span class="kpi-link-hint">اضغط للتفاصيل</span></button>
     </div>
 
     <h2>تسجيل صيانة</h2>
@@ -114,7 +114,7 @@ async function pageMachine(id) {
       <div style="margin-top:12px"><button class="btn btn-primary" id="mtGo">تسجيل الصيانة</button></div>
     </div>
 
-    <h2>سجل الصيانة</h2>
+    <h2 id="machineMaintLog">سجل الصيانة</h2>
     <div class="period-btns" role="group" aria-label="فترة الصيانة">
       ${datePeriodButtons(dateFilter.period || '', false, dateFilter.from, dateFilter.to)}
       <button class="btn btn-sm btn-ghost" id="mtDateClear" type="button">مسح الفترة</button>

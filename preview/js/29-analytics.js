@@ -43,9 +43,10 @@ async function pageAnalytics() {
   const reworkTotal = inPeriod.reduce((s, a) => s + Number(a.rework_qty || 0), 0);
   const rejPct = acc + rej > 0 ? (rej / (acc + rej) * 100) : 0;
 
-  /* «خلص» = شنط اتسلّمت من الإنتاج في الفترة. «اتسلّم» = أذون التسليم. */
+  /* «خلص» = شنط خلصت إنتاجها في الفترة. حالة الشنطة القانونية «done» —
+     قيمتا finished/delivered ما بقوش موجودين فكان المؤشر دايمًا صفر. */
   const ready = bundles
-    .filter((b) => b.status === 'finished' || b.status === 'delivered')
+    .filter((b) => b.status === 'done')
     .filter((b) => inRange(b.updated_at || b.cut_date, from, to))
     .reduce((s, b) => s + Number(b.quantity || 0), 0);
 
@@ -131,7 +132,7 @@ async function pageAnalytics() {
     const e = localDateIso(stop);
     const dayCount = Math.round((stop - start) / 86400000) + 1;
     const wReady = bundles
-      .filter((b) => b.status === 'finished' || b.status === 'delivered')
+      .filter((b) => b.status === 'done')
       .filter((b) => inRange(b.updated_at || b.cut_date, s, e))
       .reduce((sum, b) => sum + Number(b.quantity || 0), 0);
     const wDelivered = Object.entries(deliveryByDay)
@@ -160,19 +161,19 @@ async function pageAnalytics() {
     </section>
 
     <div class="card kpi-strip">
-      <div class="kpi-cell"><div class="kpi-lbl">مقبول</div>
-        <div class="kpi-val">${num(acc)}</div></div>
-      <div class="kpi-cell"><div class="kpi-lbl">نسبة المرفوض</div>
-        <div class="kpi-val">${rejPct.toFixed(1)}%</div></div>
-      <div class="kpi-cell"><div class="kpi-lbl">خلص</div>
-        <div class="kpi-val">${num(ready)}</div></div>
-      <div class="kpi-cell"><div class="kpi-lbl">اتسلّم</div>
-        <div class="kpi-val">${num(delivered)}</div></div>
-      <div class="kpi-cell"><div class="kpi-lbl">ربح الأوامر المقفولة</div>
-        <div class="kpi-val good">${amount(closedProfit)}</div></div>
+      <button type="button" class="kpi-cell kpi-link" data-kpi-scroll="anDaily"><span class="kpi-lbl" style="display:block">مقبول</span>
+        <span class="kpi-val" style="display:block">${num(acc)}</span><span class="kpi-link-hint">اضغط للتفاصيل</span></button>
+      <button type="button" class="kpi-cell kpi-link" data-kpi-scroll="anReject"><span class="kpi-lbl" style="display:block">نسبة المرفوض</span>
+        <span class="kpi-val" style="display:block">${rejPct.toFixed(1)}%</span><span class="kpi-link-hint">اضغط للتفاصيل</span></button>
+      <button type="button" class="kpi-cell kpi-link" data-kpi-scroll="anWeekly"><span class="kpi-lbl" style="display:block">خلص</span>
+        <span class="kpi-val" style="display:block">${num(ready)}</span><span class="kpi-link-hint">اضغط للتفاصيل</span></button>
+      <button type="button" class="kpi-cell kpi-link" data-kpi-scroll="anWeekly"><span class="kpi-lbl" style="display:block">اتسلّم</span>
+        <span class="kpi-val" style="display:block">${num(delivered)}</span><span class="kpi-link-hint">اضغط للتفاصيل</span></button>
+      <button type="button" class="kpi-cell kpi-link" data-kpi-scroll="anClosed"><span class="kpi-lbl" style="display:block">ربح الأوامر المقفولة</span>
+        <span class="kpi-val good" style="display:block">${amount(closedProfit)}</span><span class="kpi-link-hint">اضغط للتفاصيل</span></button>
     </div>
 
-    <section class="card">
+    <section class="card" id="anDaily">
       <div class="card-head">
         <h2>الإنتاج اليومي</h2>
         <div class="legend"><span><i class="dot ok"></i>مقبول</span>
@@ -184,7 +185,7 @@ async function pageAnalytics() {
       ${barChart(dayList, 160)}
     </section>
 
-    <div class="rej-split">
+    <div class="rej-split" id="anReject">
       <section class="card">
         <div class="card-head"><h2>المراحل الأكتر رفضاً</h2></div>
         ${stageList.length ? tbl([
@@ -202,7 +203,7 @@ async function pageAnalytics() {
       </section>
     </div>
 
-    <section class="card">
+    <section class="card" id="anWeekly">
       <div class="card-head">
         <h2>خلص واتسلّم كل أسبوع</h2>
         <div class="legend"><span><i class="dot ok"></i>خلص</span>
@@ -217,7 +218,7 @@ async function pageAnalytics() {
       </div>
     </section>
 
-    <section class="card">
+    <section class="card" id="anClosed">
       <div class="card-head"><h2>الأوامر اللي خلصت في الفترة</h2></div>
       <p class="hint chart-note">الإيراد = المسلَّم ناقص المرتجع × سعر القطعة. التكلفة = الأجور + الخامات + الشحن + المصروفات المباشرة + نصيبه من المصروفات العامة.</p>
       ${tbl([

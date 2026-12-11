@@ -192,20 +192,31 @@ function fabricDialog(kind, customers, fabric, done) {
     meters: Number(r.querySelector('.fbQty').value || 0),
   })).filter((l) => l.color && l.meters > 0);
 
+  /* مفتاح منع التكرار ثابت طول النافذة: إعادة محاولة بعد قطع نت بنفس
+     السطور بترجّع نفس الحركة من السيرفر بدل تسجيلها مرتين. */
+  let fabricRequestKey = null;
+  const resetFabricKey = () => { fabricRequestKey = null; };
+  form.addEventListener('input', resetFabricKey);
+  form.addEventListener('change', resetFabricKey);
+
   form.onsubmit = async (e) => {
     e.preventDefault();
     const lines = readLines();
     if (!lines.length) { notifyErr('اكتب لون وكمية على الأقل'); return; }
     const payload = {
       p_customer: custSelect.value,
+      p_date: todayIso(),
       p_lines: lines,
       p_notes: mask.querySelector('#fbNotes').value.trim() || null,
+      p_key: (fabricRequestKey = fabricRequestKey || newRequestKey(isReturn ? 'fabric-return' : 'fabric-receive')),
     };
+    const btn = form.querySelector('button[type=submit]');
+    btn.disabled = true;
     try {
       await rpc(isReturn ? 'rpc_return_fabric' : 'rpc_receive_fabric', payload);
       close();
       done();
-    } catch (err) { notifyErr(humanError(err)); }
+    } catch (err) { notifyErr(humanError(err)); btn.disabled = false; }
   };
   mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = close; });
   mask.onclick = (e) => { if (e.target === mask) close(); };

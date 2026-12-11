@@ -45,6 +45,9 @@ for (const [file, marker] of [
 }
 assert.ok(read('preview/js/30-reports.js').includes('datePeriodButtons(period, true, from, to)'));
 assert.ok(read('preview/js/33-audit.js').includes('datePeriodButtons(window.__auditPeriod || \'\', false, st.from, st.to)'));
+const auditSource = read('preview/js/33-audit.js');
+assert.ok(auditSource.includes("OB.tablePage('audit_events'") && auditSource.includes('Array.isArray(page) ? page : (page.rows || [])'),
+  'audit paging must accept both tablePage return shapes (array rows and {rows,total})');
 assert.ok(read('preview/js/29-analytics.js').includes('datePeriodButtons(period, false, from, to)'));
 assert.ok(read('preview/js/26-expenses.js').includes('datePeriodButtons(window.__expPeriod || \'\', false, f.from, f.to)'));
 
@@ -101,15 +104,53 @@ assert.ok(syntax.includes('"24-workers.js"') && syntax.includes('"25-accounts.js
 const perf = read('tools/perf_check.py');
 assert.ok(perf.includes("'js/24-workers.js': (65, 15)")
   && perf.includes("'js/25-accounts.js': (22, 6)")
-  && perf.includes("'js/26-expenses.js': (15, 5)")
-  && perf.includes("'js/35-my-work.js': (20, 6)")
+  && perf.includes("'js/26-expenses.js': (16, 5)")
+  && perf.includes("'js/35-my-work.js': (21, 6)")
   && perf.includes("'js/36-worker-pay.js': (36, 9)"));
 assert.ok(perf.includes("LAZY_ASSETS = {'js/24-workers.js', 'js/25-accounts.js', 'js/26-expenses.js', 'js/35-my-work.js', 'js/36-worker-pay.js'}"));
 const sw = read('preview/sw.js');
-assert.ok(sw.includes("'/js/25-accounts.js'") && sw.includes("'/js/26-expenses.js'"), 'standalone account and expense screens are precached');
-for (const name of ['/js/24-workers.js', '/js/35-my-work.js', '/js/36-worker-pay.js']) {
-  assert.ok(sw.includes(name), `${name} is cached for offline use after install`);
+/* الوحدات الكسولة ما بتتخزنش مسبقًا عند التثبيت — بتتنزّل عند أول فتح
+   فعلي لشاشتها وتتخزن من كاش الـruntime. الشل الأساسي بس اللي مسبق. */
+for (const name of ['/js/24-workers.js', '/js/25-accounts.js', '/js/26-expenses.js', '/js/35-my-work.js', '/js/36-worker-pay.js', '/icons/app-512.png']) {
+  assert.ok(!sw.includes(`'${name}'`), `${name} must not be precached`);
 }
+assert.ok(sw.includes("'/app.js'") && sw.includes("'/db.js'") && sw.includes("'/icons/app-192.png'"), 'app shell is precached');
 assert.ok(core.includes('navScrollTop'));
+
+/* مربعات المؤشرات قابلة للضغط: الرئيسية روابط لشاشات التفاصيل، وباقي
+   الشاشات تمرّر لقسم التفاصيل أو تبدّل التاب أو تطبّق فلترها — بنفس
+   نمط مربعات صرف الأجور (36) الموجود أصلًا. */
+assert.ok(core.includes('function scrollKpiTo') || core.includes('const scrollKpiTo'), 'shared KPI scroll helper must exist in core');
+assert.ok(core.includes('[data-kpi-scroll]'), 'core must delegate clicks on data-kpi-scroll boxes');
+assert.ok(coreCss.includes('.kpi-link') && coreCss.includes('.kpi-link-hint'), 'index must define kpi-link styles');
+assert.ok(read('preview/js/02-home.js').includes('kpi kpi-link') && read('preview/js/02-home.js').includes("href=\"${href}\""),
+  'home KPI cards must render as links to their detail screens');
+assert.ok(read('preview/js/02-home.js').includes("'مستحقات للموردين'") && read('preview/js/02-home.js').includes("'#suppliers', 'supplier.view'"),
+  'home must show a supplier-dues KPI linking to the suppliers screen');
+assert.ok(read('preview/js/02-home.js').includes('class="home-quick"')
+  && read('preview/interaction-tables.css').includes('.home-quick')
+  && read('preview/interaction-tables.css').includes('flex-wrap:nowrap'),
+  'home quick buttons must stay on one line');
+assert.ok(core.includes('gfsModal') && core.includes("addEventListener('popstate'")
+  && core.includes('closeTopModalForBack') && core.includes('MutationObserver'),
+  'hardware back must close the top modal instead of leaving the screen');
+assert.ok(read('preview/js/90-router.js').includes('edgeZone') && read('preview/js/90-router.js').includes('drawerTouchStart'),
+  'drawer must open from a wide edge swipe on touch screens');
+for (const [file, attr] of [
+  ['preview/js/29-analytics.js', 'data-kpi-scroll'],
+  ['preview/js/24-workers.js', 'data-kpi-scroll'],
+  ['preview/js/28-machines.js', 'data-kpi-scroll'],
+  ['preview/js/03-foreman.js', 'data-kpi-scroll'],
+  ['preview/js/26-expenses.js', 'data-kpi-scroll'],
+  ['preview/js/35-my-work.js', 'data-kpi-tab'],
+  ['preview/js/33-audit.js', 'data-kpi-filter'],
+]) {
+  const src = read(file);
+  assert.ok(src.includes('kpi-link') && src.includes(attr), `${file} KPI boxes must be clickable (${attr})`);
+}
+assert.ok(read('preview/js/11-order-detail.js').includes('kpi kpi-link'), 'order detail KPI boxes must be links to their tabs');
+assert.ok(read('preview/js/23-customer-page.js').includes('kpi kpi-link'), 'customer page KPI box must link to the statement');
+assert.ok(read('preview/js/36-worker-pay.js').includes('kpi kpi-link') && read('preview/js/36-worker-pay.js').includes('openKpiDetails'),
+  'worker-pay KPI boxes keep their detail popup and share kpi-link styling');
 
 console.log('Cash ledger, date periods, order progress, cutting tab, scroll and performance regressions passed.');

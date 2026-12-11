@@ -331,12 +331,14 @@ $('#scrim').onclick = () => {
 };
 
 /* On touch screens, an inward horizontal swipe from either screen edge
-   opens the RTL drawer. Swiping right while it is open closes it. The wider
-   edge target is easier to catch on phones; vertical scrolling is ignored. */
+   opens the RTL drawer. Swiping right while it is open closes it. The
+   edge band is wide (56–96px) so the gesture is easy to catch without
+   starting inside the OS edge-gesture strip; vertical scrolling and
+   horizontal table scrolling are ignored, and a modal on screen wins. */
 let drawerTouchStart = null;
 document.addEventListener('touchstart', (e) => {
   const touch = e.touches?.length === 1 ? e.touches[0] : null;
-  drawerTouchStart = touch ? { x: touch.clientX, y: touch.clientY } : null;
+  drawerTouchStart = touch ? { x: touch.clientX, y: touch.clientY, target: e.target } : null;
 }, { passive: true });
 document.addEventListener('touchend', (e) => {
   const start = drawerTouchStart;
@@ -352,10 +354,13 @@ document.addEventListener('touchend', (e) => {
   const scrim = $('#scrim');
   if (!sidebar || !scrim) return;
   const isOpen = sidebar.classList.contains('open');
-  const fromRightEdge = start.x >= innerWidth - 32;
-  const fromLeftEdge = start.x <= 32;
+  const edgeZone = Math.min(96, Math.max(56, Math.round(innerWidth * 0.16)));
+  const fromRightEdge = start.x >= innerWidth - edgeZone;
+  const fromLeftEdge = start.x <= edgeZone;
+  const modalOpenNow = !!document.querySelector('.mask,.photo-preview-mask');
+  const inTable = !!(start.target && start.target.closest && start.target.closest('.tbl-wrap'));
 
-  if (!isOpen && ((fromRightEdge && dx < 0) || (fromLeftEdge && dx > 0))) {
+  if (!isOpen && !modalOpenNow && !inTable && ((fromRightEdge && dx < 0) || (fromLeftEdge && dx > 0))) {
     sidebar.classList.add('open');
     scrim.classList.add('on');
   } else if (isOpen && dx > 0) {

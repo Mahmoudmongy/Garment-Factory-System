@@ -261,13 +261,45 @@
     'invoice_id', 'payment_id', 'purchase_invoice_id',
   ]);
 
-  /* الفلاتر المسموحة بس، وبصيغة PostgREST (eq.). */
+  /* الفلاتر المسموحة بس، وبصيغة PostgREST (eq.). لاحقة _gte/_lte/_gt/_lt
+     على عمود مسموح بتعمل فلتر مجال من السيرفر بدل سحب الجدول كله وفلترته
+     في المتصفح (زي فترة سجل التعديلات). */
   const buildFilters = (params, allow) => {
     const out = [];
     Object.entries(params || {}).forEach(([k, v]) => {
-      if (!allow.has(k) || v === undefined || v === null || v === '') return;
-      out.push(encodeURIComponent(k) + '=eq.' + encodeURIComponent(v));
+      if (v === undefined || v === null || v === '') return;
+      if (allow.has(k)) {
+        out.push(encodeURIComponent(k) + '=eq.' + encodeURIComponent(v));
+        return;
+      }
+      const range = String(k).match(/^(.+)_(gte|lte|gt|lt)$/);
+      if (range && allow.has(range[1])) {
+        out.push(encodeURIComponent(range[1]) + '=' + range[2] + '.' + encodeURIComponent(v));
+      }
     });
+    return out;
+  };
+
+  /* زوائد استعلام محقّقة: أعمدة (select) وترتيب (order) من السيرفر بدل
+     جلب كل الأعمدة وترتيبها محليًا. أي قيمة مش مطابقة للنقش بتتسقّط خالص
+     بدل ما تتحقن في الـURL. */
+  const buildSelect = (select) => {
+    const cols = (Array.isArray(select) ? select : String(select || '').split(','))
+      .map((c) => String(c || '').trim())
+      .filter((c) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(c));
+    return cols.length ? 'select=' + encodeURIComponent(cols.join(',')) : null;
+  };
+  const buildOrder = (order) => {
+    const text = String(order || '').trim();
+    return /^[\w]+(\.(asc|desc))?(,[\w]+(\.(asc|desc))?)*$/.test(text)
+      ? 'order=' + encodeURIComponent(text) : null;
+  };
+  const buildExtras = (params) => {
+    const out = [];
+    const sel = buildSelect(params && params.select);
+    if (sel) out.push(sel);
+    const ord = buildOrder(params && params.order);
+    if (ord) out.push(ord);
     return out;
   };
 
@@ -300,7 +332,9 @@
 
   const cachePut = (key, value, generation = cacheGen) => {
     if (generation !== cacheGen) return;
-    if (cache.size > 60) cache.clear();
+    /* إخلاء أقدم مدخل واحد بدل مسح الكاش كله — المسح الكلي كان بينزّل
+       كل العروض تاني لمجرد إن عدد المدخلات عدّى الستين. */
+    if (cache.size > 60) cache.delete(cache.keys().next().value);
     cache.set(key, { value, exp: Date.now() + CACHE_TTL_MS, gen: generation });
   };
   const inflight = new Map();
@@ -324,14 +358,24 @@
 
   /* الكتابة من تاب أو جهاز تاني مش بتمر من هنا، فالكاش ما بيعرفش عنها.
      الرجوع للتاب أو إعادة التركيز على النافذة هي اللحظة اللي المستخدم بيتوقع
-     فيها إن اللي قدامه محدّث — بنبطل الكاش عندها بدل ما نوريه رقم قديم. */
+     فيها إن اللي قدامه محدّث — بنبطل الكاش عندها بدل ما نوريه رقم قديم.
+     بس التبديل السريع بين التطبيقات (كل ثواني) كان بيبطل مدخلات عمرها
+     أقل من ثواني وبيعيد تنزيلها كل مرة؛ حد أدنى ٣٠ ثانية بين أي إبطالين
+     من النوع ده، وعمر المدخل نفسه ٥ ثواني أصلًا فالبيانات ما بتقعدش. */
+  let lastFocusInvalidate = 0;
+  const invalidateOnRefocus = () => {
+    const now = Date.now();
+    if (now - lastFocusInvalidate < 30000) return;
+    lastFocusInvalidate = now;
+    invalidate();
+  };
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) invalidate();
+      if (!document.hidden) invalidateOnRefocus();
     });
   }
   if (typeof window !== 'undefined') {
-    window.addEventListener('focus', invalidate);
+    window.addEventListener('focus', invalidateOnRefocus);
   }
 
   /* بيقصّ النتيجة على السقف ويسجّل إن فيه باقي. */
@@ -362,7 +406,7 @@
     const key = cacheKey('v', name, params);
     return readThrough(key, async () => {
       const allow = new Set(VIEW_FILTER_COLS[name] || BASE_FILTER_COLS);
-      const parts = buildFilters(params, allow);
+      const parts = [...buildFilters(params, allow), ...buildExtras(params)];
       parts.push('limit=' + (VIEW_LIMIT + 1));
       const res = await rest(tableName + '?' + parts.join('&'));
       return cap((await unwrap(res)) || [], VIEW_LIMIT, 'view', name);
@@ -372,10 +416,40 @@
     if (!TABLES.has(name)) throw new Error('E_UNKNOWN_TABLE|' + name);
     const key = cacheKey('t', name, params);
     return readThrough(key, async () => {
-      const parts = buildFilters(params, FILTER_COLS);
+      const parts = [...buildFilters(params, FILTER_COLS), ...buildExtras(params)];
       parts.push('limit=' + (TABLE_LIMIT + 1));
       const res = await rest(name + '?' + parts.join('&'));
       return cap((await unwrap(res)) || [], TABLE_LIMIT, 'table', name);
+    });
+  };
+
+  /* قراءة صفحة واحدة من السيرفر: أعمدة محددة وترتيب وoffset/limit،
+     واختياريًا العدد الكلي المطابق (Prefer: count=exact). دي بديل
+     «هات الجدول كله وصفّح في المتصفح» للشاشات الطويلة زي سجل التعديلات. */
+  const tablePage = async (name, params = {}, options = {}) => {
+    if (!TABLES.has(name)) throw new Error('E_UNKNOWN_TABLE|' + name);
+    const key = cacheKey('tp', name, { params, options });
+    return readThrough(key, async () => {
+      const allow = new Set([...FILTER_COLS, ...((options && options.allow) || [])]);
+      const parts = buildFilters(params, allow);
+      const sel = buildSelect(options && options.select);
+      if (sel) parts.push(sel);
+      const ord = buildOrder(options && options.order);
+      if (ord) parts.push(ord);
+      const limit = Math.max(1, Math.min(500, Math.floor(Number(options && options.limit) || 50)));
+      parts.push('limit=' + limit);
+      const offset = Math.max(0, Math.floor(Number(options && options.offset) || 0));
+      if (offset) parts.push('offset=' + offset);
+      const res = await rest(name + '?' + parts.join('&'), {
+        headers: options && options.withTotal ? { Prefer: 'count=exact' } : undefined,
+      });
+      const rows = (await unwrap(res)) || [];
+      if (!(options && options.withTotal)) return rows;
+      let total = null;
+      const range = res.headers && res.headers.get && res.headers.get('content-range');
+      const match = range && String(range).match(/\/(\d+)$/);
+      if (match) total = Number(match[1]);
+      return { rows, total };
     });
   };
 
@@ -411,27 +485,39 @@
 
   /* النداءات اللي بتغيّر شكل الوسائط أثناء الترجمة. */
   /* Adapt legacy screen arguments to v2 JSONB RPC payloads. */
+  /* تاريخ اليوم بالتوقيت المحلي زي الواجهة — slice على ISO بيقلب اليوم
+     قرب نص الليل. والمفتاح p_key لازم يعدّي زي ما هو: الترجمتان دول كانوا
+     بيبنوا الحمولة من الصفر ويسيبوه يضيع، فمنع التكرار في السيرفر ما كانش
+     بيشتغل أبدًا من شاشة المخزن. */
+  const localTodayIso = () => {
+    const d = new Date();
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  };
+
   const ARG_FIXUPS = {
     /* Normalize one- and multi-line fabric receipts for the v2 RPC. */
     rpc_receive_fabric: (a) => ({
       p_customer: a.p_customer,
-      p_date: a.p_date || new Date().toISOString().slice(0, 10),
+      p_date: a.p_date || localTodayIso(),
       p_lines: a.p_lines || [{
         color: a.p_colour,
         fabric_type: a.p_fabric_type || null,
         meters: Number(a.p_quantity) || 0,
       }],
       p_notes: a.p_notes || null,
+      p_key: a.p_key || null,
     }),
     rpc_return_fabric: (a) => ({
       p_customer: a.p_customer,
-      p_date: a.p_date || new Date().toISOString().slice(0, 10),
+      p_date: a.p_date || localTodayIso(),
       p_lines: a.p_lines || [{
         color: a.p_colour,
         fabric_type: a.p_fabric_type || null,
         meters: Number(a.p_quantity) || 0,
       }],
       p_notes: a.p_notes || null,
+      p_key: a.p_key || null,
     }),
     rpc_submit_work: (a) => ({
       p_assignment: a.p_assignment,
@@ -906,7 +992,7 @@
   };
 
   window.OB = {
-    view, table, readViewQuery, rpc, reportRows, meta, adminCreateUser, adminSetPassword, adminDeleteUser,
+    view, table, tablePage, readViewQuery, rpc, reportRows, meta, adminCreateUser, adminSetPassword, adminDeleteUser,
     uploadEmployeeDocument, signedDocumentUrl,
     uploadOrderModelImage, signedOrderImageUrl, removeOrderModelImage, shrinkImage,
     signIn, signOut, currentUser, refreshIfNeeded, logError, invalidate,

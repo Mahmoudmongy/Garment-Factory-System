@@ -2,6 +2,10 @@
    ========================================================================== */
 /* تسجيل مرتبات الشهر: كل الصنايعية اللي ليهم مستحقات في جدول واحد،
    والمبلغ الافتراضي هو المستحق. اللي يتصفّر ما بيتصرفش له. */
+/* مفتاح كل دفعة في التشغيل بيتحفظ لحد ما العملية تنجح فعلًا: لو النت قطع
+   بعد ما السيرفر نفّذ، إعادة فتح التشغيل بنفس المبلغ والخزنة والتاريخ
+   بتبعت نفس المفتاح فالسيرفر يرجّع نفس الدفعة بدل دفعها مرتين. */
+const payrollRetryKeys = new Map();
 function openPayroll(workers) {
   const due = workers.filter((w) => Number(w.remaining_due) > 0);
   if (!due.length) { notify('مفيش مستحقات على حد الشهر ده'); return; }
@@ -86,11 +90,14 @@ function openPayroll(workers) {
         /* rpc_pay_worker مش rpc_post_cash: الدفعة لازم تتسجل في worker_payments
            عشان المستحق يقل. rpc_post_cash بيطلّع الفلوس من الخزنة بس،
            والمستحق بيفضل زي ما هو — يعني الصرف يتكرر على نفس الشغل. */
+        const retryId = [w.id, amt, cashId, todayISO()].join('|');
+        if (!payrollRetryKeys.has(retryId)) payrollRetryKeys.set(retryId, payKey(w.id));
         await rpc('rpc_pay_worker', {
           p_employee: w.id, p_amount: amt, p_account: cashId,
           p_date: todayISO(), p_receipts: [], p_notes: 'مرتب شهر — ' + w.name,
-          p_key: payKey(w.id),
+          p_key: payrollRetryKeys.get(retryId),
         });
+        payrollRetryKeys.delete(retryId);
         ok += 1;
       } catch (err) { failed += 1; failedNames.push(w.name); }
     }
@@ -206,7 +213,7 @@ async function currentCraftStages() {
 
 async function employeeDialog(onDone) {
   const craftStages = await currentCraftStages();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIso();
   const mask = document.createElement('div');
   mask.className = 'mask';
   mask.innerHTML = `<form class="modal">
@@ -455,7 +462,7 @@ async function employeeDialog(onDone) {
       if (payBasis && created && created.id) {
         try {
           await rpc('rpc_set_pay_terms', {
-            p_employee: created.id,
+            p_employee: created.id, p_key: newRequestKey('pay-terms'),
             p_pay_basis: payBasis,
             p_piece_rate: payBasis === 'piece' ? payAmount : 0,
             p_monthly_salary: payBasis === 'monthly' ? payAmount : 0,
@@ -729,7 +736,7 @@ async function pageWorkers(loadMore = false) {
           } else if (amt > 0 && (b !== currentBasis || Math.abs(amt - currentAmount) > 0.005)) {
             try {
               await rpc('rpc_set_pay_terms', {
-                p_employee: w.id, p_pay_basis: b,
+                p_employee: w.id, p_key: newRequestKey('pay-terms'), p_pay_basis: b,
                 p_piece_rate: 0, p_monthly_salary: b === 'monthly' ? amt : 0,
                 p_weekly_salary: b === 'weekly' ? amt : 0, p_daily_wage: b === 'daily' ? amt : 0,
                 p_stage_key: null, p_effective_from: todayIso(),
@@ -890,11 +897,11 @@ async function pageWorker(id) {
     </div>
 
     <div class="grid g4" style="margin:16px 0">
-      <div class="kpi"><div class="lbl">قطع مقبولة</div><div class="val">${num(w.accepted_total)}</div></div>
-      <div class="kpi"><div class="lbl">قطع مرفوضة</div><div class="val">${num(w.rejected_total)}</div></div>
-      <div class="kpi"><div class="lbl">إجمالي الأجر</div><div class="val" style="font-size:1.1rem">${money(w.earned_total)}</div></div>
-      <div class="kpi"><div class="lbl">اتصرف</div><div class="val" style="font-size:1.1rem">${money(w.paid_total)}</div></div>
-      <div class="kpi"><div class="lbl">المتبقي له</div><div class="val" style="font-size:1.1rem">${money(w.remaining_due)}</div></div>
+      <button type="button" class="kpi kpi-link" data-kpi-scroll="workerReceived"><span class="lbl" style="display:block">قطع مقبولة</span><span class="val" style="display:block">${num(w.accepted_total)}</span><span class="kpi-link-hint">اضغط للتفاصيل</span></button>
+      <button type="button" class="kpi kpi-link" data-kpi-scroll="workerReceived"><span class="lbl" style="display:block">قطع مرفوضة</span><span class="val" style="display:block">${num(w.rejected_total)}</span><span class="kpi-link-hint">اضغط للتفاصيل</span></button>
+      <button type="button" class="kpi kpi-link" data-kpi-scroll="workerReceived"><span class="lbl" style="display:block">إجمالي الأجر</span><span class="val" style="display:block;font-size:1.1rem">${money(w.earned_total)}</span><span class="kpi-link-hint">اضغط للتفاصيل</span></button>
+      <button type="button" class="kpi kpi-link" data-kpi-scroll="workerPayments"><span class="lbl" style="display:block">اتصرف</span><span class="val" style="display:block;font-size:1.1rem">${money(w.paid_total)}</span><span class="kpi-link-hint">اضغط للتفاصيل</span></button>
+      <button type="button" class="kpi kpi-link" data-kpi-scroll="workerPayments"><span class="lbl" style="display:block">المتبقي له</span><span class="val" style="display:block;font-size:1.1rem">${money(w.remaining_due)}</span><span class="kpi-link-hint">اضغط للتفاصيل</span></button>
     </div>
 
     <section class="card tight worker-statement-filter">
@@ -908,7 +915,7 @@ async function pageWorker(id) {
       </div>
       <p class="hint" style="margin:6px 0 0">الفترة بتفلتر الشغل والدفعات والحركات المالية والأجر المسجل، بينما مؤشرات إجمالي الحساب تظل شاملة.</p>
     </section>
-    <h2>الشغل المستلم</h2>
+    <h2 id="workerReceived">الشغل المستلم</h2>
     ${tbl([
       { label: 'التاريخ', render: (r) => dateAr(r.received_at || r.assigned_at) },
       { label: 'المرحلة', render: (r) => esc(stageAr(r.stage_code)) },
@@ -933,8 +940,6 @@ async function pageWorker(id) {
           </select></div>
         <div id="pbAmountBox"><label class="label" for="pbAmount" id="pbAmountLabel">الأجر الأسبوعي</label>
           <input id="pbAmount" class="input" type="number" min="0" step="0.01" value="0"></div>
-        <div id="pbStageBox"><label class="label" for="pbStage">المرحلة</label>
-          <select id="pbStage" class="input"></select></div>
       </div>
       <div class="grid g2" style="margin-top:10px">
         <div><label class="label" for="pbFrom">ساري من</label>
@@ -958,7 +963,7 @@ async function pageWorker(id) {
         { label: 'ملاحظة', render: (r) => esc(r.notes || '—') },
       ], myRates, 'مفيش أجور مسجلة')}
 
-    <h2>دفعات العامل</h2>
+    <h2 id="workerPayments">دفعات العامل</h2>
     ${tbl([
       { label: 'الكود', render: (p) => `<span class="mono">${esc(p.code)}</span>` },
       { label: 'التاريخ', render: (p) => dateAr(p.payment_date) },
@@ -1034,7 +1039,7 @@ async function pageWorker(id) {
       const url = await OB.signedDocumentUrl(w.id_document_path);
       box.innerHTML = url
         ? `<a href="${esc(url)}" target="_blank" rel="noopener">
-             <img alt="بطاقة ${esc(w.name)}" src="${esc(url)}"
+             <img alt="بطاقة ${esc(w.name)}" src="${esc(url)}" loading="lazy" decoding="async"
                style="max-width:220px;border-radius:8px;border:1px solid var(--paper-line)"></a>`
         : '';
     } catch (e) {
@@ -1080,46 +1085,27 @@ async function pageWorker(id) {
     };
   }
 
-  $('#pbStage').innerHTML = (META.stages || []).map((s) =>
-    `<option value="${esc(s.code)}">${esc(s.name_ar)}</option>`).join('');
-
-  // A salary belongs to the person, a piece rate to one stage, so the stage picker
-  // appears and disappears with the basis instead of being silently ignored.
-  const syncBasis = () => {
-    const basis = $('#pbBasis').value;
-    const isPiece = basis === 'piece';
-    $('#pbStageBox').style.display = isPiece ? '' : 'none';
-    $('#pbHint').textContent = isPiece
-      ? 'السعر بيتحدد لكل مرحلة على حدة. بيسري من تاريخ النهارده، والشغل القديم بيفضل بسعره.'
-      : 'المرتب بيتحدد للصنايعي كله. لو كان له سعر قطع قديم بيتوقف، عشان مايتقبضش مرتين.';
-  };
-  $('#pbBasis').onchange = syncBasis;
-  syncBasis();
-
+  /* نموذج الأجر بيترسم بس للي معاه صلاحية إدارة الأجر، فكل تأسيسه (ومنه
+     مزامنة الطريقة) جوه الشرط ده — أي وصول بره الشرط بيقع بnull عند باقي
+     الأدوار ويمسح الصفحة كلها بعد ما اترسمت. */
   const goBtn = $('#pbGo');
   if (goBtn) {
     const basisSel = $('#pbBasis');
     const amountLabel = $('#pbAmountLabel');
-    const stageBox = $('#pbStageBox');
 
     /* Each basis is paid from a different figure, so the amount label says which
        one the operator is typing. Piece work has no figure here at all: its
-       rate comes from the production order template stage, so both the amount
-       and the stage picker hide for it. */
+       rate comes from the production order template stage, so the amount
+       box hides for it and saving asks for a fixed basis instead. */
     const syncBasis = () => {
       const basis = basisSel.value;
       const isPiece = basis === 'piece';
       amountLabel.textContent = payAmountLabel(basis);
       const amtBox = $('#pbAmountBox');
       if (amtBox) amtBox.style.display = isPiece ? 'none' : '';
-      stageBox.style.display = 'none';
       $('#pbHint').textContent = PIECE_HINT[basis] || '';
     };
     basisSel.onchange = syncBasis;
-
-    $('#pbStage').innerHTML = META.stages
-      ? META.stages.map((s) => `<option value="${esc(s.code)}">${esc(s.name_ar)}</option>`).join('')
-      : '';
 
     /* النموذج بيفتح على الأجر الساري حاليًا جاهز للتعديل، والحفظ بيضيف
        تعديل جديد في السجل من تاريخ «ساري من» من غير ما يمس القديم. */
@@ -1130,7 +1116,6 @@ async function pageWorker(id) {
     if (currentTerm) {
       basisSel.value = currentTerm.pay_basis;
       $('#pbAmount').value = termAmount(currentTerm) || 0;
-      if (currentTerm.stage_key) $('#pbStage').value = currentTerm.stage_key;
     }
     syncBasis();
 
@@ -1146,7 +1131,7 @@ async function pageWorker(id) {
         /* The RPC takes one named figure per basis rather than a generic amount,
            so the column that is written is explicit at the call site. */
         await rpc('rpc_set_pay_terms', {
-          p_employee: id,
+          p_employee: id, p_key: newRequestKey('pay-terms'),
           p_pay_basis: basis,
           p_piece_rate: 0,
           p_monthly_salary: basis === 'monthly' ? amount : 0,

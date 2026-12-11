@@ -240,7 +240,7 @@ async function pageOrderNew() {
     modelPhoto = f;
     modelPhotoPreviewUrl = URL.createObjectURL(f);
     box.innerHTML = `<button type="button" class="model-photo-trigger" data-photo-preview aria-label="تكبير صورة الموديل">
-      <img class="model-photo-thumb" alt="صورة الموديل" src="${esc(modelPhotoPreviewUrl)}"></button>`;
+      <img class="model-photo-thumb" alt="صورة الموديل" src="${esc(modelPhotoPreviewUrl)}" loading="lazy" decoding="async"></button>`;
     $('#oModelPhotoHint').textContent = 'هتترفع مع الأمر';
   };
 

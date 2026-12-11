@@ -543,11 +543,11 @@ async function lookupBundle(code) {
         ${chip(b.status)}
       </div>
       <div class="grid g4" style="margin-top:14px">
-        <div class="kpi"><div class="lbl">المقاس</div><div class="val">${esc(b.size)}</div></div>
-        <div class="kpi"><div class="lbl">اللون</div><div class="val" style="font-size:1rem">${esc(colourAr(b.colour_label))}</div></div>
-        <div class="kpi"><div class="lbl">عدد القطع</div><div class="val">${num(b.quantity)}</div></div>
-        <div class="kpi"><div class="lbl">المرحلة الحالية</div>
-          <div class="val" style="font-size:1rem">${esc(b.current_stage ? stageName(b.current_stage) : '—')}</div></div>
+        <button type="button" class="kpi kpi-link" data-kpi-scroll="fAction"><span class="lbl" style="display:block">المقاس</span><span class="val" style="display:block">${esc(b.size)}</span><span class="kpi-link-hint">اضغط للتفاصيل</span></button>
+        <button type="button" class="kpi kpi-link" data-kpi-scroll="fAction"><span class="lbl" style="display:block">اللون</span><span class="val" style="display:block;font-size:1rem">${esc(colourAr(b.colour_label))}</span><span class="kpi-link-hint">اضغط للتفاصيل</span></button>
+        <button type="button" class="kpi kpi-link" data-kpi-scroll="fAction"><span class="lbl" style="display:block">عدد القطع</span><span class="val" style="display:block">${num(b.quantity)}</span><span class="kpi-link-hint">اضغط للتفاصيل</span></button>
+        <button type="button" class="kpi kpi-link" data-kpi-scroll="fAction"><span class="lbl" style="display:block">المرحلة الحالية</span>
+          <span class="val" style="display:block;font-size:1rem">${esc(b.current_stage ? stageName(b.current_stage) : '—')}</span><span class="kpi-link-hint">اضغط للتفاصيل</span></button>
       </div>
       <div style="margin-top:14px;text-align:center">
         ${barcodeSVG(b.barcode || b.code, { height: 52, unit: 1.9 })}

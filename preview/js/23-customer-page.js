@@ -88,8 +88,8 @@ async function pageCustomer(id, tab) {
     <div id="custEditBox"></div>
 
     <div class="grid g4" style="margin:14px 0">
-      <div class="kpi"><div class="lbl">المتبقي على العميل</div>
-        <div class="val" style="color:${outstanding > 0 ? 'var(--bad)' : 'var(--good)'}">${money(outstanding)}</div></div>
+      <a class="kpi kpi-link" href="#customer/${esc(id)}/statement"><div class="lbl">المتبقي على العميل</div>
+        <div class="val" style="color:${outstanding > 0 ? 'var(--bad)' : 'var(--good)'}">${money(outstanding)}</div><span class="kpi-link-hint">اضغط للتفاصيل</span></a>
     </div>
 
     <div class="tabs" role="tablist">
@@ -446,6 +446,22 @@ function wireCustomerTab(active, ctx) {
     };
   }
 
+  /* مفتاح منع التكرار لكل نموذج مالي: ثابت عند إعادة المحاولة بعد قطع
+     النت، وبيتجدّد بس لما المدخلات تتغيّر أو العملية تنجح — نفس نمط
+     نموذج الفاتورة فوق ونمط شاشة الخزنة. */
+  let paymentRequestKey = null;
+  let creditRequestKey = null;
+  const bindKeyReset = (selector, reset) => {
+    const el = $(selector);
+    if (!el) return;
+    el.addEventListener('input', reset);
+    el.addEventListener('change', reset);
+  };
+  ['#payAmount', '#payAcct', '#payDate', '#payReceipt', '#payNotes', '#payInv']
+    .forEach((s) => bindKeyReset(s, () => { paymentRequestKey = null; }));
+  ['#cnAmount', '#cnReason', '#cnInv', '#cnDate']
+    .forEach((s) => bindKeyReset(s, () => { creditRequestKey = null; }));
+
   const paySave = $('#paySave');
   if (paySave) {
     paySave.onclick = async () => {
@@ -454,6 +470,7 @@ function wireCustomerTab(active, ctx) {
       if (!acct) { notifyErr('اختار الخزنة'); return; }
       if (!(amount > 0)) { notifyErr('المبلغ لازم يكون أكبر من صفر'); return; }
       paySave.disabled = true;
+      paymentRequestKey = paymentRequestKey || newRequestKey('customer-payment-' + id);
       try {
         await rpc('rpc_record_payment', {
           p_customer: id, p_account: acct, p_amount: amount,
@@ -461,7 +478,9 @@ function wireCustomerTab(active, ctx) {
           p_receipt_no: $('#payReceipt').value.trim() || null,
           p_notes: $('#payNotes').value.trim() || null,
           p_invoice: $('#payInv').value || null,
+          p_key: paymentRequestKey,
         });
+        paymentRequestKey = null;
         notify('اتسجلت الدفعة');
         pageCustomer(id, 'payments');
       } catch (e) { notifyErr(humanError(e)); paySave.disabled = false; }
@@ -476,12 +495,15 @@ function wireCustomerTab(active, ctx) {
       if (!(amount > 0)) { notifyErr('المبلغ لازم يكون أكبر من صفر'); return; }
       if (!reason) { notifyErr('السبب مطلوب'); return; }
       cnSave.disabled = true;
+      creditRequestKey = creditRequestKey || newRequestKey('credit-note-' + id);
       try {
         await rpc('rpc_create_credit_note', {
           p_customer: id, p_amount: amount, p_reason: reason,
           p_invoice: $('#cnInv').value || null,
           p_date: dateVal($('#cnDate'), 'التاريخ'),
+          p_key: creditRequestKey,
         });
+        creditRequestKey = null;
         notify('اتسجل الإشعار');
         pageCustomer(id, 'credits');
       } catch (e) { notifyErr(humanError(e)); cnSave.disabled = false; }

@@ -768,6 +768,15 @@ code,pre,kbd,samp{font-family:"Times New Roman",Times,serif}
 /* Every KPI is an independent card, including metrics embedded in profile grids. */
 .kpi{padding:14px 16px;border:1px solid var(--paper-line);border-radius:var(--radius);background:#fff;box-shadow:var(--shadow-card);min-width:0}
 .kpi:first-child{border-inline-start:1px solid var(--paper-line)}
+/* مربعات المؤشرات القابلة للضغط: نفس شكل المربع العادي مع تلميح صغير
+   «اضغط للتفاصيل» — الضغطة بتنقّل لصفحة التفاصيل أو تمرّر لقسم التفاصيل
+   داخل نفس الشاشة (data-kpi-scroll)، بنفس تفاعل مربعات صرف الأجور. */
+.kpi-link{cursor:pointer;color:inherit;text-decoration:none}
+button.kpi-link,button.kpi-cell.kpi-link,button.filter-total-card.kpi-link{font:inherit;text-align:start;width:100%}
+.kpi-link:hover{border-color:rgba(15,92,80,.4);background:rgba(227,239,235,.3)}
+.kpi-link:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.kpi-link-hint{display:block;margin-top:4px;font-size:.72rem;color:var(--ink-faint)}
+.kpi-link:hover .kpi-link-hint{color:var(--brand)}
 
 </style>
 </head>

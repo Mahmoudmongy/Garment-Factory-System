@@ -59,13 +59,13 @@ async function pageExpenses() {
             <option value="">كل الأوامر</option>
             ${orders.map((o) => `<option value="${esc(o.id)}" ${f.order === o.id ? 'selected' : ''}>${esc(o.code)} — ${esc(o.customer_name)}${o.model_name ? ' — ' + esc(o.model_name) : ''}</option>`).join('')}
           </select></div>
-      <div class="card filter-total-card">
-        <div class="ftc-lbl">إجمالي المصروفات</div>
-        <div class="ftc-val"><span class="nowrap">${amount(total)}</span></div>
-      </div>
+      <button type="button" class="card filter-total-card kpi-link" data-kpi-scroll="expensesTable">
+        <span class="ftc-lbl" style="display:block">إجمالي المصروفات</span>
+        <span class="ftc-val" style="display:block"><span class="nowrap">${amount(total)}</span></span><span class="kpi-link-hint">اضغط للتفاصيل</span>
+      </button>
     </div>
 
-    <section class="card">
+    <section class="card" id="expensesTable">
       <div class="card-head"><h2>المصروفات</h2></div>
       ${tbl([
       { label: 'التاريخ', render: (r) => dateAr(r.expense_date) },
@@ -241,6 +241,12 @@ function openExpenseForm({ cats, orders, accounts, machines, presetCat, onDone }
 
   const form = mask.querySelector('form');
   const close = () => mask.remove();
+  /* مفتاح منع التكرار: ثابت عند إعادة المحاولة بنفس المدخلات، وبيتجدّد
+     عند أي تغيير فيها — نفس نمط شاشة الخزنة. */
+  let expenseRequestKey = null;
+  const resetExpenseKey = () => { expenseRequestKey = null; };
+  form.addEventListener('input', resetExpenseKey);
+  form.addEventListener('change', resetExpenseKey);
   mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = close; });
   mask.onclick = (e) => { if (e.target === mask) close(); };
   mask.onkeydown = (e) => { if (e.key === 'Escape') close(); };
@@ -281,6 +287,7 @@ function openExpenseForm({ cats, orders, accounts, machines, presetCat, onDone }
       if (!category) throw new Error('بند المصروف غير مربوط بتصنيف معتمد في قاعدة البيانات');
       const description = form.querySelector('#xeDesc').value.trim() || category.name_ar;
       if (description.length < 3) throw new Error('بيان المصروف لازم يكون ٣ حروف على الأقل');
+      expenseRequestKey = expenseRequestKey || newRequestKey('expense');
       await rpc('rpc_record_expense', {
         p: {
           account: acct,
@@ -292,7 +299,9 @@ function openExpenseForm({ cats, orders, accounts, machines, presetCat, onDone }
           machine: form.querySelector('#xeMachine').value || null,
           payment: { method: 'cash' },
         },
+        p_key: expenseRequestKey,
       });
+      expenseRequestKey = null;
       notify('اتسجل المصروف');
       close();
       onDone();

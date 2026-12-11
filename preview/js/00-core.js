@@ -237,6 +237,30 @@ const localDateIso = (date = new Date()) => {
 };
 
 const todayIso = () => localDateIso();
+/* الاسم القديم لليوم المحلي — مكانه هنا جنب الأصل، مش في شاشة الرئيسية،
+   عشان أي وحدة كسولة تعتمد عليه من غير ما تكون الرئيسية اتحمّلت قبلها. */
+const todayISO = todayIso;
+
+/* مفتاح منع تكرار لعملية مالية: بيتولّد مرة واحدة لكل محاولة/نافذة، وبيفضل
+   ثابت عند إعادة المحاولة بعد انقطاع شبكة، فالسيرفر بيرجّع نفس العملية
+   بدل ما ينفّذها مرتين. بيتجدّد بس لما المدخلات تتغيّر أو العملية تنجح. */
+const newRequestKey = (prefix) => prefix + '-' +
+  (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2));
+function payKey(employeeId) {
+  return newRequestKey('pay-' + employeeId);
+}
+
+/* الضغط على أي مربع مؤشر (kpi-link) بيمرّر لقسم التفاصيل بتاعه داخل نفس
+   الشاشة — المربع بيحمل data-kpi-scroll بمعرّف القسم. التفويض مرة واحدة هنا
+   عشان أي شاشة جديدة تستخدم نفس النمط من غير ربط أحداث متكرر. */
+const scrollKpiTo = (id) => {
+  const el = id && document.getElementById(id);
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
+if (typeof document !== 'undefined') document.addEventListener('click', (e) => {
+  const box = e.target.closest && e.target.closest('[data-kpi-scroll]');
+  if (box) scrollKpiTo(box.dataset.kpiScroll);
+});
 
 /* فلاتر التاريخ المشتركة: الأسبوع يبدأ السبت، والضغط المتكرر يرجع فترة كاملة
    للخلف؛ الفترة الحالية تنتهي بتاريخ اليوم ولا تعرض أيامًا مستقبلية. */
@@ -1389,6 +1413,69 @@ document.addEventListener('keydown', (e) => {
   const top = masks[masks.length - 1];
   top.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: false }));
 });
+
+/* زرار الرجوع (في التليفون والمتصفح) يقفل آخر نافذة مفتوحة الأول قبل ما
+   ينقّل الصفحة: كل نافذة بتتلزق في body (أي .mask أو معاينة صورة) بنسجل
+   لها إدخال تاريخ بنفس رابط الصفحة الحالي، فلما الرجوع يوصلنا للخلف
+   بنقفل النافذة اللي فوق بنفس سكة Escape من غير ما نسيب الشاشة.
+   القفل العادي (زرار إلغاء/حفظ) بيرجع خطوة تاريخ واحدة عشان الإدخال
+   يتسحب وميبقاش الرجوع الجاي ضغطة فاضية. */
+let modalHistoryDepth = 0;
+let modalPopsToIgnore = 0;
+let modalBackClosings = 0;
+const isModalNode = (node) => node.nodeType === 1 && !!node.classList
+  && (node.classList.contains('mask') || node.classList.contains('photo-preview-mask'));
+function closeTopModalForBack() {
+  const masks = [...document.querySelectorAll('.mask,.photo-preview-mask')];
+  if (!masks.length) return false;
+  const top = masks[masks.length - 1];
+  modalBackClosings += 1;
+  if (top.classList.contains('photo-preview-mask')) {
+    let closed = false;
+    try {
+      if (typeof closeActivePhotoPreview === 'function') { closeActivePhotoPreview(); closed = true; }
+    } catch (e) { /* بنكمّل بمسار Escape التحتي */ }
+    if (!closed) {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: false }));
+      if (top.isConnected) top.remove();
+    }
+  } else {
+    top.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: false }));
+    if (top.isConnected) {
+      const cancel = top.querySelector('[data-cancel]');
+      if (cancel) cancel.click(); else top.remove();
+    }
+  }
+  return true;
+}
+window.addEventListener('popstate', () => {
+  if (modalPopsToIgnore > 0) { modalPopsToIgnore -= 1; return; }
+  if (modalHistoryDepth > 0) closeTopModalForBack();
+});
+const watchModalsForBack = () => {
+  if (!document.body) return;
+  new MutationObserver((records) => {
+    for (const rec of records) {
+      for (const node of rec.addedNodes) {
+        if (!isModalNode(node)) continue;
+        try {
+          history.pushState({ gfsModal: modalHistoryDepth + 1 }, '', location.href);
+          modalHistoryDepth += 1;
+        } catch (e) { /* بيئة من غير تاريخ متاح: السلوك القديم يفضل شغال */ }
+      }
+      for (const node of rec.removedNodes) {
+        if (!isModalNode(node)) continue;
+        if (modalHistoryDepth <= 0) continue;
+        modalHistoryDepth -= 1;
+        if (modalBackClosings > 0) { modalBackClosings -= 1; continue; }
+        modalPopsToIgnore += 1;
+        history.back();
+      }
+    }
+  }).observe(document.body, { childList: true });
+};
+if (document.body) watchModalsForBack();
+else document.addEventListener('DOMContentLoaded', watchModalsForBack, { once: true });
 
 /* رسالة المتصفح الافتراضية إنجليزي ("Please fill out this field").
    بقت عربية عشان الشاشة كلها عربي. */

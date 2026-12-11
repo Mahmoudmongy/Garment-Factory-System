@@ -117,7 +117,13 @@ function openSupplierPayment(sup, onDone) {
     mask.onclick = (e) => { if (e.target === mask) close(); };
     mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = close; });
 
-    mask.querySelector('form').onsubmit = async (e) => {
+    const payForm = mask.querySelector('form');
+    let supplierRequestKey = null;
+    const resetSupplierKey = () => { supplierRequestKey = null; };
+    payForm.addEventListener('input', resetSupplierKey);
+    payForm.addEventListener('change', resetSupplierKey);
+
+    payForm.onsubmit = async (e) => {
       e.preventDefault();
       const amount = Number(mask.querySelector('#spAmt').value || 0);
       const account = mask.querySelector('#spAcct').value;
@@ -125,13 +131,15 @@ function openSupplierPayment(sup, onDone) {
       if (!account) { notifyErr('اختار الحساب اللي هيدفع'); return; }
       const btn = mask.querySelector('button[type=submit]');
       btn.disabled = true;
+      supplierRequestKey = supplierRequestKey || newRequestKey('supplier-payment-' + sup.id);
       try {
         await rpc('rpc_pay_supplier', { p: {
           supplier: sup.id, account, amount,
           date: dateVal(mask.querySelector('#spDate'), 'التاريخ'),
           notes: mask.querySelector('#spNotes').value.trim() || null,
           method: 'cash',
-        } });
+        }, p_key: supplierRequestKey });
+        supplierRequestKey = null;
         notify('اتسجل السداد');
         close();
         onDone();

@@ -1,5 +1,10 @@
    المستلزمات
    ========================================================================== */
+/* مفتاح صرف المستلزمات بيتحفظ لحد ما العملية تنجح: إعادة محاولة بنفس
+   الصنف والكمية والأمر والتاريخ بتبعت نفس المفتاح، فالسيرفر يرجّع نفس
+   الصرف بدل صرف المخزون مرتين (نفس أسلوب مفتاح مرتبات الشهر). */
+const issueRetryKeys = new Map();
+
 async function pageSupplies() {
   loading();
   const supQ = (window.__supQ || '').trim();
@@ -189,13 +194,19 @@ async function pageSupplies() {
       { key: 'notes', label: 'ملاحظات', hint: 'المخزن بيتحدد من الملكية: مستلزمات المصنع أو قماش العملاء' },
     ]);
     if (!v) return;
+    const issueDate = todayIso();
+    const issueQty = Number(v.quantity || 0);
+    const retryId = [v.order, issueDate, v.item, issueQty, v.ownership, v.notes || ''].join('|');
+    if (!issueRetryKeys.has(retryId)) issueRetryKeys.set(retryId, newRequestKey('issue-supplies'));
     try {
       await rpc('rpc_issue_supplies', {
         p_order: v.order,
-        p_date: new Date().toISOString().slice(0, 10),
-        p_lines: [{ item_id: v.item, quantity: Number(v.quantity || 0), owner: v.ownership }],
+        p_date: issueDate,
+        p_lines: [{ item_id: v.item, quantity: issueQty, owner: v.ownership }],
         p_notes: v.notes || null,
+        p_key: issueRetryKeys.get(retryId),
       });
+      issueRetryKeys.delete(retryId);
       notify('اتسجل الصرف');
       pageSupplies();
     } catch (e) { notifyErr(humanError(e)); }
@@ -380,6 +391,8 @@ function openPurchaseForm(items, customers, onDone) {
       <div class="pb-head">
         <label class="block"><span class="label">الشحن</span>
           <input class="input" id="pbShip" type="number" min="0" step="0.01" value="0"></label>
+        <label class="block"><span class="label">بيان الشحن</span>
+          <input class="input" id="pbShipDesc" placeholder="مثال: شحن من المورد"></label>
         <label class="block"><span class="label">ملاحظات</span>
           <input class="input" id="pbNotes"></label>
       </div>
@@ -494,12 +507,28 @@ function openPurchaseForm(items, customers, onDone) {
 
     mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = close; });
 
-    mask.querySelector('form').onsubmit = async (e) => {
+    /* مفتاح منع التكرار: ثابت عند إعادة المحاولة بنفس المدخلات، وبيتجدّد
+       عند أي تغيير فيها — من غيره إعادة المحاولة بعد قطع النت بتسجّل
+       المشتريات ونفقة الخزنة والمخزون مرتين. */
+    const purchaseForm = mask.querySelector('form');
+    let purchaseRequestKey = null;
+    const resetPurchaseKey = () => { purchaseRequestKey = null; };
+    purchaseForm.addEventListener('input', resetPurchaseKey);
+    purchaseForm.addEventListener('change', resetPurchaseKey);
+
+    purchaseForm.onsubmit = async (e) => {
       e.preventDefault();
       const acct = mask.querySelector('#pbAcct').value;
       const lines = readLines();
       if (!acct) { notifyErr('اختار الحساب اللي هيدفع'); return; }
       if (!lines.length) { notifyErr('ضيف صنف واحد على الأقل بكمية أكبر من صفر'); return; }
+      const shipping = Number(mask.querySelector('#pbShip').value || 0);
+      const shippingDesc = mask.querySelector('#pbShipDesc').value.trim();
+      if (shipping > 0 && shippingDesc.length < 3) {
+        notifyErr('اكتب بيان الشحن (٣ حروف على الأقل) — الشحن أكبر من صفر');
+        mask.querySelector('#pbShipDesc').focus();
+        return;
+      }
 
       const btn = mask.querySelector('button[type=submit]');
       btn.disabled = true;
@@ -508,6 +537,7 @@ function openPurchaseForm(items, customers, onDone) {
         const supplierName = supplierId
           ? (mask.querySelector('#pbSupplier').selectedOptions[0] || {}).textContent
           : null;
+        purchaseRequestKey = purchaseRequestKey || newRequestKey('purchase');
         await rpc('rpc_create_purchase', {
           p_account: acct,
           p_lines: lines,
@@ -515,10 +545,13 @@ function openPurchaseForm(items, customers, onDone) {
           p_supplier_id: supplierId,
           p_paid_now: supplierId ? Number(mask.querySelector('#pbPaidNow').value || 0) : null,
           p_order: mask.querySelector('#pbOrder').value || null,
-          p_shipping: Number(mask.querySelector('#pbShip').value || 0),
+          p_shipping: shipping,
+          p_shipping_description: shippingDesc || null,
           p_date: dateVal(mask.querySelector('#pbDate'), 'التاريخ'),
           p_notes: mask.querySelector('#pbNotes').value.trim() || null,
+          p_key: purchaseRequestKey,
         });
+        purchaseRequestKey = null;
         notify('اتسجلت المشتريات');
         close();
         onDone();
@@ -699,7 +732,7 @@ async function pageSuppliesAdmin() {
       /* One call moves both sides atomically; the server checks source balance and replays retries. */
       await rpc('rpc_move_stock', {
         p_item: $('#trItem').value, p_from: from, p_to: to,
-        p_quantity: qty, p_date: new Date().toISOString().slice(0, 10),
+        p_quantity: qty, p_date: todayIso(),
         p_key: transferKey,
       });
       transferKey = null;

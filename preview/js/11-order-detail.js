@@ -394,14 +394,14 @@ async function pageOrder(id, tab) {
     </div>
 
     <div class="grid g4" style="margin:14px 0">
-      <div class="kpi"><div class="lbl">الحالة</div>
-        <div class="val" style="font-size:1rem">${chip(o.status)}</div></div>
-      <div class="kpi"><div class="lbl">سعر التصنيع للقطعة</div>
-        <div class="val" style="font-size:1.1rem">${amount(o.piece_price)}</div></div>
-      <div class="kpi"><div class="lbl">تاريخ الأمر</div>
-        <div class="val" style="font-size:1rem">${dateAr(o.order_date)}</div></div>
-      <div class="kpi"><div class="lbl">ميعاد التسليم</div>
-        <div class="val" style="font-size:1rem">${dateAr(o.due_date)}</div></div>
+      <a class="kpi kpi-link" href="#order/${esc(id)}/production"><div class="lbl">الحالة</div>
+        <div class="val" style="font-size:1rem">${chip(o.status)}</div><span class="kpi-link-hint">اضغط للتفاصيل</span></a>
+      <a class="kpi kpi-link" href="#order/${esc(id)}/${canViewCosting ? 'costing' : 'production'}"><div class="lbl">سعر التصنيع للقطعة</div>
+        <div class="val" style="font-size:1.1rem">${amount(o.piece_price)}</div><span class="kpi-link-hint">اضغط للتفاصيل</span></a>
+      <a class="kpi kpi-link" href="#order/${esc(id)}/log"><div class="lbl">تاريخ الأمر</div>
+        <div class="val" style="font-size:1rem">${dateAr(o.order_date)}</div><span class="kpi-link-hint">اضغط للتفاصيل</span></a>
+      <a class="kpi kpi-link" href="#order/${esc(id)}/delivery"><div class="lbl">ميعاد التسليم</div>
+        <div class="val" style="font-size:1rem">${dateAr(o.due_date)}</div><span class="kpi-link-hint">اضغط للتفاصيل</span></a>
     </div>
     ${o.notes ? `<div class="card tight"><span class="hint">ملاحظات: </span>${esc(o.notes)}</div>` : ''}
 
@@ -860,7 +860,7 @@ async function pageOrder(id, tab) {
         ? '<button class="btn btn-danger btn-sm" id="oPhotoRemove" type="button" title="إزالة الصورة" aria-label="إزالة الصورة" style="width:24px;height:24px;min-width:24px;padding:0;display:inline-grid;place-items:center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg></button>' : '';
       box.innerHTML = `<div class="stack-sm">${url
         ? `<button type="button" class="model-photo-trigger" data-photo-preview data-photo-path="${esc(o.model_image_path)}" aria-label="تكبير صورة الموديل">
-             <img class="model-photo-thumb" alt="موديل ${esc(o.model_name || o.code)}" src="${esc(url)}"></button>`
+             <img class="model-photo-thumb" alt="موديل ${esc(o.model_name || o.code)}" src="${esc(url)}" loading="lazy" decoding="async"></button>`
         : '<div class="hint">مش قادر أعرض الصورة</div>'}${removeControl}</div>`;
     } catch (e) {
       box.innerHTML = '<div class="hint">مش قادر أعرض الصورة</div>';
