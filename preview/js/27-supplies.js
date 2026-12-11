@@ -44,7 +44,7 @@ async function pageSupplies() {
     <div class="toolbar">
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         ${gate('inventory.receive', '<button class="btn btn-primary" id="sBuy">شراء مستلزمات</button>')}
-        ${gate('production.fabric.receive', '<button class="btn btn-ghost" id="sRecv">استلام من عميل</button>')}
+        ${gate('production.fabric.receive', '<button class="btn btn-ghost" id="sRecv">استلام مستلزمات من عميل</button>')}
         ${gate('inventory.issue', '<button class="btn btn-ghost" id="sIssue">صرف مستلزمات</button>')}
       </div>
     </div>

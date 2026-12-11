@@ -38,8 +38,8 @@ async function pageForeman() {
       <div style="margin-bottom:16px">
         ${segFilter('foreman', [
     ['available', 'الشغل المتاح للتسليم'],
-    ['pending', 'متاح للاستلام'],
-    ['received', 'تم استلامه'],
+    ['pending', 'مستني قرارك'],
+    ['received', 'اعتمدته'],
     ['byworker', 'بالفرد'],
   ], tab)}
       </div>
@@ -96,7 +96,7 @@ async function loadQueue(tab) {
           '<span class="hint">—</span>')) },
     ], picked, tab === 'available'
       ? 'مفيش شغل جاهز للتسليم دلوقتي'
-      : 'مفيش شغل اتستلم لسه');
+      : 'مفيش شغل اعتمدته لسه');
 
     box.querySelectorAll('[data-assign]').forEach((b) => {
       b.onclick = () => assignStage(b.dataset.assign, b.dataset.stage);
@@ -104,7 +104,7 @@ async function loadQueue(tab) {
   } catch (e) { box.innerHTML = `<div class="err">${esc(humanError(e))}</div>`; }
 }
 
-/* بالفرد: نفس شغل «متاح للاستلام» بس مجمّع على صاحب الشغل. رئيس العمال
+/* بالفرد: نفس شغل «مستني قرارك» بس مجمّع على صاحب الشغل. رئيس العمال
    بيسأل «إيه اللي مع محمد؟» ويستلمه كله مرة واحدة بدل ما يفتح شنطة شنطة.
    الكميات من open_quantity مش quantity — ده اللي التعيين نفسه بيعدّ عليه. */
 async function loadByWorker(box) {
@@ -135,7 +135,7 @@ async function loadByWorker(box) {
           <span class="hint">${num(list.length)} شنطة · ${num(total)} قطعة</span>
           ${plain.length
     ? `<button class="btn btn-primary btn-sm" data-recall="${esc(person)}">استلام الكل (${num(plain.length)})</button>`
-    : '<span class="hint">كل الشغل مسلَّم — استلمه من «متاح للاستلام»</span>'}
+    : '<span class="hint">كل الشغل مسلَّم — اعتمده من «مستني قرارك»</span>'}
         </div>
         ${tbl([
     { label: 'الشنطة', render: (r) => `<span class="mono">${esc(r.bundle_code)}</span>` },
@@ -143,12 +143,12 @@ async function loadByWorker(box) {
     { label: 'المرحلة', render: (r) => esc(stageAr(r.stage_code)) },
     { label: 'العدد', num: true, render: (r) => num(r.open_quantity) },
     { label: 'سلّم', num: true, render: (r) => (r.submission_id ? num(r.submitted_qty) : '<span class="hint">لسه</span>') },
-    { label: '', render: (r) => `<button class="btn btn-ghost btn-sm"
+    { label: '', render: (r) => `<button class="btn ${r.submission_id ? 'btn-primary' : 'btn-ghost'} btn-sm"
       data-recv="${esc(r.open_assignment_id)}"
       data-qty="${esc(r.open_quantity)}"
       data-sub="${r.submission_id ? '1' : '0'}"
       data-acc="${esc(r.submitted_qty ?? '')}"
-      data-rej="${esc(r.submitted_rejected_qty ?? '')}">${r.submission_id ? 'اعتماد' : 'استلام'}</button>` },
+      data-rej="${esc(r.submitted_rejected_qty ?? '')}">${r.submission_id ? 'اعتماد التسليم' : 'استلام واعتماد'}</button>` },
         ], list, '')}
       </div>`;
     }).join('');
@@ -365,7 +365,7 @@ async function assignStage(bundleCode, stageCode) {
   } catch (e) { notifyErr(humanError(e)); }
 }
 
-/* «متاح للاستلام»: الشغل اللي على صنايعي ومستني قرار، وقدام كل واحدة
+/* «مستني قرارك»: الشغل اللي على صنايعي ومستني قرار، وقدام كل واحدة
    زرار واحد بيتبدل نصه حسب الحالة (الزراران المنفصلان «استلام» و«اعتماد»
    كانا بينادوا نفس الدالة ونفس النافذة):
    • الصنايعي سلّم على النظام (submission_id موجود) ← «اعتماد تسليم الصنايعي»
@@ -383,7 +383,7 @@ async function loadPendingApproval(box, cachedRows) {
        واللي لسه مع الصنايعي بس فيه open_assignment. */
     const held = rows.filter((r) => r.open_assignment && r.current_holder);
     if (!held.length) {
-      box.innerHTML = '<div class="empty">مفيش شغل متاح للاستلام دلوقتي. سلّم شنطة لصنايعي وهيظهر هنا.</div>';
+      box.innerHTML = '<div class="empty">مفيش شغل مستني قرارك دلوقتي. سلّم شنطة لصنايعي وهيظهر هنا لما يسلّمها أو تستلمها منه.</div>';
       return;
     }
     box.innerHTML = tbl([
@@ -410,7 +410,7 @@ async function loadPendingApproval(box, cachedRows) {
             title="رفض التسليم كله ورجوعه للصنايعي">رفض</button>` : ''}
         </div>`,
       },
-    ], held, 'مفيش شغل متاح للاستلام');
+    ], held, 'مفيش شغل مستني قرارك');
 
     const want = (btn) => ({
       fromSubmission: btn.dataset.sub === '1',

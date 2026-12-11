@@ -43,18 +43,20 @@ function bundlesTable(bundles, order) {
   return `<div class="tbl-wrap"><table class="rtable">${head}<tbody>${body}</tbody></table></div>`;
 }
 
-/* Which buttons a stage row offers: hand over, or receive what came back. */
+/* زرارا صف المرحلة: «استلم اللي رجع» للكمية اللي مع الصنايعي، و«سلّم
+   لصنايعي» للكمية اللي لسه برّه. عند الكميات الجزئية الاتنين مطلوبين،
+   فالنص بيقول هدف كل واحد بدل استلم/سلّم المجردين. */
 function stageAction(s) {
   const inFlight = Number(s.in_flight_qty) > 0;
   const done = s.status === 'done';
   const btns = [];
   if (inFlight) {
     btns.push(`<button class="btn btn-primary btn-sm" data-act="receive"
-      data-stage="${esc(s.code)}">استلم</button>`);
+      data-stage="${esc(s.code)}">استلم اللي رجع (${num(s.in_flight_qty)})</button>`);
   }
   if (s.deps_done && !done) {
     btns.push(`<button class="btn btn-ghost btn-sm" data-act="assign"
-      data-stage="${esc(s.code)}">سلّم</button>`);
+      data-stage="${esc(s.code)}">سلّم لصنايعي</button>`);
   }
   return btns.length ? `<div style="display:flex;gap:6px">${btns.join('')}</div>` : '—';
 }
@@ -493,13 +495,18 @@ async function pageOrder(id, tab) {
       ${active === 'delivery' ? `
         <h2>البضاعة التامة والتسليم</h2>
         <p class="hint" style="margin:-6px 0 10px">
-          متاح للتسليم ${num(readyQty)} · اتسلّم ${num(o.delivered_quantity)} ·
-          متاح ${num(readyQty)}
+          جاهز للتسليم ${num(readyQty)} · اتسلّم ${num(o.delivered_quantity)}
         </p>
         <p class="hint" style="margin:-6px 0 10px">
           الجاهز = الكمية المقبولة في آخر مرحلة. المتاح للتسليم = الجاهز − المسلّم + المرتجع المصنف مخزونًا فقط؛ إعادة التشغيل لا تعود للجاهز قبل اعتمادها.
         </p>
         ${deliveryMatrix(o, liveBundles, deliveryReady, deliveries, returns, hasColour)}
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:14px 0">
+          ${readyQty > 0 && can('production.delivery.create') ? '<button class="btn btn-primary" id="deliverBtn">تسليم للعميل</button>' : ''}
+          ${Number(o.delivered_quantity) > 0 && can('production.delivery.return')
+        ? `<button class="btn btn-ghost" id="returnBtn">${btnIcon('return', 'مرتجع من العميل')}</button>` : ''}
+        </div>
 
         <h2>عمليات التسليم للعميل</h2>
         ${tbl([
@@ -546,11 +553,6 @@ async function pageOrder(id, tab) {
         } },
       ], returns.filter((r) => r.status === 'active'), 'مفيش مرتجعات')}
 
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">
-          ${readyQty > 0 && can('production.delivery.create') ? '<button class="btn btn-primary" id="deliverBtn">تسليم للعميل</button>' : ''}
-          ${Number(o.delivered_quantity) > 0 && can('production.delivery.return')
-        ? `<button class="btn btn-ghost" id="returnBtn">${btnIcon('return', 'مرتجع من العميل')}</button>` : ''}
-        </div>
       ` : ''}
 
       ${active === 'costing' ? `
@@ -700,9 +702,13 @@ async function pageOrder(id, tab) {
   }
 
   app.querySelectorAll('[data-credit-return]').forEach((b) => b.onclick = async () => {
-    const max = +b.dataset.maxCredit, raw = window.prompt(`اعتماد من ${num(max)} قطعة بسعر التسليم الأصلي`, String(max));
-    if (raw === null) return;
-    const quantity = +raw;
+    const max = +b.dataset.maxCredit;
+    const pickedQty = await formDialog('اعتماد دائن عن مرتجع', [
+      { key: 'quantity', label: 'الكمية المعتمدة', type: 'number', required: true,
+        value: max, hint: `من ${num(max)} قطعة بسعر التسليم الأصلي` },
+    ]);
+    if (!pickedQty) return;
+    const quantity = +pickedQty.quantity;
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > max) return notifyErr('كمية غير صحيحة');
     if (b.dataset.creditQty != quantity) {
       b.dataset.creditQty = quantity;
@@ -721,8 +727,12 @@ async function pageOrder(id, tab) {
 
   app.querySelectorAll('[data-void-credit-note]').forEach((b) => {
     b.onclick = async () => {
-      const reason = window.prompt('اكتب سبب عكس الإشعار الدائن');
-      if (!reason || reason.trim().length < 3) return;
+      const pickedReason = await formDialog('عكس الإشعار الدائن', [
+        { key: 'reason', label: 'سبب العكس', required: true, hint: 'السبب بيتسجل في المستند' },
+      ]);
+      if (!pickedReason) return;
+      const reason = pickedReason.reason || '';
+      if (reason.trim().length < 3) { notifyErr('اكتب سبب أوضح — ٣ حروف على الأقل'); return; }
       b.disabled = true;
       try {
         await rpc('rpc_void_credit_note', {
@@ -737,8 +747,13 @@ async function pageOrder(id, tab) {
 
   app.querySelectorAll('[data-complete-return-rework]').forEach((b) => {
     b.onclick = async () => {
-      const reason = window.prompt('اكتب ملاحظة اعتماد إعادة المعالجة');
-      if (!reason || reason.trim().length < 3) return;
+      const pickedNote = await formDialog('اعتماد إعادة المعالجة', [
+        { key: 'reason', label: 'ملاحظة الاعتماد', required: true,
+          hint: 'الكمية هترجع متاحة لإعادة التسليم بعد الاعتماد' },
+      ]);
+      if (!pickedNote) return;
+      const reason = pickedNote.reason || '';
+      if (reason.trim().length < 3) { notifyErr('اكتب ملاحظة أوضح — ٣ حروف على الأقل'); return; }
       b.disabled = true;
       try {
         await rpc('rpc_complete_customer_return_rework', {
@@ -754,8 +769,13 @@ async function pageOrder(id, tab) {
 
   app.querySelectorAll('[data-void-return]').forEach((b) => {
     b.onclick = async () => {
-      const reason = window.prompt('اكتب سبب عكس المرتجع');
-      if (!reason || reason.trim().length < 3) return;
+      const pickedReason = await formDialog('عكس المرتجع', [
+        { key: 'reason', label: 'سبب العكس', required: true,
+          hint: 'عكس المرتجع بيلغي أثره — والإشعار الدائن المرتبط لازم يتلغي الأول' },
+      ]);
+      if (!pickedReason) return;
+      const reason = pickedReason.reason || '';
+      if (reason.trim().length < 3) { notifyErr('اكتب سبب أوضح — ٣ حروف على الأقل'); return; }
       b.disabled = true;
       try {
         await rpc('rpc_void_customer_return', {

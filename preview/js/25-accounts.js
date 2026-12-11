@@ -52,6 +52,7 @@ async function pageAccounts() {
     ${cur ? `
     <section class="card">
       <div class="card-head"><h2>تسجيل حركة — ${esc(cur.name)}</h2></div>
+      <p class="hint">تحصيل العميل وسداد المورد وصرف الأجر الأساسي بيتم من شاشاتهم المخصصة — النموذج ده للحركات اليدوية والحالات الخاصة بس.</p>
       <form class="acct-form" id="tForm">
         <div class="span-all">
           <label class="label" for="tType">نوع الحركة</label>
