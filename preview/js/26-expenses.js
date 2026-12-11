@@ -59,13 +59,13 @@ async function pageExpenses() {
             <option value="">كل الأوامر</option>
             ${orders.map((o) => `<option value="${esc(o.id)}" ${f.order === o.id ? 'selected' : ''}>${esc(o.code)} — ${esc(o.customer_name)}${o.model_name ? ' — ' + esc(o.model_name) : ''}</option>`).join('')}
           </select></div>
-      <div class="card filter-total-card">
-        <div class="ftc-lbl">إجمالي المصروفات</div>
-        <div class="ftc-val"><span class="nowrap">${amount(total)}</span></div>
-      </div>
+      <button type="button" class="card filter-total-card kpi-link" data-kpi-scroll="expensesTable">
+        <span class="ftc-lbl" style="display:block">إجمالي المصروفات</span>
+        <span class="ftc-val" style="display:block"><span class="nowrap">${amount(total)}</span></span><span class="kpi-link-hint">اضغط للتفاصيل</span>
+      </button>
     </div>
 
-    <section class="card">
+    <section class="card" id="expensesTable">
       <div class="card-head"><h2>المصروفات</h2></div>
       ${tbl([
       { label: 'التاريخ', render: (r) => dateAr(r.expense_date) },

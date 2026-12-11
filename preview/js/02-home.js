@@ -37,11 +37,13 @@ async function pageHome() {
   const due = wf ? workers.reduce((s, w) => s + Number(w.remaining_due), 0) : null;
   const cash = av ? accounts.reduce((s, a) => s + Number(a.balance), 0) : null;
   const receivables = cf ? balances.reduce((s, c) => s + Number(c.outstanding_balance || 0), 0) : null;
+  /* كل مربع بيودّي لتفاصيله: الضغطة بتنقّل لشاشة التفاصيل بس لو معاك
+     صلاحيتها، وغير كده المربع بيفضل ثابت زي ما هو. */
   const cards = [];
-  if (po) cards.push(['أوامر مفتوحة', num(open.length)], ['قطع في الأوامر المفتوحة', num(open.reduce((s, o) => s + Number(o.quantity), 0))]);
-  if (cf) cards.push(['مستحقات على العملاء', amount(receivables)]);
-  if (av) cards.push(['رصيد الخزنة والبنوك', amount(cash)]);
-  if (wf) cards.push(['مستحق للصنايعية', amount(due)]);
+  if (po) cards.push(['أوامر مفتوحة', num(open.length), '#orders', 'production.order.view'], ['قطع في الأوامر المفتوحة', num(open.reduce((s, o) => s + Number(o.quantity), 0)), '#orders', 'production.order.view']);
+  if (cf) cards.push(['مستحقات على العملاء', amount(receivables), '#customers', 'customer.view']);
+  if (av) cards.push(['رصيد الخزنة والبنوك', amount(cash), '#accounts', 'account.view']);
+  if (wf) cards.push(['مستحق للصنايعية', amount(due), '#worker-pay', 'worker.payment.create']);
   const quick = [
     can('production.assignment.create') ? `<a class="btn btn-ghost" href="#foreman">${btnIcon('package', 'تسليم واستلام')}</a>` : '',
     can('production.order.create') ? `<a class="btn btn-primary" href="#order-new">${btnIcon('scissors', 'أمر جديد')}</a>` : '',
@@ -69,6 +71,11 @@ async function pageHome() {
       return rows.length ? tbl(cols, rows, 'مفيش شغل') : emptyState('worker', 'مفيش شغل اتسلّم الأسبوع ده');
     })()}</section>` : '';
   app.innerHTML = `${pageHead(`أهلاً ${PROFILE?.display_name || ''}`, `النهارده ${dateAr(todayISO())}`, quick)}
-    ${cards.length ? `<div class="kpis">${cards.map(([label, value]) => `<div class="kpi"><div class="lbl">${label}</div><div class="val">${value}</div></div>`).join('')}</div>` : ''}
+    ${cards.length ? `<div class="kpis">${cards.map(([label, value, href, perm]) => {
+      const inner = `<div class="lbl">${label}</div><div class="val">${value}</div>`;
+      return href && can(perm)
+        ? `<a class="kpi kpi-link" href="${href}">${inner}<span class="kpi-link-hint">اضغط للتفاصيل</span></a>`
+        : `<div class="kpi">${inner}</div>`;
+    }).join('')}</div>` : ''}
     ${progress}${production}`;
 }/* ============================================================================

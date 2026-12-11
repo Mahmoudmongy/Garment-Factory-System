@@ -58,16 +58,18 @@ async function pageMyWork() {
     </div>
 
     <div class="kpi-strip" style="margin-top:12px">
-      <div class="kpi-cell">
-        <div class="kpi-lbl">المستحق لك من الشغل المعتمد</div>
-        <div class="kpi-val">${money(earnedAccepted)}</div>
-        <p class="hint" style="margin:4px 0 0">بعد خصم كل الدفعات المصروفة لك</p>
-      </div>
-      <div class="kpi-cell">
-        <div class="kpi-lbl">مستني اعتماد</div>
-        <div class="kpi-val">${money(pendingAmount)}</div>
-        <p class="hint" style="margin:4px 0 0">شغل سلّمته ورئيس العمال لسه ما اعتمدوش</p>
-      </div>
+      <button type="button" class="kpi-cell kpi-link" data-kpi-tab="tabSubmitted">
+        <span class="kpi-lbl" style="display:block">المستحق لك من الشغل المعتمد</span>
+        <span class="kpi-val" style="display:block">${money(earnedAccepted)}</span>
+        <span class="hint" style="display:block;margin:4px 0 0">بعد خصم كل الدفعات المصروفة لك</span>
+        <span class="kpi-link-hint">اضغط للتفاصيل</span>
+      </button>
+      <button type="button" class="kpi-cell kpi-link" data-kpi-tab="tabPending">
+        <span class="kpi-lbl" style="display:block">مستني اعتماد</span>
+        <span class="kpi-val" style="display:block">${money(pendingAmount)}</span>
+        <span class="hint" style="display:block;margin:4px 0 0">شغل سلّمته ورئيس العمال لسه ما اعتمدوش</span>
+        <span class="kpi-link-hint">اضغط للتفاصيل</span>
+      </button>
     </div>
 
     <div class="tabs" role="tablist" style="margin-top:14px">
@@ -236,6 +238,10 @@ async function pageMyWork() {
   if (tabS) tabS.onclick = (e) => { e.preventDefault(); window.__myWorkTab = 'approvedUnpaid'; pageMyWork(); };
   const tabX = $('#tabHalted');
   if (tabX) tabX.onclick = (e) => { e.preventDefault(); window.__myWorkTab = 'halted'; pageMyWork(); };
+  /* مربعا المؤشرات بيفتحوا نفس التاب بتاع تفاصيلهم. */
+  document.querySelectorAll('[data-kpi-tab]').forEach((b) => {
+    b.onclick = () => { const t = document.getElementById(b.dataset.kpiTab); if (t) t.click(); };
+  });
 
   const findBtn = $('#mwFind');
   if (findBtn) {

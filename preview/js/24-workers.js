@@ -897,11 +897,11 @@ async function pageWorker(id) {
     </div>
 
     <div class="grid g4" style="margin:16px 0">
-      <div class="kpi"><div class="lbl">قطع مقبولة</div><div class="val">${num(w.accepted_total)}</div></div>
-      <div class="kpi"><div class="lbl">قطع مرفوضة</div><div class="val">${num(w.rejected_total)}</div></div>
-      <div class="kpi"><div class="lbl">إجمالي الأجر</div><div class="val" style="font-size:1.1rem">${money(w.earned_total)}</div></div>
-      <div class="kpi"><div class="lbl">اتصرف</div><div class="val" style="font-size:1.1rem">${money(w.paid_total)}</div></div>
-      <div class="kpi"><div class="lbl">المتبقي له</div><div class="val" style="font-size:1.1rem">${money(w.remaining_due)}</div></div>
+      <button type="button" class="kpi kpi-link" data-kpi-scroll="workerReceived"><span class="lbl" style="display:block">قطع مقبولة</span><span class="val" style="display:block">${num(w.accepted_total)}</span><span class="kpi-link-hint">اضغط للتفاصيل</span></button>
+      <button type="button" class="kpi kpi-link" data-kpi-scroll="workerReceived"><span class="lbl" style="display:block">قطع مرفوضة</span><span class="val" style="display:block">${num(w.rejected_total)}</span><span class="kpi-link-hint">اضغط للتفاصيل</span></button>
+      <button type="button" class="kpi kpi-link" data-kpi-scroll="workerReceived"><span class="lbl" style="display:block">إجمالي الأجر</span><span class="val" style="display:block;font-size:1.1rem">${money(w.earned_total)}</span><span class="kpi-link-hint">اضغط للتفاصيل</span></button>
+      <button type="button" class="kpi kpi-link" data-kpi-scroll="workerPayments"><span class="lbl" style="display:block">اتصرف</span><span class="val" style="display:block;font-size:1.1rem">${money(w.paid_total)}</span><span class="kpi-link-hint">اضغط للتفاصيل</span></button>
+      <button type="button" class="kpi kpi-link" data-kpi-scroll="workerPayments"><span class="lbl" style="display:block">المتبقي له</span><span class="val" style="display:block;font-size:1.1rem">${money(w.remaining_due)}</span><span class="kpi-link-hint">اضغط للتفاصيل</span></button>
     </div>
 
     <section class="card tight worker-statement-filter">
@@ -915,7 +915,7 @@ async function pageWorker(id) {
       </div>
       <p class="hint" style="margin:6px 0 0">الفترة بتفلتر الشغل والدفعات والحركات المالية والأجر المسجل، بينما مؤشرات إجمالي الحساب تظل شاملة.</p>
     </section>
-    <h2>الشغل المستلم</h2>
+    <h2 id="workerReceived">الشغل المستلم</h2>
     ${tbl([
       { label: 'التاريخ', render: (r) => dateAr(r.received_at || r.assigned_at) },
       { label: 'المرحلة', render: (r) => esc(stageAr(r.stage_code)) },
@@ -963,7 +963,7 @@ async function pageWorker(id) {
         { label: 'ملاحظة', render: (r) => esc(r.notes || '—') },
       ], myRates, 'مفيش أجور مسجلة')}
 
-    <h2>دفعات العامل</h2>
+    <h2 id="workerPayments">دفعات العامل</h2>
     ${tbl([
       { label: 'الكود', render: (p) => `<span class="mono">${esc(p.code)}</span>` },
       { label: 'التاريخ', render: (p) => dateAr(p.payment_date) },

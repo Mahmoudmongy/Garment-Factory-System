@@ -74,6 +74,11 @@ DIST = ROOT / 'dist'
 # بتقرأ أعمدة محددة أو صفحة واحدة بدل الجدول كله؛ الفعلي ~46.7KB خامًا
 # و~12.4KB على الشبكة، والسقف على الشبكة فضل 13KB زي ما هو.
 #
+# 2026-12-11: index.html رُفع خامًا من 46 إلى 47KB و26-expenses.js من 15
+# إلى 16KB لمربعات المؤشرات القابلة للضغط (kpi-link: تنقّل للتفاصيل أو
+# تمرير لقسم التفاصيل)؛ الفعلي ~46.9KB و~15.2KB خامًا، وسقفا الشبكة فضلا
+# 14KB و5KB زي ما هما (الفعلي ~10.2KB و~3.8KB على الشبكة).
+#
 # 2026-12-11: 35-my-work.js رُفع خامًا من 20 إلى 21KB ليستبعد الشغل
 # المسلّم المنتظر اعتماده من تاب «في إيدك» ويعيد تسمية تاب المعتمد غير
 # المدفوع داخليًا؛ سقف النقل المضغوط فضل 6KB (الفعلي ~5KB)، والملف وحدة
@@ -83,14 +88,14 @@ BUDGETS = {
     'js/12-cut-orders.js': (16, 5),
     'js/24-workers.js': (65, 15),
     'js/25-accounts.js': (22, 6),
-    'js/26-expenses.js': (15, 5),
+    'js/26-expenses.js': (16, 5),
     'js/30-reports.js': (24, 8),
     'js/34-help.js': (8, 3),
     'js/35-my-work.js': (21, 6),
     'js/36-worker-pay.js': (36, 9),
     'js/40-paging.js': (8, 3),
     'db.js': (48, 13),
-    'index.html': (46, 14),
+    'index.html': (47, 14),
     # Calendar picker styles are shared across all date fields; compressed wire cap stays 2KB.
     'interaction-tables.css': (6, 2),
 }

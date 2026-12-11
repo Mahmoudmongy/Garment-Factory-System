@@ -368,12 +368,12 @@ async function pageErrors() {
     ${pageHead('سجل الأخطاء', 'الأخطاء البرمجية أو المهمة فقط — التسجيل نفسه بيمنع الباقي، والقديم في فلتر «الكل»')}
 
     <div class="kpis">
-      <div class="kpi"><div class="kpi-lbl">أخطاء النهاردة</div>
-        <div class="kpi-val">${todayRows.length}</div></div>
-      <div class="kpi"><div class="kpi-lbl">مرات التكرار النهاردة</div>
-        <div class="kpi-val">${todayRows.reduce((s, r) => s + Number(r.occurrences || 0), 0)}</div></div>
-      <div class="kpi"><div class="kpi-lbl">برمجية/مهمة مفتوحة</div>
-        <div class="kpi-val">${rows.filter((r) => isOpen(r) && ['software', 'important'].includes(errorKind(r))).length}</div></div>
+      <button type="button" class="kpi kpi-link" data-kpi-filter="today"><span class="kpi-lbl" style="display:block">أخطاء النهاردة</span>
+        <span class="kpi-val" style="display:block">${todayRows.length}</span><span class="kpi-link-hint">اضغط للتفاصيل</span></button>
+      <button type="button" class="kpi kpi-link" data-kpi-filter="today"><span class="kpi-lbl" style="display:block">مرات التكرار النهاردة</span>
+        <span class="kpi-val" style="display:block">${todayRows.reduce((s, r) => s + Number(r.occurrences || 0), 0)}</span><span class="kpi-link-hint">اضغط للتفاصيل</span></button>
+      <button type="button" class="kpi kpi-link" data-kpi-filter="software"><span class="kpi-lbl" style="display:block">برمجية/مهمة مفتوحة</span>
+        <span class="kpi-val" style="display:block">${rows.filter((r) => isOpen(r) && ['software', 'important'].includes(errorKind(r))).length}</span><span class="kpi-link-hint">اضغط للتفاصيل</span></button>
     </div>
 
     <div class="card">
@@ -429,6 +429,10 @@ async function pageErrors() {
   };
 
     $('#eShow').onchange = (e) => { st.show = e.target.value; st.shown = PER_PAGE; pageErrors(); };
+  /* الضغط على مربع مؤشر بيطبّق فلتر تفاصيله على طول. */
+  app.querySelectorAll('[data-kpi-filter]').forEach((b) => {
+    b.onclick = () => { st.show = b.dataset.kpiFilter; st.shown = PER_PAGE; pageErrors(); };
+  });
   $('#eQ').oninput = (e) => { st.q = e.target.value.trim(); st.shown = PER_PAGE; pageErrors(); };
   if ($('#eMore')) $('#eMore').onclick = () => { st.shown += PER_PAGE; pageErrors(); };
 

@@ -253,7 +253,7 @@ async function pageWorkerPay() {
     </div>
     <div class="kpi-row">
       ${[['dueTotal', 'إجمالي المستحق', amount(totalDue)], ['dueWorkers', dueWorkersLabel, num(due.length)], ['pending', 'مستني اعتماد', num(shownSubmissions.length)]]
-        .map(([k, l, v]) => `<button type="button" class="kpi" data-kpi="${k}" style="text-align:start;cursor:pointer"><span class="lbl">${l}</span><span class="val" style="display:block">${v}</span><span class="hint" style="display:block;margin-top:4px">اضغط للتفاصيل</span></button>`).join('')}
+        .map(([k, l, v]) => `<button type="button" class="kpi kpi-link" data-kpi="${k}" style="text-align:start"><span class="lbl" style="display:block">${l}</span><span class="val" style="display:block">${v}</span><span class="kpi-link-hint">اضغط للتفاصيل</span></button>`).join('')}
     </div>
 
     <section class="card">

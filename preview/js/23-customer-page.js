@@ -88,8 +88,8 @@ async function pageCustomer(id, tab) {
     <div id="custEditBox"></div>
 
     <div class="grid g4" style="margin:14px 0">
-      <div class="kpi"><div class="lbl">المتبقي على العميل</div>
-        <div class="val" style="color:${outstanding > 0 ? 'var(--bad)' : 'var(--good)'}">${money(outstanding)}</div></div>
+      <a class="kpi kpi-link" href="#customer/${esc(id)}/statement"><div class="lbl">المتبقي على العميل</div>
+        <div class="val" style="color:${outstanding > 0 ? 'var(--bad)' : 'var(--good)'}">${money(outstanding)}</div><span class="kpi-link-hint">اضغط للتفاصيل</span></a>
     </div>
 
     <div class="tabs" role="tablist">

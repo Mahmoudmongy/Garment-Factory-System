@@ -250,6 +250,18 @@ function payKey(employeeId) {
   return newRequestKey('pay-' + employeeId);
 }
 
+/* الضغط على أي مربع مؤشر (kpi-link) بيمرّر لقسم التفاصيل بتاعه داخل نفس
+   الشاشة — المربع بيحمل data-kpi-scroll بمعرّف القسم. التفويض مرة واحدة هنا
+   عشان أي شاشة جديدة تستخدم نفس النمط من غير ربط أحداث متكرر. */
+const scrollKpiTo = (id) => {
+  const el = id && document.getElementById(id);
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
+if (typeof document !== 'undefined') document.addEventListener('click', (e) => {
+  const box = e.target.closest && e.target.closest('[data-kpi-scroll]');
+  if (box) scrollKpiTo(box.dataset.kpiScroll);
+});
+
 /* فلاتر التاريخ المشتركة: الأسبوع يبدأ السبت، والضغط المتكرر يرجع فترة كاملة
    للخلف؛ الفترة الحالية تنتهي بتاريخ اليوم ولا تعرض أيامًا مستقبلية. */
 const datePeriodRange = (kind, offset = 0) => {

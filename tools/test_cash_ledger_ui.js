@@ -104,7 +104,7 @@ assert.ok(syntax.includes('"24-workers.js"') && syntax.includes('"25-accounts.js
 const perf = read('tools/perf_check.py');
 assert.ok(perf.includes("'js/24-workers.js': (65, 15)")
   && perf.includes("'js/25-accounts.js': (22, 6)")
-  && perf.includes("'js/26-expenses.js': (15, 5)")
+  && perf.includes("'js/26-expenses.js': (16, 5)")
   && perf.includes("'js/35-my-work.js': (21, 6)")
   && perf.includes("'js/36-worker-pay.js': (36, 9)"));
 assert.ok(perf.includes("LAZY_ASSETS = {'js/24-workers.js', 'js/25-accounts.js', 'js/26-expenses.js', 'js/35-my-work.js', 'js/36-worker-pay.js'}"));
@@ -116,5 +116,30 @@ for (const name of ['/js/24-workers.js', '/js/25-accounts.js', '/js/26-expenses.
 }
 assert.ok(sw.includes("'/app.js'") && sw.includes("'/db.js'") && sw.includes("'/icons/app-192.png'"), 'app shell is precached');
 assert.ok(core.includes('navScrollTop'));
+
+/* مربعات المؤشرات قابلة للضغط: الرئيسية روابط لشاشات التفاصيل، وباقي
+   الشاشات تمرّر لقسم التفاصيل أو تبدّل التاب أو تطبّق فلترها — بنفس
+   نمط مربعات صرف الأجور (36) الموجود أصلًا. */
+assert.ok(core.includes('function scrollKpiTo') || core.includes('const scrollKpiTo'), 'shared KPI scroll helper must exist in core');
+assert.ok(core.includes('[data-kpi-scroll]'), 'core must delegate clicks on data-kpi-scroll boxes');
+assert.ok(coreCss.includes('.kpi-link') && coreCss.includes('.kpi-link-hint'), 'index must define kpi-link styles');
+assert.ok(read('preview/js/02-home.js').includes('kpi kpi-link') && read('preview/js/02-home.js').includes("href=\"${href}\""),
+  'home KPI cards must render as links to their detail screens');
+for (const [file, attr] of [
+  ['preview/js/29-analytics.js', 'data-kpi-scroll'],
+  ['preview/js/24-workers.js', 'data-kpi-scroll'],
+  ['preview/js/28-machines.js', 'data-kpi-scroll'],
+  ['preview/js/03-foreman.js', 'data-kpi-scroll'],
+  ['preview/js/26-expenses.js', 'data-kpi-scroll'],
+  ['preview/js/35-my-work.js', 'data-kpi-tab'],
+  ['preview/js/33-audit.js', 'data-kpi-filter'],
+]) {
+  const src = read(file);
+  assert.ok(src.includes('kpi-link') && src.includes(attr), `${file} KPI boxes must be clickable (${attr})`);
+}
+assert.ok(read('preview/js/11-order-detail.js').includes('kpi kpi-link'), 'order detail KPI boxes must be links to their tabs');
+assert.ok(read('preview/js/23-customer-page.js').includes('kpi kpi-link'), 'customer page KPI box must link to the statement');
+assert.ok(read('preview/js/36-worker-pay.js').includes('kpi kpi-link') && read('preview/js/36-worker-pay.js').includes('openKpiDetails'),
+  'worker-pay KPI boxes keep their detail popup and share kpi-link styling');
 
 console.log('Cash ledger, date periods, order progress, cutting tab, scroll and performance regressions passed.');

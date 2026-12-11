@@ -394,14 +394,14 @@ async function pageOrder(id, tab) {
     </div>
 
     <div class="grid g4" style="margin:14px 0">
-      <div class="kpi"><div class="lbl">الحالة</div>
-        <div class="val" style="font-size:1rem">${chip(o.status)}</div></div>
-      <div class="kpi"><div class="lbl">سعر التصنيع للقطعة</div>
-        <div class="val" style="font-size:1.1rem">${amount(o.piece_price)}</div></div>
-      <div class="kpi"><div class="lbl">تاريخ الأمر</div>
-        <div class="val" style="font-size:1rem">${dateAr(o.order_date)}</div></div>
-      <div class="kpi"><div class="lbl">ميعاد التسليم</div>
-        <div class="val" style="font-size:1rem">${dateAr(o.due_date)}</div></div>
+      <a class="kpi kpi-link" href="#order/${esc(id)}/production"><div class="lbl">الحالة</div>
+        <div class="val" style="font-size:1rem">${chip(o.status)}</div><span class="kpi-link-hint">اضغط للتفاصيل</span></a>
+      <a class="kpi kpi-link" href="#order/${esc(id)}/${canViewCosting ? 'costing' : 'production'}"><div class="lbl">سعر التصنيع للقطعة</div>
+        <div class="val" style="font-size:1.1rem">${amount(o.piece_price)}</div><span class="kpi-link-hint">اضغط للتفاصيل</span></a>
+      <a class="kpi kpi-link" href="#order/${esc(id)}/log"><div class="lbl">تاريخ الأمر</div>
+        <div class="val" style="font-size:1rem">${dateAr(o.order_date)}</div><span class="kpi-link-hint">اضغط للتفاصيل</span></a>
+      <a class="kpi kpi-link" href="#order/${esc(id)}/delivery"><div class="lbl">ميعاد التسليم</div>
+        <div class="val" style="font-size:1rem">${dateAr(o.due_date)}</div><span class="kpi-link-hint">اضغط للتفاصيل</span></a>
     </div>
     ${o.notes ? `<div class="card tight"><span class="hint">ملاحظات: </span>${esc(o.notes)}</div>` : ''}
 
