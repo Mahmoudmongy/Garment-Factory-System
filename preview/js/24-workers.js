@@ -127,6 +127,15 @@ const PIECE_HINT = {
 
 function basisAr(basis) { return PAY_BASIS_AR[basis] || basis || '—'; }
 
+/* اسم خانة المبلغ حسب الطريقة — نفس التسمية في إضافة الموظف وصفحة الموظف،
+   عشان اللي بيحدد الأجر الثابت يشوف «المرتب الشهري» مش لفظ عام. */
+const PAY_AMOUNT_LABEL = {
+  piece: 'سعر القطعة', monthly: 'المرتب الشهري',
+  weekly: 'الأجر الأسبوعي', daily: 'أجر اليوم',
+};
+
+function payAmountLabel(basis) { return PAY_AMOUNT_LABEL[basis] || 'المبلغ'; }
+
 /* وظائف تشغيل منطقية للمصنع بدل كتابة حرة: كل وظيفة ليها طريقة أجر مقترحة
    بتتظبط في نافذة الإضافة، والمستخدم يقدر يغيّرها قبل الحفظ وبعده. */
 const JOB_SUGGESTIONS = [
@@ -342,10 +351,7 @@ async function employeeDialog(onDone) {
     if (!basisSel) return;
     const basis = basisSel.value;
     const amtLabel = mask.querySelector('#emAmtLabel');
-    if (amtLabel) {
-      amtLabel.textContent = { piece: 'سعر القطعة', monthly: 'المرتب الشهري',
-        weekly: 'الأجر الأسبوعي', daily: 'أجر اليوم' }[basis] || 'المبلغ';
-    }
+    if (amtLabel) amtLabel.textContent = payAmountLabel(basis);
     const stageBox = mask.querySelector('#emStageBox');
     if (stageBox) stageBox.style.display = basis === 'piece' ? '' : 'none';
     const hint = mask.querySelector('#emBasisHint');
@@ -666,7 +672,7 @@ async function pageWorker(id) {
     view('workers'), view('assignments'), view('cash', { employee_id: id }),
     table('employee_pay_terms', { employee_id: id, order: 'effective_from.desc' }),
     table('worker_payments', { employee_id: id, order: 'payment_date.desc' }),
-    can('system.user.manage') ? view('users').catch(() => []) : Promise.resolve([]),
+    view('users').catch(() => []),
   ]);
   const w = workers.find((x) => x.id === id);
   if (!w) { app.innerHTML = '<div class="err">الصنايعي مش موجود</div>'; return; }
@@ -685,6 +691,31 @@ async function pageWorker(id) {
     .slice().sort((a, b) => String(b.payment_date || '').localeCompare(String(a.payment_date || '')));
   const myRates = rates.filter((r) => inStatementPeriod(r.effective_from))
     .slice().sort((a, b) => String(b.effective_from || '').localeCompare(String(a.effective_from || '')));
+  /* سجل الأجر: كل تعديل صف جديد ساري من تاريخه، فاللي قبله بيتحسب على كل
+     المراحل لوحده (سعر القطعة لكل مرحلة، والثابت للشخص) من كل الشروط مش
+     من المعروض بس عشان فلتر الفترة ما يخفيش «كان بكام». */
+  const userNameById = new Map(users.map((u) => [u.id, u.display_name || u.username || '']));
+  const ratePrev = new Map();
+  {
+    const asc = rates.slice().sort((a, b) => String(a.effective_from || '').localeCompare(String(b.effective_from || ''))
+      || String(a.created_at || '').localeCompare(String(b.created_at || '')));
+    const lastByStage = new Map();
+    asc.forEach((r) => {
+      const k = r.stage_key || '';
+      ratePrev.set(r.id, lastByStage.get(k) || null);
+      lastByStage.set(k, r);
+    });
+  }
+  const rateChangeText = (r) => {
+    const prev = ratePrev.get(r.id);
+    if (!prev) return 'أول تسجيل';
+    if (prev.pay_basis !== r.pay_basis) return `اتغيّرت الطريقة من ${basisAr(prev.pay_basis)}`;
+    const delta = Number(termAmount(r)) - Number(termAmount(prev));
+    if (Math.abs(delta) < 0.005) return 'من غير تغيير';
+    return delta > 0
+      ? `<span style="color:var(--good)">زيادة ${money(delta)}</span>`
+      : `<span style="color:var(--bad)">نقص ${money(-delta)}</span>`;
+  };
 
   app.innerHTML = `
     <a class="link" href="#workers">${icon('chevron', 14)} الصنايعية</a>
@@ -770,9 +801,9 @@ async function pageWorker(id) {
         <div><label class="label" for="pbBasis">طريقة الأجر</label>
           <select id="pbBasis" class="input">
             <option value="piece">بالقطعة</option>
-            <option value="monthly">شهري</option>
-            <option value="weekly">أسبوعي</option>
-            <option value="daily">باليوم</option>
+            <option value="monthly">راتب شهري ثابت</option>
+            <option value="weekly">راتب أسبوعي ثابت</option>
+            <option value="daily">أجر يومي ثابت</option>
           </select></div>
         <div><label class="label" for="pbAmount" id="pbAmountLabel">سعر القطعة</label>
           <input id="pbAmount" class="input" type="number" min="0" step="0.01" value="0"></div>
@@ -789,11 +820,15 @@ async function pageWorker(id) {
       </div>
       <p class="hint" id="pbHint" style="margin:8px 0 0"></p>
       <button class="btn btn-primary" id="pbGo">حفظ الأجر</button>` : ''}
+      <h3 style="margin:18px 0 4px">سجل تعديلات الأجر</h3>
+      <p class="hint" style="margin:0 0 10px">كل تعديل أجر بيتسجل هنا بتاريخه ومين سجّله وقيمته كانت قد إيه، والأجر القديم بيفضل ساري لحد تاريخ التعديل اللي بعده.</p>
       ${tbl([
+        { label: 'ساري من', render: (r) => dateAr(r.effective_from) },
         { label: 'الطريقة', render: (r) => esc(basisAr(r.pay_basis)) },
         { label: 'المرحلة', render: (r) => esc(r.stage_key ? stageAr(r.stage_key) : 'كل المراحل') },
         { label: 'المبلغ', num: true, render: (r) => money(termAmount(r)) },
-        { label: 'ساري من', render: (r) => dateAr(r.effective_from) },
+        { label: 'التغيير عن اللي قبله', render: (r) => rateChangeText(r) },
+        { label: 'سجّلها', render: (r) => esc(userNameById.get(r.created_by) || '—') },
         { label: 'ملاحظة', render: (r) => esc(r.notes || '—') },
       ], myRates, 'مفيش أجور مسجلة')}
 
@@ -946,7 +981,7 @@ async function pageWorker(id) {
        monthly worker has no per-stage rate to fill in. */
     const syncBasis = () => {
       const basis = basisSel.value;
-      amountLabel.textContent = basisAr(basis);
+      amountLabel.textContent = payAmountLabel(basis);
       stageBox.style.display = basis === 'piece' ? '' : 'none';
       $('#pbHint').textContent = PIECE_HINT[basis] || '';
     };
@@ -955,12 +990,24 @@ async function pageWorker(id) {
     $('#pbStage').innerHTML = META.stages
       ? META.stages.map((s) => `<option value="${esc(s.code)}">${esc(s.name_ar)}</option>`).join('')
       : '';
+
+    /* النموذج بيفتح على الأجر الساري حاليًا جاهز للتعديل، والحفظ بيضيف
+       تعديل جديد في السجل من تاريخ «ساري من» من غير ما يمس القديم. */
+    const currentTerm = rates.slice()
+      .sort((a, b) => String(b.effective_from || '').localeCompare(String(a.effective_from || ''))
+        || String(b.created_at || '').localeCompare(String(a.created_at || '')))
+      .find((r) => String(r.effective_from || '').slice(0, 10) <= todayIso());
+    if (currentTerm) {
+      basisSel.value = currentTerm.pay_basis;
+      $('#pbAmount').value = termAmount(currentTerm) || 0;
+      if (currentTerm.stage_key) $('#pbStage').value = currentTerm.stage_key;
+    }
     syncBasis();
 
     goBtn.onclick = async () => {
       const basis = basisSel.value;
       const amount = Number($('#pbAmount').value || 0);
-      if (amount <= 0) { notifyErr('اكتب المبلغ'); return; }
+      if (amount <= 0) { notifyErr(`اكتب ${payAmountLabel(basis)}`); return; }
       try {
         /* The RPC takes one named figure per basis rather than a generic amount,
            so the column that is written is explicit at the call site. */
@@ -975,7 +1022,7 @@ async function pageWorker(id) {
           p_effective_from: dateVal($('#pbFrom'), 'ساري من'),
           p_notes: $('#pbNotes').value || null,
         });
-        notify('اتحفظ الأجر');
+        notify('اتحفظ الأجر واتسجل في سجل تعديلات الأجر');
         pageWorker(id);
       } catch (e) { notifyErr(humanError(e)); }
     };
