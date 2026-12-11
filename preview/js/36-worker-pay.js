@@ -40,12 +40,13 @@ async function pageWorkerPay() {
   const tab = window.__workerPayTab;
   /* أي مصدر يفشل، الصفحة لازم تقول — مش تعرض صفر. صفر كاذب في شاشة فلوس
      أسوأ من رسالة خطأ، لأن المستخدم بيصرف على أساسه. */
-  const [workers, receipts, payments, submissions, queueRes] = await Promise.all([
+  const [workers, receipts, payments, submissions, queueRes, payTerms] = await Promise.all([
     view('workers'),
     view('worker_receipts'),
     table('worker_payments', { order: 'payment_date.desc' }).catch(() => []),
     view('work_submissions').catch(() => []),
     view('bundle_queue').then((rows) => ({ rows, ok: true })).catch(() => ({ rows: [], ok: false })),
+    table('employee_pay_terms', { order: 'effective_from.desc' }).catch(() => []),
   ]);
 
   const payDateFilter = window.__workerPayDateFilter || (window.__workerPayDateFilter = { from: '', to: '', period: '', offset: 0 });
@@ -67,6 +68,16 @@ async function pageWorkerPay() {
   /* worker_payments فيها employee_id بس. من غير الخريطة دي الجدول بيعرض
      UUID، والاسم موجود في workers اللي اقرأناه فوق بالفعل. */
   const nameById = new Map(workers.map((w) => [w.id, w.name]));
+  /* نوع أجر كل صنايعي من أحدث شرط ساري — الشاشة بتفرّق بيه في محاسبة الخميس. */
+  const termByEmp = new Map();
+  const termFallback = new Map();
+  (payTerms || []).forEach((t) => {
+    if (!termFallback.has(t.employee_id)) termFallback.set(t.employee_id, t);
+    if (!termByEmp.has(t.employee_id) && String(t.effective_from || '').slice(0, 10) <= todayIso()) {
+      termByEmp.set(t.employee_id, t);
+    }
+  });
+  termFallback.forEach((t, id) => { if (!termByEmp.has(id)) termByEmp.set(id, t); });
   /* الشغل الجاري: تعيين مفتوح بصنايعي ولسه ما سلّمهوش (من غير تسليم منتظر). */
   const holding = (queueRes.rows || []).filter((r) => r.open_assignment && r.current_holder && !r.submission_id);
   /* صنايعية بالراتب عليهم مستحق من غير إيصالات مفتوحة — صرفهم جوه «تم اعتماده». */
@@ -160,6 +171,136 @@ async function pageWorkerPay() {
         <p class="hint" style="margin:-6px 0 10px">الصنايعية دول بياخدوا راتب، مالهمش إيصالات شغل — مستحقهم من التعاقد أو الحضور.</p>
         <div class="cust-list">${salaryDue.map(payRow).join('')}</div>` : '');
 
+  /* محاسبة الخميس: كل صنايعي لوحده على المعتمد حتى خميس التسوية. أسبوع
+     التسوية من الجمعة (خميس ناقص ٦ أيام) لحد الخميس، وأي متبقي أقدم بيتجمع
+     معاه. التوزيع على أقدم الإيصالات، وكل صنايعي دفعة لوحده. */
+  const thursdayOnOrBefore = (iso) => {
+    const d = new Date(`${iso || todayIso()}T12:00:00`);
+    d.setDate(d.getDate() - ((d.getDay() + 3) % 7));
+    return localDateIso(d);
+  };
+  const shiftIso = (iso, days) => {
+    const d = new Date(`${iso}T12:00:00`);
+    d.setDate(d.getDate() + days);
+    return localDateIso(d);
+  };
+  const openThursdaySettlement = (settleDate) => {
+    document.querySelectorAll('.thursday-mask').forEach((m) => m.remove());
+    const settle = settleDate || thursdayOnOrBefore();
+    const weekStart = shiftIso(settle, -6);
+    const rows = due.map((w) => {
+      const allOpen = (openByEmp.get(w.id) || []).filter((r) => Number(r.open_amount) > 0);
+      const elig = allOpen.filter((r) => !r.receipt_date || String(r.receipt_date).slice(0, 10) <= settle)
+        .slice().sort((a, b) => String(a.receipt_date || '').localeCompare(String(b.receipt_date || '')));
+      const sum = (list) => list.reduce((s, r) => s + Number(r.open_amount), 0);
+      const eligSum = sum(elig);
+      const weekSum = sum(elig.filter((r) => String(r.receipt_date || '').slice(0, 10) >= weekStart));
+      const salaryPart = Math.max(0, Number(w.remaining_due) - sum(allOpen));
+      const cap = Math.min(Number(w.remaining_due), eligSum + salaryPart);
+      const basis = (termByEmp.get(w.id) || {}).pay_basis || (eligSum > 0 ? 'piece' : 'weekly');
+      /* الشهري بيتصرف آخر الشهر — في محاسبة الخميس مكتوب صفر افتراضيًا. */
+      const defAmt = basis === 'monthly' ? 0 : cap;
+      return { w, elig, eligSum, weekSum, oldSum: eligSum - weekSum, salaryPart, cap, basis, defAmt };
+    }).filter((x) => x.cap > 0);
+    if (!rows.length) { notify('مفيش مستحقات حتى الخميس ده تتسوّى'); return; }
+    const total = rows.reduce((s, x) => s + x.defAmt, 0);
+    const basisArThu = { piece: 'بالقطعة', weekly: 'راتب أسبوعي', monthly: 'راتب شهري', daily: 'باليوم' };
+    const mask = document.createElement('div');
+    mask.className = 'mask thursday-mask';
+    mask.innerHTML = `<form class="modal modal-wide">
+      <div class="modal-head"><h3>محاسبة الخميس — ${esc(dateAr(settle))}</h3><button type="button" class="modal-x" data-cancel aria-label="إغلاق">✕</button></div>
+      <p class="hint">كل صنايعي لوحده، على المعتمد حتى الخميس ده (أسبوع ${esc(dateAr(weekStart))} لحد ${esc(dateAr(settle))}). «متبقي من قبل» متجمع مع الأسبوع. الراتب الأسبوعي واليومي بيتصفّوا كل خميس؛ الراتب الشهري مكتوب صفر — سيبه ويتصرف آخر الشهر، أو اكتب مبلغ سلفة. عدّل أو صفّر اللي مش هتدفعه النهارده.</p>
+      <div class="modal-grid two">
+        <div class="field"><label class="label" for="thuAcct">الخزنة اللي هتدفع</label>
+          <select class="input" id="thuAcct" required>
+            <option value="">اختار…</option>
+            ${(META.accounts || []).map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}
+          </select></div>
+        <div class="field"><label class="label" for="thuDate">خميس التسوية</label>
+          <input class="input date-in" id="thuDate" type="text" inputmode="numeric" autocomplete="off" dir="ltr" maxlength="10" placeholder="dd/mm/yyyy" value="${esc(formatDmy(settle))}">
+          <div class="hint">غيّر التاريخ لو بتسوّي خميس تاني — هيتظبط على الخميس اللي قبله أو هو نفسه.</div></div>
+      </div>
+      <p class="hint" id="thuCapWarn" style="display:none;color:var(--bad)"></p>
+      ${tbl([
+        { label: 'الصنايعي', render: (x) => `<b>${esc(x.w.name)}</b> <span class="mono hint">${esc(x.w.code)}</span>` },
+        { label: 'نوع الأجر', render: (x) => esc(basisArThu[x.basis] || x.basis || '—') },
+        { label: 'معتمد الأسبوع', num: true, render: (x) => (x.weekSum ? amount(x.weekSum) : '—') },
+        { label: 'متبقي من قبل', num: true, render: (x) => (x.oldSum ? amount(x.oldSum) : '—') },
+        { label: 'راتب', num: true, render: (x) => (x.salaryPart ? amount(x.salaryPart) : '—') },
+        { label: 'المبلغ', num: true, render: (x) => `<input class="input input-sm" type="number" min="0" step="0.01" name="thu-${esc(x.w.id)}" value="${Number(x.defAmt.toFixed(2))}" data-cap="${Number(x.cap.toFixed(2))}">` },
+      ], rows, 'مفيش مستحقات حتى الخميس ده', null, [['', '', '', '', '<b>الإجمالي اللي هيتصرف</b>', `<b id="thuSum">${amount(total)}</b>`]])}
+      <div class="acts">
+        <button type="submit" class="btn btn-primary">صرف محاسبة الخميس</button>
+        <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
+      </div>
+    </form>`;
+    document.body.appendChild(mask);
+    const form = mask.querySelector('form');
+    const close = () => mask.remove();
+    const syncSum = () => {
+      let sum = 0; let excess = 0;
+      form.querySelectorAll('input[type=number]').forEach((i) => {
+        const raw = Math.max(0, Number(i.value) || 0);
+        const cap = Number(i.dataset.cap);
+        if (raw > cap) excess += raw - cap;
+        sum += Math.min(raw, cap);
+      });
+      mask.querySelector('#thuSum').innerHTML = amount(sum);
+      const warn = mask.querySelector('#thuCapWarn');
+      warn.style.display = excess > 0 ? '' : 'none';
+      warn.innerHTML = excess > 0 ? `فيه مبلغ أكبر من مستحق صاحبه — الزيادة ${amount(excess)} مش هتتصرف` : '';
+    };
+    form.querySelectorAll('input[type=number]').forEach((inp) => { inp.oninput = syncSum; });
+    form.querySelector('#thuDate').onchange = (e) => {
+      let iso = null;
+      try { iso = dateVal(e.target, 'خميس التسوية'); } catch (err) { notifyErr(humanError(err)); return; }
+      if (!iso) return;
+      if (iso > todayIso()) { notifyErr('خميس التسوية مش ممكن يكون في المستقبل'); e.target.value = formatDmy(settle); return; }
+      const snapped = thursdayOnOrBefore(iso);
+      if (snapped === settle) return;
+      close();
+      openThursdaySettlement(snapped);
+    };
+    form.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = close; });
+    mask.onclick = (e) => { if (e.target === mask) close(); };
+    mask.onkeydown = (e) => { if (e.key === 'Escape') close(); };
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const acct = form.querySelector('#thuAcct').value;
+      if (!acct) { notifyErr('اختار الخزنة اللي هتدفع'); return; }
+      const picks = [];
+      rows.forEach((x) => {
+        const inp = form.querySelector(`input[name="thu-${x.w.id}"]`);
+        const amt = Math.min(Math.max(0, Number(inp ? inp.value : 0) || 0), x.cap);
+        if (amt > 0) picks.push({ x, amt: Number(amt.toFixed(2)) });
+      });
+      if (!picks.length) { notifyErr('مفيش مبالغ محددة — كله متصفّر'); return; }
+      close();
+      let ok = 0;
+      const failedNames = [];
+      for (const { x, amt } of picks) {
+        let left = amt;
+        const lines = [];
+        x.elig.forEach((r) => {
+          if (left <= 0.005) return;
+          const take = Math.min(Number(r.open_amount), left);
+          if (take > 0.005) { lines.push({ receipt_id: r.id, amount: Number(take.toFixed(2)) }); left = Number((left - take).toFixed(2)); }
+        });
+        try {
+          await rpc('rpc_pay_worker', {
+            p_employee: x.w.id, p_amount: amt, p_account: acct, p_date: settle,
+            p_receipts: lines, p_notes: `محاسبة خميس ${formatDmy(settle)} — ${x.w.name}`,
+            p_key: `thu-${settle}-${x.w.id}-${Date.now()}`,
+          });
+          ok += 1;
+        } catch (err) { failedNames.push(x.w.name); }
+      }
+      if (failedNames.length) notifyErr(`اتسوّى لـ ${ok} صنايعي وفشل ${failedNames.length} «${failedNames.join('، ')}» — راجع شاشة صرف الأجور`);
+      else notify(`اتسوّت محاسبة الخميس لـ ${ok} صنايعي`);
+      pageWorkerPay();
+    };
+  };
+
   app.innerHTML = `
     ${pageHead('صرف الأجور', `${num(due.length)} صنايعي عليهم مستحقات`)}
     <div class="period-btns" role="group" aria-label="فترة سجل الأجور">
@@ -173,6 +314,10 @@ async function pageWorkerPay() {
     <div class="kpi-row">
       ${[['dueTotal', 'إجمالي المستحق', amount(totalDue)], ['dueWorkers', 'صنايعية عليهم مستحقات', num(due.length)], ['pending', 'مستني اعتماد', num(shownSubmissions.length)]]
         .map(([k, l, v]) => `<button type="button" class="kpi" data-kpi="${k}" style="text-align:start;cursor:pointer"><span class="lbl">${l}</span><span class="val" style="display:block">${v}</span><span class="hint" style="display:block;margin-top:4px">اضغط للتفاصيل</span></button>`).join('')}
+    </div>
+
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+      ${can('worker.payment.create') ? '<button type="button" class="btn btn-primary" id="thursdayBtn">محاسبة الخميس</button>' : ''}
     </div>
 
     <section class="card">
@@ -228,6 +373,9 @@ async function pageWorkerPay() {
   });
 
   app.querySelectorAll('[data-kpi]').forEach((el) => { el.onclick = () => openKpiDetails(el.dataset.kpi); });
+
+  const thursdayBtn = $('#thursdayBtn');
+  if (thursdayBtn) thursdayBtn.onclick = () => openThursdaySettlement();
 
   /* الصرف جاي من قائمة الصنايعية لصنايعي بعينه: نفتح نافذة صرفه على طول
      بدل ما المحاسب يدور عليه تاني في الشاشة العامة. */
