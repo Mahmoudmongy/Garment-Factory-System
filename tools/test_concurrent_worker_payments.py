@@ -50,7 +50,7 @@ def main() -> int:
       values ('{EMPLOYEE_ID}','CONC-PAYROLL-1','Concurrent payroll QA','active');
       insert into public.employee_pay_terms
         (employee_id,pay_basis,monthly_salary,effective_from,created_by)
-      values ('{EMPLOYEE_ID}','monthly',1000,current_date,'{ADMIN_ID}');
+      values ('{EMPLOYEE_ID}','monthly',1000,public.fn_today(),'{ADMIN_ID}');
       update public.financial_accounts
          set opening_balance=1000000
        where id=(select id from public.financial_accounts order by code limit 1);
@@ -73,7 +73,7 @@ def main() -> int:
       set local request.jwt.claims = '{claims}';
       set local role authenticated;
       select public.rpc_pay_worker(
-        '{EMPLOYEE_ID}',{due},'{account_id}',current_date,
+        '{EMPLOYEE_ID}',{due},'{account_id}',public.fn_today(),
         '[]'::jsonb,'Concurrent payroll payment A','concurrent-payroll-A');
       commit;
     """
@@ -82,7 +82,7 @@ def main() -> int:
       set local request.jwt.claims = '{claims}';
       set local role authenticated;
       select public.rpc_pay_worker(
-        '{EMPLOYEE_ID}',{due},'{account_id}',current_date,
+        '{EMPLOYEE_ID}',{due},'{account_id}',public.fn_today(),
         '[]'::jsonb,'Concurrent payroll payment B','concurrent-payroll-B');
       commit;
     """

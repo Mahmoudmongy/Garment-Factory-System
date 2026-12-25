@@ -298,7 +298,7 @@ async function pageErrors() {
      فوصولهم للسجل يعني المشكلة بقت مهمة تستاهل الظهور هنا. */
   const IMPORTANT_CODES = new Set(['E_REALTIME_SOCKET', 'E_REALTIME_AUTH']);
   const OPERATIONAL_CODES = new Set([
-    'E_NOT_FOUND', 'E_CODE_REQUIRED', 'E_REQUIRED', 'E_INVALID',
+    'E_NOT_FOUND', 'E_CODE_REQUIRED', 'E_REQUIRED', 'E_INVALID', 'E_FUTURE_DATE',
     'E_FORBIDDEN', 'E_NOT_IN_SYSTEM', 'E_DUPLICATE', 'E_CUSTOMER_EXISTS',
     'E_ALREADY_TAKEN', 'E_ALREADY_ASSIGNED', 'E_ALREADY_SUBMITTED',
     'E_ALREADY_REVERSED', 'E_ALREADY_REVERSAL', 'E_ALREADY_VOID',

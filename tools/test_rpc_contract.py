@@ -182,6 +182,27 @@ def main():
         passed.append("no duplicate overloads")
         print("  PASS  every rpc_* name has exactly one signature")
 
+    print("\n-- business date")
+    check("fn_today matches Cairo date", lambda: sql("""
+      do $$
+      begin
+        if public.fn_today() <> (now() at time zone 'Africa/Cairo')::date then
+          raise exception 'fn_today does not match Cairo';
+        end if;
+      end $$;
+      select 'ok'
+    """, as_admin=False))
+    leftover = sql("""
+      select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname = 'public' and p.prosrc ~ '>\\s*current_date'
+    """, as_admin=False)
+    if leftover != "0":
+        failed.append(f"{leftover} function(s) still validate dates against UTC current_date")
+        print(f"  FAIL  {leftover} function(s) still validate dates against UTC current_date")
+    else:
+        passed.append("date validations use Cairo today")
+        print("  PASS  date validations use Cairo today")
+
     print("\n-- permissions")
     perms = check("rpc_my_permissions", lambda: call("rpc_my_permissions"))
     if perms:
@@ -321,7 +342,7 @@ def main():
                               {"p_customer": cust_id, "p_account": acct_id,
                                "p_amount": 100, "p_date": p_future,
                                "p_method": "cash", "p_key": "test-pay-future"}),
-                 "E_INVALID")
+                 "E_FUTURE_DATE")
 
     print("\n-- inventory")
     recv = check("rpc_receive_customer_supplies",
