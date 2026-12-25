@@ -37,6 +37,15 @@ def main() -> int:
     args = parser.parse_args()
 
     run(args.container, args.db, f"""
+      delete from public.financial_transactions
+       where idempotency_key in ('concurrent-payroll-A','concurrent-payroll-B')
+          or (source_type='worker_payment' and source_id in
+              (select id from public.worker_payments where employee_id='{EMPLOYEE_ID}'));
+      delete from public.worker_payments where employee_id='{EMPLOYEE_ID}';
+      delete from public.employee_pay_terms where employee_id='{EMPLOYEE_ID}';
+      delete from public.employees where id='{EMPLOYEE_ID}';
+      delete from public.rpc_idempotency
+       where key in ('concurrent-payroll-A','concurrent-payroll-B');
       insert into public.employees(id,code,full_name,status)
       values ('{EMPLOYEE_ID}','CONC-PAYROLL-1','Concurrent payroll QA','active');
       insert into public.employee_pay_terms
@@ -48,6 +57,13 @@ def main() -> int:
     """)
     account_id = run(args.container, args.db,
                      "select id from public.financial_accounts order by code limit 1;")
+    # 0114 prorates a monthly salary from effective_from, so a term starting
+    # today owes one day, not the full month. Pay exactly what fn_worker_due
+    # says; the race is about double payment, not about the amount.
+    due = run(args.container, args.db,
+              f"select public.fn_worker_due('{EMPLOYEE_ID}')::text;")
+    if not due or float(due) <= 0:
+        raise RuntimeError(f"fixture produced no due amount: {due!r}")
 
     claims = f'{{"sub":"{ADMIN_ID}","role":"authenticated"}}'
     first_sql = f"""
@@ -57,7 +73,7 @@ def main() -> int:
       set local request.jwt.claims = '{claims}';
       set local role authenticated;
       select public.rpc_pay_worker(
-        '{EMPLOYEE_ID}',1000,'{account_id}',current_date,
+        '{EMPLOYEE_ID}',{due},'{account_id}',current_date,
         '[]'::jsonb,'Concurrent payroll payment A','concurrent-payroll-A');
       commit;
     """
@@ -66,7 +82,7 @@ def main() -> int:
       set local request.jwt.claims = '{claims}';
       set local role authenticated;
       select public.rpc_pay_worker(
-        '{EMPLOYEE_ID}',1000,'{account_id}',current_date,
+        '{EMPLOYEE_ID}',{due},'{account_id}',current_date,
         '[]'::jsonb,'Concurrent payroll payment B','concurrent-payroll-B');
       commit;
     """
@@ -99,7 +115,7 @@ def main() -> int:
         raise RuntimeError(f"first payroll payment should succeed\n{first_out}\n{first_err}")
     if second.returncode == 0:
         raise RuntimeError("second payroll payment unexpectedly succeeded")
-    if "exceeds" not in second_err.lower() and "due" not in second_err.lower():
+    if not any(word in second_err.lower() for word in ("exceeds", "due", "owed", "overpay")):
         raise RuntimeError(f"second payroll call failed for an unexpected reason\n{second_out}\n{second_err}")
     if elapsed < 0.8:
         raise RuntimeError(f"second session did not wait for employee lock ({elapsed:.2f}s)")
@@ -109,8 +125,9 @@ def main() -> int:
         from public.worker_payments
        where employee_id='{EMPLOYEE_ID}' and status='active';
     """)
-    if final != "1000.00:1":
-        raise RuntimeError(f"expected one active 1000 payout, got {final}")
+    expected = f"{float(due):.2f}:1"
+    if final != expected:
+        raise RuntimeError(f"expected one active {expected} payout, got {final}")
 
     print("Concurrent worker payroll race passed: one payout committed; duplicate payout was blocked.")
     return 0
