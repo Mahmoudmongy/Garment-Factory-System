@@ -90,7 +90,7 @@ async function loadQueue(tab) {
       { label: 'سعر القطعة', num: true, render: (r) => money(r.piece_price) },
       { label: '', render: (r) => (tab === 'available'
         ? `<button class="btn btn-primary btn-sm" data-assign="${esc(r.bundle_code)}"
-            data-stage="${esc(r.stage_code)}">تسليم</button>`
+            data-stage="${esc(r.stage_code)}" data-rate="${esc(r.piece_price)}">تسليم</button>`
         : gate('production.order.view',
           `<a class="btn btn-ghost btn-sm" href="#order/${esc(r.order_id)}">فتح الأمر</a>`,
           '<span class="hint">—</span>')) },
@@ -99,7 +99,7 @@ async function loadQueue(tab) {
       : 'مفيش شغل اعتمدته لسه');
 
     box.querySelectorAll('[data-assign]').forEach((b) => {
-      b.onclick = () => assignStage(b.dataset.assign, b.dataset.stage);
+      b.onclick = () => assignStage(b.dataset.assign, b.dataset.stage, b.dataset.rate);
     });
   } catch (e) { box.innerHTML = `<div class="err">${esc(humanError(e))}</div>`; }
 }
@@ -345,7 +345,7 @@ async function approveAssignment(assignmentId, qty, prefill) {
   } catch (e) { notifyErr(humanError(e)); }
 }
 
-async function assignStage(bundleCode, stageCode) {
+async function assignStage(bundleCode, stageCode, defaultRate) {
   const workers = window.__workers || [];
   if (!workers.length) { notifyErr('مفيش صنايعية نشطين'); return; }
   try {
@@ -355,10 +355,15 @@ async function assignStage(bundleCode, stageCode) {
           value: w.id,
           label: `${w.name}${w.job_title ? ' — ' + w.job_title : ''}`,
         })) },
+      { key: 'rate', label: 'سعر القطعة (ج.م)', type: 'number', min: 0, step: '0.01',
+        required: true, value: defaultRate,
+        hint: 'سعر الخطة الافتراضي. عدّله للسعر المتفق عليه مع الصنايعي ده — التعديل يسري على التسليم ده بس.' },
     ]);
     if (!picked) return;
+    const rate = String(picked.rate ?? '').trim();
     await rpc('rpc_assign_bundle', {
       p_code: bundleCode, p_stage: stageCode, p_employee: picked.employee,
+      p_rate: rate === '' ? null : Number(rate),
     });
     notify('اتسلّمت الشنطة للصنايعي');
     loadQueue(window.__foremanTab || 'available');
@@ -597,16 +602,30 @@ function renderAssign(b, available) {
           <select id="aEmp">${workers.map((w) =>
             `<option value="${esc(w.id)}">${esc(w.name)}${w.job_title ? ' — ' + esc(w.job_title) : ''}</option>`).join('')}</select></div>
       </div>
+      <div style="margin-top:12px">
+        <label class="label" for="aRate">سعر القطعة (ج.م)</label>
+        <input id="aRate" class="input" type="number" min="0" step="0.01"
+          value="${esc(String(available[0].rate ?? ''))}">
+        <div class="hint">سعر الخطة الافتراضي — عدّله للسعر المتفق عليه مع الصنايعي ده. التعديل يسري على التسليم ده بس.</div>
+      </div>
       <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn btn-primary" id="aGo">سلّم الشنطة</button>
         ${PROFILE?.employee_id ? '<button class="btn btn-ghost" id="aSelf">استلمها لنفسي</button>' : ''}
       </div>
     </div>`;
 
+  const stageRow = () => available.find((s) => s.stage_code === $('#aStage').value) || available[0];
+  const rateArg = () => {
+    const raw = $('#aRate').value.trim();
+    return raw === '' ? null : Number(raw);
+  };
+  $('#aStage').onchange = () => { $('#aRate').value = stageRow().rate ?? ''; };
+
   $('#aGo').onclick = async () => {
     try {
       await rpc('rpc_assign_bundle', {
         p_code: b.code, p_stage: $('#aStage').value, p_employee: $('#aEmp').value,
+        p_rate: rateArg(),
       });
       resetForNextBag('اتسلّمت الشنطة');
     } catch (e) { notifyErr(humanError(e)); }
@@ -619,6 +638,7 @@ function renderAssign(b, available) {
          self-claim RPC, so it goes through the same one with your own employee id. */
       await rpc('rpc_assign_bundle', {
         p_code: b.code, p_stage: $('#aStage').value, p_employee: PROFILE.employee_id,
+        p_rate: rateArg(),
       });
       resetForNextBag('الشنطة بقت في إيدك');
     } catch (e) { notifyErr(humanError(e)); }

@@ -1058,6 +1058,12 @@ async function renderStageAssign(order, stage, bundles) {
           <select id="sEmp">${workers.map((w) => `<option value="${esc(w.id)}">${
             esc(w.name + (w.job_title ? ' — ' + w.job_title : ''))}</option>`).join('')}</select></div>
       </div>
+      <div style="margin-top:12px">
+        <label class="label" for="sRate">سعر القطعة (ج.م)</label>
+        <input id="sRate" class="input" type="number" min="0" step="0.01"
+          value="${esc(String(ready[0].rate ?? ''))}">
+        <div class="hint">سعر الخطة الافتراضي — عدّله للسعر المتفق عليه مع الصنايعي ده. التعديل يسري على التسليم ده بس.</div>
+      </div>
       <div style="margin-top:12px;display:flex;gap:8px">
         <button class="btn btn-primary" id="sGo">سلّم</button>
         <button class="btn btn-ghost" id="sCancel">إلغاء</button>
@@ -1067,10 +1073,12 @@ async function renderStageAssign(order, stage, bundles) {
   $('#sCancel').onclick = () => { box.innerHTML = ''; };
   $('#sGo').onclick = async () => {
     const picked = ready.find((q) => q.bundle_id === $('#sBundle').value);
+    const rawRate = $('#sRate').value.trim();
     try {
       await rpc('rpc_assign_bundle', {
         p_code: picked ? picked.code : $('#sBundle').value,
         p_stage: stage, p_employee: $('#sEmp').value,
+        p_rate: rawRate === '' ? null : Number(rawRate),
       });
       pageOrder(order.id);
     } catch (e) { notifyErr(humanError(e)); }
