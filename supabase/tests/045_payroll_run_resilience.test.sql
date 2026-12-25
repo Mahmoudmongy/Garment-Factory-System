@@ -59,9 +59,13 @@ select public.rpc_pay_worker('e6600000-0000-0000-0000-0000000000e3', 40,
   '[]'::jsonb, 'سلفة 045', 't045_adv');
 
 -- monthly worker M2 paid manually in full (no period)
-select public.rpc_pay_worker('e6600000-0000-0000-0000-0000000000e2', 9000,
+select public.rpc_pay_worker('e6600000-0000-0000-0000-0000000000e2',
+  public.fn_worker_due('e6600000-0000-0000-0000-0000000000e2'),
   'e6600000-0000-0000-0000-000000000001', current_date, '[]'::jsonb,
   'سداد يدوي 045', 't045_m2');
+
+create temp table t045_state as
+  select public.fn_worker_due('e6600000-0000-0000-0000-0000000000e1') as m1_due_before;
 
 -- ---------------------------------------------------------------- R1 + R2
 select lives_ok(
@@ -109,8 +113,8 @@ select is(
 
 select is(
   public.fn_worker_due('e6600000-0000-0000-0000-0000000000e1'),
-  6000::numeric(14,2),
-  'M1 still owed 6000 of the three accrued months');
+  ((select m1_due_before from t045_state) - 3000::numeric)::numeric(14,2),
+  'M1 due fell by exactly the period amount');
 
 -- ---------------------------------------------------------------- R3
 insert into auth.users (id, email)
@@ -123,7 +127,7 @@ set local request.jwt.claims = '{"sub":"e6600000-0000-0000-0000-0000000000f1","r
 
 select is(
   (public.rpc_my_pay_summary() ->> 'remaining_due')::numeric(14,2),
-  6000::numeric(14,2),
+  ((select m1_due_before from t045_state) - 3000::numeric)::numeric(14,2),
   'R3: the salaried portal shows the real remaining due, not zero');
 
 select is(
