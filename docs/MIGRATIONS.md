@@ -142,3 +142,9 @@
 - `v_ui_stock_by_warehouse` يعرض رصيد كل صنف في كل مخزن، وآخر تكلفة، وقيمة المخزون.
 - واجهة المستلزمات: فلتر مخزن يعرض عمود المخزن والرصيد الخاص به، وقائمة الحركة تعرض الأحدث أولًا مع زر «إلغاء التحويل» للحركة الأصلية فقط.
 - اختبار `050_transfer_reversal_and_names.test.sql`. الحالة: محلي على `main`؛ غير مطبق على Production.
+
+### تحديث 0119 — إعادة security_invoker لتقارير المخزون
+
+- 0115 أعادت إنشاء `v_customer_fabric` و`v_supply_stock`، ففقدتا `security_invoker` التي ضبطتها 0015؛ وبالتالي كانتا تعملان بصلاحية المالك وتتجاوزان RLS.
+- 0119 تعيد `security_invoker = true` للـviewين دون تغيير تعريفهما أو صلاحياتهما.
+- فحص `tools/test_rpc_contract.py` هو الحارس: كان يفشل بـ`views bypass row-level security` قبل الإصلاح.
