@@ -20,6 +20,7 @@
 | `docs/PERMISSIONS.md` | كتالوج الصلاحيات والأدوار وقواعد الوصول |
 | `docs/SECURITY_HARDENING.md` | ضوابط الأمان ومراجعة RPC وRLS |
 | `docs/FINANCIAL_SCOPE.md` | نطاق المحاسبة والتكلفة والمرتجعات |
+| `docs/FINANCIAL_AUDIT_2026-12-25.md` | مراجعة محاسبية شاملة وإصلاحات 0113 والملاحظات المتبقية |
 | `docs/OPEN_BUSINESS_DECISIONS.md` | قرارات العمل التي تحتاج اعتماد صاحب المصنع |
 | `docs/ANALYSIS.md` | تحليل المتطلبات والفجوات |
 | `docs/PARITY.md` | سجل مطابقة السلوك والواجهة مع المرجع |

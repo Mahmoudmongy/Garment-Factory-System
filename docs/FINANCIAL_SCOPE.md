@@ -92,3 +92,12 @@ These are identified implementation risks, not an approved payroll policy. Do no
 8. How should historical total-only delivery documents be allocated to colour/size before they can be returned or followed by another delivery?
 
 Until these decisions are approved, the application must keep the affected amounts and effects explicit rather than inventing accounting rules.
+
+## Payroll run behavior after 0113
+
+- The monthly run pays `least(period due, fn_worker_due)`. A manual payout recorded without `period_from/period_to`, or an unallocated advance to a piece worker, no longer causes `E_OVERPAY` and no longer aborts the whole run. A worker is never paid twice for the same earnings.
+- For piece workers, allocation lines are built against the amount actually paid, capped by each receipt's open amount, so the payment and its allocations agree to the piaster.
+- Each employee is processed in a subtransaction. A failure (for example insufficient cash in the paying account) is returned in `failed`/`failures`; successful employees still post. The result also reports `skipped`/`skips` with a reason.
+- `rpc_my_pay_summary.remaining_due` uses `fn_worker_due`, so salaried/weekly/daily workers see their real balance instead of zero. `earned_accepted` remains the piece-work earnings figure for compatibility.
+- Fixed monthly/weekly/daily payroll is still **not allocated to production orders**; decision 17 in `docs/OPEN_BUSINESS_DECISIONS.md` remains open. Mid-period pay-term changes are still a policy decision (see below).
+
