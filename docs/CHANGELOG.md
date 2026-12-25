@@ -299,3 +299,10 @@ security -> v_ui_users`. الـ view اتعملت من غير `security_invoker`
 - **التحقق:** 13/13 تأكيدًا في `045_payroll_run_resilience.test.sql`، و53/53 مجموعة SQL، و113 migration من الصفر، و`npm run check:all` و`npm run build`.
 - **الحالة:** commit `e649027` على `main` محليًا؛ لم يُدفع ولم يُنشر، ولم تُطبق 0113 على Production. راجع `docs/FINANCIAL_AUDIT_2026-12-25.md`.
 
+## 2026-12-25 — توزيع الأجور الثابتة على الأوامر واحتساب الراتب النسبي (0114)
+
+- **القرار:** الأجور الشهرية/الأسبوعية/اليومية الثابتة تُحمّل على أوامر الإنتاج بنسبة القطع المنجزة في الشهر، وتغيير الراتب وسط الشهر يُحتسب بالنسب.
+- **التنفيذ:** `fn_fixed_pay_accrued` + استخدامه في `fn_worker_due` و`fn_period_due` و`fn_order_costs`. حصة الأمر = إجمالي الأجر الثابت للشهر × قطع الأمر / قطع المصنع، وتدخل `wages` و`total_cost`.
+- **التحقق:** `046_fixed_pay_allocation.test.sql` 9/9، وتحديث 030/032/045؛ 54/54 مجموعة SQL، و114 migration، و`npm run check:all` و`npm run build`.
+- **الحالة:** commit `5546e95` محليًا؛ لم يُدفع ولم يُنشر، ولم تُطبق 0114 على Production.
+

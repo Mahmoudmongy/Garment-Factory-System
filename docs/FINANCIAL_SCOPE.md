@@ -26,7 +26,8 @@ Other costing rules:
 - Customer-owned materials are excluded from factory material cost.
 - Expected profit is expected revenue less total cost; actual profit is net delivered revenue less total cost.
 - Cost per piece uses accepted final-stage quantity as the denominator.
-- Monthly/weekly/daily fixed salary payments are **not currently allocated to production orders**. The live schema has no order-level salary allocation table or approved allocation basis. The cost report includes accepted stage wages from work receipts, but not a guessed allocation of fixed payroll.
+- **Fixed payroll policy (approved 2026-12-25, migration 0114):** monthly/weekly/daily fixed wages are allocated to production orders by the share of finished pieces in the month. Each month's fixed payroll pool (accrued from pay terms, not from payment dates) is distributed as `order finished pieces / factory finished pieces`. The order share is included in `wages`, `total_cost`, expected/actual profit and cost per piece. A month with no finished pieces leaves its fixed pool unallocated, the same rule as general overhead.
+- Mid-period pay-term changes are prorated by calendar days for monthly pay, by days/7 for weekly pay, and by attendance days for daily pay (`fn_fixed_pay_accrued`).
 - `worker_payment_allocations` allocates payments against worker earnings/receipts; it is not an additional production cost and must not be added a second time.
 - Invoice totals remain a separate measure from net delivered revenue. Recording a return never creates a credit note, refund, or receivable adjustment by itself. A receivable reduction occurs only through the explicit return-credit approval flow.
 
@@ -82,8 +83,8 @@ These are identified implementation risks, not an approved payroll policy. Do no
 
 ## Decisions still required from the owner/accountant
 
-1. How should fixed monthly/weekly/daily payroll be allocated to production orders (accepted pieces, labour hours, attendance days, or another basis)?
-2. **Payroll rule decision required:** monthly proration, weekly period boundaries/partial weeks, and treatment of mid-period pay-term changes as described above.
+1. **Resolved 2026-12-25 (0114):** fixed monthly/weekly/daily payroll is allocated to orders by finished-piece share per month.
+2. **Resolved 2026-12-25 (0114):** mid-period pay-term changes are prorated by days (monthly by calendar days, weekly by days/7, daily by attendance).
 3. What should happen to a month's general overhead when no pieces pass the final stage in that month (remain unallocated, carry forward, or another rule)?
 4. Does a return disposition of stock represent finished-goods inventory, customer-held stock, or simply quantity available for re-delivery? What valuation basis applies?
 5. What production stages, approvals, and wage adjustments are required for rework?
