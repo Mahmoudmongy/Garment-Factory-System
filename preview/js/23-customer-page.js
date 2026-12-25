@@ -80,6 +80,7 @@ async function pageCustomer(id, tab) {
         </p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-ghost" id="custStatementShare">${btnIcon('share', 'كشف الحساب واتساب')}</button>
         <button class="btn btn-ghost" id="editCust">${btnIcon('pencil', 'تعديل')}</button>
         ${c.is_active ? '<button class="btn btn-ghost" id="toggleCust">إيقاف</button>'
     : '<button class="btn btn-ghost" id="toggleCust">تشغيل</button>'}
@@ -330,6 +331,8 @@ function customerTab(active, ctx) {
 /* ربط أزرار التاب. منفصل عن الرسم عشان الدوال تتعرّف مرة واحدة بس. */
 function wireCustomerTab(active, ctx) {
   const { id, c, myInv, acctRows } = ctx;
+  const shareBtn = $('#custStatementShare');
+  if (shareBtn) shareBtn.onclick = () => openStatementShare('customer', id);
   if (['statement', 'invoices', 'payments', 'credits', 'orders'].includes(active)) {
     const state = (window.__customerDateFilters || {})[active];
     const apply = (from, to) => {
@@ -483,6 +486,7 @@ function wireCustomerTab(active, ctx) {
         paymentRequestKey = null;
         notify('اتسجلت الدفعة');
         pageCustomer(id, 'payments');
+        openStatementShare('customer', id);
       } catch (e) { notifyErr(humanError(e)); paySave.disabled = false; }
     };
   }

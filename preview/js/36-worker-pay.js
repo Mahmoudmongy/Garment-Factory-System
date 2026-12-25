@@ -539,6 +539,7 @@ function openPayWorker(employeeId, name, openReceipts, due, preselectReceiptId) 
       close();
       notify(`اتصرف ${money(res.amount)} — قفل ${money(res.allocated)} من الإيصالات`);
       pageWorkerPay();
+      openStatementShare('worker', employeeId);
     } catch (err) {
       notifyErr(humanError(err));
       btn.disabled = false;

@@ -31,11 +31,14 @@ async function pageSuppliers() {
       </div>
       ${filtered.length ? `<div class="cust-list">${filtered.map((x) => `
         <div class="cust-row">
-          ${Number(x.outstanding_balance || 0) > 0
-            ? (can('supplier.payment.create')
-              ? `<button class="btn btn-ghost btn-sm cust-open" data-pay="${esc(x.id)}">سداد</button>`
-              : '<span class="hint">—</span>')
-            : '<span class="chip chip-done">مسدّد بالكامل</span>'}
+          <div class="cust-open" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+            ${Number(x.outstanding_balance || 0) > 0
+              ? (can('supplier.payment.create')
+                ? `<button class="btn btn-ghost btn-sm" data-pay="${esc(x.id)}">سداد</button>`
+                : '<span class="hint">—</span>')
+              : '<span class="chip chip-done">مسدّد بالكامل</span>'}
+            <button class="btn btn-ghost btn-sm" data-statement="${esc(x.id)}">كشف حساب</button>
+          </div>
           <div class="cust-money">
             <div><span class="cust-lbl">المشتريات</span><b>${money(x.purchases_total || 0)}</b></div>
             <div><span class="cust-lbl">المدفوع</span><b>${money(x.paid_total || 0)}</b></div>
@@ -75,6 +78,9 @@ async function pageSuppliers() {
 
   app.querySelectorAll('[data-pay]').forEach((b) => {
     b.onclick = () => openSupplierPayment(suppliers.find((x) => x.id === b.dataset.pay), pageSuppliers);
+  });
+  app.querySelectorAll('[data-statement]').forEach((b) => {
+    b.onclick = () => openStatementShare('supplier', b.dataset.statement);
   });
 }
 
@@ -142,7 +148,8 @@ function openSupplierPayment(sup, onDone) {
         supplierRequestKey = null;
         notify('اتسجل السداد');
         close();
-        onDone();
+        if (onDone) onDone();
+        openStatementShare('supplier', sup.id);
       } catch (err) { notifyErr(humanError(err)); btn.disabled = false; }
     };
   }).catch((e) => notifyErr(humanError(e)));

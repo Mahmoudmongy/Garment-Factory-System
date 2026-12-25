@@ -402,6 +402,11 @@
     cash: [...BASE_FILTER_COLS, 'employee_id'],
     stock_moves: [...BASE_FILTER_COLS, 'production_order_id'],
     stock_by_warehouse: [...BASE_FILTER_COLS, 'warehouse_id'],
+    purchase_returns: [...BASE_FILTER_COLS, 'supplier_id'],
+    customers: [...BASE_FILTER_COLS, 'id'],
+    suppliers: [...BASE_FILTER_COLS, 'id'],
+    workers: [...BASE_FILTER_COLS, 'id'],
+    assignments: [...BASE_FILTER_COLS, 'employee_id'],
   };
 
   const view = async (name, params) => {
