@@ -320,8 +320,7 @@ function openReceiveForm({ items, warehouses, customers, orders, onDone }) {
     btn.disabled = true;
     try {
       /* المخزن الافتراضي هو مخزن العميل؛ لو مفيش، أول مخزن متاح. */
-      const wh = (warehouses.find((w) => w.kind === 'customer_supplies')
-        || warehouses.find((w) => w.kind === 'customer_fabric')
+      const wh = (warehouses.find((w) => w.kind === 'customer_fabric')
         || warehouses[0] || {}).id;
       if (!wh) throw new Error('E_NOT_FOUND|warehouse');
 
@@ -607,9 +606,7 @@ async function pageSuppliesAdmin() {
           <select id="whKind" class="input">
             <option value="factory_consumables">مستلزمات المصنع</option>
             <option value="customer_fabric">قماش العملاء</option>
-            <option value="customer_supplies">مستلزمات العملاء</option>
             <option value="finished_goods">مخزن التام</option>
-            <option value="returns">مرتجعات</option>
           </select></div>
         <div style="display:flex;align-items:flex-end">
           <button class="btn btn-primary" id="whGo" style="width:100%">إضافة مخزن</button></div>
