@@ -70,6 +70,7 @@ def main():
             (ROOT / "preview" / "js" / "24-workers.js", "24-workers.js"),
             (ROOT / "preview" / "js" / "25-accounts.js", "25-accounts.js"),
             (ROOT / "preview" / "js" / "26-expenses.js", "26-expenses.js"),
+            (ROOT / "preview" / "js" / "27-supplies.js", "27-supplies.js"),
             (ROOT / "preview" / "js" / "30-reports.js", "30-reports.js"),
             (ROOT / "preview" / "js" / "34-help.js", "34-help.js"),
             (ROOT / "preview" / "js" / "35-my-work.js", "35-my-work.js"),

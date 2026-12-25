@@ -9,7 +9,7 @@
 | 5 | Can a user hold a role while having the head-worker data scope limited to "their" orders / "own work only" for workers? | Not modelled (row-level scoping comes with the Production modules). |
 | 6 | Should reversals be blocked when they would make an account negative? | Yes (same rule as normal postings). |
 | 7 | Allow negative stock in any case (e.g. emergency adjustment)? | No. |
-| 8 | Inventory valuation method (average / FIFO / last cost) | Not applied; only cost history is stored. |
+| 8 | Inventory valuation method (average / FIFO / last cost) | **Approved in 0115:** last valid purchase cost, not weighted average. Reversed receipts are excluded. Used for stock value and issue cost. |
 | 9 | Unit master and unit conversions | `base_unit` is text, no conversions. |
 | 10 | Stock reservation for production orders | Not modelled. |
 | 11 | Transfers between financial accounts | Not modelled (not in the source-type list). |
@@ -37,8 +37,8 @@
 | 28 | عرض الحسابات المالية المتوقفة | **مغلق:** لا حاجة لعرضها طالما رصيدها صفر؛ تظل مخفية من تقرير النقدية. |
 
 | 29 | تعدد مخازن المصنع | **معتمد في 0115:** الصرف/المرتجع يوزّعان على كل المخازن النشطة من النوع المطلوب؛ شاشة الرصيد تعرض نفس الكمية القابلة للصرف. |
-| 30 | مرتجع شراء جزئي أو مرتجع للمورد | **مفتوح:** غير modelled؛ المتاح إلغاء الشراء بالكامل فقط. |
-| 31 | تسوية/جرد/رصيد افتتاحي للمخزون | **مفتوح:** صلاحية `inventory.adjust` وأنواع `adjustment/opening` موجودة، لكن لا RPC أو شاشة. |
-| 32 | إلغاء تحويل مخزني | **مفتوح:** لا RPC عكس للتحويل؛ التصحيح المتاح تحويل معاكس غير مرتبط. |
-| 33 | سياسة تقييم المخزون | **مفتوح:** المستخدم آخر سعر شراء ساري، وليس متوسطًا مرجّحًا. |
+| 30 | مرتجع شراء جزئي أو مرتجع للمورد | **معتمد في 0116:** `rpc_create_purchase_return` يرجع كمية كل سطر إلى المخزن ويخفض رصيد المورد أو يسجل استردادًا نقديًا، ويمنع تجاوز الكمية القابلة للإرجاع. `rpc_void_purchase_return` يعكس الأثر المخزني والمالي. |
+| 31 | تسوية/جرد/رصيد افتتاحي للمخزون | **معتمد في 0117:** `rpc_adjust_stock` يسجل تسوية موجبة/سالبة أو رصيدًا افتتاحيًا (زيادة فقط)، ويرفض النقص الذي يجعل الرصيد سالبًا. `rpc_void_stock_adjustment` يعكس التسوية. |
+| 32 | إلغاء تحويل مخزني | **معتمد في 0118:** `rpc_void_stock_transfer` ينشئ حركتي عكس مرتبطتين بالتحويل الأصلي عبر `reverses_id`، ويمنع الإلغاء المزدوج. شاشة الحركة تعرض زر الإلغاء للتحويل الأصلي فقط. |
+| 33 | سياسة تقييم المخزون | **معتمد في 0115:** آخر سعر شراء ساري (وليس متوسطًا مرجّحًا)، مع استبعاد استلامات الشراء الملغاة. يُستخدم في قيمة المخزون وفي تكلفة الصرف. |
 

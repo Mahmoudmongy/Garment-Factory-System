@@ -11,7 +11,7 @@ begin;
 select plan(8);
 
 insert into public.items (id, code, name, category, base_unit)
-values ('e9300000-0000-0000-0000-0000000001a1', 'TSTU_IT1', 'خيط أبيض', 'thread', 'بكرة')
+values ('e9300000-0000-0000-0000-0000000001a1', 'TSTU_IT1', 'خيط أبيض 039', 'thread', 'بكرة')
 on conflict (code) do nothing;
 
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
@@ -19,8 +19,8 @@ set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","r
 -- ---------------------------------------------------------------- 1. تعديل صنف
 select is(
   (public.rpc_update_item('e9300000-0000-0000-0000-0000000001a1',
-     'خيط أبيض نمرة ٤٠', 'thread', 'لفة', null) ->> 'name'),
-  'خيط أبيض نمرة ٤٠', 'اسم الصنف اتعدل');
+     'خيط أبيض نمرة ٤٠ 039', 'thread', 'لفة', null) ->> 'name'),
+  'خيط أبيض نمرة ٤٠ 039', 'اسم الصنف اتعدل');
 
 select is(
   (select base_unit from public.items

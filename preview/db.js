@@ -213,6 +213,9 @@
     accounts: 'v_ui_accounts',
     costing: 'v_ui_costing',
     stock: 'v_ui_stock',
+    stock_by_warehouse: 'v_ui_stock_by_warehouse',
+    purchase_returns: 'v_ui_purchase_returns',
+    stock_adjustments: 'v_ui_stock_adjustments',
     machines: 'v_machine_summary',
     assignments: 'v_ui_assignments',
     expenses: 'v_ui_expenses',
@@ -398,6 +401,7 @@
     worker_receipts: [...BASE_FILTER_COLS, 'employee_id'],
     cash: [...BASE_FILTER_COLS, 'employee_id'],
     stock_moves: [...BASE_FILTER_COLS, 'production_order_id'],
+    stock_by_warehouse: [...BASE_FILTER_COLS, 'warehouse_id'],
   };
 
   const view = async (name, params) => {

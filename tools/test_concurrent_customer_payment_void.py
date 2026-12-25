@@ -43,6 +43,16 @@ def main() -> int:
         parser.error("pass --container or --dsn")
 
     run(args.container, args.dsn, args.db, f"""
+      delete from public.payment_allocations
+       where payment_id in (select id from public.customer_payments
+                             where customer_id='{CUSTOMER_ID}' or reference_no='CONC-CPV-RECEIPT');
+      delete from public.financial_transactions where account_id='{ACCOUNT_ID}';
+      delete from public.customer_payments
+       where customer_id='{CUSTOMER_ID}' or reference_no='CONC-CPV-RECEIPT';
+      delete from public.customers where id='{CUSTOMER_ID}';
+      delete from public.financial_accounts where id='{ACCOUNT_ID}';
+      delete from public.rpc_idempotency
+       where key in ('concurrent-cpv-receipt','concurrent-cpv-spend','concurrent-cpv-void');
       insert into public.financial_accounts
         (id,code,name,account_type,opening_balance,allow_negative,is_active)
       values ('{ACCOUNT_ID}','CONC-CPV-95','Concurrent receipt void QA',

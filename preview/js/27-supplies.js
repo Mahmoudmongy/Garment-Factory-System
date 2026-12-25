@@ -1,4 +1,4 @@
-   المستلزمات
+/*   المستلزمات
    ========================================================================== */
 /* مفتاح صرف المستلزمات بيتحفظ لحد ما العملية تنجح: إعادة محاولة بنفس
    الصنف والكمية والأمر والتاريخ بتبعت نفس المفتاح، فالسيرفر يرجّع نفس
@@ -12,26 +12,43 @@ async function pageSupplies() {
      التشغيلي معندهمش الصلاحية دي. طلبه معاهم كان بيرجّع 42501 ويفشل الشاشة
      كلها عند الرسم، بدل ما قسم المشتريات يختفي بس. */
   const canSeePurchases = can('expense.view');
-  const [items, warehouses, moves, customers, purchasesDocs, orders, fabric] = await Promise.all([
+  const [items, warehouses, moves, customers, purchasesDocs, purchaseReturnsDocs, orders, fabric] = await Promise.all([
     table('items'), table('warehouses'), view('stock_moves'),
     view('customers'), canSeePurchases ? table('purchases') : Promise.resolve([]),
+    canSeePurchases ? view('purchase_returns') : Promise.resolve([]),
     view('orders'), view('fabric'),
   ]);
-  /* The cursor-paged stock read stays separate from the legacy Promise.all
-     adapter so the UI/database contract checker can map every old view read. */
-  const stockPage = await OB.viewPage('stock', {}, {
-    limit: 100, search: { value: supQ, columns: ['name', 'code'] },
-  });
-
-  let factoryStock = stockPage.rows.filter((r) => Number(r.quantity) !== 0);
-  let stockCursor = stockPage.nextCursor;
-  let stockHasMore = stockPage.hasMore;
+  const factoryWarehouses = warehouses.filter((w) => w.is_active
+    && (w.kind === 'factory_consumables' || w.kind === 'finished_goods'));
+  const requestedWarehouse = window.__supWh || '';
+  const selectedWarehouse = factoryWarehouses.some((w) => w.id === requestedWarehouse)
+    ? requestedWarehouse : '';
+  let factoryStock = [];
+  let stockCursor = null;
+  let stockHasMore = false;
   let stockBusy = false;
+  if (selectedWarehouse) {
+    const rows = await view('stock_by_warehouse', { warehouse_id: selectedWarehouse });
+    factoryStock = rows.filter((r) => Number(r.quantity) !== 0
+      && (!supQ || `${r.name || ''} ${r.code || ''}`.includes(supQ)));
+  } else {
+    /* The cursor-paged stock read stays separate from the legacy Promise.all
+       adapter so the UI/database contract checker can map every old view read. */
+    const stockPage = await OB.viewPage('stock', {}, {
+      limit: 100, search: { value: supQ, columns: ['name', 'code'] },
+    });
+    factoryStock = stockPage.rows.filter((r) => Number(r.quantity) !== 0);
+    stockCursor = stockPage.nextCursor;
+    stockHasMore = stockPage.hasMore;
+  }
   const factoryStockCols = [
     { label: 'الصنف', render: (r) => `<div>${esc(r.name || r.item_name || '—')}</div>
       ${r.code ? `<div class="hint mono">${esc(r.code)}</div>` : ''}` },
+    selectedWarehouse
+      ? { label: 'المخزن', render: (r) => esc(r.warehouse_name || '—') }
+      : null,
     { label: 'الرصيد', num: true, render: (r) => `${num(r.quantity)}<span class="cur">${esc(r.base_unit || '')}</span>` },
-  ];
+  ].filter(Boolean);
   const customerStock = fabric.filter((r) => Number(r.quantity) !== 0);
   const itemName = (id) => items.find((i) => i.id === id)?.name || '—';
   const orderCode = (oid) => orders.find((o) => o.id === oid)?.code || '—';
@@ -40,6 +57,8 @@ async function pageSupplies() {
     && (!purchaseFilter.from || String(purchase.purchase_date || '') >= purchaseFilter.from)
     && (!purchaseFilter.to || String(purchase.purchase_date || '') <= purchaseFilter.to))
     .slice().sort((a, b) => String(b.purchase_date).localeCompare(String(a.purchase_date))).slice(0, 20);
+  const purchaseReturns = (purchaseReturnsDocs || []).slice()
+    .sort((a, b) => String(b.return_date).localeCompare(String(a.return_date))).slice(0, 20);
 
   app.innerHTML = `
     ${pageHead('المستلزمات',
@@ -57,9 +76,16 @@ async function pageSupplies() {
     <section class="card">
       <div class="card-head">
         <h2>الرصيد</h2>
-        <input class="input input-sm" id="sSearch" type="search"
-               placeholder="دوّر على صنف…" value="${esc(window.__supQ || '')}">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <select class="input input-sm" id="sWarehouse" aria-label="عرض رصيد مخزن">
+            <option value="">كل المخازن</option>
+            ${factoryWarehouses.map((w) => `<option value="${esc(w.id)}" ${selectedWarehouse === w.id ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}
+          </select>
+          <input class="input input-sm" id="sSearch" type="search"
+                 placeholder="دوّر على صنف…" value="${esc(window.__supQ || '')}">
+        </div>
       </div>
+      ${selectedWarehouse ? '<div class="hint" style="margin-bottom:8px">الرصيد المعروض في المخزن المحدد فقط.</div>' : ''}
       <div id="factoryStockTable">
         ${tbl(factoryStockCols, factoryStock, 'مفيش مستلزمات لسه', null, null, { tbodyId: 'factoryStockRows' })}
       </div>
@@ -105,7 +131,22 @@ async function pageSupplies() {
       } },
       { label: 'الشحن', num: true, render: (r) => money(r.shipping) },
       { label: 'الحالة', render: (r) => invoiceChip(r.status) },
+      { label: '', render: (r) => (r.status === 'active' && can('inventory.return')
+        ? `<button class="btn btn-sm btn-ghost" data-ret-purchase="${esc(r.id)}">مرتجع</button>` : '') },
     ], purchases, 'مفيش مشتريات لسه')}
+
+      <h3 style="margin-top:16px">مرتجعات المشتريات</h3>
+      ${tbl([
+      { label: 'الكود', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
+      { label: 'الفاتورة', render: (r) => `<span class="mono">${esc(r.purchase_code || '—')}</span>` },
+      { label: 'المورد', render: (r) => esc(r.supplier_name || '—') },
+      { label: 'التاريخ', render: (r) => dateAr(r.return_date) },
+      { label: 'القيمة', num: true, render: (r) => money(r.total) },
+      { label: 'المسترد', num: true, render: (r) => money(r.refunded_amount) },
+      { label: 'الحالة', render: (r) => invoiceChip(r.status) },
+      { label: '', render: (r) => (r.status === 'active' && can('inventory.reverse')
+        ? `<button class="btn btn-sm btn-ghost" data-void-preturn="${esc(r.id)}">إلغاء</button>` : '') },
+    ], purchaseReturns, 'مفيش مرتجعات مشتريات')}
     </section>` : ''}`;
 
   const opts = (rows, label, blank) => (blank ? `<option value="">${esc(blank)}</option>` : '')
@@ -133,7 +174,38 @@ async function pageSupplies() {
       window.__purchasePeriod = ''; window.__purchaseOffset = 0;
       pageSupplies();
     };
+
+    app.querySelectorAll('[data-ret-purchase]').forEach((button) => {
+      button.onclick = () => {
+        const purchase = purchases.find((x) => x.id === button.dataset.retPurchase);
+        if (purchase) openPurchaseReturn(purchase, pageSupplies);
+      };
+    });
+    app.querySelectorAll('[data-void-preturn]').forEach((button) => {
+      button.onclick = async () => {
+        const val = await formDialog('إلغاء مرتجع مشتريات', [
+          { key: 'reason', label: 'سبب الإلغاء', type: 'textarea', required: true,
+            hint: 'سترجع الكمية للمخزن وتُلغى حركة الاسترداد إن وُجدت.' },
+        ]);
+        if (!val) return;
+        try {
+          await rpc('rpc_void_purchase_return', {
+            p_id: button.dataset.voidPreturn,
+            p_reason: String(val.reason || '').trim(),
+            p_key: newRequestKey('void-preturn-' + button.dataset.voidPreturn),
+          });
+          notify('اتلغى المرتجع');
+          pageSupplies();
+        } catch (error) { notifyErr(humanError(error)); }
+      };
+    });
   }
+
+  const whFilter = $('#sWarehouse');
+  if (whFilter) whFilter.onchange = () => {
+    window.__supWh = whFilter.value || '';
+    pageSupplies();
+  };
 
   const stockMore = $('#stockMore');
   if (stockMore) stockMore.onclick = async () => {
@@ -359,6 +431,127 @@ async function createItemByName(name, unit) {
    الأمر ده ومش بتدخل مخزن المصنع، وده اللي المرجع نفسه بيقوله في الفورم
    («سيبه فاضي لو الأصناف داخلة المخزن»).
    ========================================================================== */
+
+function openPurchaseReturn(purchase, onDone) {
+  rpc('rpc_purchase_returnable', { p_purchase: purchase.id }).then((lines) => {
+    if (!lines || !lines.length) {
+      notifyErr('مفيش كميات متبقية للإرجاع في الفاتورة دي');
+      return;
+    }
+    const canRefund = can('account.view');
+    const mask = document.createElement('div');
+    mask.className = 'mask';
+    mask.innerHTML = `<form class="modal">
+      <div class="modal-head">
+        <h3>مرتجع مشتريات ${esc(purchase.code || '')}</h3>
+        <button type="button" class="modal-x" data-cancel aria-label="إغلاق">✕</button>
+      </div>
+      <div class="pb-head">
+        <label class="block"><span class="label">التاريخ</span>
+          <input class="input date-in" id="prDate" type="text" inputmode="numeric"
+                 autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10"
+                 value="${esc(formatDmy(todayIso()))}"></label>
+        <label class="block col-span-2"><span class="label">سبب الإرجاع</span>
+          <input class="input" id="prReason" placeholder="مثال: عيب في الخامة أو كمية زائدة"></label>
+      </div>
+      <div class="card tight" style="margin:8px 0">
+        ${lines.map((l) => `<div class="pb-line" data-line="${esc(l.purchase_line_id)}">
+          <div class="pb-line-grid">
+            <div class="col-span-2"><span class="label">${esc(l.item_name)}</span>
+              <div class="hint">المشتري: ${num(l.purchased_quantity)} — المرتجع قبل كده: ${num(l.returned_quantity)} — المتاح: <b>${num(l.remaining_quantity)}</b></div>
+            </div>
+            <label class="block"><span class="label">كمية الإرجاع</span>
+              <input class="input" data-qty type="number" min="0" step="0.001"
+                     max="${esc(l.remaining_quantity)}" value="0"></label>
+            <label class="block"><span class="label">سعر الوحدة</span>
+              <div class="input" data-cost style="background:var(--bg-soft)">${money(l.unit_cost)}</div></label>
+          </div>
+        </div>`).join('')}
+      </div>
+      ${canRefund ? `<div class="pb-head">
+        <label class="block"><span class="label">استرداد نقدي (اختياري)</span>
+          <input class="input" id="prRefund" type="number" min="0" step="0.01" value="0">
+          <span class="hint block">لو المورد رد المبلغ نقدًا. لو صفر، يبقى رصيد لك عنده.</span></label>
+        <label class="block"><span class="label">الحساب المستلم</span>
+          <select class="input" id="prAccount"><option value="">اختار عند الاسترداد</option></select></label>
+      </div>` : ''}
+      <div class="pb-total"><span>قيمة المرتجع</span><b id="prTotal">0.00 ج.م</b></div>
+      <div class="acts">
+        <button type="submit" class="btn btn-primary">حفظ المرتجع</button>
+        <button type="button" class="btn btn-ghost" data-cancel>رجوع</button>
+      </div>
+    </form>`;
+    document.body.appendChild(mask);
+    mask.tabIndex = -1;
+    mask.focus();
+    const close = () => mask.remove();
+    mask.onkeydown = (e) => { if (e.key === 'Escape') close(); };
+    mask.onclick = (e) => { if (e.target === mask) close(); };
+    mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = close; });
+
+    const rowTotal = () => [...mask.querySelectorAll('[data-line]')].reduce((sum, row) => {
+      const qty = Number(row.querySelector('[data-qty]').value || 0);
+      const cost = Number(String(row.querySelector('[data-cost]').textContent).replace(/[^\d.-]/g, '') || 0);
+      return sum + qty * cost;
+    }, 0);
+    const recalc = () => {
+      const total = rowTotal();
+      mask.querySelector('#prTotal').textContent = money(total);
+      const refund = mask.querySelector('#prRefund');
+      if (refund) refund.max = String(Math.max(total, 0));
+    };
+    mask.querySelectorAll('[data-qty]').forEach((el) => { el.oninput = recalc; });
+    if (canRefund) {
+      mask.querySelector('#prRefund').oninput = recalc;
+      view('accounts').then((accounts) => {
+        const sel = mask.querySelector('#prAccount');
+        if (!sel) return;
+        sel.innerHTML = '<option value="">اختار عند الاسترداد</option>'
+          + (accounts || []).map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');
+      }).catch(() => {});
+    }
+    recalc();
+
+    const form = mask.querySelector('form');
+    let requestKey = null;
+    const resetKey = () => { requestKey = null; };
+    form.addEventListener('input', resetKey);
+    form.addEventListener('change', resetKey);
+
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const reason = mask.querySelector('#prReason').value.trim();
+      if (reason.length < 3) { notifyErr('اكتب سبب الإرجاع (٣ حروف على الأقل)'); return; }
+      const chosen = [...mask.querySelectorAll('[data-line]')].map((row) => ({
+        purchase_line_id: row.dataset.line,
+        quantity: Number(row.querySelector('[data-qty]').value || 0),
+      })).filter((l) => l.quantity > 0);
+      if (!chosen.length) { notifyErr('حدد كمية في سطر واحد على الأقل'); return; }
+      const refund = canRefund ? Number(mask.querySelector('#prRefund').value || 0) : 0;
+      const account = canRefund ? (mask.querySelector('#prAccount').value || null) : null;
+      if (refund > 0 && !account) { notifyErr('اختار الحساب اللي استلم الاسترداد'); return; }
+      const btn = form.querySelector('button[type=submit]');
+      btn.disabled = true;
+      try {
+        requestKey = requestKey || newRequestKey('preturn-' + purchase.id);
+        await rpc('rpc_create_purchase_return', {
+          p_purchase: purchase.id,
+          p_date: dateVal(mask.querySelector('#prDate'), 'التاريخ'),
+          p_lines: chosen,
+          p_reason: reason,
+          p_refund_account: account,
+          p_refund_amount: refund,
+          p_key: requestKey,
+        });
+        requestKey = null;
+        notify('اتسجل مرتجع المشتريات');
+        close();
+        onDone();
+      } catch (error) { notifyErr(humanError(error)); btn.disabled = false; }
+    };
+  }).catch((error) => notifyErr(humanError(error)));
+}
+
 function openPurchaseForm(items, customers, onDone) {
   view('orders').then((orders) => {
     const mask = document.createElement('div');
@@ -559,11 +752,119 @@ function openPurchaseForm(items, customers, onDone) {
   }).catch((e) => notifyErr(humanError(e)));
 }
 
+
+function openStockAdjustment(items, warehouses, onDone) {
+  const whs = warehouses.filter((w) => w.is_active
+    && ['factory_consumables', 'finished_goods'].includes(w.kind));
+  const its = items.filter((i) => i.is_active && i.category !== 'fabric');
+  if (!whs.length || !its.length) {
+    notifyErr('لازم يكون فيه صنف ومخزن مصنع نشطين الأول');
+    return;
+  }
+  const itemOptions = its.map((i) => `<option value="${esc(i.id)}">${esc(i.name)}</option>`).join('');
+  const whOptions = whs.map((w) => `<option value="${esc(w.id)}">${esc(w.name)}</option>`).join('');
+  const mask = document.createElement('div');
+  mask.className = 'mask';
+  mask.innerHTML = `<form class="modal">
+    <div class="modal-head">
+      <h3>تسوية مخزون</h3>
+      <button type="button" class="modal-x" data-cancel aria-label="إغلاق">✕</button>
+    </div>
+    <div class="pb-head">
+      <label class="block"><span class="label">التاريخ</span>
+        <input class="input date-in" id="adjDate" type="text" inputmode="numeric"
+               autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10"
+               value="${esc(formatDmy(todayIso()))}"></label>
+      <label class="block"><span class="label">النوع</span>
+        <select class="input" id="adjKind">
+          <option value="adjustment">تسوية (+ زيادة / - نقص)</option>
+          <option value="opening">رصيد افتتاحي (زيادة فقط)</option>
+        </select></label>
+      <label class="block"><span class="label">البيان</span>
+        <input class="input" id="adjReason" placeholder="مثال: جرد آخر الشهر"></label>
+    </div>
+    <div id="adjLines"></div>
+    <button type="button" class="btn btn-ghost" id="adjAdd">+ سطر تاني</button>
+    <div class="acts">
+      <button type="submit" class="btn btn-primary">حفظ التسوية</button>
+      <button type="button" class="btn btn-ghost" data-cancel>رجوع</button>
+    </div>
+  </form>`;
+  document.body.appendChild(mask);
+  mask.tabIndex = -1;
+  mask.focus();
+  const close = () => mask.remove();
+  mask.onkeydown = (e) => { if (e.key === 'Escape') close(); };
+  mask.onclick = (e) => { if (e.target === mask) close(); };
+  mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = close; });
+  const linesBox = mask.querySelector('#adjLines');
+  const addLine = () => {
+    const row = document.createElement('div');
+    row.className = 'pb-line';
+    row.innerHTML = `<div class="pb-line-grid">
+      <div class="col-span-2"><label class="label">الصنف</label>
+        <select class="input" data-item>${itemOptions}</select></div>
+      <div><label class="label">المخزن</label>
+        <select class="input" data-wh>${whOptions}</select></div>
+      <label class="block"><span class="label">الكمية</span>
+        <input class="input" data-qty type="number" step="0.001" value="1"></label>
+      <label class="block"><span class="label">سعر الوحدة (اختياري)</span>
+        <input class="input" data-cost type="number" min="0" step="0.01" value="0"></label>
+      <div style="display:flex;align-items:flex-end">
+        <button type="button" class="btn btn-ghost btn-sm" data-del>حذف</button></div>
+    </div>`;
+    row.querySelector('[data-del]').onclick = () => { row.remove(); };
+    linesBox.appendChild(row);
+  };
+  mask.querySelector('#adjAdd').onclick = addLine;
+  addLine();
+
+  const form = mask.querySelector('form');
+  let requestKey = null;
+  const resetKey = () => { requestKey = null; };
+  form.addEventListener('input', resetKey);
+  form.addEventListener('change', resetKey);
+
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const reason = mask.querySelector('#adjReason').value.trim();
+    const kind = mask.querySelector('#adjKind').value;
+    if (reason.length < 3) { notifyErr('اكتب بيان التسوية (٣ حروف على الأقل)'); return; }
+    const lines = [...linesBox.querySelectorAll('.pb-line')].map((row) => ({
+      item_id: row.querySelector('[data-item]').value,
+      warehouse_id: row.querySelector('[data-wh]').value,
+      quantity: Number(row.querySelector('[data-qty]').value || 0),
+      unit_cost: Number(row.querySelector('[data-cost]').value || 0),
+    })).filter((l) => l.quantity !== 0);
+    if (!lines.length) { notifyErr('ضيف سطر بكمية غير صفر'); return; }
+    if (kind === 'opening' && lines.some((l) => l.quantity < 0)) {
+      notifyErr('الرصيد الافتتاحي لا يقبل كمية سالبة'); return;
+    }
+    const btn = form.querySelector('button[type=submit]');
+    btn.disabled = true;
+    try {
+      requestKey = requestKey || newRequestKey('stock-adj');
+      await rpc('rpc_adjust_stock', {
+        p_date: dateVal(mask.querySelector('#adjDate'), 'التاريخ'),
+        p_kind: kind,
+        p_lines: lines,
+        p_reason: reason,
+        p_key: requestKey,
+      });
+      requestKey = null;
+      notify('اتسجلت التسوية');
+      close();
+      onDone();
+    } catch (error) { notifyErr(humanError(error)); btn.disabled = false; }
+  };
+}
+
 /* إدارة الأصناف والمخازن والتحويلات — منفصلة عن شاشة الحركة اليومية. */
 async function pageSuppliesAdmin() {
   loading();
-  const [items, warehouses, moves, accounts] = await Promise.all([
+  const [items, warehouses, moves, accounts, adjustments] = await Promise.all([
     table('items'), table('warehouses'), view('stock_moves'), view('accounts'),
+    can('inventory.adjust') ? view('stock_adjustments') : Promise.resolve([]),
   ]);
   const itemName = (id) => items.find((i) => i.id === id)?.name || '—';
   const whName = (id) => warehouses.find((w) => w.id === id)?.name || '—';
@@ -621,6 +922,25 @@ async function pageSuppliesAdmin() {
       { label: '', render: (r) => `<button class="btn btn-sm btn-ghost" data-wh="${esc(r.id)}">تعديل</button>` },
     ], warehouses, 'مفيش مخازن')}
 
+    ${can('inventory.adjust') ? `
+    <h2>تسوية / رصيد افتتاحي</h2>
+    <div class="card tight">
+      <div class="hint" style="margin-bottom:10px">تصحيح كمية مخزنية بدون حركة خزنة. الرصيد الافتتاحي لا يقبل النقص.</div>
+      <button class="btn btn-primary" id="adjGo">تسوية مخزون</button>
+    </div>
+    <h3>آخر التسويات</h3>
+    ${tbl([
+      { label: 'الكود', render: (r) => `<span class="mono">${esc(r.code)}</span>` },
+      { label: 'التاريخ', render: (r) => dateAr(r.adjustment_date) },
+      { label: 'النوع', render: (r) => (r.kind === 'opening' ? 'رصيد افتتاحي' : 'تسوية') },
+      { label: 'البيان', render: (r) => esc(r.reason || '—') },
+      { label: 'السطور', num: true, render: (r) => num(r.lines_count) },
+      { label: 'الحالة', render: (r) => invoiceChip(r.status) },
+      { label: '', render: (r) => (r.status === 'active' && can('inventory.reverse')
+        ? `<button class="btn btn-sm btn-ghost" data-void-adj="${esc(r.id)}">إلغاء</button>` : '') },
+    ], adjustments, 'مفيش تسويات')}
+    ` : ''}
+
     <h2>تحويل بين المخازن</h2>
     <div class="card tight">
       <div class="grid g4">
@@ -642,7 +962,11 @@ async function pageSuppliesAdmin() {
       { label: 'الكمية', num: true, render: (r) => num(r.quantity) },
       { label: 'الملكية', render: (r) => (r.ownership === 'customer' ? 'عميل' : 'مصنع') },
       { label: 'ملاحظات', render: (r) => esc(r.notes || '—') },
-    ], moves.slice(0, 40), 'مفيش حركات')}`;
+      { label: '', render: (r) => (r.movement === 'transfer' && r.direction === 'out'
+        && r.transfer_group_id && !r.reversed && !r.reverses_id && can('inventory.reverse')
+        ? `<button class="btn btn-sm btn-ghost" data-void-transfer="${esc(r.transfer_group_id)}">إلغاء التحويل</button>` : '') },
+    ], moves.slice().sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''))
+      || Number(b.seq || 0) - Number(a.seq || 0)).slice(0, 40), 'مفيش حركات')}`;
 
   $('#iGo').onclick = async () => {
     const name = $('#iName').value.trim();
@@ -664,6 +988,45 @@ async function pageSuppliesAdmin() {
       pageSuppliesAdmin();
     } catch (e) { notifyErr(humanError(e)); }
   };
+
+  const adjGo = $('#adjGo');
+  if (adjGo) adjGo.onclick = () => openStockAdjustment(items, warehouses, pageSuppliesAdmin);
+
+  app.querySelectorAll('[data-void-adj]').forEach((b) => {
+    b.onclick = async () => {
+      const v = await formDialog('إلغاء تسوية المخزون', [
+        { key: 'reason', label: 'سبب الإلغاء', type: 'textarea', required: true },
+      ]);
+      if (!v) return;
+      try {
+        await rpc('rpc_void_stock_adjustment', {
+          p_id: b.dataset.voidAdj,
+          p_reason: String(v.reason || '').trim(),
+          p_key: newRequestKey('void-adj-' + b.dataset.voidAdj),
+        });
+        notify('اتلغت التسوية');
+        pageSuppliesAdmin();
+      } catch (e) { notifyErr(humanError(e)); }
+    };
+  });
+
+  app.querySelectorAll('[data-void-transfer]').forEach((b) => {
+    b.onclick = async () => {
+      const v = await formDialog('إلغاء التحويل المخزني', [
+        { key: 'reason', label: 'سبب الإلغاء', type: 'textarea', required: true },
+      ]);
+      if (!v) return;
+      try {
+        await rpc('rpc_void_stock_transfer', {
+          p_group: b.dataset.voidTransfer,
+          p_reason: String(v.reason || '').trim(),
+          p_key: newRequestKey('void-transfer-' + b.dataset.voidTransfer),
+        });
+        notify('اتلغى التحويل');
+        pageSuppliesAdmin();
+      } catch (e) { notifyErr(humanError(e)); }
+    };
+  });
 
   app.querySelectorAll('[data-item]').forEach((b) => {
     b.onclick = async () => {
@@ -740,3 +1103,4 @@ async function pageSuppliesAdmin() {
 }
 
 /* ============================================================================
+ */

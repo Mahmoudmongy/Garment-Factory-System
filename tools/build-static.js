@@ -45,7 +45,7 @@ fs.writeFileSync(path.join(out, 'config.js'), supabaseConfig);
 
 /* التقارير والمساعدة والترقيم وأوامر القص وحدات مستقلة؛ باقي الشاشات
    تُلصق في app.js. */
-const STANDALONE = new Set(['30-reports.js', '34-help.js', '40-paging.js', '12-cut-orders.js', '24-workers.js', '25-accounts.js', '26-expenses.js', '35-my-work.js', '36-worker-pay.js']);
+const STANDALONE = new Set(['30-reports.js', '34-help.js', '40-paging.js', '12-cut-orders.js', '24-workers.js', '25-accounts.js', '26-expenses.js', '27-supplies.js', '35-my-work.js', '36-worker-pay.js']);
 const jsDir = path.join(out, 'js');
 if (!fs.existsSync(jsDir)) {
   console.error('preview/js/ مش موجود — الواجهة مفيهاش موديولات');
@@ -81,6 +81,7 @@ const versionedAssets = [
   ['/js/24-workers.js', path.join(out, 'js/24-workers.js')],
   ['/js/25-accounts.js', path.join(out, 'js/25-accounts.js')],
   ['/js/26-expenses.js', path.join(out, 'js/26-expenses.js')],
+  ['/js/27-supplies.js', path.join(out, 'js/27-supplies.js')],
   ['/js/30-reports.js', path.join(out, 'js/30-reports.js')],
   ['/js/34-help.js', path.join(out, 'js/34-help.js')],
   ['/js/35-my-work.js', path.join(out, 'js/35-my-work.js')],
