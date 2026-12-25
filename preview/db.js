@@ -135,7 +135,7 @@
      والشاشة بتعرضها للمستخدم كرسالة عادية. تسجيلها كان بيغرق العطل الحقيقي
      في ضجيج، فبقى العطل الوحيد اللي في السجل مش باين. */
   const EXPECTED_OUTCOMES = new Set([
-    'E_NOT_FOUND', 'E_CODE_REQUIRED', 'E_REQUIRED', 'E_INVALID',
+    'E_NOT_FOUND', 'E_CODE_REQUIRED', 'E_REQUIRED', 'E_INVALID', 'E_FUTURE_DATE',
     'E_FORBIDDEN', 'E_NOT_IN_SYSTEM', 'E_DUPLICATE', 'E_CUSTOMER_EXISTS',
     'E_ALREADY_TAKEN', 'E_ALREADY_ASSIGNED', 'E_ALREADY_SUBMITTED',
     'E_ALREADY_REVERSED', 'E_ALREADY_REVERSAL', 'E_ALREADY_VOID',
