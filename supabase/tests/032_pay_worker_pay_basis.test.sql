@@ -66,9 +66,17 @@ select ok(
   public.fn_worker_due('e7600000-0000-0000-0000-000000000001') > 0,
   'الصنايعي الشهري ليه مستحق رغم إنه مالوش إيصالات');
 
+/* الأجر الثابت أصبح يُحتسب بالنسب: 3 شهور كاملة + الجزء المنقضي من الشهر
+   الحالي. الصيغة صريحة حتى لا يعتمد الاختبار على يوم تشغيله. */
 select is(
-  public.fn_worker_due('e7600000-0000-0000-0000-000000000001'), 20000.00::numeric,
-  'المستحق = 4 شهور × 5000');
+  public.fn_worker_due('e7600000-0000-0000-0000-000000000001'),
+  public.fn_money(15000 + 5000 * extract(day from current_date)::numeric
+    / extract(day from (date_trunc('month', current_date) + interval '1 month - 1 day'))),
+  'المستحق = 3 شهور كاملة + الجزء المنقضي من الشهر الحالي');
+
+create temp table t032_state as
+  select public.fn_worker_due('e7600000-0000-0000-0000-000000000001') as due_before;
+grant select on t032_state to authenticated, service_role;
 
 set local role authenticated;
 select lives_ok(
@@ -78,8 +86,9 @@ select lives_ok(
 
 set local role service_role;
 select is(
-  public.fn_worker_due('e7600000-0000-0000-0000-000000000001'), 15000.00::numeric,
-  'المستحق قلّ بمقدار المرتب اللي اتصرف');
+  public.fn_worker_due('e7600000-0000-0000-0000-000000000001'),
+  (select due_before from t032_state) - 5000::numeric,
+  'المستحق قلّ بمقدار مرتب الشهر اللي اتصرف');
 
 -- ---------------------------------------------------------------------------
 -- 2. صنايعي بالقطعة: نفس السلوك القديم، عشان الإصلاح ما يفتحش باب الدفع الزايد.
@@ -115,7 +124,7 @@ set local role authenticated;
 select is(
   (select remaining_due from public.v_ui_workers
     where id = 'e7600000-0000-0000-0000-000000000001'),
-  15000.00::numeric,
+  (select due_before from t032_state) - 5000::numeric,
   'الشاشة بتعرض نفس المستحق اللي السيرفر بيحسبه للشهري');
 
 select n,label,detail from tap.results where not ok;

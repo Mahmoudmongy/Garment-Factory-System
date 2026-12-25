@@ -40,7 +40,18 @@ const ROUTES = {
     if ((location.hash || '#home').slice(1) !== expected) return;
     return window.pageWorkerPay();
   },
-  supplies: pageSupplies, 'supplies-admin': pageSuppliesAdmin,
+  supplies: async () => {
+    const expected = (location.hash || '#home').slice(1);
+    loading(); await ensureScreenModule('supplies');
+    if ((location.hash || '#home').slice(1) !== expected) return;
+    return window.pageSupplies();
+  },
+  'supplies-admin': async () => {
+    const expected = (location.hash || '#home').slice(1);
+    loading(); await ensureScreenModule('supplies');
+    if ((location.hash || '#home').slice(1) !== expected) return;
+    return window.pageSuppliesAdmin();
+  },
   machines: pageMachines, machine: pageMachines, analytics: pageAnalytics,
   reports: pageReports, users: pageUsers, import: pageImport, audit: pageAudit,
   errors: pageErrors, deleted: pageDeleted,
@@ -96,33 +107,36 @@ function deniedPage(key) {
 const __screenModulePromises = new Map();
 
 function ensureScreenModule(key) {
-  const src = window.__lazyScreenModules && window.__lazyScreenModules[key];
-  const ready = key === 'accounts'
+  const moduleKey = key === 'supplies-admin' ? 'supplies' : key;
+  const src = window.__lazyScreenModules && window.__lazyScreenModules[moduleKey];
+  const ready = moduleKey === 'accounts'
     ? typeof window.pageAccounts === 'function'
-    : key === 'expenses'
+    : moduleKey === 'expenses'
       ? typeof window.pageExpenses === 'function'
-      : key === 'workers'
+      : moduleKey === 'workers'
         ? typeof window.pageWorkers === 'function' && typeof window.pageWorker === 'function'
-        : key === 'my-work'
+        : moduleKey === 'my-work'
           ? typeof window.pageMyWork === 'function'
-          : key === 'worker-pay'
+          : moduleKey === 'worker-pay'
             ? typeof window.pageWorkerPay === 'function'
-            : false;
+            : moduleKey === 'supplies'
+              ? typeof window.pageSupplies === 'function' && typeof window.pageSuppliesAdmin === 'function'
+              : false;
   if (ready) return Promise.resolve();
   if (!src) return Promise.reject(new Error('E_SCREEN_MODULE|ملف الشاشة غير مهيأ'));
-  if (__screenModulePromises.has(key)) return __screenModulePromises.get(key);
+  if (__screenModulePromises.has(moduleKey)) return __screenModulePromises.get(moduleKey);
   const promise = new Promise((resolve, reject) => {
     const script = document.createElement('script');
     script.src = src;
     script.async = false;
     script.onload = () => resolve();
     script.onerror = () => {
-      __screenModulePromises.delete(key);
+      __screenModulePromises.delete(moduleKey);
       reject(new Error('E_SCREEN_MODULE|تعذر تحميل الشاشة. تحقق من الاتصال ثم أعد المحاولة'));
     };
     document.head.appendChild(script);
   });
-  __screenModulePromises.set(key, promise);
+  __screenModulePromises.set(moduleKey, promise);
   return promise;
 }
 

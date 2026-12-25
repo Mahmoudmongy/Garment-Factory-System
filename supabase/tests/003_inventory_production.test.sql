@@ -5,7 +5,7 @@
 -- Where the behaviour is a gap rather than a rule, the assertion says so in its
 -- label and the suite records it as a known defect instead of enshrining it.
 begin;
-select plan(37);
+select plan(39);
 
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 
@@ -89,17 +89,32 @@ select is(
     where item_id = '30000000-0000-0000-0000-000000000001'),
   '40.000', 'a transfer preserves the original stock quantity');
 
--- The item still has 40 units in TST_SEC, but the configured issue warehouse
--- (factory_consumables) has no balance. The issue path must not consume stock
--- from another warehouse just because the global item total is positive.
-select throws_ok(
+-- The item has 40 units in TST_SEC and none in TST_MAIN. The issue path now
+-- draws from every active factory warehouse, so the stock that the screen shows
+-- is the stock that can actually be issued.
+select lives_ok(
   format($q$ select public.rpc_issue_supplies(
     null, current_date,
     jsonb_build_array(jsonb_build_object(
       'item_id', '30000000-0000-0000-0000-000000000001', 'quantity', 1)),
     'TST issue', 'test_issue_0') $q$),
+  'issuing stock held in a second factory warehouse is accepted');
+
+select is(
+  (select warehouse_id from public.inventory_transactions
+    where item_id = '30000000-0000-0000-0000-000000000001'
+      and txn_type = 'issue' order by seq desc limit 1),
+  '20000000-0000-0000-0000-000000000002'::uuid,
+  'the issue consumes the warehouse that actually holds the stock');
+
+select throws_ok(
+  format($q$ select public.rpc_issue_supplies(
+    null, current_date,
+    jsonb_build_array(jsonb_build_object(
+      'item_id', '30000000-0000-0000-0000-000000000001', 'quantity', 100)),
+    'TST over-issue', 'test_issue_over') $q$),
   'P0001', 'requested quantity of خيط اختبار is more than the balance',
-  'issuing more stock than is on hand is refused by name');
+  'issuing more than all factory warehouses hold is refused by name');
 
 -- A transfer cannot take more than the source warehouse actually holds.
 select throws_ok(

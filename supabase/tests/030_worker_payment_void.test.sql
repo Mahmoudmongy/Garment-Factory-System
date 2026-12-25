@@ -8,16 +8,21 @@ values ('e3000000-0000-0000-0000-000000000001','WVOID001','عامل اختبار
 on conflict (id) do nothing;
 
 insert into public.employee_pay_terms
-  (employee_id,pay_basis,monthly_salary,effective_from,created_by)
+  (employee_id,pay_basis,daily_wage,effective_from,created_by)
 values
-  ('e3000000-0000-0000-0000-000000000001','monthly',100,current_date,'11111111-1111-1111-1111-111111111111')
+  ('e3000000-0000-0000-0000-000000000001','daily',100,current_date,'11111111-1111-1111-1111-111111111111')
 on conflict (employee_id,effective_from,stage_key) do update
-  set pay_basis='monthly',monthly_salary=100;
+  set pay_basis='daily',daily_wage=100,monthly_salary=0;
+
+insert into public.employee_attendance (employee_id, work_date, days, created_by)
+values ('e3000000-0000-0000-0000-000000000001', current_date, 1,
+        '11111111-1111-1111-1111-111111111111')
+on conflict (employee_id, work_date) do update set days = 1;
 
 select is(
   (select round(public.fn_worker_due('e3000000-0000-0000-0000-000000000001'),2)::text),
   '100.00',
-  'the monthly worker has an accrued due before payment');
+  'the fixed-wage worker has an accrued due before payment');
 
 insert into public.worker_payments
   (id,code,employee_id,account_id,amount,period_from,period_to,payment_date,notes,created_by)
@@ -36,7 +41,7 @@ select p.account_id,p.payment_date,'out',p.amount,'دفعة اختبار','worke
 select is(
   (select round(public.fn_worker_due('e3000000-0000-0000-0000-000000000001'),2)::text),
   '0.00',
-  'an active payout reduces the monthly worker due');
+  'an active payout reduces the fixed-wage worker due');
 
 select lives_ok(
   $$ select public.rpc_void_worker_payment(

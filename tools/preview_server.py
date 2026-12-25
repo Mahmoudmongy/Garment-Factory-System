@@ -29,7 +29,7 @@ PREVIEW_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__fil
 
 # Modules served as their own <script> tag, so /app.js must not include them.
 # Kept in step with server.js and tools/build-static.js.
-STANDALONE = {"12-cut-orders.js", "24-workers.js", "25-accounts.js", "26-expenses.js", "30-reports.js", "34-help.js", "35-my-work.js", "36-worker-pay.js", "40-paging.js"}
+STANDALONE = {"12-cut-orders.js", "24-workers.js", "25-accounts.js", "26-expenses.js", "27-supplies.js", "30-reports.js", "34-help.js", "35-my-work.js", "36-worker-pay.js", "40-paging.js"}
 
 # The preview acts as one fixed identity; the real app uses the JWT subject.
 # PREVIEW_AS lets you check what a non-admin sees without a real Supabase login.
@@ -185,6 +185,7 @@ class Handler(SimpleHTTPRequestHandler):
         ).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "application/javascript; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -426,7 +427,8 @@ class Handler(SimpleHTTPRequestHandler):
             with connect(self.identity()) as conn:
                 sig = conn.execute(
                     "select coalesce(p.proargnames, '{}') as names,"
-                    "       coalesce(p.proargtypes::oid[], '{}') as types"
+                    "       coalesce(p.proargtypes::oid[], '{}') as types,"
+                    "       p.proretset"
                     "  from pg_proc p join pg_namespace n on n.oid = p.pronamespace"
                     " where n.nspname = 'public' and p.proname = %s"
                     " order by p.oid desc limit 1", (fn,)).fetchone()
@@ -454,6 +456,9 @@ class Handler(SimpleHTTPRequestHandler):
                     else:
                         params[k] = v
                     parts.append(f"{k} => %({k})s::{cast}")
+                if sig["proretset"]:
+                    sql = f"select * from public.{fn}({', '.join(parts)})"
+                    return self._json(conn.execute(sql, params).fetchall())
                 sql = f"select public.{fn}({', '.join(parts)}) as result"
                 row = conn.execute(sql, params).fetchone()
             # PostgREST returns the function's value as the response body itself,

@@ -26,7 +26,8 @@ Other costing rules:
 - Customer-owned materials are excluded from factory material cost.
 - Expected profit is expected revenue less total cost; actual profit is net delivered revenue less total cost.
 - Cost per piece uses accepted final-stage quantity as the denominator.
-- Monthly/weekly/daily fixed salary payments are **not currently allocated to production orders**. The live schema has no order-level salary allocation table or approved allocation basis. The cost report includes accepted stage wages from work receipts, but not a guessed allocation of fixed payroll.
+- **Fixed payroll policy (approved 2026-12-25, migration 0114):** monthly/weekly/daily fixed wages are allocated to production orders by the share of finished pieces in the month. Each month's fixed payroll pool (accrued from pay terms, not from payment dates) is distributed as `order finished pieces / factory finished pieces`. The order share is included in `wages`, `total_cost`, expected/actual profit and cost per piece. A month with no finished pieces leaves its fixed pool unallocated, the same rule as general overhead.
+- Mid-period pay-term changes are prorated by calendar days for monthly pay, by days/7 for weekly pay, and by attendance days for daily pay (`fn_fixed_pay_accrued`).
 - `worker_payment_allocations` allocates payments against worker earnings/receipts; it is not an additional production cost and must not be added a second time.
 - Invoice totals remain a separate measure from net delivered revenue. Recording a return never creates a credit note, refund, or receivable adjustment by itself. A receivable reduction occurs only through the explicit return-credit approval flow.
 
@@ -82,8 +83,8 @@ These are identified implementation risks, not an approved payroll policy. Do no
 
 ## Decisions still required from the owner/accountant
 
-1. How should fixed monthly/weekly/daily payroll be allocated to production orders (accepted pieces, labour hours, attendance days, or another basis)?
-2. **Payroll rule decision required:** monthly proration, weekly period boundaries/partial weeks, and treatment of mid-period pay-term changes as described above.
+1. **Resolved 2026-12-25 (0114):** fixed monthly/weekly/daily payroll is allocated to orders by finished-piece share per month.
+2. **Resolved 2026-12-25 (0114):** mid-period pay-term changes are prorated by days (monthly by calendar days, weekly by days/7, daily by attendance).
 3. What should happen to a month's general overhead when no pieces pass the final stage in that month (remain unallocated, carry forward, or another rule)?
 4. Does a return disposition of stock represent finished-goods inventory, customer-held stock, or simply quantity available for re-delivery? What valuation basis applies?
 5. What production stages, approvals, and wage adjustments are required for rework?
@@ -92,3 +93,12 @@ These are identified implementation risks, not an approved payroll policy. Do no
 8. How should historical total-only delivery documents be allocated to colour/size before they can be returned or followed by another delivery?
 
 Until these decisions are approved, the application must keep the affected amounts and effects explicit rather than inventing accounting rules.
+
+## Payroll run behavior after 0113
+
+- The monthly run pays `least(period due, fn_worker_due)`. A manual payout recorded without `period_from/period_to`, or an unallocated advance to a piece worker, no longer causes `E_OVERPAY` and no longer aborts the whole run. A worker is never paid twice for the same earnings.
+- For piece workers, allocation lines are built against the amount actually paid, capped by each receipt's open amount, so the payment and its allocations agree to the piaster.
+- Each employee is processed in a subtransaction. A failure (for example insufficient cash in the paying account) is returned in `failed`/`failures`; successful employees still post. The result also reports `skipped`/`skips` with a reason.
+- `rpc_my_pay_summary.remaining_due` uses `fn_worker_due`, so salaried/weekly/daily workers see their real balance instead of zero. `earned_accepted` remains the piece-work earnings figure for compatibility.
+- Fixed monthly/weekly/daily payroll is still **not allocated to production orders**; decision 17 in `docs/OPEN_BUSINESS_DECISIONS.md` remains open. Mid-period pay-term changes are still a policy decision (see below).
+
