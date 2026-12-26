@@ -40,8 +40,19 @@ const stmtNum = (v) => Number(v || 0).toLocaleString('en-US', {
   minimumFractionDigits: 2, maximumFractionDigits: 2,
 });
 const stmtMoney = (v) => `${stmtNum(v)} ج.م`;
-const stmtFont = (size, weight) =>
-  `${weight || 'normal'} ${size}px "Segoe UI", Tahoma, "Times New Roman", serif`;
+
+/* الـcanvas مابيورثش خط الصفحة؛ بنقرأ نفس خط الواجهة عشان الملف يطلع
+   بنفس شكل البرنامج، وبنرجع لخط عربي قريب منه لو الصفحة مش متاحة. */
+let stmtFontFamily = '';
+function stmtAppFont() {
+  if (stmtFontFamily) return stmtFontFamily;
+  if (typeof document !== 'undefined' && document.body) {
+    const family = getComputedStyle(document.body).fontFamily;
+    if (family) return (stmtFontFamily = family);
+  }
+  return (stmtFontFamily = '"Times New Roman", Times, "Traditional Arabic", "Arabic Typesetting", serif');
+}
+const stmtFont = (size, weight) => `${weight || 'normal'} ${size}px ${stmtAppFont()}`;
 
 /* الرسم على canvas مالوش CSS vars، فبنقرأ التوكنز مرة واحدة بدل تكرار الألوان. */
 function stmtTheme() {

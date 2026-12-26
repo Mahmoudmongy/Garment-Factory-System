@@ -78,7 +78,7 @@ const context = {
   esc: (value) => String(value),
 };
 vm.createContext(context);
-vm.runInContext(source + '\nthis.__stmt = { loadCustomerStatement, loadSupplierStatement, loadWorkerStatement, stmtWithBalance, stmtPhone, statementFilename, statementPreviewHtml, statementPdfFromJpegs };', context);
+vm.runInContext(source + '\nthis.__stmt = { loadCustomerStatement, loadSupplierStatement, loadWorkerStatement, stmtWithBalance, stmtPhone, statementFilename, statementPreviewHtml, statementPdfFromJpegs, stmtFont };', context);
 
 const totals = (statement) => Object.fromEntries(statement.totals.map((row) => [row.label, row.value]));
 
@@ -122,6 +122,8 @@ const totals = (statement) => Object.fromEntries(statement.totals.map((row) => [
   assert.equal(context.__stmt.stmtPhone('+20 101 234 5678'), '201012345678');
   assert.equal(context.__stmt.stmtPhone(''), '');
   assert.equal(context.__stmt.statementFilename({ code: 'C/1' }, 'pdf'), 'account-statement-C-1-2026-12-25.pdf');
+  assert.match(context.__stmt.stmtFont(14), /Times New Roman/);
+  assert.match(context.__stmt.stmtFont(14, 'bold'), /^bold 14px /);
 
   const balance = context.__stmt.stmtWithBalance([
     { date: '2026-12-20', seq: 1, debit: 100, credit: 0 },
