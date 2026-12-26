@@ -76,8 +76,8 @@ button:disabled{opacity:.45}pre{white-space:pre-wrap;direction:ltr;text-align:le
           if (!icon) { add('أيقونة '+size, 'غير معرفة', 'bad'); continue; }
           const ir = await fetch(icon.src, {cache:'no-store'});
           const mime = ir.headers.get('content-type')||'';
-          add('تحميل أيقونة '+size, ir.status+' / '+mime, ir.ok && /image\\/png/i.test(mime) ? 'ok':'bad');
-          if (ir.ok && /image\\/png/i.test(mime)) {
+          add('تحميل أيقونة '+size, ir.status+' / '+mime, ir.ok && /image\/png/i.test(mime) ? 'ok':'bad');
+          if (ir.ok && /image\/png/i.test(mime)) {
             try {
               const bitmap = await createImageBitmap(await ir.blob());
               const decodedSize = bitmap.width+'x'+bitmap.height;
@@ -97,7 +97,12 @@ button:disabled{opacity:.45}pre{white-space:pre-wrap;direction:ltr;text-align:le
         navigator.serviceWorker.ready,
         new Promise((_, reject) => setTimeout(() => reject(new Error('انتهت مهلة انتظار Service Worker')), 12000))
       ]);
-      add('Service Worker النشط', ready.active ? ready.active.state : 'لا يوجد Worker نشط', ready.active && ready.active.state === 'activated' ? 'ok':'bad');
+      let swState = ready.active ? ready.active.state : 'لا يوجد Worker نشط';
+      for (let i = 0; i < 50 && swState === 'activating'; i++) {
+        await new Promise(resolve => setTimeout(resolve, 200));
+        swState = ready.active ? ready.active.state : swState;
+      }
+      add('Service Worker النشط', swState, swState === 'activated' ? 'ok' : (ready.active ? 'wait' : 'bad'));
     } catch (error) { add('تسجيل/تفعيل Service Worker', String(error), 'bad'); }
     await new Promise(resolve => setTimeout(resolve, 12000));
     const i = rows.findIndex(x => x.key === 'حدث beforeinstallprompt');
