@@ -1175,7 +1175,7 @@ function printWorkerStatement(w, assignments, cash) {
   const totalWage = rows.reduce((s, r) => s + r.wage, 0);
   /* Reversal rows are positive cash movements; subtract them from gross payouts
      so the printed statement reflects net paid after voided payments. */
-  const totalPaid = -cash.reduce((s, t) => s + Number(t.amount || 0), 0);
+  const totalPaid = -cash.reduce((s, t) => s + Number(t.amount || 0), 0) || 0;
 
   printDoc(`كشف حساب ${w.name}`, `
     ${docHeader('كشف حساب صنايعي', w.code)}

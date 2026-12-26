@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 const source = fs.readFileSync('preview/js/04-statement-share.js', 'utf8');
+const printSource = fs.readFileSync('preview/js/01-barcode-pdf.js', 'utf8');
 
 const data = {
   customers: [
@@ -144,6 +145,9 @@ const totals = (statement) => Object.fromEntries(statement.totals.map((row) => [
   assert.match(workerHtml, /الرصيد/);
   assert.doesNotMatch(workerHtml, />مدين</);
   assert.doesNotMatch(workerHtml, />دائن</);
+
+  assert.match(printSource, /td\.num,th\.th-num\{text-align:left/);
+  assert.doesNotMatch(printSource, /td\.num,th\.num/);
 
   const pdf = context.__stmt.statementPdfFromJpegs([
     { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), width: 100, height: 100 },

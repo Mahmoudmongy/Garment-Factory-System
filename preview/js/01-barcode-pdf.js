@@ -81,7 +81,8 @@ function printDoc(title, bodyHtml, opts) {
     table{width:100%;border-collapse:collapse;margin-top:8px;font-size:12px}
     th,td{border:1px solid var(--line-strong);padding:6px 8px;text-align:start}
     th{background:${o.back};font-size:11px}
-    td.num,th.num{text-align:end}
+    td.num,th.th-num{text-align:left;font-variant-numeric:tabular-nums}
+    td.num{direction:ltr;unicode-bidi:isolate;white-space:nowrap}
     tfoot td{font-weight:700;background:${o.back}}
     .totals{margin-top:10px;margin-inline-start:auto;width:62%}
     .totals tr td{border:none;padding:3px 8px}
@@ -130,7 +131,12 @@ function printDocInline(title, bodyHtml, opts) {
       .doc-name{font-size:18px;font-weight:700}.doc-meta{font-size:11px;color:var(--ink-soft)}.doc-title{font-size:19px;margin:0 0 2px}.doc-code{font-size:12px;color:var(--ink-soft)}
       .party{display:flex;gap:24px;flex-wrap:wrap;margin:14px 0}.party div{font-size:12px}.party b{display:block;font-size:11px;color:var(--ink-faint);font-weight:700;margin-bottom:2px}
       .foot{margin-top:22px;font-size:10px;color:var(--ink-faint);text-align:center;border-top:1px solid var(--paper-line);padding-top:8px}
-      .toolbar{display:none!important}th{background:var(--bg-soft)}
+      .toolbar{display:none!important}
+      table{width:100%;border-collapse:collapse;margin-top:8px;font-size:12px}
+      th,td{border:1px solid var(--paper-line);padding:6px 8px;text-align:start}
+      th{background:var(--bg-soft);font-size:11px}
+      td.num,th.th-num{text-align:left;font-variant-numeric:tabular-nums}
+      td.num{direction:ltr;unicode-bidi:isolate;white-space:nowrap}
     </style></head><body><div class="sheet">${bodyHtml}</div></body></html>`);
   doc.close();
   const cleanup = () => { if (frame.isConnected) frame.remove(); };
