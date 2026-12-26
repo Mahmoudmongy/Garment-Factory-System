@@ -32,7 +32,7 @@ FIELD_IDS = [
     'eFrom', 'eTo', 'trashFrom', 'trashTo', 'workerPayFrom', 'workerPayTo',
     'purchaseFrom', 'purchaseTo', 'mtFrom', 'mtTo',
     'anFrom', 'anTo', 'repFrom', 'repTo', 'aFrom', 'aTo', 'pbFrom', 'pwDate',
-    'prDate', 'adjDate',
+    'prDate', 'adjDate', 'abDate',
 ]
 for fid in FIELD_IDS:
     m = re.search(r'<input[^>]*\bid="' + re.escape(fid) + r'"[^>]*>', src)
@@ -57,7 +57,7 @@ for m in DATE_FIELDS:
 
 # 3. مفيش قراءة مباشرة .value من حقل تاريخ — لازم تعدي على dateVal/parseDmy.
 READ_SITE_IDS = ['oDue', 'spDate', 'invDate', 'payDate', 'cnDate', 'tDate',
-                 'xeDate', 'rcDate', 'pbDate', 'mtDate', 'pbFrom']
+                 'xeDate', 'rcDate', 'pbDate', 'mtDate', 'pbFrom', 'abDate']
 for fid in READ_SITE_IDS:
     if re.search(r"#\(" + re.escape(fid) + r"'\)\.value", src):
         fails.append(f'app.js: {fid} بيتقرا .value مباشرة — استخدم dateVal')

@@ -33,6 +33,24 @@ const FIXED_BASIS_AR = {
   weekly: 'راتب أسبوعي ثابت', monthly: 'راتب شهري ثابت', daily: 'أجر يومي ثابت',
 };
 
+/* توزيع الدفعة على الإيصالات المختارة. بدون إيصالات (الراتب الثابت) ترجع
+   توزيعًا فارغًا، وده الفرق بين دفعة صحيحة وخطأ «المبلغ أكبر من المختار». */
+function allocateWorkerPayment(openReceipts, picked, amt) {
+  if (!openReceipts.length) return { lines: [], left: 0 };
+  let left = amt;
+  const lines = [];
+  picked.forEach((c) => {
+    if (left <= 0.005) return;
+    const open = Number(c.dataset.open || 0);
+    const take = Math.min(open, left);
+    if (take > 0.005) {
+      lines.push({ receipt_id: c.dataset.receipt, amount: Number(take.toFixed(2)) });
+      left = Number((left - take).toFixed(2));
+    }
+  });
+  return { lines, left };
+}
+
 async function pageWorkerPay() {
   if (!can('worker.payroll.view')) {
     app.innerHTML = `${pageHead('صرف الأجور', 'الشاشة دي متاحة للمستخدمين المصرح لهم بإدارة الأجور فقط.')}
@@ -506,18 +524,9 @@ function openPayWorker(employeeId, name, openReceipts, due, preselectReceiptId) 
 
     /* التوزيع بيوزّع المبلغ على الإيصالات بالترتيب، وكل إيصال ما بياخدش
        أكتر من المتبقي عليه. لو المبلغ أقل من المجموع، آخر إيصال بياخد
-       الجزء الباقي — وده اللي rpc_pay_worker بيتحقق منه. */
-    let left = amt;
-    const lines = [];
-    picked.forEach((c) => {
-      if (left <= 0.005) return;
-      const open = Number(c.dataset.open || 0);
-      const take = Math.min(open, left);
-      if (take > 0.005) {
-        lines.push({ receipt_id: c.dataset.receipt, amount: Number(take.toFixed(2)) });
-        left = Number((left - take).toFixed(2));
-      }
-    });
+       الجزء الباقي — وده اللي rpc_pay_worker بيتحقق منه. الصنايعي بالراتب
+       مالوش إيصالات، فالدفعة بتتسجل من غير توزيع. */
+    const { lines, left } = allocateWorkerPayment(openReceipts, picked, amt);
 
     if (left > 0.005) {
       notifyErr(`المبلغ أكبر من المختار بـ${money(left)} — قلّله أو اختار إيصالات أكتر`);

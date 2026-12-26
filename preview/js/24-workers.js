@@ -801,10 +801,11 @@ async function pageWorkers(loadMore = false) {
 }
 async function pageWorker(id) {
   loading();
-  const [workers, assignments, cash, rates, payments, users] = await Promise.all([
+  const [workers, assignments, cash, rates, payments, absences, users] = await Promise.all([
     view('workers'), view('assignments'), view('cash', { employee_id: id }),
     table('employee_pay_terms', { employee_id: id, order: 'effective_from.desc' }),
     table('worker_payments', { employee_id: id, order: 'payment_date.desc' }),
+    table('employee_absences', { employee_id: id, order: 'absence_date.desc' }).catch(() => []),
     view('users').catch(() => []),
   ]);
   const w = workers.find((x) => x.id === id);
@@ -824,6 +825,13 @@ async function pageWorker(id) {
     .slice().sort((a, b) => String(b.payment_date || '').localeCompare(String(a.payment_date || '')));
   const myRates = rates.filter((r) => inStatementPeriod(r.effective_from))
     .slice().sort((a, b) => String(b.effective_from || '').localeCompare(String(a.effective_from || '')));
+  const currentTerm = rates.filter((r) => !r.stage_key).slice()
+    .sort((a, b) => String(b.effective_from || '').localeCompare(String(a.effective_from || ''))
+      || String(b.created_at || '').localeCompare(String(a.created_at || '')))
+    .find((r) => String(r.effective_from || '').slice(0, 10) <= todayIso());
+  const currentBasis = currentTerm ? currentTerm.pay_basis : 'piece';
+  const myAbsences = (absences || []).slice()
+    .sort((a, b) => String(b.absence_date || '').localeCompare(String(a.absence_date || '')));
   /* سجل الأجر: كل تعديل صف جديد ساري من تاريخه، فاللي قبله بيتحسب على كل
      المراحل لوحده (سعر القطعة لكل مرحلة، والثابت للشخص) من كل الشروط مش
      من المعروض بس عشان فلتر الفترة ما يخفيش «كان بكام». */
@@ -860,7 +868,10 @@ async function pageWorker(id) {
           ${w.phone ? ' · <span dir="ltr">' + esc(w.phone) + '</span>' : ''}
         </p>
       </div>
-      <button class="btn btn-primary" id="pdfBtn">${btnIcon('printer', 'كشف حساب PDF')}</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-primary" id="pdfBtn">${btnIcon('printer', 'كشف حساب PDF')}</button>
+        <button class="btn btn-ghost" id="wsShare">${btnIcon('share', 'كشف الحساب واتساب')}</button>
+      </div>
     </div>
 
     ${can('system.user.manage') ? `<div class="card tight" style="margin-top:12px">
@@ -963,6 +974,8 @@ async function pageWorker(id) {
         { label: 'ملاحظة', render: (r) => esc(r.notes || '—') },
       ], myRates, 'مفيش أجور مسجلة')}
 
+      ${can('worker.payroll.manage') && currentBasis !== 'piece' ? workerAbsencesHtml(myAbsences) : ''}
+
     <h2 id="workerPayments">دفعات العامل</h2>
     ${tbl([
       { label: 'الكود', render: (p) => `<span class="mono">${esc(p.code)}</span>` },
@@ -1002,6 +1015,8 @@ async function pageWorker(id) {
   };
 
   $('#pdfBtn').onclick = () => printWorkerStatement(w, mine, myCash);
+  const wsShare = $('#wsShare');
+  if (wsShare) wsShare.onclick = () => openStatementShare('worker', id);
 
   app.querySelectorAll('[data-void-worker-payment]').forEach((btn) => {
     btn.onclick = async () => {
@@ -1109,10 +1124,6 @@ async function pageWorker(id) {
 
     /* النموذج بيفتح على الأجر الساري حاليًا جاهز للتعديل، والحفظ بيضيف
        تعديل جديد في السجل من تاريخ «ساري من» من غير ما يمس القديم. */
-    const currentTerm = rates.slice()
-      .sort((a, b) => String(b.effective_from || '').localeCompare(String(a.effective_from || ''))
-        || String(b.created_at || '').localeCompare(String(a.created_at || '')))
-      .find((r) => String(r.effective_from || '').slice(0, 10) <= todayIso());
     if (currentTerm) {
       basisSel.value = currentTerm.pay_basis;
       $('#pbAmount').value = termAmount(currentTerm) || 0;
@@ -1146,19 +1157,25 @@ async function pageWorker(id) {
       } catch (e) { notifyErr(humanError(e)); }
     };
   }
+
+  wireWorkerAbsences(id);
 }
 
 function printWorkerStatement(w, assignments, cash) {
   const received = assignments.filter((a) => a.received_at);
-  const rows = received.map((a) => ({
-    date: a.received_at, stage: a.stage_code, qty: Number(a.quantity),
-    accepted: Number(a.accepted_qty || 0), rejected: Number(a.rejected_qty || 0),
-    wage: Number(a.wage_amount || 0),
-  }));
+  const rows = received.map((a) => {
+    const accepted = Number(a.accepted_qty || 0);
+    const wage = Number(a.wage_amount || 0);
+    return {
+      date: a.received_at, stage: a.stage_code, qty: Number(a.quantity),
+      accepted, rejected: Number(a.rejected_qty || 0), wage,
+      rate: accepted > 0 ? wage / accepted : Number(a.rate || 0),
+    };
+  });
   const totalWage = rows.reduce((s, r) => s + r.wage, 0);
   /* Reversal rows are positive cash movements; subtract them from gross payouts
      so the printed statement reflects net paid after voided payments. */
-  const totalPaid = -cash.reduce((s, t) => s + Number(t.amount || 0), 0);
+  const totalPaid = -cash.reduce((s, t) => s + Number(t.amount || 0), 0) || 0;
 
   printDoc(`كشف حساب ${w.name}`, `
     ${docHeader('كشف حساب صنايعي', w.code)}
@@ -1171,11 +1188,13 @@ function printWorkerStatement(w, assignments, cash) {
     <h1 class="doc-title" style="font-size:13px">الشغل المستلم</h1>
     <table>
       <thead><tr><th>التاريخ</th><th>المرحلة</th><th class="th-num">مسلّم</th>
-        <th class="th-num">مقبول</th><th class="th-num">مرفوض</th><th class="th-num">الأجر</th></tr></thead>
+        <th class="th-num">مقبول</th><th class="th-num">مرفوض</th>
+        <th class="th-num">سعر القطعة</th><th class="th-num">الأجر</th></tr></thead>
       <tbody>${rows.map((r) => `<tr>
         <td>${dateAr(r.date)}</td><td>${esc(stageAr(r.stage))}</td>
         <td class="num">${num(r.qty)}</td><td class="num">${num(r.accepted)}</td>
-        <td class="num">${num(r.rejected)}</td><td class="num">${money(r.wage)}</td></tr>`).join('')}</tbody>
+        <td class="num">${num(r.rejected)}</td><td class="num">${r.rate ? money(r.rate) : '—'}</td>
+        <td class="num">${money(r.wage)}</td></tr>`).join('')}</tbody>
     </table>
 
     <table class="totals">
