@@ -21,7 +21,7 @@ const num = (v) => Number(v || 0).toLocaleString('en-US', { maximumFractionDigit
 /* رصيد الصنايعي ممكن يكون سالب: اتصرف له أكتر من اللي عمله. بنقولها صريحة
    بدل ما الرقم السالب يبان كأنه خطأ. */
 const dueAmount = (v) => (Number(v) < -0.005
-  ? `<span class="num">${Number(-v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span><span class="cur">ج.م</span> <span class="muted">مدفوع زيادة</span>`
+  ? `<span class="muted">مدفوع زيادة</span> <span class="num">${Number(-v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span><span class="cur">ج.م</span>`
   : amount(v));
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
