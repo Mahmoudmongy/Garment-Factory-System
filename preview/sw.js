@@ -5,9 +5,12 @@
    لازم تيجي من الشبكة دايماً، والكاش هنا للواجهة بس (HTML/JS/CSS).
    لو كاشّينا ردود الـ API، المستخدم كان هيشوف أرقام قديمة ويحسب عليها. */
 
-const VERSION = 'v56';
+const VERSION = 'v57';
 const SHELL = `factory-shell-${VERSION}`;
-const KEEP = [SHELL];
+/* اسم المصنع اللي الصفحة بتحفظه هنا عشان المانيفست يطلع بيه. */
+const BRAND_CACHE = 'factory-brand';
+const BRAND_URL = '/__brand.json';
+const KEEP = [SHELL, BRAND_CACHE];
 
 /* الملفات اللي لازم تتخزن وقت التثبيت عشان التطبيق يفتح offline من أول مرة.
    الوحدات الكسولة (24/25/26/27/35/36) والأيقونة الكبيرة مش هنا عمدًا: كانت
@@ -53,6 +56,30 @@ const cacheable = (res) => res && res.ok && res.type === 'basic' && !res.redirec
    cache-busters، فالتجاهل آمن. */
 const keyOf = (url) => url.origin + url.pathname;
 
+/* المانيفست بيدّي التطبيق المثبّت اسمه، والاسم بيتغيّر من شاشة الإعدادات،
+   فالملف الثابت بيتقرأ وبيتبدّل فيه الاسم وقت الطلب. لو مفيش اسم محفوظ
+   بيرجع الملف الثابت زي ما هو. */
+async function brandedManifest(req) {
+  const origin = self.location.origin;
+  let base = null;
+  try {
+    const cached = await caches.match(keyOf(new URL('/manifest.json', origin)));
+    base = await (cached || await fetch(new URL('/manifest.json', origin))).json();
+  } catch (e) { base = null; }
+  if (!base) return fetch(req).catch(() => new Response('{}', { headers: { 'Content-Type': 'application/manifest+json' } }));
+  let name = null;
+  try {
+    const hit = await caches.match(BRAND_URL, { cacheName: BRAND_CACHE });
+    if (hit) name = (await hit.json()).name || null;
+  } catch (e) { name = null; }
+  if (!name) return new Response(JSON.stringify(base), {
+    headers: { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'no-cache' },
+  });
+  return new Response(JSON.stringify(Object.assign({}, base, { name, short_name: name })), {
+    headers: { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'no-cache' },
+  });
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -64,6 +91,11 @@ self.addEventListener('fetch', (event) => {
 
   /* الفحص الصحي والـ service worker نفسه مايتكاشوش أبداً. */
   if (url.pathname === '/healthz' || url.pathname === '/sw.js') return;
+
+  if (url.pathname === '/manifest.json') {
+    event.respondWith(brandedManifest(req));
+    return;
+  }
 
   const key = keyOf(url);
 
