@@ -76,8 +76,8 @@ button:disabled{opacity:.45}pre{white-space:pre-wrap;direction:ltr;text-align:le
           if (!icon) { add('أيقونة '+size, 'غير معرفة', 'bad'); continue; }
           const ir = await fetch(icon.src, {cache:'no-store'});
           const mime = ir.headers.get('content-type')||'';
-          add('تحميل أيقونة '+size, ir.status+' / '+mime, ir.ok && /image\\/png/i.test(mime) ? 'ok':'bad');
-          if (ir.ok && /image\\/png/i.test(mime)) {
+          add('تحميل أيقونة '+size, ir.status+' / '+mime, ir.ok && /image\/png/i.test(mime) ? 'ok':'bad');
+          if (ir.ok && /image\/png/i.test(mime)) {
             try {
               const bitmap = await createImageBitmap(await ir.blob());
               const decodedSize = bitmap.width+'x'+bitmap.height;
