@@ -701,5 +701,3 @@ function renderReceive(stageRow) {
     } catch (e) { notifyErr(humanError(e)); }
   };
 }
-
-/* ============================================================================

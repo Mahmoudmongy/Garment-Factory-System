@@ -868,7 +868,10 @@ async function pageWorker(id) {
           ${w.phone ? ' · <span dir="ltr">' + esc(w.phone) + '</span>' : ''}
         </p>
       </div>
-      <button class="btn btn-primary" id="pdfBtn">${btnIcon('printer', 'كشف حساب PDF')}</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-primary" id="pdfBtn">${btnIcon('printer', 'كشف حساب PDF')}</button>
+        <button class="btn btn-ghost" id="wsShare">${btnIcon('share', 'كشف الحساب واتساب')}</button>
+      </div>
     </div>
 
     ${can('system.user.manage') ? `<div class="card tight" style="margin-top:12px">
@@ -1012,6 +1015,8 @@ async function pageWorker(id) {
   };
 
   $('#pdfBtn').onclick = () => printWorkerStatement(w, mine, myCash);
+  const wsShare = $('#wsShare');
+  if (wsShare) wsShare.onclick = () => openStatementShare('worker', id);
 
   app.querySelectorAll('[data-void-worker-payment]').forEach((btn) => {
     btn.onclick = async () => {
