@@ -3,7 +3,7 @@
 -- the recurrence; this suite pins the behaviour that makes the screens group
 -- correctly.
 begin;
-select plan(8);
+select plan(7);
 
 -- ---------------------------------------------------------------- sizes
 -- The CI image ships an older pgTAP without has_trigger/has_index, so the
@@ -48,8 +48,9 @@ values ('TSTNORM_C', 'ابيض', 'fabric', 'متر', 'وتربروف');
 select is((select fabric_type from public.items where code = 'TSTNORM_C'), 'وتر بروف',
   'a new colour reuses the fabric spelling the catalogue already has');
 
-select is((select count(*)::int from pg_class where relname = 'items_name_fabric_uniq'), 1,
-  'the catalogue keeps one active row per name and fabric');
+select is((select count(*)::int from pg_trigger
+            where tgrelid = 'public.items'::regclass and tgname = 'items_canonical'), 1,
+  'item names and fabric types are normalised before the duplicate guard runs');
 
 delete from public.items where code like 'TSTNORM%';
 

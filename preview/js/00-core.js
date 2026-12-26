@@ -18,6 +18,11 @@ const amount = (v) => (v === null || v === undefined ? '<span class="muted">—<
   : `<span class="num">${Number(v || 0).toLocaleString('en-US',
     { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span><span class="cur">ج.م</span>`);
 const num = (v) => Number(v || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+/* رصيد الصنايعي ممكن يكون سالب: اتصرف له أكتر من اللي عمله. بنقولها صريحة
+   بدل ما الرقم السالب يبان كأنه خطأ. */
+const dueAmount = (v) => (Number(v) < -0.005
+  ? `<span class="num">${Number(-v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span><span class="cur">ج.م</span> <span class="muted">مدفوع زيادة</span>`
+  : amount(v));
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 /* كل تاريخ في البرنامج يُعرض dd/mm/yyyy بعدّادات إنجليزية. */

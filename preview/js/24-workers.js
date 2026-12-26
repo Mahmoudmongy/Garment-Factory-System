@@ -556,7 +556,7 @@ async function pageWorkers(loadMore = false) {
     { label: 'الحالة', render: (r) => (r.is_active ? '<span class="chip chip-done">شغال</span>'
       : '<span class="chip">موقوف</span>') },
     ...(seePay ? [{ label: 'المتبقي له', num: true,
-      render: (r) => `<b>${amount(r.remaining_due)}</b>` }] : []),
+      render: (r) => `<b>${dueAmount(r.remaining_due)}</b>` }] : []),
     { label: '', render: (r) => `
       ${seePay && Number(r.remaining_due) > 0 ? `<button class="btn btn-sm btn-ghost" data-pay="${esc(r.id)}"
         data-name="${esc(r.name)}" data-due="${esc(r.remaining_due)}">صرف</button>` : ''}
@@ -912,7 +912,7 @@ async function pageWorker(id) {
       <button type="button" class="kpi kpi-link" data-kpi-scroll="workerReceived"><span class="lbl" style="display:block">قطع مرفوضة</span><span class="val" style="display:block">${num(w.rejected_total)}</span><span class="kpi-link-hint">اضغط للتفاصيل</span></button>
       <button type="button" class="kpi kpi-link" data-kpi-scroll="workerReceived"><span class="lbl" style="display:block">إجمالي الأجر</span><span class="val" style="display:block;font-size:1.1rem">${money(w.earned_total)}</span><span class="kpi-link-hint">اضغط للتفاصيل</span></button>
       <button type="button" class="kpi kpi-link" data-kpi-scroll="workerPayments"><span class="lbl" style="display:block">اتصرف</span><span class="val" style="display:block;font-size:1.1rem">${money(w.paid_total)}</span><span class="kpi-link-hint">اضغط للتفاصيل</span></button>
-      <button type="button" class="kpi kpi-link" data-kpi-scroll="workerPayments"><span class="lbl" style="display:block">المتبقي له</span><span class="val" style="display:block;font-size:1.1rem">${money(w.remaining_due)}</span><span class="kpi-link-hint">اضغط للتفاصيل</span></button>
+      <button type="button" class="kpi kpi-link" data-kpi-scroll="workerPayments"><span class="lbl" style="display:block">${Number(w.remaining_due) < -0.005 ? 'مدفوع زيادة' : 'المتبقي له'}</span><span class="val" style="display:block;font-size:1.1rem">${money(Number(w.remaining_due) < -0.005 ? -Number(w.remaining_due) : w.remaining_due)}</span><span class="kpi-link-hint">اضغط للتفاصيل</span></button>
     </div>
 
     <section class="card tight worker-statement-filter">

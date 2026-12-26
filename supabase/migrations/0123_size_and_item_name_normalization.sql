@@ -1,14 +1,13 @@
--- Sizes and item names are free text, so the same value was stored twice:
+-- Sizes and fabric types are free text, so the same value was stored twice:
 -- "xl" and "XL" became two different sizes in bundles, deliveries and returns,
 -- and "وتر بروف" / "وتربروف" became two stock items for the same fabric.
--- The screens group by these values, so one garment split into two size columns
+-- The screens group by those values, so one garment split into two size columns
 -- and one fabric into two balances.
 --
--- Fix the stored values once, then keep them canonical at write time:
---   * sizes: upper(btrim(...))
---   * item name / fabric type: collapse inner whitespace, and reuse the fabric
---     type the catalogue already uses (space-insensitive), so a second spelling
---     cannot create a twin fabric.
+-- 0118 already refuses a second item with the same name and fabric type; it
+-- compares the text as typed, so the twin spellings slipped under it. This
+-- migration normalises the text on write (then 0118's guard catches repeats)
+-- and merges the twins that were created before it.
 -- ---------------------------------------------------------------------------
 
 -- 1. Sizes -------------------------------------------------------------------
@@ -46,7 +45,9 @@ update public.delivery_lines set size = upper(btrim(size))
 update public.customer_return_lines set size = upper(btrim(size))
  where size <> upper(btrim(size));
 
--- 2. Items: one spelling per fabric type --------------------------------------
+-- 2. Item name and fabric type ------------------------------------------------
+-- The trigger runs before items_name_guard (alphabetically earlier), so the
+-- guard compares the normalised text and a re-typed twin is refused.
 create or replace function public.fn_items_canonical()
 returns trigger
 language plpgsql
@@ -78,19 +79,10 @@ create trigger items_canonical
   before insert or update of name, fabric_type on public.items
   for each row execute function public.fn_items_canonical();
 
--- Existing fabric types: keep the oldest spelling of each, ignoring spaces.
-update public.items i
-   set fabric_type = c.keep
-  from (select id,
-               first_value(fabric_type) over (
-                 partition by lower(replace(btrim(fabric_type), ' ', ''))
-                 order by created_at, id) as keep
-          from public.items
-         where coalesce(btrim(fabric_type), '') <> '') c
- where c.id = i.id
-   and i.fabric_type is distinct from c.keep;
-
--- 3. Merge items that only differ by spelling --------------------------------
+-- 3. Merge the twins that already exist --------------------------------------
+-- Merge first: normalising the type of a twin would collide with its keeper and
+-- trip items_name_guard. Merging is a reference move plus a delete, so the
+-- guard (insert/update of name or fabric_type) never sees the collision.
 do $$
 declare
   v_dup record;
@@ -120,38 +112,14 @@ begin
 end;
 $$;
 
-create unique index if not exists items_name_fabric_uniq
-  on public.items (lower(btrim(name)), lower(btrim(coalesce(fabric_type, ''))))
-  where is_active;
-
--- 4. Refuse a second active item with the same name and fabric ----------------
--- Created after the merge above: while it runs, rows pass through states that
--- look duplicated, and only the finished catalogue must be unique.
-create or replace function public.fn_items_no_duplicate()
-returns trigger
-language plpgsql
-as $$
-declare
-  v_clash text;
-begin
-  select i.code into v_clash
-    from public.items i
-   where lower(btrim(i.name)) = lower(btrim(new.name))
-     and lower(btrim(coalesce(i.fabric_type, ''))) = lower(btrim(coalesce(new.fabric_type, '')))
-     and coalesce(i.is_active, true)
-     and (new.id is null or i.id <> new.id)
-   limit 1;
-
-  if v_clash is not null then
-    perform public.fn_raise('E_DUPLICATE',
-      'الصنف ده موجود بالفعل بنفس الاسم ونوع القماش (' || v_clash || ')');
-  end if;
-
-  return new;
-end;
-$$;
-
-drop trigger if exists items_no_duplicate on public.items;
-create trigger items_no_duplicate
-  before insert or update of name, fabric_type on public.items
-  for each row execute function public.fn_items_no_duplicate();
+-- 4. One spelling per fabric, ignoring spaces --------------------------------
+update public.items i
+   set fabric_type = c.keep
+  from (select id,
+               first_value(fabric_type) over (
+                 partition by lower(replace(btrim(fabric_type), ' ', ''))
+                 order by created_at, id) as keep
+          from public.items
+         where coalesce(btrim(fabric_type), '') <> '') c
+ where c.id = i.id
+   and i.fabric_type is distinct from c.keep;
