@@ -116,7 +116,7 @@ function openSupplierPayment(sup, onDone) {
         <button type="button" class="btn btn-ghost" data-cancel>رجوع</button>
       </div>
     </form>`;
-    document.body.appendChild(mask);
+    openMask(mask);
     mask.tabIndex = -1; mask.focus();
     const close = () => mask.remove();
     mask.onkeydown = (e) => { if (e.key === 'Escape') close(); };

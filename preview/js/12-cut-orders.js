@@ -222,7 +222,7 @@ function editCutOrder(c, lines) {
       <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
     </div>
   </form>`;
-  document.body.appendChild(mask);
+  openMask(mask);
 
   const tbody = mask.querySelector('#cutRows');
   const sumEl = mask.querySelector('#cutSum');

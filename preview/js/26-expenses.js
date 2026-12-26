@@ -147,7 +147,7 @@ function askText(title, label, hint) {
         <button type="button" class="btn btn-ghost" data-cancel>رجوع</button>
       </div>
     </form>`;
-    document.body.appendChild(mask);
+    openMask(mask);
     const form = mask.querySelector('form');
     const close = (v) => { mask.remove(); resolve(v); };
     mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = () => close(null); });
@@ -235,7 +235,7 @@ function openExpenseForm({ cats, orders, accounts, machines, presetCat, onDone }
       <button type="button" class="btn btn-ghost" data-cancel>رجوع</button>
     </div>
   </form>`;
-  document.body.appendChild(mask);
+  openMask(mask);
   mask.tabIndex = -1;
   mask.focus();
 

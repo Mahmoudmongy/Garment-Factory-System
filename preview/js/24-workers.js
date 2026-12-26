@@ -44,7 +44,7 @@ function openPayroll(workers) {
       <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
     </div>
   </form>`;
-  document.body.appendChild(mask);
+  openMask(mask);
 
   const form = mask.querySelector('form');
   const close = () => mask.remove();
@@ -286,7 +286,7 @@ async function employeeDialog(onDone) {
       <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
     </div>
   </form>`;
-  document.body.appendChild(mask);
+  openMask(mask);
 
   const form = mask.querySelector('form');
   const errBox = mask.querySelector('#emErr');

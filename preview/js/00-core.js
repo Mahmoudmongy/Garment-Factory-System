@@ -1334,6 +1334,57 @@ function fail(e) {
 }
 const go = (h) => { location.hash = h; };
 
+/* ===== النوافذ المنبثقة =====
+   كل شاشة بتبني .mask وتحطه في الصفحة بنفسها. من غير دور النافذة القارئ الصوتي
+   مش عارف إن ده حوار منفصل، والتركيز كان يخرج منها لآخر عنصر في الصفحة اللي
+   وراها، وبعد القفل يرجع للصفحة نفسها مش للزرار اللي فتحها.
+   openMask هي الطريق الوحيد لتركيب النافذة: بتحط الدور والاسم، بتحبس التركيز
+   جواها، وبترجّعه لمكانه لما تتقفل. */
+let maskSeq = 0;
+function openMask(mask) {
+  const dialog = mask.querySelector('.modal') || mask;
+  const head = dialog.querySelector('.modal-head h2, .modal-head h3, h2, h3');
+  if (head) {
+    if (!head.id) head.id = `mask-title-${++maskSeq}`;
+    dialog.setAttribute('aria-labelledby', head.id);
+  } else if (!dialog.hasAttribute('aria-label')) {
+    dialog.setAttribute('aria-label', 'نافذة');
+  }
+  dialog.setAttribute('role', 'dialog');
+  dialog.setAttribute('aria-modal', 'true');
+  if (!dialog.hasAttribute('tabindex')) dialog.tabIndex = -1;
+
+  const returnTo = document.activeElement;
+  document.body.appendChild(mask);
+
+  const items = () => [...dialog.querySelectorAll('a[href],button,input,select,textarea,[tabindex]')]
+    .filter((el) => !el.disabled && el.type !== 'hidden' && el.tabIndex >= 0
+      && el.getClientRects().length > 0);
+
+  mask.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab') return;
+    const list = items();
+    if (!list.length) { e.preventDefault(); dialog.focus(); return; }
+    const first = list[0];
+    const last = list[list.length - 1];
+    const outside = !dialog.contains(document.activeElement);
+    if (e.shiftKey && (outside || document.activeElement === first)) {
+      e.preventDefault(); last.focus();
+    } else if (!e.shiftKey && (outside || document.activeElement === last)) {
+      e.preventDefault(); first.focus();
+    }
+  });
+
+  /* القفل بيتم بـmask.remove() من الشاشة نفسها؛ المراقب ده هو اللي بيعرف إنها
+     اتقفلت، فالتركيز بيرجع للزرار اللي فتحها بدل ما يضيع على الصفحة. */
+  const watch = new MutationObserver((_, obs) => {
+    if (document.body.contains(mask)) return;
+    obs.disconnect();
+    if (returnTo && returnTo.isConnected) returnTo.focus();
+  });
+  watch.observe(document.body, { childList: true });
+}
+
 /* تأكيد قبل العملية: نفس شكل النماذج، بس بحقل واحد اختياري بدل ما نعتمد على
    window.confirm اللي بيطلع إنجليزي وشكله مختلف عن باقي البرنامج.
    بيرجّع true أو false، ولو الحقل required بيرجّع نص السبب عشان يتسجل. */
@@ -1358,7 +1409,7 @@ function confirmDialog({ title, body, confirmLabel = 'تأكيد', danger = true
         <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
       </div>
     </form>`;
-    document.body.appendChild(mask);
+    openMask(mask);
     const close = (v) => { mask.remove(); resolve(v); };
     const form = mask.querySelector('form');
     form.onsubmit = (e) => {
@@ -1443,7 +1494,7 @@ function formDialog(title, fields) {
         <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
       </div>
     </form>`;
-    document.body.appendChild(mask);
+    openMask(mask);
 
     const form = mask.querySelector('form');
     const close = (val) => { mask.remove(); resolve(val); };
@@ -1672,7 +1723,7 @@ function openPhotoPreview(src, alt, trigger) {
     if (event.target === mask) close();
   });
   mask.append(closeButton, image);
-  document.body.appendChild(mask);
+  openMask(mask);
   document.body.style.overflow = 'hidden';
   document.addEventListener('keydown', onKeydown);
   closeActivePhotoPreview = close;

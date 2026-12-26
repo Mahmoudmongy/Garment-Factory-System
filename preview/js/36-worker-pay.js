@@ -142,7 +142,7 @@ async function pageWorkerPay() {
     const mask = document.createElement('div');
     mask.className = 'mask kpi-details-mask';
     mask.innerHTML = `<div class="modal modal-wide"><div class="modal-head"><h3>${title}</h3><button type="button" class="modal-x" data-close aria-label="إغلاق">✕</button></div>${body}<div class="acts"><button type="button" class="btn btn-ghost" data-close>إغلاق</button></div></div>`;
-    document.body.appendChild(mask);
+    openMask(mask);
     const close = () => mask.remove();
     mask.querySelectorAll('[data-close]').forEach((b) => { b.onclick = close; });
     mask.onclick = (e) => { if (e.target === mask) close(); };
@@ -217,7 +217,7 @@ async function pageWorkerPay() {
         <button type="button" class="btn btn-ghost" data-close>إغلاق</button>
       </div>
     </div>`;
-    document.body.appendChild(mask);
+    openMask(mask);
     const close = () => mask.remove();
     mask.querySelectorAll('[data-close]').forEach((b) => { b.onclick = close; });
     mask.onclick = (e) => { if (e.target === mask) close(); };
@@ -467,7 +467,7 @@ function openPayWorker(employeeId, name, openReceipts, due, preselectReceiptId) 
       <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
     </div>
   </form>`;
-  document.body.appendChild(mask);
+  openMask(mask);
 
   const form = mask.querySelector('form');
   const close = () => mask.remove();

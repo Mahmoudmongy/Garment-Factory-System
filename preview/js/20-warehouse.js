@@ -127,7 +127,7 @@ function fabricDialog(kind, customers, fabric, done) {
       <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
     </div>
   </form>`;
-  document.body.appendChild(mask);
+  openMask(mask);
 
   const form = mask.querySelector('form');
   const close = () => mask.remove();

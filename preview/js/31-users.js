@@ -156,7 +156,7 @@ async function manageUser(u, roles, employeePickOptions) {
         ${u.is_active ? 'إيقاف المستخدم' : 'تنشيط المستخدم'}</button>
     </div>
   </form>`;
-  document.body.appendChild(mask);
+  openMask(mask);
   mask.tabIndex = -1;
   mask.focus();
 
@@ -379,7 +379,7 @@ async function newUser(roles, opts) {
       <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
     </div>
   </form>`;
-  document.body.appendChild(mask);
+  openMask(mask);
 
   const form = mask.querySelector('form');
   const errBox = mask.querySelector('#nuErr');
@@ -492,7 +492,7 @@ function pickRoles(roles, current) {
         <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
       </div>
     </form>`;
-    document.body.appendChild(mask);
+    openMask(mask);
     mask.tabIndex = -1;
     mask.focus();
     const form = mask.querySelector('form');
