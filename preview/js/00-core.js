@@ -713,14 +713,25 @@ function paintBrand() {
   document.title = brandApp();
   const title = $('#sidebar .sb-title');
   if (title) title.textContent = brandApp();
+  /* شريط أعلى الشاشة على الموبايل بيعرض الاسم ده، ومش بيتغيّر مع القائمة. */
+  const bar = document.querySelector('.topbar .t-title');
+  if (bar) bar.textContent = brandApp();
 }
 
-async function loadBrand() {
+/* الكاش أولًا: شاشة الدخول بتترسم بيه. الزائر ما يقدرش يقرأ الجدول أصلًا
+   (القاعدة بترفض anon على مستوى الـschema)، فطلب القراءة قبل الدخول كان
+   بيرجّع 401 في الكونسول كل مرة من غير أي فايدة. */
+async function paintBrandFromCache() {
   try {
     const cached = JSON.parse(localStorage.getItem(BRAND_KEY) || 'null');
     if (cached) BRAND = { name: cached.name || null, logo: cached.logo || null };
   } catch (e) { /* التخزين ممكن يكون مقفول */ }
+  BRAND_IMAGE = await loadBrandImage(BRAND.logo);
   paintBrand();
+}
+
+async function loadBrand() {
+  await paintBrandFromCache();
   try {
     const rows = await OB.table('brand_settings', { id: 1 });
     const row = (rows && rows[0]) || {};
