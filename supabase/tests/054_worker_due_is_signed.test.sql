@@ -25,7 +25,7 @@ insert into public.employee_pay_terms (employee_id, pay_basis, weekly_salary, ef
 values ('e5400000-0000-0000-0000-000000000002', 'weekly', 500, public.fn_today());
 
 select is(public.fn_receipt_amount('e5400000-0000-0000-0000-000000000002', 'stage1', 40,
-                                   public.fn_today())::text, '0.00',
+                                   public.fn_today()) = 0, true,
   'a weekly worker earns nothing per accepted piece');
 
 delete from public.employee_pay_terms where employee_id like 'e5400000%';
