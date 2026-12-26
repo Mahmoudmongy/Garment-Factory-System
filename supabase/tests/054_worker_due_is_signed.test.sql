@@ -28,7 +28,7 @@ select is(public.fn_receipt_amount('e5400000-0000-0000-0000-000000000002', 'stag
                                    public.fn_today()) = 0, true,
   'a weekly worker earns nothing per accepted piece');
 
-delete from public.employee_pay_terms where employee_id like 'e5400000%';
+delete from public.employee_pay_terms where employee_id::text like 'e5400000%';
 delete from public.worker_payments where code = 'TSTNEG_PAY1';
 delete from public.employees where code like 'TSTNEG_%';
 delete from public.financial_accounts where code = 'TSTNEG_ACC';
