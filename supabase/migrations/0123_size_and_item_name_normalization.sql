@@ -80,6 +80,9 @@ create trigger items_canonical
   for each row execute function public.fn_items_canonical();
 
 -- 3. Merge the twins that already exist --------------------------------------
+-- The pair key ignores spaces inside the fabric type: "كحلي / وتر بروف" and
+-- "كحلي / وتربروف" are the same fabric typed twice, while genuinely different
+-- types (قطن vs وتر بروف) keep separate items.
 -- Merge first: normalising the type of a twin would collide with its keeper and
 -- trip items_name_guard. Merging is a reference move plus a delete, so the
 -- guard (insert/update of name or fabric_type) never sees the collision.
@@ -91,10 +94,12 @@ begin
     select id, keep_id, name, fabric_type, created_at
       from (select id, name, fabric_type, created_at,
                    row_number() over (
-                     partition by lower(btrim(name)), lower(btrim(coalesce(fabric_type, '')))
+                     partition by lower(btrim(name)),
+                                replace(lower(btrim(coalesce(fabric_type, ''))), ' ', '')
                      order by created_at, id) as rn,
                    first_value(id) over (
-                     partition by lower(btrim(name)), lower(btrim(coalesce(fabric_type, '')))
+                     partition by lower(btrim(name)),
+                                  replace(lower(btrim(coalesce(fabric_type, ''))), ' ', '')
                      order by created_at, id) as keep_id
               from public.items) x
      where rn > 1
