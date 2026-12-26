@@ -12,10 +12,10 @@ insert into public.worker_payments (code, employee_id, account_id, amount, statu
 values ('TSTNEG_PAY1', 'e5400000-0000-0000-0000-000000000001',
         (select id from public.financial_accounts where code = 'TSTNEG_ACC'), 500, 'active');
 
-select is(public.fn_worker_due('e5400000-0000-0000-0000-000000000001'), -500::numeric,
+select is(public.fn_worker_due('e5400000-0000-0000-0000-000000000001')::text, '-500.00',
   'paying 500 with nothing earned leaves a negative balance, not a zero');
 
-select is(public.fn_worker_due('e5400000-0000-0000-0000-000000000002'), 0::numeric,
+select is(public.fn_worker_due('e5400000-0000-0000-0000-000000000002')::text, '0.00',
   'a worker with no receipts and no payments still owes nothing');
 
 delete from public.worker_payments where code = 'TSTNEG_PAY1';
