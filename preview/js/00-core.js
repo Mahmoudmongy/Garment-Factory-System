@@ -942,10 +942,8 @@ function bindPassword(input, mount) {
    the code cell. `href` is a function so each row can decide (or return '' to
    stay inert). Real controls inside the row keep working — the delegated
    handler below ignores clicks that land on them. */
-/* الشاشات بتحط لينك التفاصيل جوه خلية الكود، فالضغط عليه بس هو اللي كان بيفتح
-   الشاشة. من غير `href` صريح، الصف بياخد هدفه من أول لينك تفاصيل جواه — فالصف
-   كله بيبقى لينك، واللينك القديم بيفضل شغال للكيبورد. */
-const DETAIL_LINK = /href="#((?:order|customer|worker|cut-order|machine|supplier)\/[^"#?]+)"/;
+/* الصف بياخد هدفه من لينك التفاصيل اللي جواه، فالصف كله بيفتح الشاشة. */
+const DETAIL_LINK = /href="#([^"#?]+\/[^"#?]+)"/;
 function tblRowHtml(cols, rows, href) {
   return (rows || []).map((r) => {
     const cells = cols.map((c) => {
@@ -969,8 +967,7 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('a, button, input, select, textarea, label')) return;
   const row = e.target.closest('[data-row-href]');
   if (row) { location.hash = row.dataset.rowHref; return; }
-  /* كروت مالهاش شاشة تفاصيل: الضغط على الكارت بينفّذ الزرار اللي جواه
-     (كشف حساب المورد مثلًا) بدل ما يبقى الكارت ميت. */
+  /* كارت مالهوش شاشة تفاصيل: الضغط عليه بينفّذ الزرار اللي جواه. */
   const card = e.target.closest('[data-row-click]');
   const hit = card && card.querySelector(card.dataset.rowClick);
   if (hit) hit.click();
