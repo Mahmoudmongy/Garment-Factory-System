@@ -25,12 +25,12 @@ create temporary table tst_size_probe (size text);
 create trigger tst_size_probe_norm before insert on tst_size_probe
   for each row execute function public.fn_normalize_bundle_size();
 insert into tst_size_probe (size) values (' xl '), ('2xl'), ('3XL'), ('XL');
-select results_eq(
-  $$select size from tst_size_probe group by size order by size$$,
-  $$values ('2XL'), ('3XL'), ('XL')$$,
+select is(
+  (select string_agg(size, ',' order by size) from (select size from tst_size_probe group by size) x),
+  '2XL,3XL,XL',
   'xl, 2xl and 3XL collapse into one spelling each');
 
-select is(empty($$select 1 from public.bundles where size <> upper(btrim(size))$$), true,
+select is((select count(*)::int from public.bundles where size <> upper(btrim(size))), 0,
   'no stored bundle size is left in mixed case');
 
 -- ---------------------------------------------------------------- items
