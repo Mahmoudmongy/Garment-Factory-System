@@ -1,0 +1,51 @@
+-- Sizes and item names are typed by people, so "xl"/"XL" became two sizes and
+-- "وتر بروف"/"وتربروف" two fabrics. 0123 normalises the stored rows and blocks
+-- the recurrence; this suite pins the behaviour that makes the screens group
+-- correctly.
+begin;
+select plan(8);
+
+-- ---------------------------------------------------------------- sizes
+select has_trigger('public', 'bundles', 'bundles_normalize_size',
+  'bundles normalise the size before it is stored');
+select has_trigger('public', 'delivery_lines', 'delivery_lines_normalize_size',
+  'delivery lines normalise the size before it is stored');
+select has_trigger('public', 'customer_return_lines', 'customer_return_lines_normalize_size',
+  'customer returns normalise the size before it is stored');
+
+-- The trigger function is the shared rule; probe it through a temp table so the
+-- assertion does not depend on a full order/bundle fixture.
+create temporary table tst_size_probe (size text);
+create trigger tst_size_probe_norm before insert on tst_size_probe
+  for each row execute function public.fn_normalize_bundle_size();
+insert into tst_size_probe (size) values (' xl '), ('2xl'), ('3XL'), ('XL');
+select results_eq(
+  $$select size from tst_size_probe group by size order by size$$,
+  $$values ('2XL'), ('3XL'), ('XL')$$,
+  'xl, 2xl and 3XL collapse into one spelling each');
+
+select is(empty($$select 1 from public.bundles where size <> upper(btrim(size))$$), true,
+  'no stored bundle size is left in mixed case');
+
+-- ---------------------------------------------------------------- items
+insert into public.items (code, name, category, base_unit, fabric_type)
+values ('TSTNORM_A', 'وتر', 'fabric', 'متر', 'وتر بروف');
+
+select throws_ok(
+  $$insert into public.items (code, name, category, base_unit, fabric_type)
+    values ('TSTNORM_B', 'وتر', 'fabric', 'متر', 'وتربروف')$$,
+  'P0001', null,
+  'a second item with the same name and fabric spelling is refused');
+
+insert into public.items (code, name, category, base_unit, fabric_type)
+values ('TSTNORM_C', 'ابيض', 'fabric', 'متر', 'وتربروف');
+select is((select fabric_type from public.items where code = 'TSTNORM_C'), 'وتر بروف',
+  'a new colour reuses the fabric spelling the catalogue already has');
+
+select has_index('public', 'items', 'items_name_fabric_uniq',
+  'the catalogue keeps one active row per name and fabric');
+
+delete from public.items where code like 'TSTNORM%';
+
+select * from finish();
+rollback;
