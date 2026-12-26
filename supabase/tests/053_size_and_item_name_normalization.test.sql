@@ -6,11 +6,17 @@ begin;
 select plan(8);
 
 -- ---------------------------------------------------------------- sizes
-select has_trigger('public', 'bundles', 'bundles_normalize_size',
+-- The CI image ships an older pgTAP without has_trigger/has_index, so the
+-- catalog is checked directly.
+select is((select count(*)::int from pg_trigger
+            where tgrelid = 'public.bundles'::regclass and tgname = 'bundles_normalize_size'), 1,
   'bundles normalise the size before it is stored');
-select has_trigger('public', 'delivery_lines', 'delivery_lines_normalize_size',
+select is((select count(*)::int from pg_trigger
+            where tgrelid = 'public.delivery_lines'::regclass and tgname = 'delivery_lines_normalize_size'), 1,
   'delivery lines normalise the size before it is stored');
-select has_trigger('public', 'customer_return_lines', 'customer_return_lines_normalize_size',
+select is((select count(*)::int from pg_trigger
+            where tgrelid = 'public.customer_return_lines'::regclass
+              and tgname = 'customer_return_lines_normalize_size'), 1,
   'customer returns normalise the size before it is stored');
 
 -- The trigger function is the shared rule; probe it through a temp table so the
@@ -42,7 +48,7 @@ values ('TSTNORM_C', 'ابيض', 'fabric', 'متر', 'وتربروف');
 select is((select fabric_type from public.items where code = 'TSTNORM_C'), 'وتر بروف',
   'a new colour reuses the fabric spelling the catalogue already has');
 
-select has_index('public', 'items', 'items_name_fabric_uniq',
+select is((select count(*)::int from pg_class where relname = 'items_name_fabric_uniq'), 1,
   'the catalogue keeps one active row per name and fabric');
 
 delete from public.items where code like 'TSTNORM%';
