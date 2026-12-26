@@ -709,6 +709,16 @@ const loadBrandImage = (src) => new Promise((resolve) => {
   img.src = src;
 });
 
+/* المانيفست بيتقرأ من الكاش ده وقت الطلب في sw.js، فالاسم بيتغيّر من غير نشر. */
+async function publishBrandToSw() {
+  try {
+    const cache = await caches.open('factory-brand');
+    await cache.put('/__brand.json', new Response(JSON.stringify({ name: BRAND.name || null }), {
+      headers: { 'Content-Type': 'application/json' },
+    }));
+  } catch (e) { /* الكاش مش متاح */ }
+}
+
 function paintBrand() {
   document.title = brandApp();
   const title = $('#sidebar .sb-title');
@@ -743,6 +753,7 @@ async function loadBrand() {
   }
   BRAND_IMAGE = await loadBrandImage(BRAND.logo);
   paintBrand();
+  publishBrandToSw();
 }
 
 /* بعد الحفظ في شاشة الإعدادات: نحدّث الحالة والكاش ونعيد رسم الهيكل */
@@ -751,6 +762,7 @@ async function applyBrandSaved(row) {
   try { localStorage.setItem(BRAND_KEY, JSON.stringify(BRAND)); } catch (e) { /* مقفول */ }
   BRAND_IMAGE = await loadBrandImage(BRAND.logo);
   paintBrand();
+  publishBrandToSw();
   renderShell($('#sidebar .sb-link.active')?.getAttribute('href')?.slice(1) || 'home');
 }
 

@@ -19,6 +19,7 @@ STATEMENT = (JS_DIR / "04-statement-share.js").read_text(encoding="utf-8")
 SETTINGS = (JS_DIR / "37-settings.js").read_text(encoding="utf-8")
 MIGRATION = (ROOT / "supabase/migrations/0127_brand_settings.sql").read_text(encoding="utf-8")
 TEST = (ROOT / "supabase/tests/055_brand_settings.test.sql").read_text(encoding="utf-8")
+SERVICE_WORKER = (ROOT / "preview/sw.js").read_text(encoding="utf-8")
 
 LITERALS = ("نظام المصنع", "مصنع الملابس")
 stray = []
@@ -36,6 +37,10 @@ checks = {
     "the shell reads the name, not a literal": "brandApp()" in CORE[CORE.index("function renderShell"):CORE.index("async function signOut")],
     "the login screen uses the brand": "esc(brandApp())" in CORE[CORE.index("function renderLogin"):],
     "the mobile top bar shows the saved name": "'.topbar .t-title'" in CORE,
+    "the installed app takes the factory name": "brandedManifest" in SERVICE_WORKER
+        and "short_name: name" in SERVICE_WORKER,
+    "the page hands the name to the service worker": "publishBrandToSw()" in CORE
+        and "'factory-brand'" in CORE,
     "the brand is painted before the login screen renders": "await paintBrandFromCache(); renderLogin()" in ROUTER,
     "the login screen never asks the database while signed out": "loadBrand()" not in ROUTER[ROUTER.index("const boot = async"):ROUTER.index("renderLogin(); return;")],
     "the brand is read on every boot": "loadBrand()" in ROUTER[ROUTER.index("const boot = async"):],
