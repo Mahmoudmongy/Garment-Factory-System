@@ -322,8 +322,17 @@ select{min-height:39px;padding-block:0}
 .g2{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
 .g3{grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
 .g4{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
+/* أيام غياب الصنايعي: صف إدخال مضغوط، بعيد عن أعمدة الأجر الواسعة. */
+.absence-section{margin-top:22px;padding-top:16px;border-top:1px solid var(--paper-line)}
+.absence-section h3{margin:0 0 4px;font-size:1rem}
+.absence-section .hint{margin:0 0 12px}
+.absence-form{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.65fr) minmax(0,1.6fr);
+  gap:12px;align-items:end}
+.absence-actions{display:flex;justify-content:flex-start;margin-top:12px}
+.absence-section>.tbl-wrap{margin-top:14px}
 @media (max-width:639px){
   .g2,.g3,.g4{grid-template-columns:1fr}
+  .absence-form{grid-template-columns:1fr}
 }
 
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));

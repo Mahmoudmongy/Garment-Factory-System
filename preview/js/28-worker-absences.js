@@ -2,25 +2,32 @@
    ========================================================================== */
 
 function workerAbsencesHtml(absences) {
-  return `<h3 style="margin:18px 0 4px">أيام الغياب</h3>
-      <p class="hint" style="margin:0 0 10px">الغياب بيتخصم من أجر الشهر/الأسبوع حسب أيامه. سجّل اليوم مرة واحدة، ولو اليوم نص يوم اختار ٠٫٥.</p>
-      <div class="grid g3">
+  return `<div class="absence-section">
+      <h3>أيام الغياب</h3>
+      <p class="hint">الغياب بيتخصم من أجر الشهر/الأسبوع حسب أيامه. سجّل اليوم مرة واحدة، ولو اليوم نص يوم اختار نصف يوم.</p>
+      <div class="absence-form">
         <div><label class="label" for="abDate">تاريخ الغياب</label>
           <input id="abDate" class="input date-in" type="text" inputmode="numeric"
             autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10"
             value="${esc(formatDmy(todayIso()))}"></div>
-        <div><label class="label" for="abDays">عدد الأيام</label>
-          <input id="abDays" class="input" type="number" min="0.5" max="1" step="0.5" value="1"></div>
+        <div><label class="label" for="abDays">المدة</label>
+          <select id="abDays" class="input">
+            <option value="1">يوم كامل</option>
+            <option value="0.5">نصف يوم</option>
+          </select></div>
         <div><label class="label" for="abNotes">ملاحظة</label>
           <input id="abNotes" class="input" maxlength="200" placeholder="اختياري"></div>
       </div>
-      <button class="btn btn-primary" id="abGo">تسجيل غياب</button>
+      <div class="absence-actions">
+        <button class="btn btn-primary" id="abGo">تسجيل غياب</button>
+      </div>
       ${tbl([
         { label: 'التاريخ', render: (r) => dateAr(r.absence_date) },
-        { label: 'الأيام', num: true, render: (r) => num(r.days) },
+        { label: 'المدة', render: (r) => Number(r.days) === 1 ? 'يوم كامل' : 'نصف يوم' },
         { label: 'ملاحظة', render: (r) => esc(r.notes || '—') },
         { label: 'إجراء', render: (r) => `<button class="btn btn-ghost btn-sm" data-del-absence="${esc(r.absence_date)}">حذف</button>` },
-      ], absences, 'مفيش أيام غياب مسجلة')}`;
+      ], absences, 'مفيش أيام غياب مسجلة')}
+    </div>`;
 }
 
 function wireWorkerAbsences(employeeId) {
