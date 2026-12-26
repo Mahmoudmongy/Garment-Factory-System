@@ -1,27 +1,24 @@
 # مصدر الترحيلات وقواعد النشر
 
-> **آخر مراجعة للحالة:** 2026-12-01
+> **آخر مراجعة للحالة:** 2026-12-26
 
 ## لقطة الحالة الحالية
 
-- يحتوي `main` على **105 ملف SQL** داخل `supabase/migrations/`، منتهية بالملف `0104_worker_portal_net_due.sql`.
-- يحتوي `public.schema_migrations` في Production على **105 سجل تطبيق**؛ العدد يطابق عدد ملفات migrations الحالية. تمت مطابقة أسماء وchecksums آخر أربع migrations مباشرةً، ويجب تشغيل `tools/apply_migrations.py --status` قبل أي إصدار جديد لمطابقة السلسلة كاملة.
-- آخر migration مطبقة: `0104_worker_portal_net_due.sql` بتاريخ **2026-11-30 22:37:30 UTC**.
-- PR #48 دُمج بتاريخ 2026-11-30 11:14:40 UTC؛ migration 0101 و0102 طُبقتا بعده في Production عند 11:16:31 و11:16:32 UTC.
-- PR #54 دُمج بتاريخ 2026-11-30 22:35:37 UTC؛ migration 0103 و0104 طُبقتا عند 22:37:29 و22:37:30 UTC.
-- PR #55 دُمج بتاريخ 2026-11-30 23:49:32 UTC ولا يضيف migrations.
-- آخر نشر Production Worker موثق في Cloudflare هو `gfs` بتاريخ 2026-11-30 23:01:04 UTC، بالإصدار `6296e215-cc6c-41dd-9430-53933de80e7d`. هذا النشر سبق دمج PR #55؛ لذلك إصلاحات PR #55 موجودة في `main` والمعاينة المشتركة، وليست في Production حتى موافقة المستخدم على النشر.
+- يحتوي `main` على **121 ملف SQL** داخل `supabase/migrations/`، منتهية بالملف `0121_employee_absences.sql`.
+- يحتوي `public.schema_migrations` في Production على **122 سجل تطبيق** و**0 معلّق** بعد Workflow `51876995510` (2026-12-26). الاختلاف بين عدد الملفات وعدد السجلات سببه رقم `0063` المستخدم في ملفين تاريخيين.
+- آخر migration مطبقة: `0121_employee_absences.sql`؛ ظهر `skip` في تشغيل 2026-12-26 لأنه كان مطبقًا بالفعل، والفحص أكد أن المخطط current.
+- PR #72 دُمج في `main` عند `0cc37ede89079bb85b8a6a4de284f91cbf218b69`، ونُشر Production Worker `gfs` تلقائيًا بالإصدار `97bc3997-ce5f-49e6-b3b5-0c0b9daa5043` بعد نجاح Build وSmoke Test.
 - جدول التتبع المخصص للتطبيق هو `public.schema_migrations`، ويحتوي اسم الملف وchecksum وتاريخ التطبيق. يجب مطابقة الاسم والـchecksum، وليس الاسم وحده.
 - لا تعتبر غياب سجل Supabase CLI دليلًا على أن الترحيلات لم تطبق؛ المشروع يستخدم سجل التطبيق المخصص.
 
-### آخر أربع migrations مطبقة
+### أحدث migrations
 
-| Migration | Checksum في Production | وقت التطبيق UTC | الحالة |
-|---|---|---|---|
-| `0101_supplier_payment_invoice_links.sql` | `1d59fa5d2742250b` | 2026-11-30 11:16:31 | مطبقة |
-| `0102_return_disposition_workflow.sql` | `34880a98936b9eb8` | 2026-11-30 11:16:32 | مطبقة |
-| `0103_safe_trash_purge.sql` | `4687c8b071eb36fc` | 2026-11-30 22:37:29 | مطبقة |
-| `0104_worker_portal_net_due.sql` | `073440d4068f6e26` | 2026-11-30 22:37:30 | مطبقة |
+| Migration | الغرض | الحالة |
+|---|---|---|
+| `0118_transfer_reversal_item_names_warehouse_stock.sql` | عكس التحويلات وأسماء الأصناف ومخزون المخزن | مطبقة على Production |
+| `0119_inventory_views_security_invoker.sql` | إعادة `security_invoker` للـviews بعد إعادة بنائها | مطبقة على Production |
+| `0120_business_today_cairo.sql` | `fn_today()` بتوقيت القاهرة وتوحيد فحوص التواريخ | مطبقة على Production |
+| `0121_employee_absences.sql` | جدول `employee_absences` وخصم الغياب من الأجر الثابت | مطبقة على Production |
 
 ## قواعد إلزامية
 
@@ -96,7 +93,7 @@
 - كل موظف داخل معاملة فرعية؛ النتيجة تحتوي `employees/skipped/failed/failures/skips/total`، وفشل موظف لا يُسقط التشغيل كله.
 - `rpc_my_pay_summary.remaining_due` يستخدم `fn_worker_due` (يحترم أساس الأجر) بدل جمع إيصالات القطعة فقط.
 - اختبار `045_payroll_run_resilience.test.sql` (13 تأكيدًا) يغطي الحالتين، ومنع الدفع المزدوج، والبوابة، وفشل النقدية المعزول.
-- الحالة: محلية على `main` عند `e649027`؛ غير مدفوعة إلى `origin` وغير مطبقة على Production.
+- الحالة التاريخية: كانت محلية عند `e649027`؛ نُشرت لاحقًا في Production قبل PR #72.
 
 ### تحديث 0114 — توزيع الأجور الثابتة على الأوامر واحتساب تغيير الراتب بالنسب
 
@@ -104,7 +101,7 @@
 - `fn_worker_due` و`fn_period_due` يستخدمان نفس الاستحقاق النسبي، فيتطابق تشغيل الرواتب وبوابة الصنايعي.
 - `fn_order_costs` يوزّع إجمالي الأجر الثابت للشهر على أوامر الشهر بنسبة القطع المنجزة (نفس منطق المصروفات العامة)، ويضيف الحصة إلى `wages` و`total_cost` والربحية وتكلفة القطعة.
 - اختبار `046_fixed_pay_allocation.test.sql` (9 تأكيدات): أمر 1000 من 1100 يأخذ 26363.64 من أجر 29000، وأمر 100 يأخذ 2636.36؛ وتغيير شهري/أسبوعي/يومي وسط الشهر.
-- الحالة: محلية على `main` عند `5546e95`؛ غير مدفوعة إلى `origin` وغير مطبقة على Production.
+- الحالة التاريخية: كانت محلية عند `5546e95`؛ نُشرت لاحقًا في Production قبل PR #72.
 
 ### تحديث 0115 — سلامة الدورة المخزنية
 
@@ -116,7 +113,7 @@
 - `v_customer_fabric` أُعيد بناؤه من حركات المخزون مباشرة بلا ربط يضاعف الصفوف. `v_supply_stock.last_cost` صار آخر تكلفة استلام سارية، ويستبعد الاستلامات المعكوسة.
 - `rpc_update_warehouse` يمنع تغيير نوع مخزن فيه أي حركة. `rpc_create_warehouse/rpc_update_warehouse` يرفضان الأنواع غير المدعومة برسالة `E_INVALID`. `rpc_create_item/rpc_update_item` يأخذان قفل مفتاح الطلب.
 - اختبار `047_inventory_cycle_integrity.test.sql` (29 تأكيدًا)، وتحديث `003_inventory_production.test.sql`. 55/55 مجموعة، و115 migration.
-- الحالة: محلي على `main`؛ غير مدفوع إلى `origin` وغير مطبق على Production.
+- الحالة التاريخية: كان محليًا على `main`؛ نُشر لاحقًا في Production قبل PR #72.
 
 
 ### تحديث 0116 — مرتجع مشتريات جزئي ومرتجع للمورد

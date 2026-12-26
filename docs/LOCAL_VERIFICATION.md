@@ -57,11 +57,11 @@ Workflow الأساسي: `.github/workflows/deploy-cloudflare.yml`.
 6. ميزانية حجم الملفات.
 7. فحص إعداد Wrangler.
 8. فحص إعداد Wrangler وملف النشر اليدوي باستخدام `bash -n tools/deploy-cloudflare.sh`.
-9. Pull Request ينشر Worker معاينة مستقلًا، وPush إلى `main` يحدّث المعاينة المشتركة.
-10. إذا لم تُجهّز Supabase Testing، يجب أن تكون المعاينة static-only بإعداد اتصال فارغ؛ لا يُسمح لها بالاتصال بـProduction.
-11. اختبار الاتصال الوظيفي في Preview يتطلب مشروع Testing مستقلًا ومحددًا صراحةً.
+9. Pull Request وتحديث `main` ينشران على Worker المعاينة المشترك الوحيد `garment-factory-system-preview`؛ لا تُنشأ Workers مستقلة.
+10. المعاينة تتصل بـSupabase Production باستخدام Publishable Key فقط؛ لا تستخدم Service Role ولا تنفذ Migrations أو حذفًا/تعديلًا جماعيًا أو اختبارات إتلافية على قاعدة Production.
+11. اختبارات SQL والسلوك تستخدم PostgreSQL مؤقتة، ولا تعتمد على كتابة اختبارية في Production.
 
-**Production ليس جزءًا من Push إلى `main`**؛ نشر `gfs` لا يتم إلا عبر `workflow_dispatch` مع اختيار `production` صراحةً وبعد موافقة المستخدم، ومفتاح Production منفصل.
+**Production مرتبط بالدمج**: بعد دمج PR في `main` بموافقة صريحة، ينشر Push الناتج `gfs` تلقائيًا بعد نجاح Build/Verify عند تفعيل `PRODUCTION_AUTO_DEPLOY_ENABLED=true`. لا يوجد تشغيل يدوي منفصل لنشر الإنتاج، ونجاح الاختبارات وحده لا يعني موافقة على الدمج.
 
 ## 4. ما لا تثبته الاختبارات المحلية
 

@@ -92,8 +92,9 @@
 - التطوير يتم على وحدات `preview/js/`، ولا تعدّل `dist/` يدويًا لأنه ناتج بناء.
 - `npm run build` ينشئ `dist/` ويجمع الوحدات في `app.js` ويحدّث بصمة Service Worker.
 - GitHub Actions يبني التطبيق ويشغل اختبارات SQL/RPC والسلوك وعقود الواجهة وفحوص المصدر والحجم.
-- كل Pull Request يحصل على Worker معاينة منفصل.
-- أي Push أو دمج إلى `main` يحدّث Worker المعاينة المشترك `garment-factory-system-preview` فقط. نشر Worker الإنتاج `gfs` (`https://gfs.msfactory.workers.dev/`) يتطلب تشغيل Workflow يدويًا واختيار `production` صراحةً.
+- كل Pull Request وكل تحديث لـ`main` يُنشر على Worker المعاينة المشترك الوحيد `garment-factory-system-preview` (`https://garment-factory-system-preview.msfactory.workers.dev/`)؛ لا تُنشأ Workers مستقلة للفروع أو PRs.
+- بعد دمج PR في `main` بموافقة صريحة من المستخدم، ينشر Push الناتج Worker الإنتاج `gfs` (`https://gfs.msfactory.workers.dev/`) تلقائيًا بعد نجاح البناء والاختبارات، بشرط `PRODUCTION_AUTO_DEPLOY_ENABLED=true` وجهوزية بيئة GitHub `production`. لا يوجد نشر يدوي منفصل للإنتاج.
+- فشل البناء أو الاختبارات أو فحص حداثة Commit أو Smoke Test يمنع إعلان نجاح النشر ويظهر في GitHub Actions.
 - Pages القديم يبقى مسار رجوع منفصلًا إلى أن يتم إيقافه بقرار مستقل.
 
 ## 8. الأداء وحدود القراءة
