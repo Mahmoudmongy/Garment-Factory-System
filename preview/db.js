@@ -254,11 +254,11 @@
     'purchases', 'purchase_lines', 'worker_payments', 'customers',
     'suppliers', 'supplier_payments',
     'production_orders', 'fabric_movements', 'fabric_movement_lines',
-    'reject_reasons', 'rpc_idempotency', 'app_errors',
+    'reject_reasons', 'rpc_idempotency', 'app_errors', 'brand_settings',
   ]);
 
   const FILTER_COLS = new Set([
-    'order_id', 'customer_id', 'bundle_id', 'employee_id', 'template_id',
+    'id', 'order_id', 'customer_id', 'bundle_id', 'employee_id', 'template_id',
     'delivery_id', 'machine_id', 'item_id', 'warehouse_id', 'code', 'supplier_id',
     'assignment_id', 'stage_code', 'production_order_id',
     'invoice_id', 'payment_id', 'purchase_invoice_id', 'absence_date',

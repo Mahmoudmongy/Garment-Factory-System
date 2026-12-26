@@ -572,7 +572,7 @@ function printInvoice(c, orders, fabric) {
       </table>` : ''}
 
     <div class="sign"><div>توقيع العميل</div><div>توقيع المصنع</div></div>
-    <div class="foot">نظام المصنع — ${dateAr(new Date().toISOString())}</div>`);
+    <div class="foot">${esc(brandApp())} — ${dateAr(new Date().toISOString())}</div>`);
 }
 
 /* ============================================================================

@@ -54,6 +54,12 @@ const ROUTES = {
   },
   machines: pageMachines, machine: pageMachines, analytics: pageAnalytics,
   reports: pageReports, users: pageUsers, import: pageImport, audit: pageAudit,
+  settings: async () => {
+    const expected = (location.hash || '#home').slice(1);
+    loading(); await ensureScreenModule('settings');
+    if ((location.hash || '#home').slice(1) !== expected) return;
+    return window.pageSettings();
+  },
   errors: pageErrors, deleted: pageDeleted,
   help: pageHelp,
 };
@@ -91,6 +97,7 @@ const ROUTE_PERM = {
   reports: 'reports.view',
   users: 'system.user.manage',
   import: 'system.user.manage',
+  settings: 'system.settings.manage',
   audit: 'audit.view', deleted: 'audit.view',
   errors: 'audit.view',
 };
@@ -394,12 +401,13 @@ document.addEventListener('click', (e) => {
 
 /* تشغيل — مفيش شاشة تظهر قبل الدخول. */
 const boot = async () => {
-  if (!OB.currentUser()) { renderLogin(); return; }
+  if (!OB.currentUser()) { await loadBrand(); renderLogin(); return; }
   try {
     await OB.refreshIfNeeded();
     const [m, p] = await Promise.all([
       meta(),
       rpc('rpc_my_permissions').catch(() => []),
+      loadBrand(),
     ]);
     PROFILE = m.profile || null;
     META = {

@@ -608,6 +608,7 @@ const NAV = [
     { key: 'reports', label: 'التقارير', icon: 'file', perm: 'reports.view' },
     { key: 'users', label: 'المستخدمين والصلاحيات', icon: 'lock', perm: 'system.user.manage' },
     { key: 'import', label: 'استيراد البيانات', icon: 'upload', perm: 'system.user.manage' },
+    { key: 'settings', label: 'إعدادات المصنع', icon: 'cog', perm: 'system.settings.manage' },
     { key: 'audit', label: 'سجل التعديلات', icon: 'history', perm: 'audit.view' },
     { key: 'deleted', label: 'المحذوفات', icon: 'history', perm: 'audit.view' },
     { key: 'errors', label: 'سجل الأخطاء', icon: 'alert', perm: 'audit.view' },
@@ -629,7 +630,7 @@ const SCREEN_PERM = {
   accounts: 'screen.accounts.view', expenses: 'screen.expenses.view',
   machines: 'screen.machines.view', machine: 'screen.machines.view',
   analytics: 'screen.analytics.view', reports: 'screen.reports.view',
-  users: 'screen.users.view', import: 'screen.import.view',
+  users: 'screen.users.view', import: 'screen.import.view', settings: 'screen.settings.view',
   audit: 'screen.audit.view', deleted: 'screen.audit.view', errors: 'screen.errors.view', help: 'screen.help.view',
 };
 
@@ -647,7 +648,7 @@ const SCREEN_FALLBACK = {
   suppliers: 'supplier.view', workers: 'employee.view', worker: 'employee.view',
   accounts: 'account.view', expenses: 'expense.view', machines: 'machine.view',
   machine: 'machine.view', analytics: 'reports.view', reports: 'reports.view',
-  users: 'system.user.manage', import: 'system.user.manage',
+  users: 'system.user.manage', import: 'system.user.manage', settings: 'system.settings.manage',
   audit: 'audit.view', deleted: 'audit.view', errors: 'audit.view',
 };
 
@@ -679,19 +680,80 @@ function canScreen(key) {
 /* لينك محتاج صلاحية. */
 const gate = (perm, link, plain) => (can(perm) ? link : (plain || ''));
 
+/* ===== اسم المصنع والشعار =====
+   الاسم كان مكتوب في الكود في مكانين («نظام المصنع» في القائمة والدخول،
+   و«مصنع الملابس» في رؤوس المستندات)، فأي تغيير كان محتاج نشر نسخة جديدة.
+   بقى صف واحد في قاعدة البيانات، وبنقرأه قبل رسم شاشة الدخول عشان الاسم
+   يظهر للزائر كمان. الشاشة الطالعة من الكاش بترسم فورًا والقراءة بتحدّثها. */
+const BRAND_DEFAULTS = { app: 'نظام المصنع', doc: 'مصنع الملابس' };
+const BRAND_KEY = 'ob.brand.v2';
+let BRAND = { name: null, logo: null };
+let BRAND_IMAGE = null;
+
+const brandApp = () => BRAND.name || BRAND_DEFAULTS.app;
+const brandDoc = () => BRAND.name || BRAND_DEFAULTS.doc;
+/* سطر الميتا تحت الاسم: الافتراضي بيقول مين البرنامج، والاسم المخصص بيشغل
+   السطر الأول فالميتا بتفضل «تشغيل وإنتاج» بس. */
+const brandMeta = () => (BRAND.name ? 'تشغيل وإنتاج' : `${BRAND_DEFAULTS.app} · تشغيل وإنتاج`);
+
+const BRAND_IMG_STYLE = 'width:100%;height:100%;object-fit:contain;display:block';
+const brandMark = (cls, fallbackHtml) => (BRAND.logo
+  ? `<div class="${cls}" style="overflow:hidden;background:#fff"><img src="${esc(BRAND.logo)}" style="${BRAND_IMG_STYLE}" alt="شعار ${esc(brandApp())}"></div>`
+  : `<div class="${cls}">${fallbackHtml}</div>`);
+
+const loadBrandImage = (src) => new Promise((resolve) => {
+  if (!src) { resolve(null); return; }
+  const img = new Image();
+  img.onload = () => resolve(img);
+  img.onerror = () => resolve(null);
+  img.src = src;
+});
+
+function paintBrand() {
+  document.title = brandApp();
+  const title = $('#sidebar .sb-title');
+  if (title) title.textContent = brandApp();
+}
+
+async function loadBrand() {
+  try {
+    const cached = JSON.parse(localStorage.getItem(BRAND_KEY) || 'null');
+    if (cached) BRAND = { name: cached.name || null, logo: cached.logo || null };
+  } catch (e) { /* التخزين ممكن يكون مقفول */ }
+  paintBrand();
+  try {
+    const rows = await OB.table('brand_settings', { id: 1 });
+    const row = (rows && rows[0]) || {};
+    BRAND = { name: row.factory_name || null, logo: row.logo_data_url || null };
+    try { localStorage.setItem(BRAND_KEY, JSON.stringify(BRAND)); } catch (e) { /* مقفول */ }
+  } catch (e) {
+    /* الشبكة وقعت أو الهجرة لسه ما اتطبقتش: الاسم الافتراضي هو الصح هنا،
+       ومش خطأ يستاهل قفل الشاشة. */
+  }
+  BRAND_IMAGE = await loadBrandImage(BRAND.logo);
+  paintBrand();
+}
+
+/* بعد الحفظ في شاشة الإعدادات: نحدّث الحالة والكاش ونعيد رسم الهيكل */
+async function applyBrandSaved(row) {
+  BRAND = { name: (row && row.factory_name) || null, logo: (row && row.logo_data_url) || null };
+  try { localStorage.setItem(BRAND_KEY, JSON.stringify(BRAND)); } catch (e) { /* مقفول */ }
+  BRAND_IMAGE = await loadBrandImage(BRAND.logo);
+  paintBrand();
+  renderShell($('#sidebar .sb-link.active')?.getAttribute('href')?.slice(1) || 'home');
+}
+
 function renderShell(activeKey) {
   const navScrollTop = $('#sidebar .sb-nav')?.scrollTop || 0;
   const initial = (PROFILE?.display_name || 'م').trim().charAt(0);
   $('#sidebar').innerHTML = `
     <div class="sb-brand">
-      <div class="sb-logo">
-        <svg viewBox="0 0 24 24" fill="none" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      ${brandMark('sb-logo', `<svg viewBox="0 0 24 24" fill="none" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle>
           <path d="M8.1 8.1 20 20M8.1 15.9 20 4"></path>
-        </svg>
-      </div>
+        </svg>`)}
       <div>
-        <div class="sb-title">نظام المصنع</div>
+        <div class="sb-title">${esc(brandApp())}</div>
       </div>
     </div>
     <div class="sb-nav">
@@ -773,8 +835,8 @@ function renderLogin() {
     <div class="login-wrap">
       <form class="login-card" id="loginForm" autocomplete="on">
         <div class="login-brand">
-          <div class="login-logo">${icon('scissors', 28)}</div>
-          <h1>نظام المصنع</h1>
+          ${brandMark('login-logo', icon('scissors', 28))}
+          <h1>${esc(brandApp())}</h1>
           <p>سجّل دخولك عشان تكمّل</p>
         </div>
         <label for="lgUser">اسم المستخدم</label>

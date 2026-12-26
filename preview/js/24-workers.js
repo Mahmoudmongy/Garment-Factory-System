@@ -1204,7 +1204,7 @@ function printWorkerStatement(w, assignments, cash) {
     </table>
 
     <div class="sign"><div>توقيع الصنايعي</div><div>توقيع الإدارة</div></div>
-    <div class="foot">نظام المصنع — ${dateAr(new Date().toISOString())}</div>`);
+    <div class="foot">${esc(brandApp())} — ${dateAr(new Date().toISOString())}</div>`);
 }
 
 /* ============================================================================ */

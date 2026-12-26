@@ -69,7 +69,7 @@ function printDoc(title, bodyHtml, opts) {
     header.doc{display:flex;justify-content:space-between;align-items:flex-start;
       border-bottom:2px solid #0f5c50;padding-bottom:10px;margin-bottom:14px}
     .doc-brand{display:flex;gap:10px;align-items:center}
-    .doc-logo{width:40px;height:40px;border-radius:8px;background:#0f5c50;color:#fff;
+    .doc-logo{width:40px;height:40px;border-radius:8px;background:#0f5c50;overflow:hidden;color:#fff;
       display:grid;place-items:center;font-weight:700;font-size:18px}
     .doc-name{font-size:18px;font-weight:700}
     .doc-meta{font-size:11px;color:#4a5566}
@@ -127,7 +127,7 @@ function printDocInline(title, bodyHtml, opts) {
       body{margin:0;font-family:"Times New Roman",Times,serif;color:var(--ink);background:#fff;font-size:13px;line-height:1.55}
       .sheet{max-width:190mm;margin:0 auto;padding:6mm 0}
       header.doc{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid var(--brand);padding-bottom:10px;margin-bottom:14px}
-      .doc-brand{display:flex;gap:10px;align-items:center}.doc-logo{width:40px;height:40px;border-radius:8px;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:700;font-size:18px}
+      .doc-brand{display:flex;gap:10px;align-items:center}.doc-logo{width:40px;height:40px;border-radius:8px;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:700;font-size:18px;overflow:hidden}.brand-img img{width:100%;height:100%;object-fit:contain}
       .doc-name{font-size:18px;font-weight:700}.doc-meta{font-size:11px;color:var(--ink-soft)}.doc-title{font-size:19px;margin:0 0 2px}.doc-code{font-size:12px;color:var(--ink-soft)}
       .party{display:flex;gap:24px;flex-wrap:wrap;margin:14px 0}.party div{font-size:12px}.party b{display:block;font-size:11px;color:var(--ink-faint);font-weight:700;margin-bottom:2px}
       .foot{margin-top:22px;font-size:10px;color:var(--ink-faint);text-align:center;border-top:1px solid var(--paper-line);padding-top:8px}
@@ -152,10 +152,10 @@ function printDocInline(title, bodyHtml, opts) {
 const docHeader = (title, code) => `
   <header class="doc">
     <div class="doc-brand">
-      <div class="doc-logo">م</div>
+      ${brandMark('doc-logo', esc(brandDoc().trim().charAt(0)))}
       <div>
-        <div class="doc-name">مصنع الملابس</div>
-        <div class="doc-meta">نظام المصنع · تشغيل وإنتاج</div>
+        <div class="doc-name">${esc(brandDoc())}</div>
+        <div class="doc-meta">${esc(brandMeta())}</div>
       </div>
     </div>
     <div style="text-align:end">

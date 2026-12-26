@@ -292,7 +292,7 @@ function statementDocHtml(stmt) {
       ${stmtTotals(stmt).map((t) => `<tr${t.grand ? ' class="grand"' : ''}><td>${esc(t.label)}</td><td>${stmtMoney(t.value)}</td></tr>`).join('')}
     </table>
     <div class="sign"><div>توقيع ${esc(stmt.partyLabel)}</div><div>توقيع الإدارة</div></div>
-    <div class="foot">نظام المصنع — ${dateAr(todayISO())}</div>`;
+    <div class="foot">${esc(brandApp())} — ${dateAr(todayISO())}</div>`;
 }
 
 function printStatementDoc(stmt) {
@@ -346,22 +346,30 @@ function statementCanvas(stmt, rows, opts) {
   /* الهوية */
   ctx.fillStyle = theme.brand;
   ctx.fillRect(0, 0, W, 10);
-  ctx.fillStyle = theme.brand;
+  /* المربع بيلفّ حول الشعار المرفوع؛ ولو مفيش شعار بيرجع لحرف الاسم زي الأول */
+  ctx.save();
   ctx.beginPath();
   if (ctx.roundRect) ctx.roundRect(W - margin - 56, 38, 56, 56, 12);
   else ctx.rect(W - margin - 56, 38, 56, 56);
-  ctx.fill();
-  ctx.fillStyle = '#fff';
-  ctx.textAlign = 'center';
-  ctx.font = stmtFont(28, 'bold');
-  ctx.fillText('م', W - margin - 28, 67);
+  ctx.clip();
+  if (BRAND_IMAGE) {
+    ctx.drawImage(BRAND_IMAGE, W - margin - 56, 38, 56, 56);
+  } else {
+    ctx.fillStyle = theme.brand;
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'center';
+    ctx.font = stmtFont(28, 'bold');
+    ctx.fillText(brandDoc().trim().charAt(0), W - margin - 28, 67);
+  }
+  ctx.restore();
   ctx.textAlign = 'right';
   ctx.fillStyle = theme.ink;
   ctx.font = stmtFont(24, 'bold');
-  ctx.fillText('مصنع الملابس', W - margin - 68, 54);
+  ctx.fillText(brandDoc(), W - margin - 68, 54);
   ctx.font = stmtFont(13);
   ctx.fillStyle = theme.faint;
-  ctx.fillText('نظام المصنع · تشغيل وإنتاج', W - margin - 68, 80);
+  ctx.fillText(brandMeta(), W - margin - 68, 80);
 
   ctx.textAlign = 'left';
   ctx.fillStyle = theme.brand;
@@ -457,7 +465,7 @@ function statementCanvas(stmt, rows, opts) {
   ctx.fillStyle = theme.faint;
   ctx.font = stmtFont(11);
   const note = o.note ? `${o.note} — ` : '';
-  ctx.fillText(`${note}نظام المصنع — ${dateAr(todayISO())}`, W / 2, H - 24);
+  ctx.fillText(`${note}${brandApp()} — ${dateAr(todayISO())}`, W / 2, H - 24);
 
   return canvas;
 }
