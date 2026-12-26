@@ -13,6 +13,29 @@ const STMT_COLUMNS = [
   { key: 'balance', label: 'الرصيد', width: 140, align: 'left' },
 ];
 
+const WORKER_COLUMNS = [
+  { key: 'date', label: 'التاريخ', width: 110, align: 'right' },
+  { key: 'desc', label: 'البيان', width: 368, align: 'right' },
+  { key: 'rate', label: 'سعر القطعة', width: 110, align: 'left' },
+  { key: 'debit', label: 'مدين', width: 120, align: 'left' },
+  { key: 'credit', label: 'دائن', width: 120, align: 'left' },
+  { key: 'balance', label: 'الرصيد', width: 140, align: 'left' },
+];
+
+function stmtValue(row, key) {
+  if (key === 'date') return dateAr(row.date);
+  if (key === 'desc') return row.desc || '—';
+  if (key === 'rate') return row.rate ? stmtNum(row.rate) : '—';
+  if (key === 'balance') return stmtNum(row.balance);
+  return row[key] ? stmtNum(row[key]) : '—';
+}
+
+function stmtCellHtml(row, column) {
+  const cls = column.align === 'left' ? ' class="num"' : '';
+  const value = esc(stmtValue(row, column.key));
+  return `<td${cls}>${column.key === 'balance' ? `<b>${value}</b>` : value}</td>`;
+}
+
 const stmtNum = (v) => Number(v || 0).toLocaleString('en-US', {
   minimumFractionDigits: 2, maximumFractionDigits: 2,
 });
@@ -186,9 +209,12 @@ async function loadWorkerStatement(id) {
   if (!w) throw new Error('E_NOT_FOUND');
   const events = [];
   assignments.filter((a) => a.received_at).forEach((a) => {
+    const accepted = Number(a.accepted_qty || 0);
+    const wage = Number(a.wage_amount || 0);
     events.push({
-      date: a.received_at, seq: 1, debit: Number(a.wage_amount || 0), credit: 0,
-      desc: `استلام ${stageAr(a.stage_code)}${a.accepted_qty ? ' — ' + num(a.accepted_qty) + ' قطعة' : ''}${a.rejected_qty ? ' — مرفوض ' + num(a.rejected_qty) : ''}`,
+      date: a.received_at, seq: 1, debit: wage, credit: 0,
+      rate: accepted > 0 ? wage / accepted : Number(a.rate || 0),
+      desc: `استلام ${stageAr(a.stage_code)}${accepted ? ' — ' + num(accepted) + ' قطعة' : ''}${a.rejected_qty ? ' — مرفوض ' + num(a.rejected_qty) : ''}`,
     });
   });
   payments.forEach((p) => {
@@ -201,7 +227,7 @@ async function loadWorkerStatement(id) {
   const rows = stmtWithBalance(events);
   return {
     kind: 'worker', title: 'كشف حساب صنايعي', partyLabel: 'الصنايعي',
-    name: w.name, code: w.code, phone: w.phone, columns: STMT_COLUMNS, rows,
+    name: w.name, code: w.code, phone: w.phone, columns: WORKER_COLUMNS, rows,
     totals: [
       { label: 'إجمالي الأجر', value: Number(w.earned_total || 0) },
       { label: 'إجمالي المصروف', value: Number(w.paid_total || 0) },
@@ -228,13 +254,7 @@ function statementPreviewHtml(stmt) {
   return `<div class="tbl-wrap" style="max-height:42vh;overflow:auto">
     <table class="tbl">
       <thead><tr>${stmt.columns.map((c) => `<th${c.align === 'left' ? ' class="th-num"' : ''}>${esc(c.label)}</th>`).join('')}</tr></thead>
-      <tbody>${stmt.rows.map((r) => `<tr>
-        <td>${dateAr(r.date)}</td>
-        <td style="white-space:normal">${esc(r.desc || '—')}</td>
-        <td class="num">${r.debit ? stmtNum(r.debit) : '—'}</td>
-        <td class="num">${r.credit ? stmtNum(r.credit) : '—'}</td>
-        <td class="num"><b>${stmtNum(r.balance)}</b></td>
-      </tr>`).join('') || '<tr><td colspan="5" class="hint">مفيش حركات على الحساب</td></tr>'}</tbody>
+      <tbody>${stmt.rows.map((r) => `<tr>${stmt.columns.map((c) => stmtCellHtml(r, c)).join('')}</tr>`).join('') || `<tr><td colspan="${stmt.columns.length}" class="hint">مفيش حركات على الحساب</td></tr>`}</tbody>
     </table>
   </div>
   <div class="grid g4" style="margin-top:10px">
@@ -253,12 +273,7 @@ function statementDocHtml(stmt) {
     </div>
     <table>
       <thead><tr>${stmt.columns.map((c) => `<th${c.align === 'left' ? ' class="th-num"' : ''}>${esc(c.label)}</th>`).join('')}</tr></thead>
-      <tbody>${stmt.rows.map((r) => `<tr>
-        <td>${dateAr(r.date)}</td><td>${esc(r.desc || '—')}</td>
-        <td class="num">${r.debit ? stmtNum(r.debit) : '—'}</td>
-        <td class="num">${r.credit ? stmtNum(r.credit) : '—'}</td>
-        <td class="num">${stmtNum(r.balance)}</td>
-      </tr>`).join('') || '<tr><td colspan="5">مفيش حركات</td></tr>'}</tbody>
+      <tbody>${stmt.rows.map((r) => `<tr>${stmt.columns.map((c) => stmtCellHtml(r, c)).join('')}</tr>`).join('') || `<tr><td colspan="${stmt.columns.length}">مفيش حركات</td></tr>`}</tbody>
     </table>
     <table class="totals">
       ${stmtTotals(stmt).map((t) => `<tr${t.grand ? ' class="grand"' : ''}><td>${esc(t.label)}</td><td>${stmtMoney(t.value)}</td></tr>`).join('')}
@@ -384,12 +399,8 @@ function statementCanvas(stmt, rows, opts) {
       ctx.fillStyle = theme.row;
       ctx.fillRect(margin, y, contentW, rowH);
     }
-    const values = {
-      date: dateAr(r.date), desc: r.desc || '—',
-      debit: r.debit ? stmtNum(r.debit) : '—',
-      credit: r.credit ? stmtNum(r.credit) : '—',
-      balance: stmtNum(r.balance),
-    };
+    const values = {};
+    stmt.columns.forEach((c) => { values[c.key] = stmtValue(r, c.key); });
     cols.forEach((c) => stmtDrawCell(ctx, values[c.key] || '', c.x, c.width, y + rowH / 2,
       c.align, stmtFont(c.key === 'balance' ? 14 : 13, c.key === 'balance' ? 'bold' : 'normal'), theme.ink));
     ctx.strokeStyle = theme.paperLine;

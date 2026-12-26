@@ -149,7 +149,6 @@ function openSupplierPayment(sup, onDone) {
         notify('اتسجل السداد');
         close();
         if (onDone) onDone();
-        openStatementShare('supplier', sup.id);
       } catch (err) { notifyErr(humanError(err)); btn.disabled = false; }
     };
   }).catch((e) => notifyErr(humanError(e)));

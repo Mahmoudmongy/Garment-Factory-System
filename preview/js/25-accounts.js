@@ -265,7 +265,6 @@ async function pageAccounts() {
 
   const form = $('#tForm');
   let requestKey = null;
-  let shareTarget = null;
   if (form) {
     form.addEventListener('input', () => { requestKey = null; });
     form.addEventListener('change', () => { requestKey = null; });
@@ -297,7 +296,6 @@ async function pageAccounts() {
             p_date: date, p_receipt_no: null, p_notes: notes,
             p_invoice: $('#tInvoice').value || null, p_key: requestKey,
           });
-          shareTarget = ['customer', customerId];
         } else if (type === 'supplier_payment') {
           const supplierId = $('#tParty').value;
           if (!supplierId) { notifyErr('اختار المورد'); button.disabled = false; return; }
@@ -311,7 +309,6 @@ async function pageAccounts() {
             supplier: supplierId, account: cur.id, amount, date,
             notes, method: 'cash', purchase_id: purchaseId,
           }, p_key: requestKey });
-          shareTarget = ['supplier', supplierId];
         } else {
           const employeeId = $('#tParty').value;
           if (!employeeId) { notifyErr('اختار الموظف'); button.disabled = false; return; }
@@ -336,12 +333,10 @@ async function pageAccounts() {
             p_notes: notes || (type === 'worker_advance' ? 'سلفة' : 'دفعة أجر'),
             p_key: requestKey,
           });
-          shareTarget = ['worker', employeeId];
         }
         requestKey = null;
         notify('تم تسجيل الحركة وربطها بدفترها');
         pageAccounts();
-        if (shareTarget) openStatementShare(shareTarget[0], shareTarget[1]);
       } catch (err) { notifyErr(humanError(err)); button.disabled = false; }
     };
   }

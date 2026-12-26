@@ -104,6 +104,8 @@ const totals = (statement) => Object.fromEntries(statement.totals.map((row) => [
 
   const worker = await context.__stmt.loadWorkerStatement('w1');
   assert.equal(worker.rows.length, 2);
+  assert.equal(worker.rows.find((row) => row.desc.startsWith('استلام')).rate, 7);
+  assert.equal(worker.columns.some((column) => column.key === 'rate'), true);
   assert.deepEqual(totals(worker), {
     'إجمالي الأجر': 850,
     'إجمالي المصروف': 700,
@@ -125,6 +127,10 @@ const totals = (statement) => Object.fromEntries(statement.totals.map((row) => [
   const html = context.__stmt.statementPreviewHtml(customer);
   assert.match(html, /إجمالي المستحق/);
   assert.match(html, /3,100\.00/);
+
+  const workerHtml = context.__stmt.statementPreviewHtml(worker);
+  assert.match(workerHtml, /سعر القطعة/);
+  assert.match(workerHtml, /7\.00/);
 
   const pdf = context.__stmt.statementPdfFromJpegs([
     { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), width: 100, height: 100 },

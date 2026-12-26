@@ -486,7 +486,6 @@ function wireCustomerTab(active, ctx) {
         paymentRequestKey = null;
         notify('اتسجلت الدفعة');
         pageCustomer(id, 'payments');
-        openStatementShare('customer', id);
       } catch (e) { notifyErr(humanError(e)); paySave.disabled = false; }
     };
   }
