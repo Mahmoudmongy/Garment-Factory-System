@@ -401,7 +401,7 @@ document.addEventListener('click', (e) => {
 
 /* تشغيل — مفيش شاشة تظهر قبل الدخول. */
 const boot = async () => {
-  if (!OB.currentUser()) { await loadBrand(); renderLogin(); return; }
+  if (!OB.currentUser()) { await paintBrandFromCache(); renderLogin(); return; }
   try {
     await OB.refreshIfNeeded();
     const [m, p] = await Promise.all([
