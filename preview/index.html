@@ -375,6 +375,8 @@ select{min-height:39px;padding-block:0}
 .rtable tr.row-link{cursor:pointer}
 .rtable tr.row-link:hover{background:var(--paper)}
 .rtable tr.row-link:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+.rtable td .link{display:inline-block;padding:.35rem .3rem;margin:-.35rem -.3rem}
+.cust-row[data-row-href],.cust-row[data-row-click]{cursor:pointer}
 /* التاريخ بيتكتب dd/mm/yyyy، فالمحاذاة لليسار والأرقام بالترتيب الطبيعي
    حتى في صفحة RTL — وإلا 05/03/2026 يظهر 2026/03/05. */
 .date-in{text-align:left;direction:ltr;font-variant-numeric:tabular-nums;
@@ -787,6 +789,7 @@ button.kpi-link,button.kpi-cell.kpi-link,button.filter-total-card.kpi-link{font:
 .kpi-link-hint{display:block;margin-top:4px;font-size:.72rem;color:var(--ink-faint)}
 .kpi-link:hover .kpi-link-hint{color:var(--brand)}
 
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 </style>
 </head>
 <body>

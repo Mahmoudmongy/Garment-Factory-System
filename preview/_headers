@@ -1,6 +1,8 @@
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(self), microphone=(), geolocation=()
 
 # الكود بيتغيّر كل نشر، فلازم المتصفح يسأل عنه كل مرة.
 /app.js

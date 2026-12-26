@@ -268,8 +268,12 @@ async function employeeDialog(onDone) {
       <input class="input date-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="dd/mm/yyyy" maxlength="10" id="emStart" name="start" value="${esc(formatDmy(today))}">
     </div>
     <div class="field">
-      <label class="label" for="emIdPhoto">صورة البطاقة</label>
-      <input class="input" id="emIdPhoto" type="file" accept="image/*">
+      <span class="label">صورة البطاقة</span>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <button type="button" class="btn btn-ghost" id="emPickPhoto">${btnIcon('upload', 'اختار صورة')}</button>
+        <span class="hint" id="emPhotoName">مفيش صورة مختارة</span>
+      </div>
+      <input id="emIdPhoto" type="file" accept="image/*" hidden>
       <div class="hint">صوّر البطاقة بالكاميرا أو اختار صورة من الجهاز — بتتحفظ في ملف الموظف ومحدش يشوفها غير اللي معاه صلاحية الموظفين.</div>
       <div id="emIdPreview" style="margin-top:8px"></div>
     </div>
@@ -308,10 +312,13 @@ async function employeeDialog(onDone) {
      المسار يبقى فيه كود الموظف بدل اسم مؤقت. */
   const photo = mask.querySelector('#emIdPhoto');
   const preview = mask.querySelector('#emIdPreview');
+  const photoName = mask.querySelector('#emPhotoName');
+  mask.querySelector('#emPickPhoto').onclick = () => photo.click();
   let pickedFile = null;
   photo.onchange = () => {
     const f = photo.files && photo.files[0];
     pickedFile = f || null;
+    photoName.textContent = f ? f.name : 'مفيش صورة مختارة';
     if (!f) { preview.innerHTML = ''; return; }
     if (!f.type.startsWith('image/')) {
       preview.innerHTML = '<div class="hint" style="color:var(--bad)">الملف لازم يكون صورة</div>';
