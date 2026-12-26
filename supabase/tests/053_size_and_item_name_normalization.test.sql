@@ -3,7 +3,7 @@
 -- the recurrence; this suite pins the behaviour that makes the screens group
 -- correctly.
 begin;
-select plan(7);
+select plan(8);
 
 -- ---------------------------------------------------------------- sizes
 -- The CI image ships an older pgTAP without has_trigger/has_index, so the
