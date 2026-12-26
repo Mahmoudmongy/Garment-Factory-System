@@ -1,7 +1,7 @@
 /* Table alignment and model-photo lightbox. Kept separate from index.html
    to preserve the first-document raw-size budget. */
 table{table-layout:auto}
-th,td{box-sizing:border-box;overflow-wrap:anywhere}
+th,td{box-sizing:border-box;word-break:normal;overflow-wrap:break-word}
 td.num,th.th-num{white-space:nowrap;direction:ltr}
 .rtable{width:100%;table-layout:auto}
 .rtable th,.rtable td{min-width:0}

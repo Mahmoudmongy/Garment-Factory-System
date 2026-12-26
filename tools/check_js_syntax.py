@@ -43,6 +43,25 @@ def _standalone_sets():
     return found
 
 
+INLINE_SCRIPT = re.compile(r"<script([^>]*)>(.*?)</script>", re.S)
+
+
+def _inline_scripts():
+    """(page name, script number, code) for every inline <script> in preview/*.html.
+
+    These never reach app.js, so parsing the bundle says nothing about them: a
+    typo inside one page shipped a diagnostics screen that stayed blank because
+    the whole block failed to parse.
+    """
+    for page in sorted((ROOT / "preview").glob("*.html")):
+        html = page.read_text(encoding="utf-8")
+        for index, match in enumerate(INLINE_SCRIPT.finditer(html), 1):
+            attrs, code = match.group(1), match.group(2)
+            if "src=" in attrs or 'type="application/json"' in attrs or not code.strip():
+                continue
+            yield page.name, index, code
+
+
 def main():
     node = shutil.which("node")
     if not node:
@@ -78,6 +97,10 @@ def main():
             (ROOT / "preview" / "js" / "40-paging.js", "40-paging.js"),
             (ROOT / "preview" / "js" / "95-realtime.js", "95-realtime.js"),
         ]
+        for page, index, code in _inline_scripts():
+            inline = Path(tmp) / f"{page}-inline-{index}.js"
+            inline.write_text(code, encoding="utf-8")
+            entries.append((inline, f"{page} (inline script {index})"))
         for path, name in entries:
             res = subprocess.run(
                 [node, "--check", str(path)], capture_output=True, text=True

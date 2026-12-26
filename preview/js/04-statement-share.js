@@ -242,7 +242,9 @@ async function loadWorkerStatement(id) {
     totals: [
       { label: 'إجمالي الأجر', value: Number(w.earned_total || 0) },
       { label: 'إجمالي المصروف', value: Number(w.paid_total || 0) },
-      { label: 'المتبقي له', value: Number(w.remaining_due || 0), grand: true },
+      Number(w.remaining_due) < -0.005
+        ? { label: 'مدفوع زيادة (رصيد له على المصنع)', value: -Number(w.remaining_due), grand: true }
+        : { label: 'المتبقي له', value: Number(w.remaining_due || 0), grand: true },
     ],
   };
 }
