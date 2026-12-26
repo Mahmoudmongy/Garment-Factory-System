@@ -14,13 +14,11 @@ const STMT_COLUMNS = [
 ];
 
 const WORKER_COLUMNS = [
-  { key: 'date', label: 'التاريخ', width: 105, align: 'right' },
-  { key: 'desc', label: 'البيان', width: 298, align: 'right' },
-  { key: 'qty', label: 'عدد القطع', width: 95, align: 'left' },
-  { key: 'rate', label: 'سعر القطعة', width: 105, align: 'left' },
-  { key: 'debit', label: 'مدين', width: 115, align: 'left' },
-  { key: 'credit', label: 'دائن', width: 115, align: 'left' },
-  { key: 'balance', label: 'الرصيد', width: 135, align: 'left' },
+  { key: 'date', label: 'التاريخ', width: 120, align: 'right' },
+  { key: 'desc', label: 'البيان', width: 430, align: 'right' },
+  { key: 'qty', label: 'عدد القطع', width: 100, align: 'left' },
+  { key: 'rate', label: 'سعر القطعة', width: 118, align: 'left' },
+  { key: 'balance', label: 'الرصيد', width: 200, align: 'left' },
 ];
 
 function stmtValue(row, key) {
