@@ -510,12 +510,12 @@ function stageCard(r, i, rows) {
       </div>
     </div>
     <div class="grid g3" style="align-items:end">
-      <div><label class="label">الاسم</label>
-        <input class="input" data-f="name_ar" data-i="${i}" value="${esc(r.name_ar)}" placeholder="اللياقات"></div>
-      <div><label class="label">الكود (إنجليزي)</label>
-        <input class="input mono" data-f="code" data-i="${i}" value="${esc(r.code)}" placeholder="collar"></div>
-      <div><label class="label">سعر القطعة</label>
-        <input class="input" type="number" min="0" step="0.01" data-f="piece_price" data-i="${i}"
+      <div><label class="label" for="st-${i}-name">الاسم</label>
+        <input class="input" id="st-${i}-name" data-f="name_ar" data-i="${i}" value="${esc(r.name_ar)}" placeholder="اللياقات"></div>
+      <div><label class="label" for="st-${i}-code">الكود (إنجليزي)</label>
+        <input class="input mono" id="st-${i}-code" data-f="code" data-i="${i}" value="${esc(r.code)}" placeholder="collar"></div>
+      <div><label class="label" for="st-${i}-price">سعر القطعة</label>
+        <input class="input" id="st-${i}-price" type="number" min="0" step="0.01" data-f="piece_price" data-i="${i}"
           value="${esc(r.piece_price ?? 0)}"></div>
     </div>
     ${deps}

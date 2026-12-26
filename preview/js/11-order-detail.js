@@ -438,7 +438,7 @@ async function pageOrder(id, tab) {
           && daysBetween(r.due_date, todayISO()) > 0
           ? `<div class="chip chip-bad" style="margin-top:4px">متأخر</div>` : ''}` },
       { label: 'المقبول / المقصوص', num: true,
-        render: (r) => `<span class="num">${num(r.accepted_qty)}</span> / <span class="num">${num(r.cut_quantity)}</span>` },
+        render: (r) => `<span class="num" dir="ltr">${num(r.accepted_qty)} / ${num(r.cut_quantity)}</span>` },
       { label: 'المرفوض', num: true, render: (r) => num(r.rejected_qty) },
       { label: 'تحت التشغيل', num: true, render: (r) => num(r.in_flight_qty) },
       { label: 'التقدم', render: (r) => {

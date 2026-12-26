@@ -333,7 +333,7 @@ function openReceiveForm({ items, warehouses, customers, orders, onDone }) {
       <button type="button" class="btn btn-ghost" data-cancel>رجوع</button>
     </div>
   </form>`;
-  document.body.appendChild(mask);
+  openMask(mask);
   mask.tabIndex = -1;
   mask.focus();
 
@@ -481,7 +481,7 @@ function openPurchaseReturn(purchase, onDone) {
         <button type="button" class="btn btn-ghost" data-cancel>رجوع</button>
       </div>
     </form>`;
-    document.body.appendChild(mask);
+    openMask(mask);
     mask.tabIndex = -1;
     mask.focus();
     const close = () => mask.remove();
@@ -604,7 +604,7 @@ function openPurchaseForm(items, customers, onDone) {
         <button type="button" class="btn btn-ghost" data-cancel>رجوع</button>
       </div>
     </form>`;
-    document.body.appendChild(mask);
+    openMask(mask);
     mask.tabIndex = -1;
     mask.focus();
 
@@ -790,7 +790,7 @@ function openStockAdjustment(items, warehouses, onDone) {
       <button type="button" class="btn btn-ghost" data-cancel>رجوع</button>
     </div>
   </form>`;
-  document.body.appendChild(mask);
+  openMask(mask);
   mask.tabIndex = -1;
   mask.focus();
   const close = () => mask.remove();

@@ -255,7 +255,7 @@ function receiveApproveDialog({ title, qty, accepted, rejected, rework, showRewo
         <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
       </div>
     </form>`;
-    document.body.appendChild(mask);
+    openMask(mask);
 
     const accEl = mask.querySelector('#raAcc');
     const rejEl = mask.querySelector('#raRej');

@@ -59,9 +59,14 @@ function load(overrides) {
     body: { appendChild: (e) => { appended.push(e); return e; } },
     querySelector: () => null,
   };
+  /* النافذة بقت تتركّب بـopenMask (الدور + حبس التركيز) وهي في 00-core.js،
+     والاختبار بيحمّل شاشة واحدة بس؛ فالساندبوكس بيحط النسخة اللي بتعمل نفس
+     اللي بيعمله الـbody.appendChild. */
+  const openMask = (mask) => document.body.appendChild(mask);
   const ctx = {
     app: appEl,
     document,
+    openMask,
     window: {},
     console,
     setTimeout: () => 0,

@@ -60,7 +60,7 @@ async function pageHome() {
       const pct = Number(o.quantity) ? Math.max(0, Math.min(100, Math.round(delivered / Number(o.quantity) * 100))) : 0;
       return gate('production.order.view', `<a class="card order-card" href="#order/${esc(o.id)}">`, '<div class="card order-card">') + `<div class="order-card-top">
         <div class="order-card-title"><span dir="ltr">${esc(o.code)}</span><span>— ${esc(o.customer_name)} — ${esc(o.model_name || '')}</span></div>
-        <div class="order-card-meta"><span class="num">${num(delivered)}</span> / <span class="num">${num(o.quantity)}</span> اتسلّم
+        <div class="order-card-meta"><span class="num" dir="ltr">${num(delivered)} / ${num(o.quantity)}</span> اتسلّم
         ${o.due_date ? `<span class="ms">التسليم ${dateAr(o.due_date)}</span>` : ''}</div></div>
         <div class="order-card-bar"><div class="bar" style="flex:1"><i style="width:${pct}%"></i></div><span class="num pct">${pct}%</span></div>` + (can('production.order.view') ? '</a>' : '</div>');
     }).join('')}</div>` : emptyState('box', 'مفيش أوامر مفتوحة')}</section>` : '';

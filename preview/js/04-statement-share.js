@@ -614,7 +614,7 @@ function openStatementShare(kind, id) {
       <button type="button" class="modal-x" data-cancel aria-label="إغلاق">✕</button></div>
     <p class="hint">بنجهّز الكشف من نفس المستندات المسجلة…</p>
   </div>`;
-  document.body.appendChild(mask);
+  openMask(mask);
   const close = () => mask.remove();
   mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = close; });
   mask.onclick = (e) => { if (e.target === mask) close(); };
