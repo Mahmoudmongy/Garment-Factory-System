@@ -942,16 +942,19 @@ function bindPassword(input, mount) {
    the code cell. `href` is a function so each row can decide (or return '' to
    stay inert). Real controls inside the row keep working — the delegated
    handler below ignores clicks that land on them. */
+/* الصف بياخد هدفه من لينك التفاصيل اللي جواه، فالصف كله بيفتح الشاشة. */
+const DETAIL_LINK = /href="#([^"#?]+\/[^"#?]+)"/;
 function tblRowHtml(cols, rows, href) {
   return (rows || []).map((r) => {
-    const target = href ? href(r) : '';
+    const cells = cols.map((c) => {
+      const v = c.render ? c.render(r) : esc(r[c.key] == null ? '—' : r[c.key]);
+      return `<td data-label="${esc(c.label)}" class="${c.num ? 'num' : ''}${c.wrap ? ' wrap' : ''}">${v}</td>`;
+    }).join('');
+    const target = href ? href(r) : ((cells.match(DETAIL_LINK) || [])[1] || '');
     const attrs = target
       ? ` data-row-href="${esc(target)}" class="row-link" tabindex="0" role="link"`
       : '';
-    return `<tr${attrs}>${cols.map((c) => {
-      const v = c.render ? c.render(r) : esc(r[c.key] == null ? '—' : r[c.key]);
-      return `<td data-label="${esc(c.label)}" class="${c.num ? 'num' : ''}${c.wrap ? ' wrap' : ''}">${v}</td>`;
-    }).join('')}</tr>`;
+    return `<tr${attrs}>${cells}</tr>`;
   }).join('');
 }
 
@@ -959,12 +962,15 @@ function tblRowHtml(cols, rows, href) {
    behaviour without rebinding. Enter/Space work too, because the row is
    focusable — clicking a table with the keyboard is not a mouse-only idea. */
 document.addEventListener('click', (e) => {
-  const row = e.target.closest('tr[data-row-href]');
-  if (!row) return;
   /* الأزرار واللينكات والمدخلات جوه الصف بتعمل شغلها هي. من غير الشرط ده،
      الضغط على «تسليم» في نفس الصف كان هيفتح شاشة الأمر كمان. */
   if (e.target.closest('a, button, input, select, textarea, label')) return;
-  location.hash = row.dataset.rowHref;
+  const row = e.target.closest('[data-row-href]');
+  if (row) { location.hash = row.dataset.rowHref; return; }
+  /* كارت مالهوش شاشة تفاصيل: الضغط عليه بينفّذ الزرار اللي جواه. */
+  const card = e.target.closest('[data-row-click]');
+  const hit = card && card.querySelector(card.dataset.rowClick);
+  if (hit) hit.click();
 });
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter' && e.key !== ' ') return;

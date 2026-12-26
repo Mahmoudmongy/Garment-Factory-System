@@ -76,3 +76,5 @@ td.num,th.th-num{white-space:nowrap;direction:ltr}
 .date-picker-today{color:var(--brand);font-weight:700}
 .date-picker-nav:focus-visible,.date-picker-day:focus-visible,.date-picker-today:focus-visible,.date-picker-close:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 @media(max-width:639px){.date-picker-popover{padding:10px}.date-picker-day{min-height:36px}}
+.cust-row[data-row-href],.cust-row[data-row-click]{cursor:pointer}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}

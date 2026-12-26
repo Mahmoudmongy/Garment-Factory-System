@@ -12,7 +12,7 @@ async function pageCustomers() {
   let busy = false;
 
   const cardHtml = (list) => list.map((c) => `
-    <div class="cust-row">
+    <div class="cust-row" data-row-href="#customer/${esc(c.id)}">
       <a class="btn btn-ghost btn-sm cust-open" href="#customer/${esc(c.id)}">فتح الحساب</a>
       <div class="cust-money customer-balance">
         <div><span class="cust-lbl">المتبقي على العميل</span>

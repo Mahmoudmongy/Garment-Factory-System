@@ -30,7 +30,7 @@ async function pageSuppliers() {
                placeholder="بالاسم أو الكود أو التليفون" value="${esc(q)}" autocomplete="off">
       </div>
       ${filtered.length ? `<div class="cust-list">${filtered.map((x) => `
-        <div class="cust-row">
+        <div class="cust-row" data-row-click="[data-statement]">
           <div class="cust-open" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
             ${Number(x.outstanding_balance || 0) > 0
               ? (can('supplier.payment.create')
