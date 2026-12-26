@@ -14,17 +14,19 @@ const STMT_COLUMNS = [
 ];
 
 const WORKER_COLUMNS = [
-  { key: 'date', label: 'التاريخ', width: 110, align: 'right' },
-  { key: 'desc', label: 'البيان', width: 368, align: 'right' },
-  { key: 'rate', label: 'سعر القطعة', width: 110, align: 'left' },
-  { key: 'debit', label: 'مدين', width: 120, align: 'left' },
-  { key: 'credit', label: 'دائن', width: 120, align: 'left' },
-  { key: 'balance', label: 'الرصيد', width: 140, align: 'left' },
+  { key: 'date', label: 'التاريخ', width: 105, align: 'right' },
+  { key: 'desc', label: 'البيان', width: 298, align: 'right' },
+  { key: 'qty', label: 'عدد القطع', width: 95, align: 'left' },
+  { key: 'rate', label: 'سعر القطعة', width: 105, align: 'left' },
+  { key: 'debit', label: 'مدين', width: 115, align: 'left' },
+  { key: 'credit', label: 'دائن', width: 115, align: 'left' },
+  { key: 'balance', label: 'الرصيد', width: 135, align: 'left' },
 ];
 
 function stmtValue(row, key) {
   if (key === 'date') return dateAr(row.date);
   if (key === 'desc') return row.desc || '—';
+  if (key === 'qty') return row.qty ? num(row.qty) : '—';
   if (key === 'rate') return row.rate ? stmtNum(row.rate) : '—';
   if (key === 'balance') return stmtNum(row.balance);
   return row[key] ? stmtNum(row[key]) : '—';
@@ -213,8 +215,8 @@ async function loadWorkerStatement(id) {
     const wage = Number(a.wage_amount || 0);
     events.push({
       date: a.received_at, seq: 1, debit: wage, credit: 0,
-      rate: accepted > 0 ? wage / accepted : Number(a.rate || 0),
-      desc: `استلام ${stageAr(a.stage_code)}${accepted ? ' — ' + num(accepted) + ' قطعة' : ''}${a.rejected_qty ? ' — مرفوض ' + num(a.rejected_qty) : ''}`,
+      qty: accepted, rate: accepted > 0 ? wage / accepted : Number(a.rate || 0),
+      desc: `استلام ${stageAr(a.stage_code)}${a.rejected_qty ? ' — مرفوض ' + num(a.rejected_qty) : ''}`,
     });
   });
   payments.forEach((p) => {
