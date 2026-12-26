@@ -248,7 +248,7 @@
     'workflow_template_stages', 'items', 'warehouses', 'inventory_transactions',
     'machines', 'machine_maintenance', 'audit_events', 'expenses',
     'expense_categories', 'financial_transactions', 'financial_accounts',
-    'employees', 'employee_pay_terms', 'profiles', 'roles', 'permissions', 'role_permissions',
+    'employees', 'employee_pay_terms', 'employee_absences', 'profiles', 'roles', 'permissions', 'role_permissions',
     'user_roles', 'user_permissions', 'invoices', 'invoice_lines',
     'credit_notes', 'customer_payments', 'payment_allocations',
     'purchases', 'purchase_lines', 'worker_payments', 'customers',
@@ -261,7 +261,7 @@
     'order_id', 'customer_id', 'bundle_id', 'employee_id', 'template_id',
     'delivery_id', 'machine_id', 'item_id', 'warehouse_id', 'code', 'supplier_id',
     'assignment_id', 'stage_code', 'production_order_id',
-    'invoice_id', 'payment_id', 'purchase_invoice_id',
+    'invoice_id', 'payment_id', 'purchase_invoice_id', 'absence_date',
   ]);
 
   /* الفلاتر المسموحة بس، وبصيغة PostgREST (eq.). لاحقة _gte/_lte/_gt/_lt
