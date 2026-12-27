@@ -47,3 +47,12 @@
 .wf-detail b{color:var(--brand-dark)}
 .wf-detail ul{margin:4px 0 0;padding-inline-start:18px}
 .wf-detail .rpc{font-size:.8rem;color:var(--ink-faint)}
+/* سطر الخطوات المخفية: بيفضل ظاهر باهت عشان المستخدم يعرف مكانه في الدورة. */
+.wf-ghost{position:relative;padding-inline-start:32px;padding-bottom:16px;
+  color:var(--ink-faint);font-size:.85rem;line-height:1.6}
+.wf-ghost::before{content:'';position:absolute;inset-inline-start:12px;top:0;bottom:0;
+  border-inline-start:2px dashed var(--line-strong)}
+.wf-ghost .wf-dot{background:var(--line-strong);box-shadow:0 0 0 2px var(--paper);top:4px}
+.wf-head-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.wf-note{margin:10px 0 0;font-size:.85rem;color:var(--ink-faint);line-height:1.6}
+.wf-detail ol{margin:4px 0 0;padding-inline-start:18px}
