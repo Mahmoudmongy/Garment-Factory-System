@@ -35,8 +35,8 @@
 }
 *{box-sizing:border-box}
 html{min-height:100%;height:auto}
-body{min-height:100vh;height:auto;overflow-x:hidden;overflow-y:auto}
 body{
+  min-height:100vh;height:auto;overflow-x:hidden;overflow-y:auto;
   margin:0;background:var(--paper);color:var(--ink);
   font-family:"Times New Roman",Times,serif;
   -webkit-text-size-adjust:100%;-webkit-font-smoothing:antialiased;
@@ -56,10 +56,9 @@ aside.sidebar{
   padding:0;gap:0;
   border-inline-end:1px solid var(--paper-line);
 }
-.sb-brand{flex:0 0 auto}
-.sb-nav{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
-.sb-foot{flex:0 0 auto;position:sticky;bottom:0;padding-bottom:calc(12px + env(safe-area-inset-bottom));}
-.sb-brand{display:flex;align-items:center;gap:12px;padding:20px 20px 12px;min-height:44px}
+.sb-nav{overscroll-behavior:contain}
+.sb-foot{position:sticky;bottom:0}
+.sb-brand{flex:0 0 auto;display:flex;align-items:center;gap:12px;padding:20px 20px 12px;min-height:44px}
 .sb-logo{width:36px;height:36px;border-radius:8px;background:var(--brand);
   display:grid;place-items:center;flex:0 0 36px}
 .sb-logo svg{width:18px;height:18px;stroke:#fff}
@@ -80,9 +79,7 @@ aside.sidebar{
   display:flex;align-items:center;gap:10px;background:#fff;position:relative;z-index:2}
 .sb-foot>div:nth-child(2){min-width:0;flex:1}
 .sb-out{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:5px;
-  min-width:62px;min-height:38px;padding:6px 10px;border:1px solid #c9d8d3;
-  background:var(--brand-soft);color:var(--brand);font-size:13px;font-weight:700;
-  white-space:nowrap;border-radius:8px;cursor:pointer}
+  min-width:62px;min-height:38px;font-weight:700;white-space:nowrap}
 .sb-out svg{width:15px;height:15px;flex:0 0 15px}
 .sb-avatar{width:32px;height:32px;border-radius:999px;background:var(--brand-soft);
   color:var(--brand);display:grid;place-items:center;font-weight:700;flex:0 0 32px}
@@ -195,7 +192,7 @@ h2{font-size:1.15rem;margin:26px 0 10px;font-weight:700}
 .period-apply{grid-column:1/-1;justify-self:start;min-width:140px}
 .period-btns .period-custom-trigger{max-width:100%;white-space:normal}
 @media (min-width:640px){ .period-dates{grid-template-columns:1fr 1fr} }
-.kpi-strip{display:grid;grid-template-columns:repeat(2,1fr);padding:0;overflow:hidden}
+.kpi-strip{display:grid;grid-template-columns:repeat(2,1fr);padding:0}
 @media (min-width:640px){
   .kpi-strip{grid-template-columns:repeat(auto-fit,minmax(11rem,1fr))}
 }
@@ -287,7 +284,6 @@ h2{font-size:1.15rem;margin:26px 0 10px;font-weight:700}
 .cat-chips{display:flex;flex-wrap:wrap;gap:8px}
 .row-gap{display:flex;gap:8px;align-items:center}
 .row-gap .input{flex:1;min-width:0}
-.nowrap{white-space:nowrap}
 
 /* ---------- الخزنة والبنوك: كروت الحسابات + فورم الحركة ---------- */
 .acct-grid{display:grid;gap:12px;grid-template-columns:1fr;margin-bottom:20px}
@@ -339,7 +335,6 @@ select{min-height:39px;padding-block:0}
   background:#fff;border:1px solid var(--paper-line);border-radius:var(--radius);
   box-shadow:var(--shadow-card);overflow:hidden;margin-bottom:14px}
 .kpi{padding:16px 20px;border-inline-start:1px solid var(--paper-line);min-width:0}
-.kpi:first-child{border-inline-start:0}
 .kpi .lbl{font-size:.8rem;color:var(--ink-faint);margin-bottom:6px}
 .kpi .val{font-size:1.5rem;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.15;white-space:nowrap}
 .kpi .val small{font-size:.78rem;font-weight:400;color:var(--ink-faint)}
@@ -560,15 +555,6 @@ td.nowrap{white-space:nowrap}
   cursor:pointer;transition:background-color .15s,color .15s}
 .seg button:hover{background:var(--paper)}
 .seg button[aria-pressed="true"]{background:var(--brand);color:#fff}
-
-/* ---------- skeletons ---------- */
-/* الفراغ اللي بيقفز لشكل مختلف بيخلي الواجهة تحس إنها اتلخبطت. */
-@keyframes pulse{50%{opacity:.5}}
-.skel{background:rgba(227,222,211,.7);border-radius:.375rem;
-  animation:pulse 2s cubic-bezier(.4,0,.6,1) infinite}
-.skel-line{height:12px;margin-bottom:9px}
-.skel-line:last-child{margin-bottom:0}
-.skel-card{height:78px;border-radius:var(--radius);margin-bottom:14px}
 
 /* ---------- page header ---------- */
 .phead{display:flex;justify-content:space-between;align-items:flex-start;

@@ -7,7 +7,7 @@
 
 1. اعمل مشروع على supabase.com واحفظ **DB password**.
 2. Authentication → Sign In / Providers → اقفل **Allow new users to sign up**.
-   (المستخدمين بيتعملوا من جوه التطبيق بواسطة الأدمن، أو بـ `tools/bootstrap_admin.py`.)
+   (المستخدمين بيتعملوا من جوه التطبيق بواسطة الأدمن، وأول أدمن بـ `tools/create_admin.py`.)
 3. خلي minimum password length ≥ 8.
 
 ## 2. اعمل الجداول والدوال
