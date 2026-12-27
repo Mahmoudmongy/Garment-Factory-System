@@ -1,3 +1,6 @@
+# سياسة الأمان (CSP) وHSTS مش مكتوبين هنا: البناء بيولّدهم في dist/_headers
+# من tools/csp.js لأن نطاق Supabase بيتغيّر مع البيئة، وبصمات السكربتات المضمّنة
+# بتتحسب من الملفات نفسها. لو كتبتهم هنا بالثابت، المتصفح هيقفل التطبيق.
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer

@@ -27,7 +27,7 @@ const OFFLINE_HTML = `<!doctype html>
 <p>الصفحة دي مفتوحة قبل كده، بس محتاجة نت عشان تجيب بيانات جديدة.</p>
 <p style="color:#666;font-size:.95rem">بيانات المصنع بتتحدث لحظة بلحظة من السيرفر،
 فالتطبيق مش بيحتفظ بنسخة قديمة منها.</p>
-<button onclick="location.reload()" style="font-size:1.1rem;padding:.6rem 1.5rem;margin-top:1rem">حاول تاني</button>
+<a href="/" style="display:inline-block;font-size:1.1rem;padding:.6rem 1.5rem;margin-top:1rem;background:#0f5c50;color:#fff;border-radius:8px;text-decoration:none">حاول تاني</a>
 </body></html>`;
 
 self.addEventListener('install', (event) => {

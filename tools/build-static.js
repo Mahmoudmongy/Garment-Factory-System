@@ -8,6 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 const { buildSupabaseConfig } = require('./preview_config');
+const { buildCsp, inlineScriptHashes } = require('./csp');
 
 const root = path.resolve(__dirname, '..');
 const src = path.join(root, 'preview');
@@ -97,6 +98,27 @@ for (const [url, file] of versionedAssets) {
   html = html.replace(new RegExp("(" + escaped + ")(?:\\?v=[^\"'\\s>]*)?", "g"), "$1?v=" + version);
 }
 fs.writeFileSync(path.join(out, 'index.html'), html);
+
+/* سياسة أمان المحتوى بتتحسب على الملفات اللي هتتنشر فعلًا: بصمات السكربتات
+   المضمّنة بعد ما أرقام النسخ اتغيّرت، ونطاق Supabase اللي هيتبعت للمتصفح.
+   الهيدرز دي بيقراها الـ Worker من _headers وقت الخدمة. */
+const headersPath = path.join(out, '_headers');
+const htmlDocs = fs.readdirSync(out).filter((f) => f.endsWith('.html'));
+const csp = buildCsp(
+  process.env.SUPABASE_URL || '',
+  htmlDocs.flatMap((name) => inlineScriptHashes(fs.readFileSync(path.join(out, name), 'utf8'))),
+);
+const headers = fs.readFileSync(headersPath, 'utf8');
+const blockStart = headers.indexOf('/*\n');
+if (blockStart < 0) {
+  console.error('_headers: مش لاقي بلوك /* الافتراضي — مكانش هيتحطّ فيه CSP');
+  process.exit(1);
+}
+const insertAt = blockStart + 3;
+fs.writeFileSync(headersPath, headers.slice(0, insertAt)
+  + `  Content-Security-Policy: ${csp}\n`
+  + '  Strict-Transport-Security: max-age=31536000; includeSubDomains\n'
+  + headers.slice(insertAt));
 
 /* بصمة إصدار الـSW من ملفات الشل المتخزنة مسبقًا بس — الوحدات الكسولة
    والأيقونة الكبيرة بتتحدّث من الشبكة أولًا (runtime) فمش محتاجة تقلب

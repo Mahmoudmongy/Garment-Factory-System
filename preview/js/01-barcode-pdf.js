@@ -100,12 +100,17 @@ function printDoc(title, bodyHtml, opts) {
     .toolbar button.alt{background:#fff;color:#0f5c50}
   </style></head><body>
   <div class="toolbar noprint">
-    <button onclick="window.print()">طباعة / حفظ PDF</button>
-    <button class="alt" onclick="window.close()">إغلاق</button>
+    <button type="button" id="docPrint">طباعة / حفظ PDF</button>
+    <button type="button" class="alt" id="docClose">إغلاق</button>
   </div>
   <div class="sheet">${bodyHtml}</div>
   </body></html>`);
   w.document.close();
+  /* المستمعين بيتحطّوا من بره المستند: CSP بيمنع onclick المضمّن. */
+  const printBtn = w.document.getElementById('docPrint');
+  const closeBtn = w.document.getElementById('docClose');
+  if (printBtn) printBtn.onclick = () => w.print();
+  if (closeBtn) closeBtn.onclick = () => w.close();
   w.focus();
 }
 

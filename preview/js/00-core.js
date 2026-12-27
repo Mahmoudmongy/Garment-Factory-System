@@ -1330,7 +1330,9 @@ function fail(e) {
      اليومي شامل: المستخدم شاف «ظهر خطأ»، والسجل عنده السبب. */
   try { OB.logError((e && e.code) || 'E_UNKNOWN', (location.hash || '').slice(1).split('/')[0], 'render', humanError(e)); } catch (_) { /* التسجيل ما بيعطّلش الشاشة */ }
   app.innerHTML = `<div class="err">${esc(humanError(e))}</div>
-    <button class="btn btn-ghost" onclick="location.reload()">إعادة تحميل</button>`;
+    <button class="btn btn-ghost" data-reload>إعادة تحميل</button>`;
+  const reload = app.querySelector('[data-reload]');
+  if (reload) reload.onclick = () => location.reload();
 }
 const go = (h) => { location.hash = h; };
 

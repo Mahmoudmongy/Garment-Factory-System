@@ -21,6 +21,8 @@ const appJs = () => {
   return files.map((f) => fs.readFileSync(path.join(JS_DIR, f), 'utf8')).join('');
 };
 
+const { buildCsp, inlineScriptHashes } = require('./tools/csp');
+
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
 const SUPABASE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || '';
 
@@ -40,6 +42,11 @@ const TYPES = {
   '.webmanifest': 'application/manifest+json; charset=utf-8',
 };
 
+/* كل مستند بيقدمه السيرفر بياخد نفس سياسة الأمان، وبصمات سكربتاته المضمّنة
+   بتتحسب من الملف نفسه — فالملف يتعدّل، البصمة تتغيّر معاه. */
+const CSP = buildCsp(SUPABASE_URL, ['index.html', 'pwa-diagnostics.html'].flatMap(
+  (name) => inlineScriptHashes(fs.readFileSync(path.join(ROOT, name), 'utf8'))));
+
 const configJs = () =>
   `window.OB_SUPABASE_URL=${JSON.stringify(SUPABASE_URL)};`
   + `window.OB_SUPABASE_KEY=${JSON.stringify(SUPABASE_KEY)};`;
@@ -49,6 +56,8 @@ const send = (res, status, body, type, extra) => {
     'Content-Type': type,
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
+    'Content-Security-Policy': CSP,
+    'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
   }, extra || {}));
   res.end(body);
 };
@@ -95,6 +104,8 @@ const server = http.createServer((req, res) => {
       'Cache-Control': cache,
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
+      'Content-Security-Policy': CSP,
+      'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
     });
     fs.createReadStream(filePath).pipe(res);
   });
