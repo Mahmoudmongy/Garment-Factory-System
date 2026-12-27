@@ -61,3 +61,8 @@
 .wf-item.is-view .wf-dot{background:var(--ink-faint)}
 .wf-imp i.is-view{background:var(--chip-idle);color:var(--ink-faint);border-color:var(--line)}
 .wf-legend i.is-view{background:var(--ink-faint)}
+/* المسارات المساندة: كروت مستقلة بدون خط زمني — نفس أسلوب الباقي في الفتح والقفل. */
+.wf-flat .wf-item{padding-inline-start:0;padding-bottom:10px}
+.wf-flat .wf-item::before,.wf-flat .wf-item::after,.wf-flat .wf-dot{display:none}
+.wf-detail ol li{margin-bottom:4px}
+.wf-detail .btn{margin-top:8px}

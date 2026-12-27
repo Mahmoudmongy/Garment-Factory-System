@@ -15,93 +15,109 @@ const WF_PHASES = [
 
 const WF_STEPS = [
   { id: 's1', p: 0, t: 'عميل جديد', who: ['المكتب'], perm: 'customer.create',
-    route: 'customers', screen: 'العملاء', rpc: 'rpc_create_customer', imp: ['حساب عميل'],
+    route: 'customers', screen: 'العملاء', imp: ['حساب عميل'],
     eff: 'بيفتح للعميل حساب جاري برصيد صفر، وكل فاتورة ومرتجع بعد كده بيتسجلوا عليه.',
     next: 'استلام قماش العميل، أو على طول أمر تشغيل.',
     notes: ['الكود بيتولد تلقائي (CUS0001…) — مش بتكتبه.', 'لو العميل قديم دوّر عليه بدل ما تعمل واحد جديد.'] },
 
   { id: 's2', p: 0, t: 'استلام قماش / مستلزمات العميل', who: ['المخزن'], perm: 'production.fabric.receive',
-    route: 'warehouse', screen: 'المخزن', rpc: 'rpc_receive_customer_fabric', imp: ['مخزون', 'عهدة عميل'],
+    route: 'warehouse', screen: 'المخزن', imp: ['مخزون', 'عهدة عميل'],
     eff: 'القماش بيتسجل «أمانة عميل» — موجود في المخزن بس مش ملك المصنع، وبيترحّل مع أمر التشغيل.',
     next: 'أمر تشغيل جديد.',
     notes: ['الرجوع للعميل بيتسجل من نفس الشاشة (رجوع قماش).'] },
 
   { id: 's3', p: 0, t: 'أمر تشغيل جديد', who: ['المكتب'], perm: 'production.order.create',
-    route: 'order-new', screen: 'الأوامر ← جديد', rpc: 'rpc_create_production_order', imp: ['سعر والتزام'],
+    route: 'order-new', screen: 'الأوامر ← جديد', imp: ['سعر والتزام'],
     eff: 'أمر بحالة «مفتوح»: العميل + الموديل + الكمية + سعر القطعة + مراحل التشغيل.',
     next: 'أمر قص.',
     notes: ['السعر اللي بتكتبه هنا هو أساس فاتورة العميل.', 'تقدر تختار قالب مراحل جاهز بدل الكتابة كل مرة.'] },
 
   { id: 's4', p: 1, t: 'أمر قص', who: ['المكتب', 'المخزن'], perm: 'production.cutting.execute',
-    route: 'cut-orders', screen: 'أوامر القص', rpc: 'rpc_execute_cutting', imp: ['مخزون'],
+    route: 'cut-orders', screen: 'أوامر القص', imp: ['مخزون'],
     eff: 'بيخصم القماش من العهدة، وبيولّد الشنط (البندلات) بالكميات — دي اللي بتتسلم للصنايعية.',
     next: 'تسليم الشنطة لصنايعي.',
     notes: ['غلط في القص بيتصلح بتصحيح القص مش بالحذف.'] },
 
   { id: 's5', p: 2, t: 'تسليم الشنطة لصنايعي', who: ['رئيس العمال'], perm: 'production.assignment.create',
-    route: 'foreman', screen: 'تسليم واستلام', rpc: 'rpc_assign_bundle', imp: ['عهدة صنايعي'],
+    route: 'foreman', screen: 'تسليم واستلام', imp: ['عهدة صنايعي'],
     eff: 'مهمة مفتوحة على اسم الصنايعي بالكمية. الباركود بيقرأ الشنطة بالكاميرا.',
     next: 'الصنايعي يفتح الشغل من «شغلي».',
     notes: ['لو الصنايعي مش موجود، التسليم يتلغي من نفس الشاشة.'] },
 
   { id: 's6', p: 2, t: 'الصنايعي يشتغل ويسلّم', who: ['الصنايعي'], perm: 'production.self_submit',
-    route: 'my-work', screen: 'شغلي', rpc: 'rpc_submit_work', imp: ['أجور'],
+    route: 'my-work', screen: 'شغلي', imp: ['أجور'],
     eff: 'بيبدأ الشغل ويسلّم الكمية. الأجر بيتحسب على الكمية المقبولة بس.',
     next: 'رئيس العمال يستلم أو يرفض.',
     notes: ['الصنايعي بيشوف شغله وأجره هو بس.'] },
 
   { id: 's7', p: 2, t: 'استلام الشغل أو رفضه', who: ['رئيس العمال'], perm: 'production.receive',
-    route: 'foreman', screen: 'تسليم واستلام', rpc: 'rpc_receive_work', imp: ['أجور', 'تقدّم إنتاج'],
+    route: 'foreman', screen: 'تسليم واستلام', imp: ['أجور', 'تقدّم إنتاج'],
     eff: 'المقبول بيتسجل على الصنايعي وبيقدّم مرحلة التشغيل. المرفوض بيرجع له تاني.',
     next: 'لما المراحل تخلص، الأمر يتقفل.',
     notes: ['المرفوض لازم يكون له سبب — بيظهر في تقرير العيوب.'] },
 
   { id: 's8', p: 2, t: 'قفل أمر التشغيل', who: ['المكتب'], perm: 'production.order.close',
-    route: 'orders', screen: 'أوامر التشغيل', rpc: 'rpc_close_production_order', imp: ['إنتاج جاهز'],
+    route: 'orders', screen: 'أوامر التشغيل', imp: ['إنتاج جاهز'],
     eff: 'الأمر بيبقى «مكتمل»، والكمية الجاهزة هي اللي هتتسلم للعميل.',
     next: 'تسليم للعميل + فاتورة.',
     notes: ['لو الأمر اتلغى خالص ليه زرار إلغاء بسبب.'] },
 
   { id: 's9', p: 3, t: 'تسليم للعميل', who: ['المخزن', 'المكتب'], perm: 'production.delivery.create',
-    route: 'orders', screen: 'الأمر ← تسليم', rpc: 'rpc_create_delivery', imp: ['مخزون'],
+    route: 'orders', screen: 'الأمر ← تسليم', imp: ['مخزون'],
     eff: 'كمية بتخرج من العهدة، والمتاح للتسليم بيقل، وبيتسجل مستند تسليم برقمه.',
     next: 'فاتورة العميل.',
     notes: ['التسليم على أكتر من مرة مسموح — كل مرة مستند لوحده.'] },
 
   { id: 's10', p: 3, t: 'فاتورة العميل', who: ['المحاسب', 'المكتب'], perm: 'customer.invoice.create',
-    route: 'customers', screen: 'العملاء ← فاتورة', rpc: 'rpc_create_invoice', imp: ['فلوس'],
+    route: 'customers', screen: 'العملاء ← فاتورة', imp: ['فلوس'],
     eff: 'مديونية على العميل + قيد في الحسابات. الكمية × سعر أمر التشغيل.',
     next: 'طباعة أو واتساب، وبعدها تحصيل.',
     notes: ['الفاتورة مش بتتعدّل — بتتلغي وتتعمل من جديد عشان الأثر يفضل واضح.'] },
 
   { id: 's11', p: 3, t: 'مرتجع من العميل', who: ['المخزن'], perm: 'production.delivery.return',
-    route: 'orders', screen: 'الأمر ← مرتجع', rpc: 'rpc_create_customer_return', imp: ['مخزون', 'فلوس'], branch: true,
+    route: 'orders', screen: 'الأمر ← مرتجع', imp: ['مخزون', 'فلوس'], branch: true,
     eff: 'الكمية الراجعة بتتوزّع على ٣ مصائر: ترجع مخزن، أو إعادة تشغيل، أو هالك — ومديونية العميل بتتعدّل.',
     next: 'إعادة تشغيل (شنطة جديدة) أو إشعار دائن للعميل.',
     notes: ['المرتجع مش بيتمسح — بيتلغي بحركة عكسية.'] },
 
   { id: 's12', p: 4, t: 'تحصيل من العميل', who: ['المحاسب'], perm: 'customer.payment.create',
-    route: 'accounts', screen: 'الخزنة والبنوك', rpc: 'rpc_record_payment', imp: ['فلوس'],
+    route: 'accounts', screen: 'الخزنة والبنوك', imp: ['فلوس'],
     eff: 'الفلوس بتدخل خزنة أو بنك، ومديونية العميل بتقل. الدفعة تتوزّع على أكتر من فاتورة.',
     next: 'تقارير الحسابات.',
     notes: ['الدفعة الغلط بتتلغي بسبب — الأثر بيفضل ظاهر.'] },
 
   { id: 's13', p: 4, t: 'مصروف وتوريد', who: ['المحاسب'], perm: 'expense.create',
-    route: 'expenses', screen: 'المصروفات', rpc: 'rpc_record_expense', imp: ['فلوس'],
+    route: 'expenses', screen: 'المصروفات', imp: ['فلوس'],
     eff: 'مصروف بيتخصم من الخزنة أو البنك وبيظهر في تقرير الأرباح.',
     next: '—',
     notes: ['المصروف بيتلغي بحركة عكسية.', 'تحويل بين خزنة وبنك من نفس الشاشة.'] },
 ];
 
 const WF_SIDE = [
-  { t: 'المشتريات والموردين', route: 'supplies', screen: 'المستلزمات', perm: 'inventory.receive',
-    d: 'شراء مستلزمات بيدخل المخزن وبيزوّد مديونية المورد، والدفع بيقللها، والمرتجع بيرجّع البضاعة.' },
-  { t: 'المخزن: تحويل وجرد', route: 'warehouse', screen: 'المخزن', perm: 'inventory.transfer',
-    d: 'نقل بين المخازن وتسوية الجرد بالفرق الفعلي — كل حركة مسجلة باسم صاحبها.' },
-  { t: 'الأجور والحضور', route: 'worker-pay', screen: 'صرف الأجور', perm: 'worker.payment.create',
-    d: 'الصنايعي بالقطعة على الكمية المقبولة، والشهري مرة في الشهر، والحضور والغياب بيفرقوا في المستحق.' },
-  { t: 'الماكينات والتوقفات', route: 'machines', screen: 'الماكينات', perm: 'machine.maintenance',
-    d: 'تسجيل توقف الماكينة وصيانتها — عشان تعرف سبب تأخير الأوامر.' },
+  { id: 'x1', t: 'المشتريات والموردين', who: ['المخزن', 'المحاسب'], perm: 'inventory.receive',
+    route: 'supplies', screen: 'المستلزمات', imp: ['مخزون', 'فلوس'],
+    d: 'البضاعة بتدخل المخزن ومديونية المورد بتزيد، والدفع بيقلّلها، والمرتجع بيرجّع البضاعة.',
+    steps: ['«شراء مستلزمات»: اختار المورد والأصناف والكميات والأسعار.',
+      'الاستلام بيدخل المخزن وبيزوّد رصيد المورد.',
+      'الدفع للمورد من الخزنة أو البنك، والمرتجع بيقلّل المديونية.'] },
+  { id: 'x2', t: 'المخزن: تحويل وجرد', who: ['المخزن'], perm: 'inventory.transfer',
+    route: 'warehouse', screen: 'المخزن', imp: ['مخزون'],
+    d: 'نقل الأصناف بين المخازن، وتسوية الجرد بالفرق الفعلي.',
+    steps: ['«تحويل مخزون»: من مخزن لمخزن بالكمية.',
+      '«تسوية جرد»: اكتب الكمية الفعلية والنظام يحسب الفرق.',
+      'كل حركة مسجّلة باسم صاحبها وبتظهر في تقرير المخزون.'] },
+  { id: 'x3', t: 'الأجور والحضور', who: ['المحاسب'], perm: 'worker.payment.create',
+    route: 'worker-pay', screen: 'صرف الأجور', imp: ['فلوس', 'أجور'],
+    d: 'بالقطعة على الكمية المقبولة، والشهري مرة في الشهر، والحضور بيفرق في المستحق.',
+    steps: ['افتح ملف الصنايعي ← «صرف الأجور» واختار الفترة.',
+      'راجع الشغل والسلف والخصومات والصافي.',
+      'اختار الخزنة واضغط «تم القبض» — ولو غلط «إلغاء القبض» بسبب.'] },
+  { id: 'x4', t: 'الماكينات والتوقفات', who: ['المكتب'], perm: 'machine.maintenance',
+    route: 'machines', screen: 'الماكينات', imp: [],
+    d: 'تسجيل توقف الماكينة وصيانتها عشان تعرف سبب تأخير الأوامر.',
+    steps: ['افتح «الماكينات» واختار الماكينة.',
+      '«تسجيل توقف» بسبب ومدة، أو «صيانة» بتكلفتها.',
+      'التقرير بيوضّح أكتر ماكينة بتوقفك عن الشغل.'] },
 ];
 
 const WF_INSTALL = [
@@ -132,8 +148,6 @@ function wfState(step) {
   return canScreen(step.route) ? 'view' : 'none';
 }
 
-const wfShowAll = () => window.__wfShowAll === true;
-
 function wfImpChips(list) {
   if (!list || !list.length) return '';
   const cls = (t) => (t === 'فلوس' ? 'is-money' : t === 'مخزون' ? 'is-stock' : '');
@@ -142,7 +156,7 @@ function wfImpChips(list) {
 
 function wfDetail(s, view) {
   const link = canScreen(s.route)
-    ? `<a class="btn btn-ghost btn-sm" href="#${s.route}">افتح ${esc(s.screen)}</a>`
+    ? `<a class="btn btn-primary btn-sm" href="#${s.route}">افتح ${esc(s.screen)}</a>`
     : '';
   const notes = s.notes.length
     ? `<ul>${s.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>`
@@ -152,7 +166,6 @@ function wfDetail(s, view) {
     <p>${esc(s.eff)}</p>
     <p><b>بعدها:</b> ${esc(s.next)}</p>
     ${notes ? `<p><b>خد بالك:</b></p>${notes}` : ''}
-    <p class="rpc">الأمر في النظام: <span class="mono">${esc(s.rpc)}</span></p>
     ${link}
   </div>`;
 }
@@ -187,52 +200,44 @@ function wfCardInner() {
   const stateOf = Object.fromEntries(WF_STEPS.map((s) => [s.id, wfState(s)]));
   const mine = WF_STEPS.filter((s) => stateOf[s.id] === 'do');
   const viewed = WF_STEPS.filter((s) => stateOf[s.id] === 'view');
-  const hidden = WF_STEPS.length - mine.length - viewed.length;
-  const all = wfShowAll() || !hidden;
+  const shown = [...mine, ...viewed];
+  const hidden = WF_STEPS.length - shown.length;
   const skipped = [];
   let body = '';
 
   WF_PHASES.forEach((ph, pi) => {
     const steps = WF_STEPS.filter((s) => s.p === pi);
-    const visible = steps.filter((s) => all || stateOf[s.id] !== 'none');
-    if (!visible.length) { skipped.push(ph.t); return; }
+    if (!steps.some((s) => stateOf[s.id] !== 'none')) { skipped.push(ph.t); return; }
     body += `<div class="wf-phase"><span class="n">${pi + 1}</span>
       <span>${esc(ph.t)} <span class="sub">— ${esc(ph.s)}</span></span></div>`;
     let run = [];
     steps.forEach((s) => {
-      if (all || stateOf[s.id] !== 'none') {
-        if (run.length) { body += wfGhostHtml(run); run = []; }
-        body += wfStepHtml(s, all ? 'do' : stateOf[s.id]);
-      } else {
-        run.push(s);
-      }
+      if (stateOf[s.id] === 'none') { run.push(s); return; }
+      if (run.length) { body += wfGhostHtml(run); run = []; }
+      body += wfStepHtml(s, stateOf[s.id]);
     });
     if (run.length) body += wfGhostHtml(run);
   });
 
-  const shown = all ? WF_STEPS : [...mine, ...viewed];
   if (!shown.length) {
-    body = `<p class="wf-note">مفيش خطوات مسجّلة لصلاحياتك — اضغط «اعرض كل الخطوات» تشوف الدورة كاملة.</p>`;
+    body = `<p class="wf-note">مفيش خطوات مسجّلة لصلاحياتك — كلّم مدير النظام لو محتاج صلاحية زيادة.</p>`;
   }
+
   const notes = [];
   if (skipped.length && shown.length) notes.push(`مراحل مش من شغلك: ${skipped.join(' · ')}.`);
-  if (viewed.length && !all) notes.push(`${wfCount(viewed.length)} بتشوفها للعلم بس — شاشتها بتفتح لك بس مش من صلاحياتك تنفّذها.`);
+  if (viewed.length) notes.push(`${wfCount(viewed.length)} بتشوفها للعلم بس — شاشتها بتفتح لك بس مش من صلاحياتك تنفّذها.`);
   if (hidden && shown.length) notes.push('السطور الباهتة خطوات مش من صلاحياتك — بتظهر عشان تعرف مكانها في الدورة بس.');
 
   return `<div class="card-head">
       <h2>سير العملية</h2>
-      <div class="wf-head-acts">
-        <span class="hint">${all ? `${WF_STEPS.length} خطوة` : `خطواتك: ${mine.length} من ${WF_STEPS.length}`}</span>
-        ${hidden ? `<button class="btn btn-ghost btn-sm" id="wfToggle" aria-pressed="${all}">
-          ${all ? 'اعرض شغلي بس' : 'اعرض كل الخطوات'}</button>` : ''}
-      </div>
+      <span class="hint">${shown.length === WF_STEPS.length ? `${WF_STEPS.length} خطوة` : `خطواتك: ${mine.length} من ${WF_STEPS.length}`}</span>
     </div>
     <p class="hint">اضغط أي خطوة تشوف: مين بيعملها، إيه اللي بيتغير في المخزن والفلوس، وبعدها إيه.</p>
     <div class="wf-legend">
       <span><i></i> خطوة أساسية</span>
       ${shown.some((s) => s.branch) ? '<span><i class="is-branch"></i> مسار بديل</span>' : ''}
       ${shown.some((s) => (s.imp || []).includes('فلوس')) ? '<span><i class="is-money"></i> بتلمس فلوس</span>' : ''}
-      ${!all && viewed.length ? '<span><i class="is-view"></i> للعلم (مش من صلاحياتك)</span>' : ''}
+      ${viewed.length ? '<span><i class="is-view"></i> للعلم (مش من صلاحياتك)</span>' : ''}
     </div>
     <div id="wfFlow" data-wf-flow>${body}</div>
     ${notes.map((n) => `<p class="wf-note">${esc(n)}</p>`).join('')}`;
@@ -241,14 +246,31 @@ function wfCardInner() {
 function wfSideCard() {
   const items = WF_SIDE.filter((x) => wfCan(x.perm) || canScreen(x.route));
   if (!items.length) return '';
-  const side = items.map((x) => `<p style="margin:0 0 8px">
-      <b>${esc(x.t)}</b> — ${esc(x.d)}
-      ${canScreen(x.route) ? ` <a href="#${x.route}">افتح ${esc(x.screen)}</a>` : ''}
-    </p>`).join('');
+  const body = items.map((x) => {
+    const view = !wfCan(x.perm);
+    const link = canScreen(x.route)
+      ? `<a class="btn btn-primary btn-sm" href="#${x.route}">افتح ${esc(x.screen)}</a>` : '';
+    return `<div class="wf-item${view ? ' is-view' : ''}">
+      <button type="button" class="wf-node" data-wf="${x.id}"
+              aria-expanded="false" aria-controls="wf-d-${x.id}">
+        <span class="wf-title">${esc(x.t)}</span>
+        <span class="wf-who">${esc(x.who.join(' · '))}</span>
+        ${wfImpChips(x.imp)}
+        ${view ? '<span class="wf-imp"><i class="is-view">للعلم</i></span>' : ''}
+      </button>
+      <div class="wf-detail" id="wf-d-${x.id}" hidden>
+        ${view ? '<p><b>للعلم:</b> شاشته بتفتح لك بس مش من صلاحياتك تنفّذ الخطوات دي.</p>' : ''}
+        <p>${esc(x.d)}</p>
+        <b>خطواته:</b>
+        <ol>${x.steps.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>
+        ${link}
+      </div>
+    </div>`;
+  }).join('');
   return `<section class="card">
     <h2 style="margin-top:0">مسارات مساندة</h2>
-    <p class="hint">شغلها ماشي جنب المسار الأساسي:</p>
-    ${side}
+    <p class="hint">شغلها ماشي جنب المسار الأساسي — اضغط أي مسار تشوف خطواته.</p>
+    <div class="wf-flat" data-wf-flow>${body}</div>
   </section>`;
 }
 
@@ -301,14 +323,6 @@ function bindWorkflow() {
       if (btn && flow.contains(btn)) wfOpen(btn, flow);
     });
   });
-  const toggle = $('#wfToggle');
-  if (toggle) {
-    toggle.onclick = () => {
-      window.__wfShowAll = !wfShowAll();
-      $('#wfCard').innerHTML = wfCardInner();
-      bindWorkflow();
-    };
-  }
 }
 
 function pageHelp() {
