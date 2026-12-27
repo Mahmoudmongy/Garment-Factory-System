@@ -107,11 +107,11 @@ assert.ok(perf.includes("'js/24-workers.js': (65, 15)")
   && perf.includes("'js/26-expenses.js': (16, 5)")
   && perf.includes("'js/35-my-work.js': (21, 6)")
   && perf.includes("'js/36-worker-pay.js': (36, 9)"));
-assert.ok(perf.includes("LAZY_ASSETS = {'js/24-workers.js', 'js/25-accounts.js', 'js/26-expenses.js', 'js/35-my-work.js', 'js/36-worker-pay.js'}"));
+assert.ok(perf.includes("LAZY_ASSETS = {'js/24-workers.js', 'js/25-accounts.js', 'js/26-expenses.js', 'js/35-my-work.js', 'js/36-worker-pay.js', 'js/33-audit.js'}"));
 const sw = read('preview/sw.js');
 /* الوحدات الكسولة ما بتتخزنش مسبقًا عند التثبيت — بتتنزّل عند أول فتح
    فعلي لشاشتها وتتخزن من كاش الـruntime. الشل الأساسي بس اللي مسبق. */
-for (const name of ['/js/24-workers.js', '/js/25-accounts.js', '/js/26-expenses.js', '/js/35-my-work.js', '/js/36-worker-pay.js', '/icons/app-512.png']) {
+for (const name of ['/js/24-workers.js', '/js/25-accounts.js', '/js/26-expenses.js', '/js/35-my-work.js', '/js/36-worker-pay.js', '/js/33-audit.js', '/icons/app-512.png']) {
   assert.ok(!sw.includes(`'${name}'`), `${name} must not be precached`);
 }
 assert.ok(sw.includes("'/app.js'") && sw.includes("'/db.js'") && sw.includes("'/icons/app-192.png'"), 'app shell is precached');

@@ -116,6 +116,19 @@ for path in ["manifest.json", "icons/app-192.png", "icons/app-512.png"]:
     if path not in build:
         problems.append(f"static build does not version/include {path}")
 
+headers = (PREVIEW / "_headers").read_text(encoding="utf-8")
+
+
+def header_block(path):
+    match = re.search(rf"^\{path}$\n((?:[ \t]+.*\n)+)", headers, re.M)
+    return match.group(1) if match else ""
+
+
+for path, expected in (("/config.js", "no-store"), ("/sw.js", "no-cache"), ("/index.html", "no-cache")):
+    block = header_block(path)
+    if expected not in block:
+        problems.append(f"_headers: {path} must be served with Cache-Control {expected}")
+
 if problems:
     print("PWA installability contract failed:")
     for problem in problems:

@@ -90,6 +90,7 @@ BUDGETS = {
     'js/25-accounts.js': (22, 6),
     'js/26-expenses.js': (16, 5),
     'js/30-reports.js': (24, 8),
+    'js/33-audit.js': (39, 10),
     'js/34-help.js': (8, 3),
     'js/35-my-work.js': (21, 6),
     'js/36-worker-pay.js': (36, 9),
@@ -104,7 +105,7 @@ BUDGETS = {
 # 134.9KB بسقف 135 — أي إضافة حقيقية كانت بتفشل الفحص قبل ما تشوف النور؛
 # الفعلي بعد زر طباعة الفاتورة وتوحيد تذييل المطبوعات 135.11KB.
 # إجمالي اللي بيتحمّل أول فتح — أهم رقم للمستخدم على موبايل بطيء.
-LAZY_ASSETS = {'js/24-workers.js', 'js/25-accounts.js', 'js/26-expenses.js', 'js/35-my-work.js', 'js/36-worker-pay.js'}
+LAZY_ASSETS = {'js/24-workers.js', 'js/25-accounts.js', 'js/26-expenses.js', 'js/35-my-work.js', 'js/36-worker-pay.js', 'js/33-audit.js'}
 TOTAL_WIRE_KB = 136
 
 
