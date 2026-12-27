@@ -181,11 +181,9 @@ function customerTab(active, ctx) {
     { label: 'دفعات العميل', num: true, render: (r) => money((st[r.id] || {}).paid_amount) },
     { label: 'المتبقي', num: true, render: (r) => money((st[r.id] || {}).remaining_amount) },
     { label: 'الحالة', render: (r) => invoiceChip(r.status) },
-    { label: '', render: (r) => `<div class="row-gap">
-      <button class="btn btn-ghost btn-sm" data-print-inv="${esc(r.id)}">طباعة</button>
-      ${r.status === 'active' && can('customer.invoice.void')
-    ? `<button class="btn btn-ghost btn-sm" data-void-inv="${esc(r.id)}">إلغاء</button>` : ''}
-    </div>` },
+    { label: '', render: (r) => `<div class="row-gap"><button class="btn btn-ghost btn-sm"
+      data-print-inv="${esc(r.id)}">طباعة</button>${r.status === 'active' && can('customer.invoice.void')
+    ? `<button class="btn btn-ghost btn-sm" data-void-inv="${esc(r.id)}">إلغاء</button>` : ''}</div>` },
   ], rows, 'مفيش فواتير')}`;
   }
 
@@ -531,11 +529,8 @@ function wireCustomerTab(active, ctx) {
   };
 
   app.querySelectorAll('[data-print-inv]').forEach((b) => {
-    b.onclick = () => {
-      const inv = myInv.find((i) => i.id === b.dataset.printInv);
-      if (!inv) return;
-      printInvoice(inv, c, (invStatus || []).find((r) => r.id === inv.id));
-    };
+    b.onclick = () => printInvoice(myInv.find((i) => i.id === b.dataset.printInv),
+      c, (invStatus || []).find((r) => r.id === b.dataset.printInv));
   });
   app.querySelectorAll('[data-void-inv]').forEach((b) => {
     b.onclick = () => voidWithReason('rpc_void_invoice', b.dataset.voidInv, 'invoices', 'الفاتورة');
@@ -553,34 +548,25 @@ function printInvoice(invoice, customer, status) {
   const total = Number(invoice.amount || 0);
   const paid = Number(st.paid_amount || 0);
   const credited = Number(st.credited_amount || 0);
-  const remaining = Number(st.remaining_amount != null ? st.remaining_amount : total - paid - credited);
-
-  /* الفاتورة مستند مالي: المبلغ والمسدّد والمتبقي هم أصل المستند.
-     بند «البيان» يوضّح مصدر المبلغ بدل سرد أوامر ممكن ما تطابقش الرقم. */
+  const remaining = Number(st.remaining_amount ?? total - paid - credited);
   printDoc(`فاتورة ${invoice.code}`, `
     ${docHeader('فاتورة', invoice.code)}
     <div class="party">
       <div><b>العميل</b>${esc(customer.name)}</div>
-      <div><b>كود العميل</b>${esc(customer.code)}</div>
+      <div><b>الكود</b>${esc(customer.code)}</div>
       <div><b>التليفون</b><span dir="ltr">${esc(customer.phone || '—')}</span></div>
-      <div><b>تاريخ الفاتورة</b>${dateAr(invoice.invoice_date)}</div>
-      ${invoice.order_code ? `<div><b>أمر التشغيل</b>${esc(invoice.order_code)}</div>` : ''}
-      <div><b>الحالة</b>${invoice.status === 'void' ? 'ملغية' : 'سارية'}</div>
+      <div><b>التاريخ</b>${dateAr(invoice.invoice_date)}</div>
+      ${invoice.order_code ? `<div><b>أمر</b>${esc(invoice.order_code)}</div>` : ''}
     </div>
-    ${invoice.description ? `<p class="doc-meta">البيان: ${esc(invoice.description)}</p>` : ''}
-    ${invoice.status === 'void' && invoice.void_reason
-    ? `<p class="doc-meta">سبب الإلغاء: ${esc(invoice.void_reason)}</p>` : ''}
+    ${invoice.description ? `<p class="doc-meta">${esc(invoice.description)}</p>` : ''}
+    ${invoice.status === 'void' ? `<p class="doc-meta">فاتورة ملغية — ${esc(invoice.void_reason || '')}</p>` : ''}
     <table class="totals">
-      <tr><td>إجمالي الفاتورة</td><td>${money(total)}</td></tr>
+      <tr><td>الإجمالي</td><td>${money(total)}</td></tr>
       <tr><td>المدفوع</td><td>${money(paid)}</td></tr>
       ${credited ? `<tr><td>إشعارات دائنة</td><td>${money(credited)}</td></tr>` : ''}
       <tr class="grand"><td>المتبقي</td><td>${money(remaining)}</td></tr>
     </table>
-    ${invoice.has_delivery_lines
-    ? '<p class="doc-meta">الفاتورة صادرة على تسليمات — تفاصيل القطع في إذون التسليم المرفقة.</p>'
-    : ''}
-    <div class="sign"><div>توقيع العميل</div><div>توقيع المصنع</div></div>
-    <div class="foot">${esc(brandApp())} — ${dateAr(new Date().toISOString())}</div>`);
+    ${docSign('العميل')}`);
 }
 
 /* ============================================================================

@@ -1490,8 +1490,7 @@ function printOrderDoc(o, stages, bundles) {
         <td class="num">${num(b.quantity)}</td>
         <td>${esc(b.current_stage_name || (b.current_stage ? stageName(b.current_stage) : '—'))}</td></tr>`).join('')}</tbody>
     </table>
-    <div class="sign"><div>توقيع رئيس العمال</div><div>توقيع الإدارة</div></div>
-    <div class="foot">${esc(brandApp())} — ${dateAr(new Date().toISOString())}</div>`);
+    ${docSign('رئيس العمال', 'الإدارة')}`);
 }
 
 /* Single label = the bundle's own code, printed as many times as asked. */
@@ -1616,8 +1615,7 @@ function printDeliveryDoc(order, delivery, lines) {
     </table>
     ${delivery.notes ? `<p class="hint">ملاحظات: ${esc(delivery.notes)}</p>` : ''}
     <div class="bar-area">${barcodeSVG(delivery.code, { height: 48, unit: 1.8 })}</div>
-    <div class="sign"><div>توقيع المستلم</div><div>توقيع المصنع</div></div>
-    <div class="foot">${esc(brandApp())} — ${dateAr(new Date().toISOString())}</div>`);
+    ${docSign('المستلم')}`);
 }
 
 /* ============================================================================
