@@ -95,13 +95,18 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
+          # A trailing newline pasted into a secret is invisible in the UI and makes B2 answer
+          # 401 bad_auth_token, so the values are stripped of whitespace before use.
           export RCLONE_CONFIG_B2_TYPE=b2
-          export RCLONE_CONFIG_B2_ACCOUNT="$B2_KEY_ID"
-          export RCLONE_CONFIG_B2_KEY="$B2_APP_KEY"
+          export RCLONE_CONFIG_B2_ACCOUNT="${B2_KEY_ID//[[:space:]]/}"
+          export RCLONE_CONFIG_B2_KEY="${B2_APP_KEY//[[:space:]]/}"
           dumps=("$RUNNER_TEMP"/b/gfs-*.dump)
           dump="${dumps[0]}"
           key="daily/$(basename "$dump").gpg"
-          rclone copyto "$dump.gpg" "b2:$B2_BUCKET/$key" --retries 5 --low-level-retries 10
+          if ! rclone copyto "$dump.gpg" "b2:$B2_BUCKET/$key" --retries 5 --low-level-retries 10; then
+            echo "::error::Backblaze rejected the upload. 401 bad_auth_token means the key pair is wrong: recreate the application key, then paste keyID and applicationKey again without spaces."
+            exit 1
+          fi
           rclone copyto "$dump.manifest.txt.gpg" "b2:$B2_BUCKET/daily/$(basename "$dump").manifest.txt.gpg" \
             --retries 5 --low-level-retries 10
           # The only proof that matters: what came back is what went up.
