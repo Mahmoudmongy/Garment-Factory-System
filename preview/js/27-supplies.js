@@ -131,7 +131,7 @@ async function pageSupplies() {
       } },
       { label: 'الشحن', num: true, render: (r) => money(r.shipping) },
       { label: 'الحالة', render: (r) => invoiceChip(r.status) },
-      { label: '', render: (r) => (r.status === 'active' && can('inventory.return')
+      { label: '', render: (r) => (r.status === 'active' && can('inventory.return') && can('inventory.adjust')
         ? `<button class="btn btn-sm btn-ghost" data-ret-purchase="${esc(r.id)}">مرتجع</button>` : '') },
     ], purchases, 'مفيش مشتريات لسه')}
 
