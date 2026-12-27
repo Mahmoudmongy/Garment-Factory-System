@@ -93,7 +93,7 @@ say "== customer receipt void vs account withdrawal race =="
 if [ -n "$DSN" ]; then
   python3 tools/test_concurrent_customer_payment_void.py --dsn "$DSN" || exit 1
 else
-  python3 tools/test_concurrent_customer_payment_void.py --container "$CONTAINER" --db gf3 || exit 1
+  python3 tools/test_concurrent_customer_payment_void.py --container "$CONTAINER" --db postgres || exit 1
 fi
 
 say "== fund check race: 2 x withdraw 40,000 against 50,000 on hand =="
