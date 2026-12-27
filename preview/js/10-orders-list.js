@@ -537,7 +537,7 @@ async function renameTemplate(tpl) {
   } catch (e) { notifyErr(humanError(e)); }
 }
 
-/* الإيقاف مالوش رجعة من الشاشة، فبياخد سبب وبيتأكد إن مفيش أوامر مفتوحة شغالة عليه. */
+/* مفيش خانة سبب: الدالة مش بتستقبل سبب، وسجل التعديلات بيسجّل اللقطة قبل/بعد. */
 async function deactivateTemplate(tpl) {
   const open = await view('orders', { template_id: tpl.id }).catch(() => []);
   const busy = open.filter((o) => o.status === 'open');
@@ -545,16 +545,15 @@ async function deactivateTemplate(tpl) {
     notifyErr(`مش ينفع توقف القالب: فيه ${num(busy.length)} أمر تشغيل مفتوح بيستخدمه`);
     return;
   }
-  const v = await formDialog('إيقاف القالب', [
-    {
-      key: 'reason', label: 'سبب الإيقاف', type: 'textarea', required: true,
-      hint: 'هيتسجّل في سجل التعديلات مع اسمك.',
-    },
-  ]);
-  if (!v || !v.reason.trim()) return;
+  const ok = await confirmDialog({
+    title: 'إيقاف القالب',
+    body: `«${esc(tpl.name_ar)}» هيتوقف ومش هينفع تختاره في أوامر جديدة. الأوامر الشغالة عليه مش هتتأثر.`,
+    confirmLabel: 'إيقاف',
+  });
+  if (!ok) return;
   try {
     await rpc('rpc_deactivate_workflow_template', {
-      p_template: tpl.id, p_reason: v.reason.trim(),
+      p_template: tpl.id, p_key: newRequestKey('deactivate-tpl-' + tpl.id),
     });
     notify('اتوقف القالب');
     location.hash = 'templates';
