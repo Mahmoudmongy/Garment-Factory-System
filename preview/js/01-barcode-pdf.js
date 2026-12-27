@@ -174,6 +174,3 @@ const docHeader = (title, code) => `
 const docSign = (party, admin = 'المصنع') => `
     <div class="sign"><div>توقيع ${esc(party)}</div><div>توقيع ${esc(admin)}</div></div>
     <div class="foot">${esc(brandApp())} — ${dateAr(new Date().toISOString())}</div>`;
-
-
-/* ============================================================================

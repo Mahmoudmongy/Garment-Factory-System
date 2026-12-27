@@ -1,3 +1,4 @@
+/*
    المستخدمون والصلاحيات
    ========================================================================== */
 async function pageUsers() {
@@ -511,4 +512,3 @@ function pickRoles(roles, current) {
 
 // The permission matrix. A box starts ticked when the role grants it; unticking it
 // writes an explicit deny, so the row differs from the template in either direction.
-/* ============================================================================

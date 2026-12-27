@@ -1617,5 +1617,3 @@ function printDeliveryDoc(order, delivery, lines) {
     <div class="bar-area">${barcodeSVG(delivery.code, { height: 48, unit: 1.8 })}</div>
     ${docSign('المستلم')}`);
 }
-
-/* ============================================================================
