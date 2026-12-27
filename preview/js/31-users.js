@@ -473,42 +473,6 @@ async function createUserAccount(details) {
   return made;
 }
 
-// A checkbox per role; the caller gets the chosen keys or null when cancelled.
-function pickRoles(roles, current) {
-  return new Promise((resolve) => {
-    const mask = document.createElement('div');
-    mask.className = 'mask';
-    mask.innerHTML = `<form class="modal">
-      <h3>الدور الوظيفي</h3>
-      <p class="hint" style="margin-top:0">الدور هو القالب اللي بيحدد الصلاحيات الافتراضية.</p>
-      ${roles.map((r) => `<label style="display:flex;gap:8px;align-items:center;padding:7px 0">
-        <input type="checkbox" value="${esc(r.key)}"
-          ${current.includes(r.key) ? 'checked' : ''}>
-        <span>${esc(r.name_ar)}</span>
-        <code class="mono hint" style="margin-inline-start:auto">${num((r.perms || []).length)} صلاحية</code>
-      </label>`).join('')}
-      <div class="acts">
-        <button type="submit" class="btn btn-primary">حفظ</button>
-        <button type="button" class="btn btn-ghost" data-cancel>إلغاء</button>
-      </div>
-    </form>`;
-    openMask(mask);
-    mask.tabIndex = -1;
-    mask.focus();
-    const form = mask.querySelector('form');
-    const close = (val) => { mask.remove(); resolve(val); };
-    form.onsubmit = (e) => {
-      e.preventDefault();
-      const picked = [...form.querySelectorAll('input:checked')].map((i) => i.value);
-      if (!picked.length) { notifyErr(ERRORS.E_ROLE_REQUIRED); return; }
-      close(picked);
-    };
-    mask.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = () => close(null); });
-    mask.onclick = (e) => { if (e.target === mask) close(null); };
-    mask.onkeydown = (e) => { if (e.key === 'Escape') close(null); };
-  });
-}
-
 // The permission matrix. A box starts ticked when the role grants it; unticking it
 // writes an explicit deny, so the row differs from the template in either direction.
 /* ============================================================================

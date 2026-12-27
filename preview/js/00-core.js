@@ -1166,11 +1166,6 @@ const catLabel = (c) => {
   const hit = EXPENSE_CATS.find((x) => normCat(x) === normCat(c));
   return hit || c;
 };
-/* البنود اللي بتتحسب شحن في تاب التكلفة. الفورم بيكتب «نقل وشحن» و«شحن»
-   الاتنين، فلازم الاتنين يتطابقوا بدل ما الشحن يفضل صفر. */
-const SHIPPING_CATS = ['شحن', 'نقل وشحن'];
-const categoryOptions = (selected) => Object.entries(TXN_CATEGORIES).map(([k, v]) =>
-  `<option value="${k}"${k === selected ? ' selected' : ''}>${v}</option>`).join('');
 /* ---------------------------------------------------------------- أيقونات */
 /* مسارات بنفس نمط المرجع (خطوط 24×24، سماكة 1.75، أطراف مدوّرة).
    الإيموجي بتختلف من جهاز لجهاز وبتطلع ملوّنة وسط واجهة هادية — الخطوط
@@ -1252,16 +1247,6 @@ const bindSeg = (name, onChange) => {
   app.querySelectorAll(`[data-seg="${name}"]`).forEach((b) => {
     b.onclick = () => onChange(b.dataset.val);
   });
-};
-
-/* هيكل عظمي بشكل الصفحة اللي جاية، عشان ما يحصلش قفزة في التخطيط. */
-const skeleton = (kind) => {
-  if (kind === 'cards') {
-    return `<div class="grid g4">${'<div class="skel" style="height:78px;border-radius:.75rem"></div>'.repeat(4)}</div>`;
-  }
-  const rows = '<div class="skel skel-line"></div>'.repeat(6);
-  return `<div class="card"><div class="skel skel-line" style="width:35%;height:16px"></div>
-    <div style="margin-top:14px">${rows}</div></div>`;
 };
 
 /* ---------------------------------------------------------------- تنبيهات */

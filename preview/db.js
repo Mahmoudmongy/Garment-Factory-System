@@ -1005,6 +1005,9 @@
     uploadEmployeeDocument, signedDocumentUrl,
     uploadOrderModelImage, signedOrderImageUrl, removeOrderModelImage, shrinkImage,
     signIn, signOut, currentUser, refreshIfNeeded, logError, invalidate,
+    /* قايمة النتائج المتوقعة مصدرها هنا بس — شاشة سجل التعديلات بتقراها
+       عشان ما يحصلش تعارض لو الأكواد اتحدّثت في مكان واحد. */
+    expectedOutcomes: EXPECTED_OUTCOMES,
     /* الـrealtime محتاج يعرف عنوان المشروع والتوكن الحالي عشان يشترك بصفة
        المستخدم نفسه، مش بصفة الـanon key. */
     supabaseUrl: SUPABASE_URL,

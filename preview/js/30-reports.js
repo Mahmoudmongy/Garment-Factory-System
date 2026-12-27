@@ -21,7 +21,6 @@ const REPORT_PAGE_SIZE = 50;
 
 function periodRange(key, offset = 0) {
   if (key === 'custom') return [window.__repFrom || '', window.__repTo || ''];
-  if (key === 'all') return ['', ''];
   return datePeriodRange(key || 'month', offset);
 }
 
@@ -55,19 +54,6 @@ const REPORT_RPC_EMPTY = {
   cost: 'مفيش بيانات في الفترة دي',
   customer_collect: 'مفيش تحصيلات في الفترة دي',
 };
-
-function mapReportRpcRows(key, rows) {
-  if (key === 'orders') return rows.map((r) => ({
-    ...r, customer_name: r.customer, model_name: r.model,
-    quantity: r.ordered, cut_quantity: r.cut,
-  }));
-  if (key === 'cost') return rows.map((r) => ({ ...r, profit: r.actual_profit }));
-  if (key === 'customer_collect') return rows.map((r) => ({
-    ...r, txn_date: r.date, customer_name: r.customer,
-    description: 'تحصيل من عميل: ' + r.code,
-  }));
-  return rows;
-}
 
 
 async function pageReports() {

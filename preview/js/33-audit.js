@@ -297,23 +297,7 @@ async function pageErrors() {
   /* الـRealtime والجلسة: التسجيل نفسه بيحجبهم لعتبة (5 فشل متتالي/فشل تجديد)،
      فوصولهم للسجل يعني المشكلة بقت مهمة تستاهل الظهور هنا. */
   const IMPORTANT_CODES = new Set(['E_REALTIME_SOCKET', 'E_REALTIME_AUTH']);
-  const OPERATIONAL_CODES = new Set([
-    'E_NOT_FOUND', 'E_CODE_REQUIRED', 'E_REQUIRED', 'E_INVALID', 'E_FUTURE_DATE',
-    'E_FORBIDDEN', 'E_NOT_IN_SYSTEM', 'E_DUPLICATE', 'E_CUSTOMER_EXISTS',
-    'E_ALREADY_TAKEN', 'E_ALREADY_ASSIGNED', 'E_ALREADY_SUBMITTED',
-    'E_ALREADY_REVERSED', 'E_ALREADY_REVERSAL', 'E_ALREADY_VOID',
-    'E_OVER_DELIVERY', 'E_OVER_ISSUE', 'E_INSUFFICIENT_STOCK',
-    'E_INSUFFICIENT_FUNDS', 'E_QTY_MISMATCH', 'E_QUANTITY_MISMATCH',
-    'E_PASSWORD_SHORT', 'E_AMOUNT_NEGATIVE', 'E_PERIOD_TOO_LONG',
-    'E_STAGE_NOT_YOUR_CRAFT', 'E_NOT_YOUR_WORK', 'E_PAY_BASIS_INVALID',
-    'E_STAGE_DONE', 'E_STAGE_INCOMPLETE', 'E_RETURN_ALREADY_USED',
-    'E_SALARY_HAS_NO_STAGE', 'E_HAS_OPEN_WORK', 'E_INVOICE_HAS_PAYMENTS',
-    'E_ASSIGNMENT_OPEN_NOT_FOUND', 'E_IDEMPOTENCY_CONFLICT',
-    'E_STAGE_NAME_REQUIRED', 'E_STAGE_DEP_UNKNOWN', 'E_STAGE_DEP_CYCLE',
-    'E_STAGE_MULTI_FINAL', 'E_STAGES_REQUIRED', 'E_ORDER_REQUIRED',
-    'E_REASON_REQUIRED', 'E_REJECT_REASON_REQUIRED', 'E_DESCRIPTION_REQUIRED',
-    'E_WAREHOUSE_NOT_CONFIGURED', 'E_WAREHOUSE_KIND_MISMATCH',
-  ]);
+  const OPERATIONAL_CODES = OB.expectedOutcomes;
   /* نفس نمط الشبكة العابرة اللي db.js بيستبعده من التسجيل أصلًا. */
   const TRANSIENT_RE = /مفيش نت|السرفر مش راد|networkerror|failed to fetch|load failed|connection (?:lost|refused)|timed? ?out|websocket error/i;
   const errorKind = (r) => {
