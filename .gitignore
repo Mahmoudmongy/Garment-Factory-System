@@ -36,3 +36,6 @@ Thumbs.db
 *.sqlite3
 *.db
 .env.runtime
+
+# database dumps and restore drills (never commit a copy of the books)
+backups/
