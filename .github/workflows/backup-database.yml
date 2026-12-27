@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
       B2_BUCKET: ${{ secrets.B2_BUCKET }}
       RCLONE_CONFIG_B2_TYPE: b2
       RCLONE_CONFIG_B2_ACCOUNT: ${{ secrets.B2_KEY_ID }}
@@ -46,7 +46,7 @@ jobs:
       - name: Require every secret
         run: |
           missing=""
-          for name in SUPABASE_DB_URL BACKUP_PASSPHRASE B2_BUCKET B2_KEY_ID B2_APP_KEY; do
+          for name in SUPABASE_DB_URL BACKUP_ENCRYPTION_KEY B2_BUCKET B2_KEY_ID B2_APP_KEY; do
             [ -n "${!name:-}" ] || missing="$missing $name"
           done
           if [ -n "$missing" ]; then
@@ -75,11 +75,11 @@ jobs:
           dumps=("$RUNNER_TEMP"/b/gfs-*.dump)
           dump="${dumps[0]}"
           gpg --batch --yes --symmetric --cipher-algo AES256 --pinentry-mode loopback \
-              --passphrase "$BACKUP_PASSPHRASE" -o "$dump.gpg" "$dump"
+              --passphrase "$BACKUP_ENCRYPTION_KEY" -o "$dump.gpg" "$dump"
           gpg --batch --yes --symmetric --cipher-algo AES256 --pinentry-mode loopback \
-              --passphrase "$BACKUP_PASSPHRASE" -o "$dump.manifest.txt.gpg" "$dump.manifest.txt"
+              --passphrase "$BACKUP_ENCRYPTION_KEY" -o "$dump.manifest.txt.gpg" "$dump.manifest.txt"
           expected=$(sha256sum "$dump" | cut -d' ' -f1)
-          actual=$(gpg --batch --quiet --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" \
+          actual=$(gpg --batch --quiet --pinentry-mode loopback --passphrase "$BACKUP_ENCRYPTION_KEY" \
                    -d "$dump.gpg" | sha256sum | cut -d' ' -f1)
           if [ "$expected" != "$actual" ]; then
             echo "::error::encryption round-trip changed the archive"
