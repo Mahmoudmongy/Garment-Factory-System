@@ -110,9 +110,11 @@ async function pageOrders() {
           <div class="card">
             <div class="err">${esc(humanError(error))}</div>
             <div style="margin-top:12px">
-              <button class="btn btn-ghost" onclick="location.reload()">إعادة تحميل</button>
+              <button class="btn btn-ghost" data-reload>إعادة تحميل</button>
             </div>
           </div>`;
+        const reload = app.querySelector('[data-reload]');
+        if (reload) reload.onclick = () => location.reload();
       } else {
         notifyErr(humanError(error));
       }
