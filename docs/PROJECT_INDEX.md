@@ -17,6 +17,7 @@
 |---|---|
 | `docs/SETUP.md` | إعداد البيئة المحلية وSupabase والحساب الأول |
 | `docs/LOCAL_VERIFICATION.md` | تشغيل اختبارات SQL والسلوك والفحوص محليًا |
+| `docs/BACKUP_AND_RESTORE.md` | النسخ الاحتياطي والاستعادة المُثبتة (بصمة + تمرين) |
 | `docs/PERMISSIONS.md` | كتالوج الصلاحيات والأدوار وقواعد الوصول |
 | `docs/SECURITY_HARDENING.md` | ضوابط الأمان ومراجعة RPC وRLS |
 | `docs/FINANCIAL_SCOPE.md` | نطاق المحاسبة والتكلفة والمرتجعات |
