@@ -27,9 +27,8 @@ jobs:
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
       BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
       B2_BUCKET: ${{ secrets.B2_BUCKET }}
-      RCLONE_CONFIG_B2_TYPE: b2
-      RCLONE_CONFIG_B2_ACCOUNT: ${{ secrets.B2_KEY_ID }}
-      RCLONE_CONFIG_B2_KEY: ${{ secrets.B2_APP_KEY }}
+      B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+      B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
     steps:
       - uses: actions/checkout@v4
 
@@ -95,6 +94,10 @@ jobs:
       - name: Upload to B2 and download it back
         run: |
           set -euo pipefail
+          shopt -s nullglob
+          export RCLONE_CONFIG_B2_TYPE=b2
+          export RCLONE_CONFIG_B2_ACCOUNT="$B2_KEY_ID"
+          export RCLONE_CONFIG_B2_KEY="$B2_APP_KEY"
           dumps=("$RUNNER_TEMP"/b/gfs-*.dump)
           dump="${dumps[0]}"
           key="daily/$(basename "$dump").gpg"
