@@ -1,3 +1,4 @@
+/*
    المخزن
    ========================================================================== */
 async function pageWarehouse() {
@@ -223,5 +224,3 @@ function fabricDialog(kind, customers, fabric, done) {
   mask.onkeydown = (e) => { if (e.key === 'Escape') close(); };
   linesBox.querySelector('.fbType').focus();
 }
-
-/* ============================================================================
