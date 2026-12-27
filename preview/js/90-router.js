@@ -53,14 +53,31 @@ const ROUTES = {
     return window.pageSuppliesAdmin();
   },
   machines: pageMachines, machine: pageMachines, analytics: pageAnalytics,
-  reports: pageReports, users: pageUsers, import: pageImport, audit: pageAudit,
+  reports: pageReports, users: pageUsers, import: pageImport,
+  audit: async () => {
+    const expected = (location.hash || '#home').slice(1);
+    loading(); await ensureScreenModule('audit');
+    if ((location.hash || '#home').slice(1) !== expected) return;
+    return window.pageAudit();
+  },
+  errors: async () => {
+    const expected = (location.hash || '#home').slice(1);
+    loading(); await ensureScreenModule('audit');
+    if ((location.hash || '#home').slice(1) !== expected) return;
+    return window.pageErrors();
+  },
+  deleted: async () => {
+    const expected = (location.hash || '#home').slice(1);
+    loading(); await ensureScreenModule('audit');
+    if ((location.hash || '#home').slice(1) !== expected) return;
+    return window.pageDeleted();
+  },
   settings: async () => {
     const expected = (location.hash || '#home').slice(1);
     loading(); await ensureScreenModule('settings');
     if ((location.hash || '#home').slice(1) !== expected) return;
     return window.pageSettings();
   },
-  errors: pageErrors, deleted: pageDeleted,
   help: pageHelp,
 };
 
@@ -128,7 +145,9 @@ function ensureScreenModule(key) {
             ? typeof window.pageWorkerPay === 'function'
             : moduleKey === 'supplies'
               ? typeof window.pageSupplies === 'function' && typeof window.pageSuppliesAdmin === 'function'
-              : false;
+              : moduleKey === 'audit'
+                ? ['pageAudit', 'pageErrors', 'pageDeleted'].every((fn) => typeof window[fn] === 'function')
+                : false;
   if (ready) return Promise.resolve();
   if (!src) return Promise.reject(new Error('E_SCREEN_MODULE|ملف الشاشة غير مهيأ'));
   if (__screenModulePromises.has(moduleKey)) return __screenModulePromises.get(moduleKey);
