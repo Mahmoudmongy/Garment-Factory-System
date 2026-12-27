@@ -91,6 +91,7 @@ const versionedAssets = [
   ['/js/37-settings.js', path.join(out, 'js/37-settings.js')],
   ['/js/40-paging.js', path.join(out, 'js/40-paging.js')],
   ['/interaction-tables.css', path.join(out, 'interaction-tables.css')],
+  ['/workflow.css', path.join(out, 'workflow.css')],
 ];
 let html = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
 for (const [url, file] of versionedAssets) {
@@ -124,7 +125,7 @@ fs.writeFileSync(headersPath, headers.slice(0, insertAt)
 /* بصمة إصدار الـSW من ملفات الشل المتخزنة مسبقًا بس — الوحدات الكسولة
    والأيقونة الكبيرة بتتحدّث من الشبكة أولًا (runtime) فمش محتاجة تقلب
    إصدار الكاش وتعيد تنزيل الشل كله مع كل تعديل عليها. */
-const shellFiles = ['index.html', 'app.js', 'db.js', 'config.js', 'manifest.json', 'icons/app-192.png', 'js/12-cut-orders.js', 'js/30-reports.js', 'js/34-help.js', 'js/40-paging.js', 'interaction-tables.css'];
+const shellFiles = ['index.html', 'app.js', 'db.js', 'config.js', 'manifest.json', 'icons/app-192.png', 'js/12-cut-orders.js', 'js/30-reports.js', 'js/34-help.js', 'js/40-paging.js', 'interaction-tables.css', 'workflow.css'];
 const hash = crypto.createHash('sha256');
 for (const name of shellFiles) {
   hash.update(fs.readFileSync(path.join(out, name)));
@@ -140,7 +141,7 @@ if (!/^const VERSION = '[^']*';$/m.test(sw)) {
 fs.writeFileSync(swPath, sw.replace(/^const VERSION = '[^']*';$/m, `const VERSION = '${version}';`));
 
 /* لو الملفات دي ضاعت، النشر بيبان أخضر وهو مكسور. */
-for (const required of ['index.html', 'app.js', 'db.js', 'config.js', 'manifest.json', 'sw.js', 'interaction-tables.css', 'icons/app-192.png', 'icons/app-512.png']) {
+for (const required of ['index.html', 'app.js', 'db.js', 'config.js', 'manifest.json', 'sw.js', 'interaction-tables.css', 'workflow.css', 'icons/app-192.png', 'icons/app-512.png']) {
   if (!fs.existsSync(path.join(out, required))) {
     console.error(`ملف ناقص في النسخة الناتجة: ${required}`);
     process.exit(1);

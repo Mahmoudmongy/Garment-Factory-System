@@ -91,7 +91,10 @@ BUDGETS = {
     'js/26-expenses.js': (16, 5),
     'js/30-reports.js': (24, 8),
     'js/33-audit.js': (39, 10),
-    'js/34-help.js': (8, 3),
+    # 2026-12-27: شاشة المساعدة بقت فيها خريطة «سير العملية» (٥ مراحل و١٣ خطوة
+    # بمحتوى عربي: مين بيعملها، الأثر، بعدها إيه). الملف shell بيتحمّل مع أول فتح
+    # فالسقف المضغوط رُفع من 3 إلى 6KB، والإجمالي الكلي فضل زي ما هو (136KB).
+    'js/34-help.js': (20, 6),
     'js/35-my-work.js': (21, 6),
     'js/36-worker-pay.js': (36, 9),
     'js/40-paging.js': (8, 3),
@@ -99,6 +102,8 @@ BUDGETS = {
     'index.html': (47, 14),
     # Calendar picker styles are shared across all date fields; compressed wire cap stays 2KB.
     'interaction-tables.css': (6, 2),
+    # أنماط خريطة سير العملية — ملف مستقل بيتحمّل مع الشل.
+    'workflow.css': (6, 2),
 }
 
 # 2026-12-26: الإجمالي رُفع من 135 إلى 136KB لأن أول فتح كان واقف عند
