@@ -16,7 +16,7 @@ const KEEP = [SHELL, BRAND_CACHE];
    الوحدات الكسولة (24/25/26/27/35/36) والأيقونة الكبيرة مش هنا عمدًا: كانت
    بتتنزّل تاني بعد التحميل الأول رغم إن الشاشات دي ممكن ما تتفتحش أبدًا،
    وبتتخزن لوحدها من كاش الـruntime عند أول زيارة فعلية. */
-const PRECACHE = ['/', '/index.html', '/app.js', '/db.js', '/js/12-cut-orders.js', '/js/30-reports.js', '/js/34-help.js', '/js/40-paging.js', '/config.js', '/manifest.json', '/icons/app-192.png', '/interaction-tables.css'];
+const PRECACHE = ['/', '/index.html', '/app.js', '/db.js', '/js/12-cut-orders.js', '/js/30-reports.js', '/js/34-help.js', '/js/40-paging.js', '/config.js', '/manifest.json', '/icons/app-192.png', '/interaction-tables.css', '/workflow.css'];
 
 const OFFLINE_HTML = `<!doctype html>
 <html lang="ar" dir="rtl"><meta charset="utf-8">

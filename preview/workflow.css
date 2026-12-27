@@ -1,0 +1,68 @@
+/* سير العملية — رسم بياني تفاعلي للخطوات في شاشة المساعدة.
+   ملف مستقل عشان أنماطه تتحمّل مع الشاشة اللي بتستخدمه، وindex.html يفضل تحت سقفه. */
+.wf-legend{display:flex;flex-wrap:wrap;gap:14px;margin:0 0 14px;font-size:.85rem;color:var(--ink-faint)}
+.wf-legend span{display:inline-flex;align-items:center;gap:6px}
+.wf-legend i{width:10px;height:10px;border-radius:999px;background:var(--brand)}
+.wf-legend i.is-branch{background:var(--warn)}
+.wf-legend i.is-money{background:var(--warn)}
+.wf-phase{display:flex;align-items:center;gap:8px;margin:20px 0 10px;font-weight:700}
+.wf-phase:first-child{margin-top:0}
+.wf-phase .n{display:grid;place-items:center;width:26px;height:26px;border-radius:.5rem;
+  background:var(--brand);color:#fff;font-size:.85rem;flex:0 0 26px}
+.wf-phase .sub{font-weight:400;color:var(--ink-faint);font-size:.85rem}
+.wf-item{position:relative;padding-inline-start:32px;padding-bottom:16px}
+.wf-item::before{content:'';position:absolute;inset-inline-start:11px;top:20px;bottom:0;
+  width:2px;background:var(--line-strong)}
+.wf-item:last-child{padding-bottom:0}
+.wf-item:last-child::before{display:none}
+.wf-item::after{content:'';position:absolute;inset-inline-start:7px;bottom:6px;
+  border:5px solid transparent;border-top-color:var(--line-strong)}
+.wf-item:last-child::after{display:none}
+.wf-item.is-branch::before{background:var(--warn-line)}
+.wf-item.is-branch::after{border-top-color:var(--warn-line)}
+.wf-dot{position:absolute;inset-inline-start:7px;top:14px;width:10px;height:10px;border-radius:999px;
+  background:var(--brand);box-shadow:0 0 0 2px var(--paper)}
+.wf-item.is-branch .wf-dot{background:var(--warn)}
+.wf-node{display:block;width:100%;text-align:start;font:inherit;color:inherit;cursor:pointer;
+  background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px;
+  box-shadow:var(--shadow-card);transition:border-color .15s,background .15s}
+.wf-node:hover{border-color:var(--brand);background:var(--surface-2)}
+.wf-node:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.wf-node[aria-expanded="true"]{border-color:var(--brand);background:var(--brand-soft)}
+.wf-item.is-branch .wf-node{border-color:var(--warn-line);background:var(--warn-bg)}
+.wf-item.is-branch .wf-node[aria-expanded="true"]{background:var(--warn-soft)}
+.wf-title{display:block;font-weight:700}
+.wf-who{display:inline-block;margin-top:3px;font-size:.78rem;font-weight:700;color:var(--brand);
+  background:var(--brand-soft);border-radius:999px;padding:0 8px}
+.wf-item.is-branch .wf-who{color:var(--warn);background:var(--warn-soft)}
+.wf-imp{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.wf-imp i{font-style:normal;font-size:.72rem;font-weight:700;padding:1px 7px;border-radius:999px;
+  background:var(--bg-soft);border:1px solid var(--line-soft);color:var(--ink-faint)}
+.wf-imp i.is-money{background:var(--warn-soft);border-color:var(--warn-line);color:var(--warn)}
+.wf-imp i.is-stock{background:var(--good-soft);border-color:var(--line-soft);color:var(--good)}
+.wf-detail{margin-top:8px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius);
+  background:var(--bg-soft);font-size:.9rem;line-height:1.7}
+.wf-detail p{margin:0 0 6px}
+.wf-detail p:last-child{margin-bottom:0}
+.wf-detail b{color:var(--brand-dark)}
+.wf-detail ul{margin:4px 0 0;padding-inline-start:18px}
+.wf-detail .rpc{font-size:.8rem;color:var(--ink-faint)}
+/* سطر الخطوات المخفية: بيفضل ظاهر باهت عشان المستخدم يعرف مكانه في الدورة. */
+.wf-ghost{position:relative;padding-inline-start:32px;padding-bottom:16px;
+  color:var(--ink-faint);font-size:.85rem;line-height:1.6}
+.wf-ghost::before{content:'';position:absolute;inset-inline-start:12px;top:0;bottom:0;
+  border-inline-start:2px dashed var(--line-strong)}
+.wf-ghost .wf-dot{background:var(--line-strong);box-shadow:0 0 0 2px var(--paper);top:4px}
+.wf-head-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.wf-note{margin:10px 0 0;font-size:.85rem;color:var(--ink-faint);line-height:1.6}
+.wf-detail ol{margin:4px 0 0;padding-inline-start:18px}
+/* خطوة شاشتها بتفتح بس مش من صلاحيات تنفيذها — ظاهرة باهتة ومعلّمة «للعلم». */
+.wf-item.is-view .wf-node{opacity:.7;border-style:dashed}
+.wf-item.is-view .wf-dot{background:var(--ink-faint)}
+.wf-imp i.is-view{background:var(--chip-idle);color:var(--ink-faint);border-color:var(--line)}
+.wf-legend i.is-view{background:var(--ink-faint)}
+/* المسارات المساندة: كروت مستقلة بدون خط زمني — نفس أسلوب الباقي في الفتح والقفل. */
+.wf-flat .wf-item{padding-inline-start:0;padding-bottom:10px}
+.wf-flat .wf-item::before,.wf-flat .wf-item::after,.wf-flat .wf-dot{display:none}
+.wf-detail ol li{margin-bottom:4px}
+.wf-detail .btn{margin-top:8px}
