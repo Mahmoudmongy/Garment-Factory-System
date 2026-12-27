@@ -105,6 +105,7 @@ async function pageCustomer(id, tab) {
 
   wireCustomerTab(active, {
     id, c, myOrders, myDeliveries, myInv, myPay, myNotes, myAllocs, invById, payById, acctRows,
+    invStatus,
   });
 }
 
@@ -180,8 +181,9 @@ function customerTab(active, ctx) {
     { label: 'دفعات العميل', num: true, render: (r) => money((st[r.id] || {}).paid_amount) },
     { label: 'المتبقي', num: true, render: (r) => money((st[r.id] || {}).remaining_amount) },
     { label: 'الحالة', render: (r) => invoiceChip(r.status) },
-    { label: '', render: (r) => (r.status === 'active' && can('customer.invoice.void')
-      ? `<button class="btn btn-ghost btn-sm" data-void-inv="${esc(r.id)}">إلغاء</button>` : '') },
+    { label: '', render: (r) => `<div class="row-gap"><button class="btn btn-ghost btn-sm"
+      data-print-inv="${esc(r.id)}">طباعة</button>${r.status === 'active' && can('customer.invoice.void')
+    ? `<button class="btn btn-ghost btn-sm" data-void-inv="${esc(r.id)}">إلغاء</button>` : ''}</div>` },
   ], rows, 'مفيش فواتير')}`;
   }
 
@@ -330,7 +332,7 @@ function customerTab(active, ctx) {
 
 /* ربط أزرار التاب. منفصل عن الرسم عشان الدوال تتعرّف مرة واحدة بس. */
 function wireCustomerTab(active, ctx) {
-  const { id, c, myInv, acctRows } = ctx;
+  const { id, c, myInv, acctRows, invStatus } = ctx;
   const shareBtn = $('#custStatementShare');
   if (shareBtn) shareBtn.onclick = () => openStatementShare('customer', id);
   if (['statement', 'invoices', 'payments', 'credits', 'orders'].includes(active)) {
@@ -526,6 +528,10 @@ function wireCustomerTab(active, ctx) {
     } catch (e) { notifyErr(humanError(e)); }
   };
 
+  app.querySelectorAll('[data-print-inv]').forEach((b) => {
+    b.onclick = () => printInvoice(myInv.find((i) => i.id === b.dataset.printInv),
+      c, (invStatus || []).find((r) => r.id === b.dataset.printInv));
+  });
   app.querySelectorAll('[data-void-inv]').forEach((b) => {
     b.onclick = () => voidWithReason('rpc_void_invoice', b.dataset.voidInv, 'invoices', 'الفاتورة');
   });
@@ -537,42 +543,30 @@ function wireCustomerTab(active, ctx) {
   });
 }
 
-function printInvoice(c, orders, fabric) {
-  const rows = orders.map((o) => ({
-    code: o.code, model: o.model_name, qty: Number(o.quantity),
-    price: Number(o.piece_price), total: Number(o.quantity) * Number(o.piece_price),
-  }));
-  const grand = rows.reduce((s, r) => s + r.total, 0);
-
-  printDoc(`فاتورة ${c.name}`, `
-    ${docHeader('فاتورة', 'INV-' + c.code)}
+function printInvoice(invoice, customer, status) {
+  const st = status || {};
+  const total = Number(invoice.amount || 0);
+  const paid = Number(st.paid_amount || 0);
+  const credited = Number(st.credited_amount || 0);
+  const remaining = Number(st.remaining_amount ?? total - paid - credited);
+  printDoc(`فاتورة ${invoice.code}`, `
+    ${docHeader('فاتورة', invoice.code)}
     <div class="party">
-      <div><b>العميل</b>${esc(c.name)}</div>
-      <div><b>الكود</b>${esc(c.code)}</div>
-      <div><b>التليفون</b><span dir="ltr">${esc(c.phone || '—')}</span></div>
-      <div><b>حرف التشغيل</b>${esc(c.operating_letter)}</div>
+      <div><b>العميل</b>${esc(customer.name)}</div>
+      <div><b>الكود</b>${esc(customer.code)}</div>
+      <div><b>التليفون</b><span dir="ltr">${esc(customer.phone || '—')}</span></div>
+      <div><b>التاريخ</b>${dateAr(invoice.invoice_date)}</div>
+      ${invoice.order_code ? `<div><b>أمر</b>${esc(invoice.order_code)}</div>` : ''}
     </div>
-    <table>
-      <thead><tr><th>الأمر</th><th>الموديل</th><th class="th-num">الكمية</th>
-        <th class="th-num">سعر القطعة</th><th class="th-num">الإجمالي</th></tr></thead>
-      <tbody>${rows.map((r) => `<tr>
-        <td>${esc(r.code)}</td><td>${esc(r.model)}</td>
-        <td class="num">${num(r.qty)}</td>
-        <td class="num">${money(r.price)}</td>
-        <td class="num">${money(r.total)}</td></tr>`).join('')}</tbody>
-      <tfoot><tr><td colspan="4">الإجمالي</td><td class="num">${money(grand)}</td></tr></tfoot>
+    ${invoice.description ? `<p class="doc-meta">${esc(invoice.description)}</p>` : ''}
+    ${invoice.status === 'void' ? `<p class="doc-meta">فاتورة ملغية — ${esc(invoice.void_reason || '')}</p>` : ''}
+    <table class="totals">
+      <tr><td>الإجمالي</td><td>${money(total)}</td></tr>
+      <tr><td>المدفوع</td><td>${money(paid)}</td></tr>
+      ${credited ? `<tr><td>إشعارات دائنة</td><td>${money(credited)}</td></tr>` : ''}
+      <tr class="grand"><td>المتبقي</td><td>${money(remaining)}</td></tr>
     </table>
-
-    ${fabric.length ? `
-      <h1 class="doc-title" style="margin-top:16px;font-size:13px">رصيد القماش</h1>
-      <table>
-        <thead><tr><th>اللون</th><th class="th-num">الرصيد (متر)</th></tr></thead>
-        <tbody>${fabric.map((f) => `<tr><td>${esc(f.colour)}</td>
-          <td class="num">${num(f.balance)}</td></tr>`).join('')}</tbody>
-      </table>` : ''}
-
-    <div class="sign"><div>توقيع العميل</div><div>توقيع المصنع</div></div>
-    <div class="foot">${esc(brandApp())} — ${dateAr(new Date().toISOString())}</div>`);
+    ${docSign('العميل')}`);
 }
 
 /* ============================================================================

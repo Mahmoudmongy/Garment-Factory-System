@@ -291,8 +291,7 @@ function statementDocHtml(stmt) {
     <table class="totals">
       ${stmtTotals(stmt).map((t) => `<tr${t.grand ? ' class="grand"' : ''}><td>${esc(t.label)}</td><td>${stmtMoney(t.value)}</td></tr>`).join('')}
     </table>
-    <div class="sign"><div>توقيع ${esc(stmt.partyLabel)}</div><div>توقيع الإدارة</div></div>
-    <div class="foot">${esc(brandApp())} — ${dateAr(todayISO())}</div>`;
+    ${docSign(stmt.partyLabel, 'الإدارة')}`;
 }
 
 function printStatementDoc(stmt) {

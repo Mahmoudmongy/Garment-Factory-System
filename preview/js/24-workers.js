@@ -1203,8 +1203,7 @@ function printWorkerStatement(w, assignments, cash) {
       <tr class="grand"><td>المتبقي له</td><td>${money(totalWage - totalPaid)}</td></tr>
     </table>
 
-    <div class="sign"><div>توقيع الصنايعي</div><div>توقيع الإدارة</div></div>
-    <div class="foot">${esc(brandApp())} — ${dateAr(new Date().toISOString())}</div>`);
+    ${docSign('الصنايعي', 'الإدارة')}`);
 }
 
 /* ============================================================================ */
