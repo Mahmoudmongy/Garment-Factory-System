@@ -56,3 +56,8 @@
 .wf-head-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .wf-note{margin:10px 0 0;font-size:.85rem;color:var(--ink-faint);line-height:1.6}
 .wf-detail ol{margin:4px 0 0;padding-inline-start:18px}
+/* خطوة شاشتها بتفتح بس مش من صلاحيات تنفيذها — ظاهرة باهتة ومعلّمة «للعلم». */
+.wf-item.is-view .wf-node{opacity:.7;border-style:dashed}
+.wf-item.is-view .wf-dot{background:var(--ink-faint)}
+.wf-imp i.is-view{background:var(--chip-idle);color:var(--ink-faint);border-color:var(--line)}
+.wf-legend i.is-view{background:var(--ink-faint)}

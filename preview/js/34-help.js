@@ -119,10 +119,17 @@ const WF_INSTALL = [
 ];
 
 /* شاشة شرح مش بوابة صلاحيات: لو قائمة الصلاحيات لسه ماتحمّلتش نعرض الكل. */
+const wfLoaded = () => (META.granted || []).length > 0;
+
 function wfCan(perm) {
-  if (!perm) return true;
-  if (!(META.granted || []).length) return true;
+  if (!perm || !wfLoaded()) return true;
   return can(perm);
+}
+
+/* تنفيذ = عنده صلاحية العملية · للعلم = شاشته بتفتح بس مش بينفّذ · مخفية = ملهوش علاقة. */
+function wfState(step) {
+  if (wfCan(step.perm)) return 'do';
+  return canScreen(step.route) ? 'view' : 'none';
 }
 
 const wfShowAll = () => window.__wfShowAll === true;
@@ -133,7 +140,7 @@ function wfImpChips(list) {
   return `<span class="wf-imp">${list.map((t) => `<i class="${cls(t)}">${esc(t)}</i>`).join('')}</span>`;
 }
 
-function wfDetail(s) {
+function wfDetail(s, view) {
   const link = canScreen(s.route)
     ? `<a class="btn btn-ghost btn-sm" href="#${s.route}">افتح ${esc(s.screen)}</a>`
     : '';
@@ -141,6 +148,7 @@ function wfDetail(s) {
     ? `<ul>${s.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>`
     : '';
   return `<div class="wf-detail" id="wf-d-${s.id}" hidden>
+    ${view ? '<p><b>للعلم:</b> مش من صلاحياتك تنفّذ الخطوة دي — بتظهر عشان تعرف مكانها في الدورة.</p>' : ''}
     <p>${esc(s.eff)}</p>
     <p><b>بعدها:</b> ${esc(s.next)}</p>
     ${notes ? `<p><b>خد بالك:</b></p>${notes}` : ''}
@@ -149,16 +157,18 @@ function wfDetail(s) {
   </div>`;
 }
 
-function wfStepHtml(s) {
-  return `<div class="wf-item${s.branch ? ' is-branch' : ''}">
+function wfStepHtml(s, state) {
+  const view = state === 'view';
+  return `<div class="wf-item${s.branch ? ' is-branch' : ''}${view ? ' is-view' : ''}">
     <span class="wf-dot" aria-hidden="true"></span>
     <button type="button" class="wf-node" data-wf="${s.id}"
             aria-expanded="false" aria-controls="wf-d-${s.id}">
       <span class="wf-title">${esc(s.t)}</span>
       <span class="wf-who">${esc(s.who.join(' · '))}</span>
       ${wfImpChips(s.imp)}
+      ${view ? '<span class="wf-imp"><i class="is-view">للعلم</i></span>' : ''}
     </button>
-    ${wfDetail(s)}
+    ${wfDetail(s, view)}
   </div>`;
 }
 
@@ -174,23 +184,25 @@ function wfGhostHtml(steps) {
 }
 
 function wfCardInner() {
-  const mine = WF_STEPS.filter((s) => wfCan(s.perm));
-  const hidden = WF_STEPS.length - mine.length;
+  const stateOf = Object.fromEntries(WF_STEPS.map((s) => [s.id, wfState(s)]));
+  const mine = WF_STEPS.filter((s) => stateOf[s.id] === 'do');
+  const viewed = WF_STEPS.filter((s) => stateOf[s.id] === 'view');
+  const hidden = WF_STEPS.length - mine.length - viewed.length;
   const all = wfShowAll() || !hidden;
   const skipped = [];
   let body = '';
 
   WF_PHASES.forEach((ph, pi) => {
     const steps = WF_STEPS.filter((s) => s.p === pi);
-    const visible = steps.filter((s) => all || wfCan(s.perm));
+    const visible = steps.filter((s) => all || stateOf[s.id] !== 'none');
     if (!visible.length) { skipped.push(ph.t); return; }
     body += `<div class="wf-phase"><span class="n">${pi + 1}</span>
       <span>${esc(ph.t)} <span class="sub">— ${esc(ph.s)}</span></span></div>`;
     let run = [];
     steps.forEach((s) => {
-      if (all || wfCan(s.perm)) {
+      if (all || stateOf[s.id] !== 'none') {
         if (run.length) { body += wfGhostHtml(run); run = []; }
-        body += wfStepHtml(s);
+        body += wfStepHtml(s, all ? 'do' : stateOf[s.id]);
       } else {
         run.push(s);
       }
@@ -198,12 +210,13 @@ function wfCardInner() {
     if (run.length) body += wfGhostHtml(run);
   });
 
-  const shown = all ? WF_STEPS : mine;
+  const shown = all ? WF_STEPS : [...mine, ...viewed];
   if (!shown.length) {
     body = `<p class="wf-note">مفيش خطوات مسجّلة لصلاحياتك — اضغط «اعرض كل الخطوات» تشوف الدورة كاملة.</p>`;
   }
   const notes = [];
   if (skipped.length && shown.length) notes.push(`مراحل مش من شغلك: ${skipped.join(' · ')}.`);
+  if (viewed.length && !all) notes.push(`${wfCount(viewed.length)} بتشوفها للعلم بس — شاشتها بتفتح لك بس مش من صلاحياتك تنفّذها.`);
   if (hidden && shown.length) notes.push('السطور الباهتة خطوات مش من صلاحياتك — بتظهر عشان تعرف مكانها في الدورة بس.');
 
   return `<div class="card-head">
@@ -219,13 +232,14 @@ function wfCardInner() {
       <span><i></i> خطوة أساسية</span>
       ${shown.some((s) => s.branch) ? '<span><i class="is-branch"></i> مسار بديل</span>' : ''}
       ${shown.some((s) => (s.imp || []).includes('فلوس')) ? '<span><i class="is-money"></i> بتلمس فلوس</span>' : ''}
+      ${!all && viewed.length ? '<span><i class="is-view"></i> للعلم (مش من صلاحياتك)</span>' : ''}
     </div>
     <div id="wfFlow" data-wf-flow>${body}</div>
     ${notes.map((n) => `<p class="wf-note">${esc(n)}</p>`).join('')}`;
 }
 
 function wfSideCard() {
-  const items = WF_SIDE.filter((x) => wfCan(x.perm));
+  const items = WF_SIDE.filter((x) => wfCan(x.perm) || canScreen(x.route));
   if (!items.length) return '';
   const side = items.map((x) => `<p style="margin:0 0 8px">
       <b>${esc(x.t)}</b> — ${esc(x.d)}
