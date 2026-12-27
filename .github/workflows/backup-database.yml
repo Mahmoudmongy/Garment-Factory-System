@@ -58,6 +58,23 @@ jobs:
             exit 1
           fi
 
+      # Fail in seconds, not after a two-minute dump, when the storage key is wrong. Only the
+      # lengths are printed: a key id is 24 characters and an application key is 31, which tells
+      # a swapped or truncated paste apart from a correct pair.
+      - name: Check the B2 credentials
+        run: |
+          set -euo pipefail
+          export RCLONE_CONFIG_B2_TYPE=b2
+          export RCLONE_CONFIG_B2_ACCOUNT="${B2_KEY_ID//[[:space:]]/}"
+          export RCLONE_CONFIG_B2_KEY="${B2_APP_KEY//[[:space:]]/}"
+          echo "keyID length ${#RCLONE_CONFIG_B2_ACCOUNT} (expected 24)"
+          echo "applicationKey length ${#RCLONE_CONFIG_B2_KEY} (expected 31)"
+          if ! rclone lsd "b2:${B2_BUCKET//[[:space:]]/}" >/dev/null; then
+            echo "::error::Backblaze refused these credentials. Recreate the application key and paste keyID and applicationKey again."
+            exit 1
+          fi
+          echo "credentials accepted for bucket ${B2_BUCKET}"
+
       # backup_db.sh refuses a database that does not carry this schema's markers, so a
       # connection string pointing at another project fails here instead of uploading the
       # wrong factory's books.
