@@ -154,15 +154,16 @@ function wfImpChips(list) {
   return `<span class="wf-imp">${list.map((t) => `<i class="${cls(t)}">${esc(t)}</i>`).join('')}</span>`;
 }
 
+/* زرار الشاشة بيظهر بس على الخطوة اللي بينفّذها — مفيش زرار بيفتح حاجة مش من حقه. */
 function wfDetail(s, view) {
-  const link = canScreen(s.route)
+  const link = !view && canScreen(s.route)
     ? `<a class="btn btn-primary btn-sm" href="#${s.route}">افتح ${esc(s.screen)}</a>`
     : '';
   const notes = s.notes.length
     ? `<ul>${s.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>`
     : '';
   return `<div class="wf-detail" id="wf-d-${s.id}" hidden>
-    ${view ? '<p><b>للعلم:</b> مش من صلاحياتك تنفّذ الخطوة دي — بتظهر عشان تعرف مكانها في الدورة.</p>' : ''}
+    ${view ? `<p><b>للعلم:</b> اللي بيعملها ${esc(s.who.join(' · '))} — بتظهر عشان تعرف مكانها في الدورة بس.</p>` : ''}
     <p>${esc(s.eff)}</p>
     <p><b>بعدها:</b> ${esc(s.next)}</p>
     ${notes ? `<p><b>خد بالك:</b></p>${notes}` : ''}
@@ -248,7 +249,7 @@ function wfSideCard() {
   if (!items.length) return '';
   const body = items.map((x) => {
     const view = !wfCan(x.perm);
-    const link = canScreen(x.route)
+    const link = !view && canScreen(x.route)
       ? `<a class="btn btn-primary btn-sm" href="#${x.route}">افتح ${esc(x.screen)}</a>` : '';
     return `<div class="wf-item${view ? ' is-view' : ''}">
       <button type="button" class="wf-node" data-wf="${x.id}"
@@ -259,7 +260,7 @@ function wfSideCard() {
         ${view ? '<span class="wf-imp"><i class="is-view">للعلم</i></span>' : ''}
       </button>
       <div class="wf-detail" id="wf-d-${x.id}" hidden>
-        ${view ? '<p><b>للعلم:</b> شاشته بتفتح لك بس مش من صلاحياتك تنفّذ الخطوات دي.</p>' : ''}
+        ${view ? `<p><b>للعلم:</b> اللي بيعملها ${esc(x.who.join(' · '))} — بتظهر عشان تعرف مكانها في الدورة بس.</p>` : ''}
         <p>${esc(x.d)}</p>
         <b>خطواته:</b>
         <ol>${x.steps.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>
