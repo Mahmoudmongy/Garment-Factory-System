@@ -3,6 +3,10 @@ name: Backup Storage to Backblaze B2
 # The database dump holds paths, never pixels: model photos and employee ID documents live in
 # Supabase Storage. This snapshot is what makes those files recoverable, so the archive is
 # encrypted, uploaded, downloaded again and re-hashed object by object.
+#
+# Old archives are removed by the bucket's lifecycle rule, not by this workflow: a policy that
+# lives on the server keeps working when the workflow does not run. backup-posture.yml fails when
+# that rule is missing or shorter than the lock window.
 on:
   schedule:
     - cron: '0 3 * * 0' # Sundays 03:00 UTC, after the nightly database backup
@@ -24,7 +28,6 @@ env:
   B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
   # Not a secret: the application key is scoped to this one bucket.
   B2_BUCKET: Garment-Factory-system
-  KEEP_DAYS: '90'
 
 jobs:
   backup:
@@ -117,15 +120,6 @@ jobs:
           path: ${{ runner.temp }}/*.tar.gz.gpg
           if-no-files-found: warn
           retention-days: 30
-
-      - name: Retire archives older than the retention window
-        run: |
-          set -euo pipefail
-          export RCLONE_CONFIG_B2_TYPE=b2
-          export RCLONE_CONFIG_B2_ACCOUNT="${B2_KEY_ID//[[:space:]]/}"
-          export RCLONE_CONFIG_B2_KEY="${B2_APP_KEY//[[:space:]]/}"
-          rclone delete "b2:$B2_BUCKET/storage" --min-age "${KEEP_DAYS}d" --verbose \
-            || echo "::warning::retention sweep failed; archives pile up but nothing is lost"
 
       - name: Record the failure
         if: failure()

@@ -19,6 +19,9 @@ HEALTHY = {
     "newest_lock": True,
     "daily_age_hours": 20.0,
     "storage_age_days": 2.0,
+    "default_retention_days": 30,
+    "lifecycle_prunes": True,
+    "lifecycle_days": 90,
 }
 
 
@@ -78,6 +81,38 @@ class PostureRulesTest(unittest.TestCase):
 
     def test_a_locked_file_is_enough_even_when_the_setting_is_unreadable(self):
         self.assertEqual(evaluate(lock_readable=False, lock_enabled=False, newest_lock=True), [])
+
+    def test_lock_on_without_default_retention_is_a_problem(self):
+        problems = evaluate(default_retention_days=None, newest_lock=False)
+        self.assertTrue(any("no default retention" in p for p in problems))
+
+    def test_no_lifecycle_rule_is_a_problem(self):
+        self.assertTrue(any("grows forever" in p for p in evaluate(lifecycle_prunes=False, lifecycle_days=None)))
+
+    def test_a_hide_only_rule_frees_no_space(self):
+        self.assertIsNone(backup_posture.lifecycle_window(
+            [{"fileNamePrefix": "", "daysFromUploadingToHiding": 30, "daysFromHidingToDeleting": None}]))
+
+    def test_a_hide_then_delete_rule_adds_up(self):
+        self.assertEqual(backup_posture.lifecycle_window(
+            [{"fileNamePrefix": "", "daysFromUploadingToHiding": 30, "daysFromHidingToDeleting": 60}]), 90)
+
+    def test_the_shortest_deleting_rule_wins(self):
+        self.assertEqual(backup_posture.lifecycle_window([
+            {"fileNamePrefix": "daily/", "daysFromUploadingToHiding": 60, "daysFromHidingToDeleting": 0},
+            {"fileNamePrefix": "", "daysFromUploadingToHiding": 10, "daysFromHidingToDeleting": 5},
+        ]), 15)
+
+    def test_no_rules_means_no_window(self):
+        self.assertIsNone(backup_posture.lifecycle_window([]))
+        self.assertIsNone(backup_posture.lifecycle_window(None))
+
+    def test_a_lifecycle_shorter_than_the_lock_is_a_problem(self):
+        problems = evaluate(lifecycle_days=7, default_retention_days=30)
+        self.assertTrue(any("shorter than the lock window" in p for p in problems))
+
+    def test_a_lifecycle_outside_the_sane_range_is_a_problem(self):
+        self.assertTrue(any("outside the sane range" in p for p in evaluate(lifecycle_days=800)))
 
     def test_lock_configured_but_not_applied_is_a_problem(self):
         problems = evaluate(newest_lock=False)
