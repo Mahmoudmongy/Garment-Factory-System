@@ -26,7 +26,10 @@ jobs:
     env:
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
       BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
-      B2_BUCKET: ${{ secrets.B2_BUCKET }}
+      # Not a secret: the application key is scoped to this one bucket. Backblaze refuses any
+      # other name with "you must use bucket ... with this application key". Rename the bucket →
+      # change it here.
+      B2_BUCKET: Garment-Factory-system
       B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
       B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
     steps:
@@ -50,7 +53,7 @@ jobs:
       - name: Require every secret
         run: |
           missing=""
-          for name in SUPABASE_DB_URL BACKUP_ENCRYPTION_KEY B2_BUCKET B2_KEY_ID B2_APP_KEY; do
+          for name in SUPABASE_DB_URL BACKUP_ENCRYPTION_KEY B2_KEY_ID B2_APP_KEY; do
             [ -n "${!name:-}" ] || missing="$missing $name"
           done
           if [ -n "$missing" ]; then
@@ -67,8 +70,8 @@ jobs:
           export RCLONE_CONFIG_B2_TYPE=b2
           export RCLONE_CONFIG_B2_ACCOUNT="${B2_KEY_ID//[[:space:]]/}"
           export RCLONE_CONFIG_B2_KEY="${B2_APP_KEY//[[:space:]]/}"
-          echo "keyID length ${#RCLONE_CONFIG_B2_ACCOUNT} (expected 24)"
-          echo "applicationKey length ${#RCLONE_CONFIG_B2_KEY} (expected 31)"
+          echo "keyID length ${#RCLONE_CONFIG_B2_ACCOUNT} (a Backblaze key id is 25 characters)"
+          echo "applicationKey length ${#RCLONE_CONFIG_B2_KEY} (an application key is 31 characters)"
           if ! rclone lsd "b2:${B2_BUCKET//[[:space:]]/}" >/dev/null; then
             echo "::error::Backblaze refused these credentials. Recreate the application key and paste keyID and applicationKey again."
             exit 1
