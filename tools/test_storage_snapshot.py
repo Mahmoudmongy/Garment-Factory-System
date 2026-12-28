@@ -7,6 +7,7 @@ paths with spaces or Arabic names. Each of those is asserted here.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -17,6 +18,13 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import storage_snapshot
+
+
+def jwt(role: str, ref: str) -> str:
+    def seg(payload: dict) -> str:
+        return base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
+
+    return f"{seg({'alg': 'HS256'})}.{seg({'role': role, 'ref': ref})}.signature"
 
 
 def content_for(bucket: str, path: str) -> bytes:
@@ -90,6 +98,26 @@ class Stub(BaseHTTPRequestHandler):
                 children.setdefault(tail, {"name": tail, "id": "obj-" + tail, "metadata": {}})
         ordered = sorted(children.values(), key=lambda e: e["name"])
         return self._json(ordered[offset:offset + limit])
+
+
+class KeyGuardTest(unittest.TestCase):
+    def test_matching_project_and_role_passes(self):
+        got = storage_snapshot.check_key_matches("https://abcdefgh.supabase.co", jwt("service_role", "abcdefgh"))
+        self.assertEqual(got, "abcdefgh")
+
+    def test_another_project_is_refused(self):
+        with self.assertRaises(storage_snapshot.StorageError):
+            storage_snapshot.check_key_matches("https://abcdefgh.supabase.co", jwt("service_role", "zzzzzzzz"))
+
+    def test_a_publishable_key_is_refused_by_role(self):
+        with self.assertRaises(storage_snapshot.StorageError):
+            storage_snapshot.check_key_matches("https://abcdefgh.supabase.co", jwt("anon", "abcdefgh"))
+
+    def test_new_style_key_without_claims_is_left_to_the_api(self):
+        self.assertEqual(
+            storage_snapshot.check_key_matches("https://abcdefgh.supabase.co", "sb_secret_not_a_jwt"),
+            "abcdefgh",
+        )
 
 
 class StorageSnapshotTest(unittest.TestCase):

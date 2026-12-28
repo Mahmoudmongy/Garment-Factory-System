@@ -17,6 +17,7 @@ Exit code 0 only when every object was listed, downloaded and hashed.
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -62,6 +63,31 @@ def _request(url: str, key: str, *, method: str = "GET", body: dict | None = Non
                 raise StorageError(f"{method} {url} -> {err}") from err
         time.sleep(2 ** attempt)
     raise StorageError(f"{method} {url} -> gave up")
+
+
+def check_key_matches(base: str, key: str) -> str:
+    """Refuses a key that belongs to another project or is not the service role.
+
+    Supabase's legacy keys are JWTs whose payload names the project and the role. Snapshotting
+    the wrong project would produce a clean, verifiable archive of somebody else's files — the
+    most expensive kind of success.
+    """
+    host = urllib.parse.urlparse(base).hostname or ""
+    project_ref = host.split(".")[0]
+    parts = key.split(".")
+    if len(parts) != 3:
+        return project_ref  # new-style sb_secret_… keys carry no claims to compare
+    try:
+        payload = json.loads(base64.urlsafe_b64decode(parts[1] + "=" * (-len(parts[1]) % 4)))
+    except (ValueError, json.JSONDecodeError):
+        return project_ref
+    role = payload.get("role")
+    ref = payload.get("ref")
+    if role and role != "service_role":
+        raise StorageError(f"the key's role is {role}, not service_role — it cannot read private buckets")
+    if ref and project_ref and ref != project_ref:
+        raise StorageError(f"the key belongs to project {ref} but --url points at {project_ref}")
+    return project_ref
 
 
 def list_buckets(base: str, key: str) -> list[str]:
@@ -159,6 +185,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     try:
+        project = check_key_matches(base, args.key)
+        print(f"== snapshotting project {project} ==")
         buckets = args.bucket or list_buckets(base, args.key)
         manifest: list[str] = []
         for bucket in buckets:

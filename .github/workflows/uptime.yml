@@ -6,9 +6,6 @@ on:
   schedule:
     - cron: '*/30 * * * *'
   workflow_dispatch:
-  # Temporary: rehearsed on the feature branch before it exists on the default branch.
-  push:
-    branches: [feat/backup-hardening-20261228]
 
 permissions:
   contents: read
