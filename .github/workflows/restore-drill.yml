@@ -10,10 +10,6 @@ on:
         description: 'Object under daily/ (empty = newest archive)'
         required: false
         default: ''
-  # Temporary, while the workflow is not on the default branch yet: pushes to this branch run
-  # the drill so it can be rehearsed. Removed before merge.
-  push:
-    branches: [feat/backup-restore-20261227]
 
 concurrency:
   group: restore-drill
