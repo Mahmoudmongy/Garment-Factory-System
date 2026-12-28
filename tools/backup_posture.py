@@ -50,7 +50,10 @@ def evaluate(state: dict) -> list[str]:
     elif storage_days > STORAGE_MAX_DAYS:
         problems.append(f"the newest Storage archive is {storage_days:.1f} days old (limit {STORAGE_MAX_DAYS})")
 
-    if not state.get("lock_enabled"):
+    if state.get("lock_readable") is False:
+        problems.append("this key cannot read the bucket's Object Lock settings, so immutability cannot be "
+                        "confirmed — enable Object Lock, or give the key the readBucketRetention capability")
+    elif not state.get("lock_enabled"):
         problems.append("Object Lock is not configured on the bucket — a stolen key can delete every archive")
     elif not state.get("newest_lock"):
         problems.append("the newest archive carries no file lock — retention is configured but not applied")
@@ -101,7 +104,10 @@ def collect(bucket_name: str, key_id: str, app_key: str) -> dict:
         raise RuntimeError(f"bucket {bucket_name} is not visible to this key")
     bucket = buckets[0]
     lock = bucket.get("fileLockConfiguration") or {}
-    lock_value = lock.get("value") if lock.get("isClientAuthorizedToRead") else None
+    # "I cannot see the setting" and "the setting is off" are different answers, and telling the
+    # owner the wrong one sends them to the wrong screen.
+    lock_readable = bool(lock.get("isClientAuthorizedToRead"))
+    lock_value = lock.get("value") if lock_readable else None
 
     now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
     daily = newest_file(api_url, token, bucket["bucketId"], "daily/", ".dump.gpg")
@@ -118,6 +124,7 @@ def collect(bucket_name: str, key_id: str, app_key: str) -> dict:
 
     return {
         "bucket_type": bucket.get("bucketType"),
+        "lock_readable": lock_readable,
         "lock_enabled": bool(lock_value and lock_value.get("defaultRetention")),
         "lock_mode": (lock_value or {}).get("mode"),
         "lock_days": ((lock_value or {}).get("defaultRetention") or {}).get("period"),
@@ -134,8 +141,13 @@ def report(state: dict) -> None:
         print(f"   {label:<26} {value}")
 
     line("bucket type", state.get("bucket_type"))
-    line("Object Lock", f"{state.get('lock_mode')} · {state.get('lock_days')} day(s)"
-         if state.get("lock_enabled") else "off")
+    if state.get("lock_readable") is False:
+        locked = "unknown (key cannot read bucket settings)"
+    elif state.get("lock_enabled"):
+        locked = f"{state.get('lock_mode')} · {state.get('lock_days')} day(s)"
+    else:
+        locked = "off"
+    line("Object Lock", locked)
     line("newest db archive", f"{state.get('daily_name')} ({state.get('daily_age_hours') or 0:.1f}h old)")
     line("newest storage archive", f"{state.get('storage_name')} ({state.get('storage_age_days') or 0:.1f}d old)")
     line("newest file locked", "yes" if state.get("newest_lock") else "no")

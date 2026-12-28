@@ -14,6 +14,7 @@ import backup_posture
 
 HEALTHY = {
     "bucket_type": "allPrivate",
+    "lock_readable": True,
     "lock_enabled": True,
     "newest_lock": True,
     "daily_age_hours": 20.0,
@@ -68,6 +69,11 @@ class PostureRulesTest(unittest.TestCase):
 
     def test_object_lock_off_is_a_problem(self):
         self.assertTrue(any("Object Lock is not configured" in p for p in evaluate(lock_enabled=False)))
+
+    def test_a_key_that_cannot_read_the_setting_is_not_reported_as_off(self):
+        problems = evaluate(lock_readable=False, lock_enabled=False)
+        self.assertTrue(any("cannot read" in p for p in problems))
+        self.assertFalse(any("not configured" in p for p in problems))
 
     def test_lock_configured_but_not_applied_is_a_problem(self):
         problems = evaluate(newest_lock=False)
