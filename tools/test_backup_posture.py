@@ -27,6 +27,26 @@ def evaluate(**overrides):
     return backup_posture.evaluate(state)
 
 
+class NewestArchiveTest(unittest.TestCase):
+    def test_the_manifest_sidecar_is_not_mistaken_for_a_dump(self):
+        files = [
+            {"fileName": "daily/gfs-1.dump.gpg", "uploadTimestamp": 100},
+            {"fileName": "daily/gfs-1.dump.manifest.txt.gpg", "uploadTimestamp": 200},
+        ]
+        self.assertEqual(backup_posture.pick_newest(files, ".dump.gpg")["uploadTimestamp"], 100)
+
+    def test_the_newest_of_several_dumps_wins(self):
+        files = [
+            {"fileName": "daily/gfs-1.dump.gpg", "uploadTimestamp": 100},
+            {"fileName": "daily/gfs-2.dump.gpg", "uploadTimestamp": 300},
+            {"fileName": "daily/gfs-3.dump.gpg", "uploadTimestamp": 200},
+        ]
+        self.assertEqual(backup_posture.pick_newest(files, ".dump.gpg")["fileName"], "daily/gfs-2.dump.gpg")
+
+    def test_nothing_matching_is_none(self):
+        self.assertIsNone(backup_posture.pick_newest([{"fileName": "daily/x.txt", "uploadTimestamp": 1}], ".dump.gpg"))
+
+
 class PostureRulesTest(unittest.TestCase):
     def test_a_healthy_posture_has_no_problems(self):
         self.assertEqual(evaluate(), [])

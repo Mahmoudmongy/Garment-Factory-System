@@ -7,9 +7,6 @@ on:
   schedule:
     - cron: '0 6 * * *' # daily, after both backups have had their turn
   workflow_dispatch:
-  # REHEARSAL ONLY — removed before the PR.
-  push:
-    branches: [feat/restore-drill-storage-20261228]
 
 permissions:
   contents: read

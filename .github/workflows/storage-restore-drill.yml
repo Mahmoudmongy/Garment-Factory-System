@@ -6,9 +6,6 @@ name: Storage restore drill
 #
 # It writes to the live project, so it only runs when someone types `restore`.
 on:
-  # REHEARSAL ONLY — removed before the PR.
-  push:
-    branches: [feat/restore-drill-storage-20261228]
   workflow_dispatch:
     inputs:
       confirm:
@@ -48,8 +45,6 @@ jobs:
 
       - name: Require the explicit confirmation
         run: |
-          # REHEARSAL ONLY: a push on this branch bypasses the box. Removed before the PR.
-          [ "$GITHUB_EVENT_NAME" = "push" ] && exit 0
           [ "$CONFIRM" = "restore" ] || { echo "::error::type restore in the confirm box to run this drill"; exit 1; }
 
       - name: Install rclone

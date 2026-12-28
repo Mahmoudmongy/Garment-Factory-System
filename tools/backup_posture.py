@@ -74,12 +74,18 @@ def _call(url: str, *, token: str = "", payload: dict | None = None, basic: str 
         raise RuntimeError(f"{url} -> {err.code} {detail}") from err
 
 
-def newest_file(api_url: str, token: str, bucket_id: str, prefix: str) -> dict | None:
+def pick_newest(files: list[dict], suffix: str) -> dict | None:
+    """Ignores the sidecars: a manifest counts as a dump only if it ends like a dump."""
+    matching = [f for f in files if f.get("fileName", "").endswith(suffix)]
+    if not matching:
+        return None
+    return max(matching, key=lambda f: f.get("uploadTimestamp", 0))
+
+
+def newest_file(api_url: str, token: str, bucket_id: str, prefix: str, suffix: str) -> dict | None:
     body = {"bucketId": bucket_id, "prefix": prefix, "maxFileCount": 1000}
     files = _call(f"{api_url}/b2api/v3/b2_list_file_names", token=token, payload=body).get("files", [])
-    if not files:
-        return None
-    return max(files, key=lambda f: f.get("uploadTimestamp", 0))
+    return pick_newest(files, suffix)
 
 
 def collect(bucket_name: str, key_id: str, app_key: str) -> dict:
@@ -98,8 +104,8 @@ def collect(bucket_name: str, key_id: str, app_key: str) -> dict:
     lock_value = lock.get("value") if lock.get("isClientAuthorizedToRead") else None
 
     now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
-    daily = newest_file(api_url, token, bucket["bucketId"], "daily/")
-    storage = newest_file(api_url, token, bucket["bucketId"], "storage/")
+    daily = newest_file(api_url, token, bucket["bucketId"], "daily/", ".dump.gpg")
+    storage = newest_file(api_url, token, bucket["bucketId"], "storage/", ".tar.gz.gpg")
 
     newest_lock = None
     newest = None
