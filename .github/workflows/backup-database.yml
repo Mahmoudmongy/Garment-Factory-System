@@ -1,0 +1,129 @@
+name: Backup database to Backblaze B2
+
+# Daily dump of the production database, encrypted before it leaves the runner, uploaded to
+# object storage and downloaded again to prove the uploaded copy is byte-identical.
+# Restore procedure: docs/BACKUP_AND_RESTORE.md
+on:
+  schedule:
+    - cron: '0 2 * * *' # 02:00 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: backup-database
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+      # Not a secret: the application key is scoped to this one bucket. Backblaze refuses any
+      # other name with "you must use bucket ... with this application key". Rename the bucket →
+      # change it here.
+      B2_BUCKET: Garment-Factory-system
+      B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+      B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # The server is PostgreSQL 17; the client shipped with ubuntu-latest refuses to talk to it.
+      - name: Install PostgreSQL 17 client
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+            -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          codename=$(lsb_release -cs)
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${codename}-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+
+      - name: Install rclone
+        run: sudo apt-get install -y -qq rclone
+
+      - name: Require every secret
+        run: |
+          missing=""
+          for name in SUPABASE_DB_URL BACKUP_ENCRYPTION_KEY B2_KEY_ID B2_APP_KEY; do
+            [ -n "${!name:-}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::missing repository secrets:$missing"
+            exit 1
+          fi
+
+      # backup_db.sh refuses a database that does not carry this schema's markers, so a
+      # connection string pointing at another project fails here instead of uploading the
+      # wrong factory's books.
+      - name: Dump and fingerprint
+        run: |
+          tools/backup_db.sh --dsn "$SUPABASE_DB_URL" --out "$RUNNER_TEMP/b" --keep 0
+          {
+            echo '### Backup'
+            echo ''
+            echo '```'
+            cat "$(ls -1t "$RUNNER_TEMP"/b/gfs-*.dump.manifest.txt | head -1)" | grep -E '^(schema|money)\|'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Encrypt and prove the ciphertext round-trips
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          dumps=("$RUNNER_TEMP"/b/gfs-*.dump)
+          dump="${dumps[0]}"
+          gpg --batch --yes --symmetric --cipher-algo AES256 --pinentry-mode loopback \
+              --passphrase "$BACKUP_ENCRYPTION_KEY" -o "$dump.gpg" "$dump"
+          gpg --batch --yes --symmetric --cipher-algo AES256 --pinentry-mode loopback \
+              --passphrase "$BACKUP_ENCRYPTION_KEY" -o "$dump.manifest.txt.gpg" "$dump.manifest.txt"
+          expected=$(sha256sum "$dump" | cut -d' ' -f1)
+          actual=$(gpg --batch --quiet --pinentry-mode loopback --passphrase "$BACKUP_ENCRYPTION_KEY" \
+                   -d "$dump.gpg" | sha256sum | cut -d' ' -f1)
+          if [ "$expected" != "$actual" ]; then
+            echo "::error::encryption round-trip changed the archive"
+            exit 1
+          fi
+          echo "$(basename "$dump") $(du -h "$dump" | cut -f1) sha256=$expected" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload to B2 and download it back
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          # A trailing newline pasted into a secret is invisible in the UI and makes B2 answer
+          # 401 bad_auth_token, so the values are stripped of whitespace before use.
+          export RCLONE_CONFIG_B2_TYPE=b2
+          export RCLONE_CONFIG_B2_ACCOUNT="${B2_KEY_ID//[[:space:]]/}"
+          export RCLONE_CONFIG_B2_KEY="${B2_APP_KEY//[[:space:]]/}"
+          dumps=("$RUNNER_TEMP"/b/gfs-*.dump)
+          dump="${dumps[0]}"
+          key="daily/$(basename "$dump").gpg"
+          log="$RUNNER_TEMP/rclone.log"
+          if ! rclone copyto "$dump.gpg" "b2:$B2_BUCKET/$key" --retries 5 --low-level-retries 10 2>&1 | tee "$log"; then
+            if grep -q "must use bucket" "$log"; then
+              echo "::error::The application key is scoped to a different bucket than $B2_BUCKET."
+            elif grep -q "bad_auth_token" "$log"; then
+              echo "::error::Backblaze rejected the key pair. Recreate the application key and paste keyID and applicationKey again."
+            elif grep -q "401" "$log"; then
+              echo "::error::The application key cannot read from the bucket. Backblaze answers 401 to the download probe, so recreate the key with Read and Write access — a key that can only write cannot be restored from."
+            fi
+            exit 1
+          fi
+          rclone copyto "$dump.manifest.txt.gpg" "b2:$B2_BUCKET/daily/$(basename "$dump").manifest.txt.gpg" \
+            --retries 5 --low-level-retries 10
+          # The only proof that matters: what came back is what went up.
+          rclone copyto "b2:$B2_BUCKET/$key" "$dump.back" --retries 5
+          cmp "$dump.gpg" "$dump.back"
+          echo "uploaded and byte-verified: b2:$B2_BUCKET/$key" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the archive as a workflow artifact for 30 days
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backup-${{ github.run_id }}
+          path: ${{ runner.temp }}/b/gfs-*.dump.gpg
+          retention-days: 30
+          if-no-files-found: warn
