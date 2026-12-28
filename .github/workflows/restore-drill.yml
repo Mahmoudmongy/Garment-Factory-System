@@ -101,7 +101,6 @@ jobs:
           create role authenticated nologin;
           create role service_role nologin bypassrls;
           create schema if not exists auth;
-          create table if not exists auth.users (id uuid primary key, email text);
           -- What GoTrue provides in every Supabase project, reduced to what public objects call.
           create or replace function auth.uid() returns uuid language sql stable
             as $fn$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $fn$;
@@ -114,6 +113,11 @@ jobs:
           -- The source database keeps pg_trgm in public (the dump asks for public.gin_trgm_ops),
           -- so the twin has to keep it there too or the trgm indexes cannot be rebuilt.
           create extension if not exists pg_trgm schema public;
+          -- Realtime tables are added to this publication by the dump; an empty one is enough.
+          do $$ begin
+            create publication supabase_realtime;
+          exception when duplicate_object then null;
+          end $$;
           SQL
           echo "target ready: $(psql "$DSN" -q -A -t -c "select count(*) from pg_tables where schemaname='public'") public tables"
 
@@ -125,7 +129,7 @@ jobs:
           # already exists, extension ownership). The manifest is the gate, not pg_restore's exit
           # code, so a missing table still fails the drill.
           tools/restore_db.sh --file "$RUNNER_TEMP/${ARCHIVE%.gpg}" --dsn "$DSN" \
-            --schema public --tolerate-errors 2>&1 | tee "$log"
+            --schema public --schema auth --tolerate-errors 2>&1 | tee "$log"
           errors=$(grep -c '^pg_restore: error:' "$log" || true)
           {
             echo '### Restore drill'
