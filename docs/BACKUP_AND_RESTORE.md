@@ -73,7 +73,7 @@ BACKUP_DSN='postgresql://postgres.xfttxitgwqvqztssbxra:<PASSWORD>@<HOST>:5432/po
 |---|---|
 | `SUPABASE_DB_URL` | Supabase → Project Settings → Database → Connection string → **URI (Session pooler, منفذ 5432)** |
 | `B2_KEY_ID` · `B2_APP_KEY` | Backblaze → Application Keys (مفتاح مخصّص للـbucket فقط) |
-| `B2_BUCKET` | اسم الـbucket |
+| الـbucket | مكتوب في الـworkflow نفسه: `Garment-Factory-system` (الاسم مش سر، وتغييره يظهر في المراجعة) |
 | `B2_REGION` | منطقة الـbucket (غير مستخدمة حاليًا — rclone يكتشفها من المفتاح؛ تُترك للتوثيق) |
 | `BACKUP_ENCRYPTION_KEY` | كلمة سر طويلة **تختارها أنت** (5 كلمات عشوائية مثلًا) — تُحفظ في مدير كلمات السر |
 
@@ -93,6 +93,7 @@ tools/restore_db.sh --file gfs-2026…dump --dsn "$TARGET_DSN"
 ### ملاحظات أمان
 
 - الخزنة **Private** + **Object Lock** (30 يوم) — بدون Object Lock يستطيع أي مفتاح مسح كل النسخ.
+- مفتاح التطبيق **لازم يكون Read and Write**. مفتاح «Write Only» يقبل الرفع ويرفض التنزيل (`401` عند الفحص)، أي نسخة لا يمكن استرجاعها.
 - احتفظ بـ`BACKUP_ENCRYPTION_KEY` في مكانين. **لو ضاعت، النسخ غير قابلة للفك**.
 - كل run يترك نسخة مشفّرة كـ**Artifact** في GitHub لمدة 30 يومًا — نسخة ثانية بلا مجهود إضافي. لو لا تريد تخزين أي شيء على GitHub، احذف تلك الخطوة.
 - تنبيه: أي فشل في الـworkflow يظهر أحمر ويُرسل بريدًا. لا تُغلق إشعارات المستودع.
