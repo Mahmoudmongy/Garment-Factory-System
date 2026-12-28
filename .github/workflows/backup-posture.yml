@@ -1,0 +1,52 @@
+name: Backup posture
+
+# Green runs are not the same as a working backup. This asks Backblaze itself: is the bucket
+# private, is the nightly archive younger than two days, is there a Storage archive, and is the
+# newest file locked so a stolen key cannot delete it.
+on:
+  schedule:
+    - cron: '0 6 * * *' # daily, after both backups have had their turn
+  workflow_dispatch:
+  # REHEARSAL ONLY — removed before the PR.
+  push:
+    branches: [feat/restore-drill-storage-20261228]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  posture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+      B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read the posture from Backblaze
+        run: |
+          set -euo pipefail
+          python3 tools/backup_posture.py --bucket Garment-Factory-system | tee "$RUNNER_TEMP/posture.txt"
+          {
+            echo '### Backup posture'
+            echo '```'
+            cat "$RUNNER_TEMP/posture.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Record the failure
+        if: failure()
+        uses: ./.github/actions/report-health
+        with:
+          state: open
+          title: 'Backup posture is not right'
+          detail: 'Either the archives are stale, the bucket is not private, or Object Lock is missing. Read the run summary for the exact line.'
+
+      - name: Clear the failure
+        if: success()
+        uses: ./.github/actions/report-health
+        with:
+          state: close
+          title: 'Backup posture is not right'
