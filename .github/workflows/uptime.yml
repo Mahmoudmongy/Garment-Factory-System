@@ -1,0 +1,72 @@
+name: Uptime check
+
+# Nobody notices a factory system that stopped loading at 03:00 until the accountant calls. This
+# probes production every half hour and turns a failure into an issue.
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+  # Temporary: rehearsed on the feature branch before it exists on the default branch.
+  push:
+    branches: [feat/backup-hardening-20261228]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      BASE: https://gfs.msfactory.workers.dev
+    steps:
+      - name: Probe production
+        run: |
+          set -uo pipefail
+          failures=0
+
+          health=$(curl -sS -m 20 -o /tmp/healthz -w '%{http_code}' "$BASE/healthz" || echo 000)
+          if [ "$health" != "200" ] || ! grep -q 'ok' /tmp/healthz; then
+            echo "::error::/healthz answered $health"
+            failures=$((failures + 1))
+          fi
+
+          shell=$(curl -sS -m 20 -o /tmp/index.html -w '%{http_code}' "$BASE/" || echo 000)
+          if [ "$shell" != "200" ] || ! grep -q 'نظام المصنع' /tmp/index.html; then
+            echo "::error::the app shell did not load (http $shell)"
+            failures=$((failures + 1))
+          fi
+
+          # The bundle is injected with the project URL at build time; an empty one means the
+          # app boots and then cannot reach the database — worse than a 500, because it looks fine.
+          bundle=$(curl -sS -m 30 -o /tmp/app.js -w '%{http_code}' "$BASE/app.js" || echo 000)
+          size=$(wc -c < /tmp/app.js | tr -d ' ')
+          if [ "$bundle" != "200" ] || [ "$size" -lt 100000 ]; then
+            echo "::error::app.js answered $bundle at $size bytes"
+            failures=$((failures + 1))
+          fi
+
+          config=$(curl -sS -m 20 -o /tmp/config.js -w '%{http_code}' "$BASE/config.js" || echo 000)
+          if [ "$config" != "200" ] || ! grep -q 'supabase.co' /tmp/config.js; then
+            echo "::error::config.js does not carry a project URL"
+            failures=$((failures + 1))
+          fi
+
+          [ "$failures" -eq 0 ] || exit 1
+          echo "production healthy: $BASE" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Record the failure
+        if: failure()
+        uses: ./.github/actions/report-health
+        with:
+          state: open
+          title: 'Production is not responding'
+          detail: 'The half-hourly probe of https://gfs.msfactory.workers.dev failed. The factory cannot log in right now.'
+
+      - name: Clear the failure
+        if: success()
+        uses: ./.github/actions/report-health
+        with:
+          state: close
+          title: 'Production is not responding'

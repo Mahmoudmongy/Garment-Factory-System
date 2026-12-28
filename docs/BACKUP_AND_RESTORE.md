@@ -159,3 +159,39 @@ tools/run_backup_restore_local.sh           # نسخ ← استعادة ← مط
 1. **لا تكتب أي شيء** في النظام، وخُذ نسخة من الوضع الحالي.
 2. حدّد آخر نسخة سليمة (لوحة Supabase أو مجلد النسخ) واستعدها.
 3. شغّل `tools/db_manifest.sql` على المستعاد، وقارن الأرقام، ثم أبلغ المالك بما فُقد (الفرق بين آخر نسخة ولحظة العطل).
+
+## 6) نسخة الملفات (Storage) — `.github/workflows/storage-backup.yml`
+
+نسخة قاعدة البيانات تحفظ **المسارات** فقط، لا الصور ولا المستندات. الـbucket-ين `order-models`
+(صور الموديلات) و`employee-documents` (مستندات الموظفين) بينزلوا أسبوعيًا (الأحد 3:00 UTC) إلى
+`b2:Garment-Factory-system/storage/` كأرشيف **مشفّر**، وبعد الرفع بيتنزّل تاني ويتفكّ ويتحسب
+هاش كل ملف تاني مقابل البصمة (`SNAPSHOT VERIFIED`).
+
+**الأسرار المطلوبة (تُضاف مرة واحدة):**
+
+| السر | من فين |
+|---|---|
+| `SUPABASE_URL` | Supabase → Project Settings → API → Project URL |
+| `SUPABASE_SERVICE_ROLE_KEY` | نفس الصفحة → `service_role` (سر، لا يوضع في المتصفح أبدًا) |
+
+**الأدوات:** `tools/storage_snapshot.py` (سحب + بصمة) و`--verify` (إعادة الحساب)،
+واختبارها الذاتي `npm run test:storage` يعمل على خادم وهمي بدون شبكة.
+
+**للاسترجاع:** فكّ الأرشيف ثم ارفع كل ملف إلى bucket-ه بالمسار نفسه
+(`storage/<bucket>/<path>` → `POST /storage/v1/object/<bucket>/<path>` بمفتاح service_role).
+
+## 7) التنبيهات والمراقبة
+
+| الفحص | التوقيت | عند الفشل |
+|---|---|---|
+| نسخة قاعدة البيانات | يوميًا 2:00 UTC | Issue: «Database backup failed» |
+| نسخة الملفات | أسبوعيًا (الأحد 3:00 UTC) | Issue: «Storage backup failed» |
+| تجربة الاسترجاع | أول كل شهر 4:00 UTC | Issue: «Restore drill failed» |
+| الموقع شغّال | كل 30 دقيقة | Issue: «Production is not responding» |
+
+الآلية: `.github/actions/report-health` — تفتح **Issue واحدة** لكل فحص (أو تضيف تعليقًا عليها)،
+وتغلقها تلقائيًا أول تشغيل ينجح. يعني فشل صامت في الليل يظهر كإشعار على GitHub، مش تشغيل أحمر
+لا يفتحه أحد.
+
+> تنبيه: تشغيلات `schedule` تتوقف تلقائيًا إذا لم يحدث أي نشاط في المستودع 60 يومًا. لو حصل،
+> شغّل أي workflow يدويًا مرة (أو اعمل commit) لترجع الجدولة.
