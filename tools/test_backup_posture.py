@@ -68,19 +68,23 @@ class PostureRulesTest(unittest.TestCase):
         self.assertTrue(any("days old" in p for p in evaluate(storage_age_days=14.0)))
 
     def test_object_lock_off_is_a_problem(self):
-        self.assertTrue(any("Object Lock is not configured" in p for p in evaluate(lock_enabled=False)))
+        self.assertTrue(any("Object Lock is not configured" in p
+                            for p in evaluate(lock_enabled=False, newest_lock=False)))
 
     def test_a_key_that_cannot_read_the_setting_is_not_reported_as_off(self):
-        problems = evaluate(lock_readable=False, lock_enabled=False)
+        problems = evaluate(lock_readable=False, lock_enabled=False, newest_lock=False)
         self.assertTrue(any("cannot read" in p for p in problems))
         self.assertFalse(any("not configured" in p for p in problems))
+
+    def test_a_locked_file_is_enough_even_when_the_setting_is_unreadable(self):
+        self.assertEqual(evaluate(lock_readable=False, lock_enabled=False, newest_lock=True), [])
 
     def test_lock_configured_but_not_applied_is_a_problem(self):
         problems = evaluate(newest_lock=False)
         self.assertTrue(any("no file lock" in p for p in problems))
 
     def test_every_problem_is_reported_not_just_the_first(self):
-        problems = evaluate(bucket_type="allPublic", daily_age_hours=None, lock_enabled=False)
+        problems = evaluate(bucket_type="allPublic", daily_age_hours=None, lock_enabled=False, newest_lock=False)
         self.assertEqual(len(problems), 3)
 
 

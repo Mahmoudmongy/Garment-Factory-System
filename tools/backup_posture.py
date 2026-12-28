@@ -50,12 +50,16 @@ def evaluate(state: dict) -> list[str]:
     elif storage_days > STORAGE_MAX_DAYS:
         problems.append(f"the newest Storage archive is {storage_days:.1f} days old (limit {STORAGE_MAX_DAYS})")
 
-    if state.get("lock_readable") is False:
-        problems.append("this key cannot read the bucket's Object Lock settings, so immutability cannot be "
-                        "confirmed — enable Object Lock, or give the key the readBucketRetention capability")
+    # A locked file is the proof that matters; the bucket setting is only how it got that way.
+    if state.get("newest_lock"):
+        pass
+    elif state.get("lock_readable") is False:
+        problems.append("this key cannot read the bucket's Object Lock settings and the newest archive is "
+                        "not locked — enable Object Lock, and add readBucketRetention to the key so this check "
+                        "can confirm it")
     elif not state.get("lock_enabled"):
         problems.append("Object Lock is not configured on the bucket — a stolen key can delete every archive")
-    elif not state.get("newest_lock"):
+    else:
         problems.append("the newest archive carries no file lock — retention is configured but not applied")
 
     return problems
