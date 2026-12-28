@@ -1,0 +1,143 @@
+name: Backup Storage to Backblaze B2
+
+# The database dump holds paths, never pixels: model photos and employee ID documents live in
+# Supabase Storage. This snapshot is what makes those files recoverable, so the archive is
+# encrypted, uploaded, downloaded again and re-hashed object by object.
+on:
+  schedule:
+    - cron: '0 3 * * 0' # Sundays 03:00 UTC, after the nightly database backup
+  workflow_dispatch:
+
+concurrency:
+  group: storage-backup
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+env:
+  SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+  SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+  BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+  B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+  B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+  # Not a secret: the application key is scoped to this one bucket.
+  B2_BUCKET: Garment-Factory-system
+  KEEP_DAYS: '90'
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install rclone
+        run: sudo apt-get install -y -qq rclone
+
+      - name: Require every secret
+        run: |
+          missing=""
+          for name in SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY BACKUP_ENCRYPTION_KEY B2_KEY_ID B2_APP_KEY; do
+            [ -n "${!name:-}" ] || missing="$missing $name"
+          done
+          [ -z "$missing" ] || { echo "::error::missing repository secrets:$missing"; exit 1; }
+
+      - name: Prove the walker before trusting it with the files
+        run: cd tools && python3 -m unittest -q test_storage_snapshot
+
+      - name: Download the buckets
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/storage"
+          mkdir -p "$dir"
+          python3 tools/storage_snapshot.py --out "$dir" | tee "$RUNNER_TEMP/snapshot.log"
+          objects=$(wc -l < "$dir/storage.manifest.txt" | tr -d ' ')
+          bytes=$(awk -F'|' '{ s += $3 } END { print s + 0 }' "$dir/storage.manifest.txt")
+          echo "objects=$objects" >> "$GITHUB_ENV"
+          echo "bytes=$bytes" >> "$GITHUB_ENV"
+          [ "$objects" -gt 0 ] || echo "::warning::no objects in Storage — the archive will only prove the buckets exist"
+
+      - name: Pack and encrypt
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          stamp=$(date -u +%Y%m%dT%H%M%SZ)
+          echo "ARCHIVE=storage-$stamp.tar.gz" >> "$GITHUB_ENV"
+          tar -C "$RUNNER_TEMP" -czf "storage-$stamp.tar.gz" storage
+          gpg --batch --yes --quiet --symmetric --cipher-algo AES256 \
+              --pinentry-mode loopback --passphrase "$BACKUP_ENCRYPTION_KEY" \
+              -o "storage-$stamp.tar.gz.gpg" "storage-$stamp.tar.gz"
+          rm -f "storage-$stamp.tar.gz"
+          # A ciphertext that cannot be opened again is not a backup.
+          gpg --batch --yes --quiet --decrypt --pinentry-mode loopback \
+              --passphrase "$BACKUP_ENCRYPTION_KEY" -o probe.tar.gz "storage-$stamp.tar.gz.gpg"
+          tar -tzf probe.tar.gz > /dev/null
+          rm -f probe.tar.gz
+          echo "archive $(du -h "storage-$stamp.tar.gz.gpg" | cut -f1), $objects objects, $bytes bytes"
+
+      - name: Upload to B2, download it back and re-hash every object
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          export RCLONE_CONFIG_B2_TYPE=b2
+          export RCLONE_CONFIG_B2_ACCOUNT="${B2_KEY_ID//[[:space:]]/}"
+          export RCLONE_CONFIG_B2_KEY="${B2_APP_KEY//[[:space:]]/}"
+          cd "$RUNNER_TEMP"
+          client="storage/$ARCHIVE.gpg"
+          log="$RUNNER_TEMP/rclone.log"
+          if ! rclone copyto "$ARCHIVE.gpg" "b2:$B2_BUCKET/$client" --retries 5 --low-level-retries 10 2>&1 | tee "$log"; then
+            if grep -q "must use bucket" "$log"; then
+              echo "::error::The application key is scoped to a different bucket than $B2_BUCKET."
+            elif grep -q "401" "$log"; then
+              echo "::error::The application key cannot read from the bucket, so the archive could not be proven; recreate it with Read and Write."
+            else
+              echo "::error::Upload to Backblaze failed."
+            fi
+            exit 1
+          fi
+
+          rclone copyto "b2:$B2_BUCKET/$client" "$ARCHIVE.back" --retries 5
+          cmp "$ARCHIVE.gpg" "$ARCHIVE.back"
+
+          gpg --batch --yes --quiet --decrypt --pinentry-mode loopback \
+              --passphrase "$BACKUP_ENCRYPTION_KEY" -o back.tar.gz "$ARCHIVE.back"
+          mkdir -p back
+          tar -C back -xzf back.tar.gz
+          python3 "$GITHUB_WORKSPACE/tools/storage_snapshot.py" --verify "back/storage" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "uploaded and byte-verified: b2:$B2_BUCKET/$client" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the archive as a workflow artifact for 30 days
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: storage-${{ github.run_id }}
+          path: ${{ runner.temp }}/*.tar.gz.gpg
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Retire archives older than the retention window
+        run: |
+          set -euo pipefail
+          export RCLONE_CONFIG_B2_TYPE=b2
+          export RCLONE_CONFIG_B2_ACCOUNT="${B2_KEY_ID//[[:space:]]/}"
+          export RCLONE_CONFIG_B2_KEY="${B2_APP_KEY//[[:space:]]/}"
+          rclone delete "b2:$B2_BUCKET/storage" --min-age "${KEEP_DAYS}d" --verbose \
+            || echo "::warning::retention sweep failed; archives pile up but nothing is lost"
+
+      - name: Record the failure
+        if: failure()
+        uses: ./.github/actions/report-health
+        with:
+          state: open
+          title: 'Storage backup failed'
+          detail: 'The weekly Storage archive did not complete. Model photos and employee documents are not covered until it does.'
+
+      - name: Clear the failure
+        if: success()
+        uses: ./.github/actions/report-health
+        with:
+          state: close
+          title: 'Storage backup failed'

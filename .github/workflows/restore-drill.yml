@@ -4,6 +4,8 @@ name: Restore drill
 # and demands the restored database to reproduce the archive's manifest. This is the check that
 # separates a backup from a hope.
 on:
+  schedule:
+    - cron: '0 4 1 * *' # first of the month, 04:00 UTC: a backup nobody restored is a rumour
   workflow_dispatch:
     inputs:
       object:
@@ -17,6 +19,7 @@ concurrency:
 
 permissions:
   contents: read
+  issues: write
 
 jobs:
   drill:
@@ -159,3 +162,18 @@ jobs:
                 (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from public.%I', tablename), false, true, '')))[1]::text)
               from pg_tables where schemaname='public' order by tablename" || true
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Record the failure
+        if: failure()
+        uses: ./.github/actions/report-health
+        with:
+          state: open
+          title: 'Restore drill failed'
+          detail: 'Restoring the newest archive did not reproduce its manifest. Treat the backups as unproven until this passes.'
+
+      - name: Clear the failure
+        if: success()
+        uses: ./.github/actions/report-health
+        with:
+          state: close
+          title: 'Restore drill failed'
