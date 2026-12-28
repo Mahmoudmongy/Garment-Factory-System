@@ -1,0 +1,155 @@
+name: Restore drill
+
+# Downloads a real archive from Backblaze, decrypts it, restores it into a throwaway PostgreSQL
+# and demands the restored database to reproduce the archive's manifest. This is the check that
+# separates a backup from a hope.
+on:
+  workflow_dispatch:
+    inputs:
+      object:
+        description: 'Object under daily/ (empty = newest archive)'
+        required: false
+        default: ''
+  # Temporary, while the workflow is not on the default branch yet: pushes to this branch run
+  # the drill so it can be rehearsed. Removed before merge.
+  push:
+    branches: [feat/backup-restore-20261227]
+
+concurrency:
+  group: restore-drill
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  drill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: drill
+          POSTGRES_INITDB_ARGS: '--encoding=UTF8'
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+      B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+      B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+      B2_BUCKET: Garment-Factory-system
+      DSN: postgresql://postgres:drill@localhost:5432/postgres
+      OBJECT_INPUT: ${{ inputs.object }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install PostgreSQL 17 client
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+            -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          codename=$(lsb_release -cs)
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${codename}-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+
+      - name: Install rclone
+        run: sudo apt-get install -y -qq rclone
+
+      - name: Download the archive
+        run: |
+          set -euo pipefail
+          export RCLONE_CONFIG_B2_TYPE=b2
+          export RCLONE_CONFIG_B2_ACCOUNT="${B2_KEY_ID//[[:space:]]/}"
+          export RCLONE_CONFIG_B2_KEY="${B2_APP_KEY//[[:space:]]/}"
+          if [ -n "$OBJECT_INPUT" ]; then
+            object="$OBJECT_INPUT"
+          else
+            object=$(rclone lsf "b2:$B2_BUCKET/daily" --files-only | grep '\.dump\.gpg$' | sort | tail -1)
+          fi
+          [ -n "$object" ] || { echo "::error::no archive found under daily/"; exit 1; }
+          manifest="${object%.gpg}.manifest.txt.gpg"
+          rclone copyto "b2:$B2_BUCKET/daily/$object" "$RUNNER_TEMP/$object"
+          rclone copyto "b2:$B2_BUCKET/daily/$manifest" "$RUNNER_TEMP/$manifest"
+          echo "ARCHIVE=$object" >> "$GITHUB_ENV"
+          echo "downloaded $object ($(du -h "$RUNNER_TEMP/$object" | cut -f1))"
+
+      - name: Decrypt
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          gpg --batch --quiet --yes --pinentry-mode loopback --passphrase "$BACKUP_ENCRYPTION_KEY" \
+              -o "${ARCHIVE%.gpg}" -d "$ARCHIVE"
+          gpg --batch --quiet --yes --pinentry-mode loopback --passphrase "$BACKUP_ENCRYPTION_KEY" \
+              -o "${ARCHIVE%.gpg}.manifest.txt" -d "${ARCHIVE%.gpg}.manifest.txt.gpg"
+          echo "archive: $(du -h "${ARCHIVE%.gpg}" | cut -f1), manifest $(wc -l < "${ARCHIVE%.gpg}.manifest.txt") lines"
+
+      # A new Supabase project already owns an auth schema and the API roles, so the drill
+      # recreates those before restoring public — the same shape as a real recovery target.
+      - name: Build a recovery-shaped target
+        run: |
+          set -euo pipefail
+          psql "$DSN" -v ON_ERROR_STOP=1 -q <<'SQL'
+          create role anon nologin;
+          create role authenticated nologin;
+          create role service_role nologin bypassrls;
+          create schema if not exists auth;
+          create table if not exists auth.users (id uuid primary key);
+          create schema if not exists extensions;
+          create extension if not exists pgcrypto schema extensions;
+          create extension if not exists "uuid-ossp" schema extensions;
+          create extension if not exists pg_trgm schema extensions;
+          create extension if not exists unaccent schema extensions;
+          create extension if not exists btree_gin schema extensions;
+          SQL
+          echo "target ready: $(psql "$DSN" -q -A -t -c "select count(*) from pg_tables where schemaname='public'") public tables"
+
+      - name: Restore and verify
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/restore.log"
+          # --tolerate-errors: a fresh target legitimately refuses a few things (schema public
+          # already exists, extension ownership). The manifest is the gate, not pg_restore's exit
+          # code, so a missing table still fails the drill.
+          tools/restore_db.sh --file "$RUNNER_TEMP/${ARCHIVE%.gpg}" --dsn "$DSN" \
+            --schema public --tolerate-errors 2>&1 | tee "$log"
+          errors=$(grep -c '^pg_restore: error:' "$log" || true)
+          {
+            echo '### Restore drill'
+            echo ''
+            echo "- archive: \`$ARCHIVE\`"
+            echo "- pg_restore messages: **${errors}** (tolerated)"
+            echo ''
+            echo '```'
+            grep -E '^(RESTORE|==|   [a-z_]+ )' "$log" | head -40 || true
+            echo '```'
+            if [ "${errors:-0}" -gt 0 ]; then
+              echo '<details><summary>tolerated messages</summary>'
+              echo ''
+              echo '```'
+              grep '^pg_restore: error:' "$log" | sed 's/^pg_restore: error: //' | sort -u | head -25
+              echo '```'
+              echo '</details>'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Show what came back
+        if: always()
+        run: |
+          set -euo pipefail
+          {
+            echo ''
+            echo '| table | rows in the restored database |'
+            echo '|---|---:|'
+            psql "$DSN" -q -A -F'|' -c "
+              select format('| %s | %s |', tablename,
+                (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from public.%I', tablename), false, true, '')))[1]::text)
+              from pg_tables where schemaname='public' order by tablename" || true
+          } >> "$GITHUB_STEP_SUMMARY"

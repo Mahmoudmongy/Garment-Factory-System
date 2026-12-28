@@ -8,6 +8,9 @@
 #   tools/restore_db.sh --file backups/gfs-….dump --container gfspg --db restore_check
 #
 # Options: --force (recreate the target; it is dropped) · --no-verify · --keep-dump
+#          --schema NAME (repeatable: restore only these schemas, e.g. public)
+#          --tolerate-errors (pg_restore keeps going after an object fails; the manifest still
+#                             has to match, so a missing table is still caught)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -17,6 +20,8 @@ DSN=""
 DB=""
 FORCE=0
 VERIFY=1
+TOLERATE=0
+SCHEMAS=()
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -25,6 +30,8 @@ while [ $# -gt 0 ]; do
     --dsn) DSN="${2:?--dsn needs a value}"; shift 2 ;;
     --db) DB="${2:?--db needs a value}"; shift 2 ;;
     --force) FORCE=1; shift ;;
+    --schema) SCHEMAS+=("${2:?--schema needs a value}"); shift 2 ;;
+    --tolerate-errors) TOLERATE=1; shift ;;
     --no-verify) VERIFY=0; shift ;;
     -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
     *) printf 'unknown argument: %s\n' "$1" >&2; exit 2 ;;
@@ -36,6 +43,11 @@ done
 if [ -z "$CONTAINER" ] && [ -z "$DSN" ]; then printf 'pass --container NAME or --dsn URL\n' >&2; exit 2; fi
 if [ -n "$CONTAINER" ] && [ -n "$DSN" ]; then printf 'pass --container or --dsn, not both\n' >&2; exit 2; fi
 if [ -n "$CONTAINER" ] && [ -z "$DB" ]; then printf '--container needs --db <target database>\n' >&2; exit 2; fi
+
+SCHEMA_ARGS=()
+for s in ${SCHEMAS[@]+"${SCHEMAS[@]}"}; do SCHEMA_ARGS+=("--schema=$s"); done
+RESTORE_STRICT=(--exit-on-error)
+[ "$TOLERATE" = 1 ] && RESTORE_STRICT=()
 
 if [ -n "$CONTAINER" ]; then
   sql() { docker exec -i "$CONTAINER" psql -U postgres -d "${DB:-postgres}" -q -A -t "$@" </dev/null; }
@@ -84,10 +96,12 @@ fi
 started=$(date +%s)
 printf '== restoring %s (%s) ==\n' "$FILE" "$(du -h "$FILE" | cut -f1)"
 if [ -n "$CONTAINER" ]; then
-  docker exec -i "$CONTAINER" pg_restore -U postgres -d "$DB" --no-owner --no-privileges --exit-on-error < "$FILE"
+  docker exec -i "$CONTAINER" pg_restore -U postgres -d "$DB" --no-owner --no-privileges \
+    ${SCHEMA_ARGS[@]+"${SCHEMA_ARGS[@]}"} ${RESTORE_STRICT[@]+"${RESTORE_STRICT[@]}"} < "$FILE"
   docker exec -i "$CONTAINER" psql -U postgres -d "$DB" -q -f - < tools/db_manifest.sql > "$FILE.restored.txt"
 else
-  pg_restore --dbname="$DSN" --no-owner --no-privileges --exit-on-error "$FILE"
+  pg_restore --dbname="$DSN" --no-owner --no-privileges \
+    ${SCHEMA_ARGS[@]+"${SCHEMA_ARGS[@]}"} ${RESTORE_STRICT[@]+"${RESTORE_STRICT[@]}"} "$FILE"
   psql "$DSN" -q -f - < tools/db_manifest.sql > "$FILE.restored.txt"
 fi
 printf '== restored in %ss ==\n' "$(( $(date +%s) - started ))"
