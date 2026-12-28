@@ -1,0 +1,103 @@
+name: Storage restore drill
+
+# The snapshot proves the archive still holds the right bytes. This proves the bytes can be written
+# back to Storage — the step that actually fails during a recovery. It restores into a throwaway
+# bucket, re-hashes every object from Storage, then deletes the objects and the bucket.
+#
+# It writes to the live project, so it only runs when someone types `restore`.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        # Nothing is dropped, but a rehearsal that runs by accident teaches people to ignore it.
+        description: 'Type restore to run the drill against the live project'
+        required: true
+        default: ''
+      object:
+        description: 'Archive under storage/ (empty = newest)'
+        required: false
+        default: ''
+
+concurrency:
+  group: storage-restore-drill
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+env:
+  SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+  SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+  BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+  B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+  B2_APP_KEY: ${{ secrets.B2_APP_KEY }}
+  B2_BUCKET: Garment-Factory-system
+  OBJECT_INPUT: ${{ inputs.object }}
+  CONFIRM: ${{ inputs.confirm }}
+
+jobs:
+  drill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Require the explicit confirmation
+        run: |
+          [ "$CONFIRM" = "restore" ] || { echo "::error::type restore in the confirm box to run this drill"; exit 1; }
+
+      - name: Install rclone
+        run: sudo apt-get install -y -qq rclone
+
+      - name: Prove the drill logic before pointing it at the project
+        run: cd tools && python3 -m unittest -q test_storage_restore_drill test_storage_snapshot
+
+      - name: Download and decrypt the archive
+        run: |
+          set -euo pipefail
+          export RCLONE_CONFIG_B2_TYPE=b2
+          export RCLONE_CONFIG_B2_ACCOUNT="${B2_KEY_ID//[[:space:]]/}"
+          export RCLONE_CONFIG_B2_KEY="${B2_APP_KEY//[[:space:]]/}"
+          if [ -n "$OBJECT_INPUT" ]; then
+            object="$OBJECT_INPUT"
+          else
+            object=$(rclone lsf "b2:$B2_BUCKET/storage" --files-only | grep '\.tar\.gz\.gpg$' | sort | tail -1)
+          fi
+          [ -n "$object" ] || { echo "::error::no Storage archive found under storage/"; exit 1; }
+          rclone copyto "b2:$B2_BUCKET/storage/$object" "$RUNNER_TEMP/$object"
+          cd "$RUNNER_TEMP"
+          gpg --batch --quiet --yes --pinentry-mode loopback --passphrase "$BACKUP_ENCRYPTION_KEY" \
+              -o storage.tar.gz -d "$object"
+          mkdir -p snapshot
+          tar -C snapshot -xzf storage.tar.gz
+          echo "ARCHIVE=$object" >> "$GITHUB_ENV"
+          python3 "$GITHUB_WORKSPACE/tools/storage_snapshot.py" --verify snapshot/storage \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Restore into a throwaway bucket and erase it afterwards
+        run: |
+          set -euo pipefail
+          python3 tools/storage_restore_drill.py \
+            --dir "$RUNNER_TEMP/snapshot/storage" \
+            --bucket "gfs-restore-drill" | tee -a "$GITHUB_STEP_SUMMARY"
+          {
+            echo ''
+            echo "archive: \`$ARCHIVE\`"
+            echo 'The rehearsal bucket was deleted; nothing of it remains in Storage.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Record the failure
+        if: failure()
+        uses: ./.github/actions/report-health
+        with:
+          state: open
+          title: 'Storage restore drill failed'
+          detail: 'The snapshot could not be written back to Storage. Photos and documents may not be recoverable.'
+
+      - name: Clear the failure
+        if: success()
+        uses: ./.github/actions/report-health
+        with:
+          state: close
+          title: 'Storage restore drill failed'
