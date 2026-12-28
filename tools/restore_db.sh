@@ -95,14 +95,21 @@ fi
 # ── restore ──────────────────────────────────────────────────────────────────
 started=$(date +%s)
 printf '== restoring %s (%s) ==\n' "$FILE" "$(du -h "$FILE" | cut -f1)"
+rc=0
 if [ -n "$CONTAINER" ]; then
   docker exec -i "$CONTAINER" pg_restore -U postgres -d "$DB" --no-owner --no-privileges \
-    ${SCHEMA_ARGS[@]+"${SCHEMA_ARGS[@]}"} ${RESTORE_STRICT[@]+"${RESTORE_STRICT[@]}"} < "$FILE"
+    ${SCHEMA_ARGS[@]+"${SCHEMA_ARGS[@]}"} ${RESTORE_STRICT[@]+"${RESTORE_STRICT[@]}"} < "$FILE" || rc=$?
   docker exec -i "$CONTAINER" psql -U postgres -d "$DB" -q -f - < tools/db_manifest.sql > "$FILE.restored.txt"
 else
   pg_restore --dbname="$DSN" --no-owner --no-privileges \
-    ${SCHEMA_ARGS[@]+"${SCHEMA_ARGS[@]}"} ${RESTORE_STRICT[@]+"${RESTORE_STRICT[@]}"} "$FILE"
+    ${SCHEMA_ARGS[@]+"${SCHEMA_ARGS[@]}"} ${RESTORE_STRICT[@]+"${RESTORE_STRICT[@]}"} "$FILE" || rc=$?
   psql "$DSN" -q -f - < tools/db_manifest.sql > "$FILE.restored.txt"
+fi
+# pg_restore exits 1 when it finished but skipped objects it could not apply. That is only
+# acceptable with --tolerate-errors, and only because the manifest below still has to match.
+if [ "$rc" != 0 ] && { [ "$TOLERATE" != 1 ] || [ "$rc" -gt 1 ]; }; then
+  printf 'pg_restore failed (exit %s)\n' "$rc" >&2
+  exit "$rc"
 fi
 printf '== restored in %ss ==\n' "$(( $(date +%s) - started ))"
 
