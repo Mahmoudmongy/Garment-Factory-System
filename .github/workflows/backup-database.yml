@@ -106,8 +106,15 @@ jobs:
           dumps=("$RUNNER_TEMP"/b/gfs-*.dump)
           dump="${dumps[0]}"
           key="daily/$(basename "$dump").gpg"
-          if ! rclone copyto "$dump.gpg" "b2:$B2_BUCKET/$key" --retries 5 --low-level-retries 10; then
-            echo "::error::Backblaze rejected the upload. 401 bad_auth_token means the key pair is wrong: recreate the application key, then paste keyID and applicationKey again without spaces."
+          log="$RUNNER_TEMP/rclone.log"
+          if ! rclone copyto "$dump.gpg" "b2:$B2_BUCKET/$key" --retries 5 --low-level-retries 10 2>&1 | tee "$log"; then
+            if grep -q "must use bucket" "$log"; then
+              echo "::error::The application key is scoped to a different bucket than $B2_BUCKET."
+            elif grep -q "bad_auth_token" "$log"; then
+              echo "::error::Backblaze rejected the key pair. Recreate the application key and paste keyID and applicationKey again."
+            elif grep -q "401" "$log"; then
+              echo "::error::The application key cannot read from the bucket. Backblaze answers 401 to the download probe, so recreate the key with Read and Write access — a key that can only write cannot be restored from."
+            fi
             exit 1
           fi
           rclone copyto "$dump.manifest.txt.gpg" "b2:$B2_BUCKET/daily/$(basename "$dump").manifest.txt.gpg" \
