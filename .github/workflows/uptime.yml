@@ -21,6 +21,9 @@ jobs:
     env:
       BASE: https://gfs.msfactory.workers.dev
     steps:
+      # Required: the health-reporting action lives in this repository.
+      - uses: actions/checkout@v4
+
       - name: Probe production
         run: |
           set -uo pipefail
