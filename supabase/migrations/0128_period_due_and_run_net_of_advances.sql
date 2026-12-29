@@ -130,16 +130,12 @@ begin
 end;
 $$;
 
-create or replace function public.rpc_post_monthly_salaries(
-  p_month   date,
-  p_account uuid default null,
-  p_key     text default null
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path = public, pg_temp
-as $$
+CREATE OR REPLACE FUNCTION public.rpc_post_monthly_salaries(p_month date, p_account uuid DEFAULT NULL::uuid, p_key text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
 declare
   v_from      date := date_trunc('month', p_month)::date;
   v_to        date := (date_trunc('month', p_month) + interval '1 month - 1 day')::date;
@@ -164,7 +160,7 @@ begin
   if p_month is null then
     perform public.fn_raise('E_REQUIRED', 'pick a month');
   end if;
-  if v_to > current_date then
+  if v_to > public.fn_today() then
     perform public.fn_raise('E_INVALID', 'this month has not finished yet');
   end if;
 
@@ -260,6 +256,6 @@ begin
     'total', public.fn_money(v_total)
   );
 end;
-$$;
+$function$;
 
 commit;
