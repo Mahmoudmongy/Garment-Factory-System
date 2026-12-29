@@ -24,9 +24,11 @@ values ('f5600000-0000-0000-0000-000000000201', 'T056_O', 'f5600000-0000-0000-00
         'موديل 056', 100, 50, current_date, 'open');
 insert into public.production_order_stages (order_id, stage_code, name_ar, seq, rate)
 values ('f5600000-0000-0000-0000-000000000201', 'sew', 'خياطة', 1, 10);
+-- إيصال لكل شنطة: الاستلام بيتم للشنطة كاملة مرة واحدة.
 insert into public.bundles (id, order_id, op_code, size, quantity, status)
-values ('f5600000-0000-0000-0000-000000000211', 'f5600000-0000-0000-0000-000000000201',
-        'T056_B1', 'm', 100, 'open');
+values ('f5600000-0000-0000-0000-000000000211', 'f5600000-0000-0000-0000-000000000201', 'T056_B1', 'm', 50, 'open'),
+       ('f5600000-0000-0000-0000-000000000212', 'f5600000-0000-0000-0000-000000000201', 'T056_B2', 'm', 40, 'open'),
+       ('f5600000-0000-0000-0000-000000000213', 'f5600000-0000-0000-0000-000000000201', 'T056_B3', 'm', 10, 'open');
 
 set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 
@@ -34,20 +36,21 @@ set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","r
 update public.employees set status = 'inactive'
  where id <> 'f5600000-0000-0000-0000-0000000000e1' and status = 'active';
 
-select public.rpc_assign_bundle('T056_B1', 'sew', 'f5600000-0000-0000-0000-0000000000e1', 't056_assign');
-
--- ثلاث استلامات في الشهر الماضي: 500 ثم 400 ثم 100
+-- ثلاث شنط، استلام لكل واحدة في الشهر الماضي: 500 ثم 400 ثم 100
+select public.rpc_assign_bundle('T056_B1', 'sew', 'f5600000-0000-0000-0000-0000000000e1', 't056_a1');
+select public.rpc_assign_bundle('T056_B2', 'sew', 'f5600000-0000-0000-0000-0000000000e1', 't056_a2');
+select public.rpc_assign_bundle('T056_B3', 'sew', 'f5600000-0000-0000-0000-0000000000e1', 't056_a3');
 select public.rpc_receive_work(
   (select id from public.work_assignments
     where bundle_id = 'f5600000-0000-0000-0000-000000000211' and stage_code = 'sew'),
   50, 0, 0, (date_trunc('month', current_date) - interval '1 month')::date + 5, '[]'::jsonb, 't056_r1');
 select public.rpc_receive_work(
   (select id from public.work_assignments
-    where bundle_id = 'f5600000-0000-0000-0000-000000000211' and stage_code = 'sew'),
+    where bundle_id = 'f5600000-0000-0000-0000-000000000212' and stage_code = 'sew'),
   40, 0, 0, (date_trunc('month', current_date) - interval '1 month')::date + 10, '[]'::jsonb, 't056_r2');
 select public.rpc_receive_work(
   (select id from public.work_assignments
-    where bundle_id = 'f5600000-0000-0000-0000-000000000211' and stage_code = 'sew'),
+    where bundle_id = 'f5600000-0000-0000-0000-000000000213' and stage_code = 'sew'),
   10, 0, 0, (date_trunc('month', current_date) - interval '1 month')::date + 15, '[]'::jsonb, 't056_r3');
 
 create temp table t056 as

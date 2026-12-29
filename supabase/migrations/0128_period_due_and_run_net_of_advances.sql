@@ -62,6 +62,7 @@ as $$
     from target t, totals o, before b;
 $$;
 
+revoke all on function public.fn_receipt_advance(uuid) from public, anon;
 grant execute on function public.fn_receipt_advance(uuid) to authenticated;
 
 create or replace function public.fn_period_due(
