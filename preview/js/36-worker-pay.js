@@ -35,6 +35,20 @@ const FIXED_BASIS_AR = {
 
 /* توزيع الدفعة على الإيصالات المختارة. بدون إيصالات (الراتب الثابت) ترجع
    توزيعًا فارغًا، وده الفرق بين دفعة صحيحة وخطأ «المبلغ أكبر من المختار». */
+/* تفصيل الأجر: المسجّل، والمسدد، والسلف اللي اتخصمت. الشاشة كانت بتعرض
+   «المتبقي» بس، فصنايعي واخد سلفة كان الأجر بيبان أقل من حقيقته — السلفة
+   متخصومة فعلًا في القاعدة، بس مفيش سطر بيقول كده. */
+function workerPayBreakdown(rows) {
+  const sum = (key) => (rows || []).reduce((total, row) => total + Number(row[key] || 0), 0);
+  const earned = sum('amount');
+  const settled = sum('paid_amount');
+  const advance = sum('advance_applied');
+  return {
+    earned, settled, advance,
+    remaining: Math.max(0, Number((earned - settled - advance).toFixed(2))),
+  };
+}
+
 function allocateWorkerPayment(openReceipts, picked, amt) {
   if (!openReceipts.length) return { lines: [], left: 0 };
   let left = amt;
@@ -406,6 +420,8 @@ function openPayWorker(employeeId, name, openReceipts, due, preselectReceiptId) 
     ? 'المبلغ اللي هيتصرف بيتوزّع على الإيصالات المختارة. اللي تسيبه مش مختار بيفضل مستحق على الحساب، ومش هيتدفع مرتين.'
     : 'مالوش إيصالات معتمدة مفتوحة لحد دلوقتي. المبلغ هيتسجل كدفعة على حسابه ويقلّل المستحق.'}</p>
 
+    <div id="pwBreakdown" hidden></div>
+
     <div class="modal-grid two">
       <div class="field">
         <label class="label" for="pwAcct">الخزنة اللي هتدفع</label>
@@ -468,6 +484,25 @@ function openPayWorker(employeeId, name, openReceipts, due, preselectReceiptId) 
     </div>
   </form>`;
   openMask(mask);
+  /* التفصيل من كل إيصالات الصنايعي — مش من المعروض على الشاشة، لأن فلتر
+     الفترة ممكن يخفي الإيصال اللي السلفة اتخصمت منه فيختفي الخصم. */
+  const breakdownBox = mask.querySelector('#pwBreakdown');
+  view('worker_receipts', { employee_id: employeeId }).then((rows) => {
+    if (!mask.isConnected || !breakdownBox) return;
+    const b = workerPayBreakdown(rows);
+    if (!(b.advance > 0.005) && !(b.settled > 0.005)) return;
+    breakdownBox.innerHTML = `<div class="field">
+      <label class="label">تفصيل الأجر</label>
+      <div class="tbl-wrap"><table class="tbl"><tbody>
+        <tr><td>إجمالي الأجر المسجّل</td><td class="num">${amount(b.earned)}</td></tr>
+        ${b.settled > 0.005 ? `<tr><td>مسدد قبل كده</td><td class="num">− ${amount(b.settled)}</td></tr>` : ''}
+        ${b.advance > 0.005 ? `<tr><td>سلفة اتخصمت من الأجر</td><td class="num">− ${amount(b.advance)}</td></tr>` : ''}
+        <tr><td><b>المتبقي المستحق</b></td><td class="num"><b>${amount(b.remaining)}</b></td></tr>
+      </tbody></table></div>
+      <div class="hint">السلفة بتتخصم تلقائيًا وقت تسجيلها، و«متبقي» في جدول الإيصالات هو الصافي بعد الخصم.</div>
+    </div>`;
+    breakdownBox.hidden = false;
+  }).catch(() => {});
 
   const form = mask.querySelector('form');
   const close = () => mask.remove();
