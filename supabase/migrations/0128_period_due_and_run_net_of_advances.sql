@@ -62,8 +62,9 @@ as $$
     from target t, totals o, before b;
 $$;
 
-revoke all on function public.fn_receipt_advance(uuid) from public, anon;
-grant execute on function public.fn_receipt_advance(uuid) to authenticated, service_role;
+/* داخلي: بيتنادى من الدوال المالكة بس، مش من المتصفح (اختبار 020). */
+revoke all on function public.fn_receipt_advance(uuid) from public, anon, authenticated;
+grant execute on function public.fn_receipt_advance(uuid) to service_role;
 
 create or replace function public.fn_period_due(
   p_employee uuid,
