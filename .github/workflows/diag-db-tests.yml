@@ -1,0 +1,13 @@
+name: DIAG db suites (temporary)
+on:
+  push:
+    branches: [fix/payroll-advance-netting]
+  workflow_dispatch:
+jobs:
+  suites:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run the SQL suites against a throwaway Postgres
+        run: tools/run_db_tests_local.sh
