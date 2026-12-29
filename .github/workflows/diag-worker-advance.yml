@@ -1,0 +1,47 @@
+name: DIAG worker advance (read-only, temporary)
+on:
+  push:
+    branches: [diag/worker-advance]
+  workflow_dispatch:
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read-only diagnosis of one worker's wage and advances
+        env:
+          DSN: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -uo pipefail
+          psql "$DSN" -X -q -v ON_ERROR_STOP=0 <<'SQL'
+          set default_transaction_read_only = on;
+          \echo '=== worker ==='
+          select id, code, full_name from employees where full_name like '%شوشه%';
+          \echo '=== pay terms ==='
+          select employee_id, pay_basis, piece_rate, monthly_salary, daily_wage, effective_from
+            from employee_pay_terms where employee_id in (select id from employees where full_name like '%شوشه%');
+          \echo '=== receipts ==='
+          select wr.id, wr.receipt_date, wr.amount, public.fn_receipt_paid(wr.id) as allocated
+            from work_receipts wr join work_assignments wa on wa.id = wr.assignment_id
+           where wa.employee_id in (select id from employees where full_name like '%شوشه%')
+           order by wr.receipt_date, wr.id;
+          \echo '=== payments ==='
+          select code, payment_date, amount, status, notes, period_from, period_to
+            from worker_payments
+           where employee_id in (select id from employees where full_name like '%شوشه%')
+           order by payment_date, code;
+          \echo '=== allocations ==='
+          select wp.code, a.receipt_id, a.amount
+            from worker_payment_allocations a join worker_payments wp on wp.id = a.payment_id
+           where wp.employee_id in (select id from employees where full_name like '%شوشه%');
+          \echo '=== view rows ==='
+          select id, receipt_date, amount, paid_amount, advance_applied, open_amount
+            from v_ui_worker_receipts
+           where employee_id in (select id from employees where full_name like '%شوشه%')
+           order by receipt_date, id;
+          \echo '=== totals ==='
+          select (select coalesce(sum(wr.amount),0) from work_receipts wr join work_assignments wa on wa.id=wr.assignment_id
+                   where wa.employee_id in (select id from employees where full_name like '%شوشه%')) as earned,
+                 (select coalesce(sum(amount),0) from worker_payments
+                   where employee_id in (select id from employees where full_name like '%شوشه%') and status='active') as paid,
+                 (select public.fn_worker_due(id) from employees where full_name like '%شوشه%' limit 1) as due;
+          SQL
