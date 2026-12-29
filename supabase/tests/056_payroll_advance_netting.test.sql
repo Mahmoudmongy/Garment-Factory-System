@@ -104,18 +104,20 @@ select is(
   0::numeric(14,2),
   'الإيصال التاني مالوش نصيب من السلفة');
 
-select is_empty(
-  $$ select 1
-       from public.v_ui_worker_receipts v
-      where v.employee_id = 'f5600000-0000-0000-0000-0000000000e1'
-        and v.advance_applied <> public.fn_receipt_advance(v.id) $$,
+select is(
+  (select count(*)
+     from public.v_ui_worker_receipts v
+    where v.employee_id = 'f5600000-0000-0000-0000-0000000000e1'
+      and v.advance_applied <> public.fn_receipt_advance(v.id)),
+  0::bigint,
   'الـview والدالة بيتفقوا على نصيب السلفة صف بصف');
 
-select is_empty(
-  $$ select 1
-       from public.v_ui_worker_receipts v
-      where v.employee_id = 'f5600000-0000-0000-0000-0000000000e1'
-        and v.open_amount <> v.amount - v.paid_amount - v.advance_applied $$,
+select is(
+  (select count(*)
+     from public.v_ui_worker_receipts v
+    where v.employee_id = 'f5600000-0000-0000-0000-0000000000e1'
+      and v.open_amount <> v.amount - v.paid_amount - v.advance_applied),
+  0::bigint,
   'المتبقي في الـview = المبلغ − المسدد − السلفة');
 
 -- ------------------------------------------------------------- التشغيل

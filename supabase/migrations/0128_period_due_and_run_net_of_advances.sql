@@ -63,7 +63,7 @@ as $$
 $$;
 
 revoke all on function public.fn_receipt_advance(uuid) from public, anon;
-grant execute on function public.fn_receipt_advance(uuid) to authenticated;
+grant execute on function public.fn_receipt_advance(uuid) to authenticated, service_role;
 
 create or replace function public.fn_period_due(
   p_employee uuid,
